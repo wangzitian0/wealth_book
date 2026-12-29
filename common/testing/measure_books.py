@@ -1,4 +1,5 @@
-"""The invented household through the real reader and the real booking, held against its ledger.
+"""The invented household through the real reader and the real booking, held against its ledger: the books, and the
+three reports over them.
 
 A stand-in model cannot show how the real one answers, so run this after every prompt change:
 
@@ -22,14 +23,16 @@ from common.testing.household_ledger import (
     INCOME_STATEMENT,
     MOVE_CATEGORIES,
     Ledger,
+    expected_reports,
     is_card_bill,
     load_ledger,
     render_statement,
+    report_figures,
     totals,
     truth_lines,
 )
 from common.testing.household_pdf import document, render
-from wealth_book import extraction, ledger
+from wealth_book import extraction, ledger, reporting
 from wealth_book.book import books, payers
 from wealth_book.book.resolution import Word, payer
 from wealth_book.llm import ModelCallFailed
@@ -107,6 +110,33 @@ def _match(truth: Ledger, rows: list, file_of: dict) -> tuple[dict, int, int]:
         left[file_of[row.file_id].id].remove(best)
         found[row.id] = best[0]
     return found, sum(len(each) for each in left.values()), extra
+
+
+def _reports(truth: Ledger, built, rates: dict, file_of: dict) -> tuple[list[str], int]:
+    """The figures of the three reports that are not the ledger's, and how many figures there are."""
+    accounts = {account.id: account for account in built.accounts}
+    entries = sorted(built.entries, key=lambda entry: (entry.day, entry.id))
+    of_books = reporting.Books(truth.base_currency, None, accounts, entries, rates)
+    names = {
+        of: truth.accounts[file_of[listing.file_id].account].name
+        for of, own in built.own.items()
+        for listing in own.listings
+    }
+    found = report_figures(
+        {day: reporting.balance_sheet(of_books, day) for day in truth.checkpoints()},
+        reporting.income_statement(of_books, truth.start, truth.end),
+        reporting.cash_flow(of_books, truth.start, truth.end),
+        names,
+    )
+    expected = expected_reports(truth)
+    zero = Decimal(0)
+    keys = sorted(key for key in found.keys() | expected.keys() if found.get(key) or expected.get(key))
+    apart = [
+        f"{report}, {line}: {_money(found.get((report, line), zero))}, truth {_money(expected.get((report, line), zero))}"
+        for report, line in keys
+        if found.get((report, line), zero) != expected.get((report, line), zero)
+    ]
+    return apart, len(keys)
 
 
 async def main() -> None:
@@ -213,6 +243,8 @@ async def main() -> None:
     show("income or spending booked as neither", lost)
     show("month-end balances that differ", balances)
     show(f"payers wrong, of {len(asked)}", wrong)
+    apart, figures_in_all = _reports(truth, built, rates, file_of)
+    show(f"figures of the three reports that differ, of {figures_in_all}", apart)
 
 
 if __name__ == "__main__":

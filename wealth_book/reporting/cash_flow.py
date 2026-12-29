@@ -1,0 +1,184 @@
+"""Where the cash of a period came from and went, from the entries that touch cash.
+
+Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it says by its
+other side what the movement was. A balance that a file states is no movement: the first one of an account on the
+first day is part of the cash at the beginning, any other one is an adjustment of its own. A movement is taken at the
+rate of its day and the two ends at the rate of theirs; the difference is the effect of the rates, and so is what the
+two sides of an exchange differ by.
+"""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from wealth_book import ledger
+from wealth_book.ledger import AccountType, Nature
+from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, unrated
+
+_CASH = (Nature.BANK, Nature.IN_TRANSIT)
+_SECTIONS = ("Operating", "Investing", "Financing")
+_HKFRS = "personal_hkfrs_like"
+
+
+def _activity(account: ledger.Account, category: str | None, standard: str | None) -> str:
+    if account.nature in (Nature.CARD, Nature.LOAN, Nature.OUTSIDE):
+        return "Financing"
+    if account.nature is Nature.INVESTMENT or category == "INVESTMENT_INCOME":
+        return "Investing"
+    # The two standards differ in where interest goes.
+    if standard == _HKFRS and category in ("INTEREST", "INTEREST_EXPENSE"):
+        return "Investing" if category == "INTEREST" else "Financing"
+    return "Operating"
+
+
+def _months_between(first: date | None, last: date | None) -> list[str]:
+    """The months that lie between the two days that an unexplained difference carries."""
+    if first is None or last is None:
+        return []
+    day, months = first + timedelta(days=1), []
+    while day < last:
+        months.append(f"{day:%Y-%m}")
+        day = date(day.year + day.month // 12, day.month % 12 + 1, 1)
+    return months
+
+
+def _delta(each: ledger.Line, amount: Decimal) -> Decimal:
+    """What the line does to the cash: above zero for a debit."""
+    return ledger.sign(each, AccountType.ASSET) * amount
+
+
+def cash_flow(books: Books, start: date, end: date) -> dict:
+    held = [entry for entry in books.entries if entry.day <= end]  # day by day
+    missing = unrated(books, held)
+    prior = start - timedelta(days=1) if start > date.min else start
+    # Of each cash account and currency: before the period, up to its end, and what was booked inside it.
+    before: defaultdict[tuple, Decimal] = defaultdict(Decimal)
+    until: defaultdict[tuple, Decimal] = defaultdict(Decimal)
+    booked: defaultdict[tuple, Decimal] = defaultdict(Decimal)
+    # The balances stated on the first day: in the base currency, and by currency where there is no rate.
+    opened, adjustment, spread = ZERO, ZERO, ZERO
+    opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
+    moved: dict[tuple, list] = {}  # by activity, other account and direction: the line of the report
+    gaps, reasons = set[str](), set[str]()
+    first_day: dict[UUID, date] = {}  # of each cash account
+    for entry in held:
+        cash, others = [], []
+        for each in entry.lines:
+            (cash if books.accounts[each.account_id].nature in _CASH else others).append(each)
+        if not cash:
+            continue
+        for each in cash:
+            first_day.setdefault(each.account_id, entry.day)
+        value = ZERO  # of the movement, in the base currency
+        for each in cash:
+            key = (each.account_id, each.currency)
+            until[key] += _delta(each, each.amount)
+            if entry.day < start:
+                before[key] += _delta(each, each.amount)
+            elif each.currency not in missing:
+                in_base = _delta(each, ledger.base_amount(each, books.base))
+                booked[key] += in_base
+                value += in_base
+        if entry.day < start or not others:
+            continue
+        kinds = {books.accounts[each.account_id].type for each in others}
+        if AccountType.EQUITY in kinds:  # a balance that a file states, with cash as its one other side
+            if entry.day == start and all(first_day[each.account_id] == start for each in cash):
+                opened += value
+                for each in cash:
+                    if each.currency in missing:
+                        opened_unconverted[each.currency] += _delta(each, each.amount)
+                continue
+            adjustment += value
+            months = _months_between(entry.gap_from, entry.gap_to)
+            gaps.update(months)
+            if not months:
+                reasons.add("opening_coverage_starts_after_period")
+            continue
+        in_transit = any(books.accounts[each.account_id].nature is Nature.IN_TRANSIT for each in cash)
+        # The sides that are not cash say where it went. In the base currency they add up to what the cash moved by.
+        for other in others:
+            account = books.accounts[other.account_id]
+            value = -_delta(other, ledger.base_amount(other, books.base) or ZERO)
+            native = -_delta(other, other.amount)
+            if in_transit and account.type in (AccountType.INCOME, AccountType.EXPENSE):
+                spread += value  # what two sides of an exchange differ by is an effect of the rates
+                continue
+            activity = _activity(account, other.category, books.standard)
+            direction = "Inflow" if native > 0 else "Outflow"
+            row = moved.setdefault(
+                (activity, account.id, direction),
+                {
+                    "line_id": f"{activity}-{direction}-{account.id}".lower(),
+                    "category": activity,
+                    "subcategory": account.name,
+                    "description": f"{direction} - {account.name}",
+                    "account_id": account.id,
+                    "confirmed": account.confirmed,
+                    "amount": ZERO,
+                    "source_currency": other.currency,
+                    "native_amount": ZERO,
+                },
+            )
+            row["amount"] += value
+            row["native_amount"] += native
+
+    beginning, ending, effect = opened, ZERO, ZERO
+    unconverted: defaultdict[str, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])  # at the start and at the end
+    for currency, amount in opened_unconverted.items():
+        unconverted[currency][0] += amount
+    for key, amount in until.items():
+        currency = key[1]
+        if currency in missing:
+            unconverted[currency][0] += before[key]
+            unconverted[currency][1] += amount
+            continue
+        at_start, at_end = closing(books, before[key], currency, prior), closing(books, amount, currency, end)
+        beginning += at_start
+        ending += at_end
+        effect += at_end - at_start - booked[key]
+
+    sections = {
+        section: sorted(
+            (row for row in moved.values() if row["category"] == section),
+            key=lambda row: (-abs(row["amount"]), row["line_id"]),
+        )
+        for section in _SECTIONS
+    }
+    totals = {section: sum((row["amount"] for row in rows), ZERO) for section, rows in sections.items()}
+    classified = sum(totals.values(), ZERO)
+    effect += spread
+    difference = ending - beginning - (classified + adjustment + effect)
+    if missing:
+        reasons.add("missing_fx_rate")
+    return {
+        "start_date": start,
+        "end_date": end,
+        "currency": books.base,
+        **{section.lower(): rows for section, rows in sections.items()},
+        "summary": {
+            "operating_activities": totals["Operating"],
+            "investing_activities": totals["Investing"],
+            "financing_activities": totals["Financing"],
+            "net_cash_flow": ending - beginning - adjustment,
+            "beginning_cash": beginning,
+            "ending_cash": ending,
+        },
+        "cash_bridge": {
+            "classified_activity": classified,
+            "fx_effect": effect,
+            "opening_stock_adjustment": adjustment,
+            "opening_gap_months": sorted(gaps),
+            "cash_delta": ending - beginning,
+            "discrepancy": difference,
+            "reconciles": difference == 0,
+        },
+        "unconverted_cash": [
+            {"currency": currency, "beginning_cash": first, "ending_cash": last}
+            for currency, (first, last) in sorted(unconverted.items())
+        ],
+        "proof_state": "unproven" if reasons else "proven",
+        "proof_reasons": sorted(reasons),
+        "fx_warnings": missing_rates(books, missing),
+    }

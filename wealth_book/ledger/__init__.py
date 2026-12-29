@@ -12,7 +12,9 @@ from wealth_book.ledger.store import (
     balances,
     base_amount,
     entries,
+    journal,
     replace,
+    sign,
 )
 
 __all__ = [
@@ -27,5 +29,7 @@ __all__ = [
     "balances",
     "base_amount",
     "entries",
+    "journal",
     "replace",
+    "sign",
 ]

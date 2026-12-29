@@ -128,6 +128,11 @@ class LineRow(IdMixin, Base):
     category: Mapped[str | None]
 
 
+def sign(line: Line, kind: AccountType) -> int:
+    """+1 where the line makes the balance of an account of this type grow, -1 where it makes it shrink."""
+    return 1 if (line.direction is Direction.DEBIT) == (kind in _GROWS_WITH_DEBITS) else -1
+
+
 def base_amount(line: Line, base: str) -> Decimal | None:
     if line.currency == base:
         return line.amount
@@ -185,18 +190,20 @@ def _line(row: LineRow) -> Line:
     return Line(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, row.category)
 
 
+def _account(row: AccountRow) -> Account:
+    nature = None if row.nature is None else Nature(row.nature)
+    return Account(row.id, AccountType(row.type), nature, row.name, row.currency, row.confirmed)
+
+
+def _entry(row: EntryRow, lines: Sequence[Line]) -> Entry:
+    return Entry(row.id, row.day, row.memo, row.source_id, row.base_currency, tuple(lines), row.gap_from, row.gap_to)
+
+
 async def accounts(user_id: UUID) -> list[Account]:
     query = select(AccountRow).where(AccountRow.user_id == user_id)
     async with session() as db:
         return [
-            Account(
-                row.id,
-                AccountType(row.type),
-                None if row.nature is None else Nature(row.nature),
-                row.name,
-                row.currency,
-                row.confirmed,
-            )
+            _account(row)
             for row in await db.scalars(query.order_by(AccountRow.type, AccountRow.name, AccountRow.currency))
         ]
 
@@ -210,19 +217,30 @@ async def entries(user_id: UUID, *, limit: int, offset: int) -> list[Entry]:
         of_these = select(LineRow).where(LineRow.entry_id.in_([entry.id for entry in found]))
         for row in await db.scalars(of_these.order_by(LineRow.position)):
             lines[row.entry_id].append(_line(row))
-    return [
-        Entry(
-            row.id,
-            row.day,
-            row.memo,
-            row.source_id,
-            row.base_currency,
-            tuple(lines[row.id]),
-            row.gap_from,
-            row.gap_to,
-        )
-        for row in found
-    ]
+    return [_entry(row, lines[row.id]) for row in found]
+
+
+async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
+    """Every entry of that day or earlier, day by day, and the accounts of their lines.
+
+    One statement reads them, so books that are replaced meanwhile are not seen in halves.
+    """
+    query = (
+        select(EntryRow, LineRow, AccountRow)
+        .join(LineRow, LineRow.entry_id == EntryRow.id)
+        .join(AccountRow, AccountRow.id == LineRow.account_id)
+        .where(EntryRow.user_id == user_id, EntryRow.day <= until)
+        .order_by(EntryRow.day, EntryRow.id, LineRow.position)
+    )
+    found: dict[UUID, Account] = {}
+    heads: dict[UUID, EntryRow] = {}
+    lines: defaultdict[UUID, list[Line]] = defaultdict(list)
+    async with session() as db:
+        for head, line, account in await db.execute(query):
+            heads[head.id] = head
+            lines[head.id].append(_line(line))
+            found[account.id] = _account(account)
+    return found, [_entry(head, lines[head.id]) for head in heads.values()]
 
 
 async def balances(user_id: UUID, *, as_of: date | None = None) -> list[Balance]:
@@ -240,11 +258,10 @@ async def balances(user_id: UUID, *, as_of: date | None = None) -> list[Balance]
     async with session() as db:
         for row, base, kind in await db.execute(query):
             key = (row.account_id, row.currency)
-            grows = (row.direction == Direction.DEBIT) == (AccountType(kind) in _GROWS_WITH_DEBITS)
-            sign = 1 if grows else -1
-            sums[key] = sums.get(key, Decimal(0)) + sign * row.amount
-            value, so_far = base_amount(_line(row), base), in_base.get(key, Decimal(0))
-            in_base[key] = None if value is None or so_far is None else so_far + sign * value
+            line, side = _line(row), sign(_line(row), AccountType(kind))
+            sums[key] = sums.get(key, Decimal(0)) + side * row.amount
+            value, so_far = base_amount(line, base), in_base.get(key, Decimal(0))
+            in_base[key] = None if value is None or so_far is None else so_far + side * value
     return [
         Balance(account, currency, sums[account, currency], in_base[account, currency])
         for account, currency in sorted(sums, key=str)

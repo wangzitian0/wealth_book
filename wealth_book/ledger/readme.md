@@ -12,4 +12,4 @@ an account is.
 - A line keeps its own currency and, where one is stored, its rate to the base currency.
 
 Tables: `accounts`, `journal_entries`, `journal_lines`. Import from `wealth_book.ledger`: `replace`, `accounts`,
-`entries`, `balances`, `base_amount`.
+`entries`, `journal`, `balances`, `base_amount`, `sign`.

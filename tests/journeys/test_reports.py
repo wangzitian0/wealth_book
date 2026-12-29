@@ -1,0 +1,159 @@
+"""The reports of an account in another currency: without a rate, with the fetched rates of each day, over an
+exchange, and with a stated rate. The figures are the arithmetic of the exports below."""
+
+from decimal import Decimal
+
+from household_books import booked, report
+from test_csv import upload
+
+DOLLARS = (
+    b"Dollar account of,111-222-333\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,1000.00,Closing,980.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-10,INTEREST CREDIT,10.00\n"
+    b"2026-01-20,SERVICE CHARGE,-30.00\n"
+)
+HOME = (
+    b"Home account of,444-555-666\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,510.00,Closing,500.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-20,SERVICE CHARGE,-10.00\n"
+)
+# February: money goes from the one to the other, and the bank takes 3 more than the rate of the day makes it.
+DOLLARS_IN_FEBRUARY = (
+    b"Dollar account of,111-222-333\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,980.00,Closing,1080.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-10,TRANSFER FROM OWN ACCOUNT,100.00\n"
+)
+HOME_IN_FEBRUARY = (
+    b"Home account of,444-555-666\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,500.00,Closing,347.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-10,TRANSFER TO OWN ACCOUNT,-153.00\n"
+)
+LAYOUT = {
+    "header_line": 2,
+    "date": 0,
+    "description": [1],
+    "amount": 2,
+    "positive_is": "in",
+    "account_cell": [0, 1],
+    "balances": [
+        {"kind": "opening", "cell": [1, 5], "date_cell": [1, 1]},
+        {"kind": "closing", "cell": [1, 7], "date_cell": [1, 3]},
+    ],
+}
+SAID = {
+    "INTEREST CREDIT": "INTEREST",
+    "SERVICE CHARGE": "FEES",
+    "TRANSFER FROM OWN ACCOUNT": "TRANSFER",
+    "TRANSFER TO OWN ACCOUNT": "TRANSFER",
+}
+JANUARY = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+
+
+def judges(payers: list[dict]) -> list[dict]:
+    return [{"index": payer["index"], "category": SAID[payer["text"]], "why": "as printed"} for payer in payers]
+
+
+def figures(found: dict, *names: str) -> list[Decimal]:
+    return [Decimal(found[name]) for name in names]
+
+
+def lines_of(lines: list[dict], name: str = "name") -> list[tuple]:
+    """Each line as its name, currency, amount and amount in its own currency."""
+    return sorted((line[name], line["source_currency"], *figures(line, "amount", "native_amount")) for line in lines)
+
+
+def sheet_of(app) -> dict:
+    sheet = report(app, "balance-sheet", as_of_date="2026-01-31")
+    assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0
+    return sheet
+
+
+def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
+    start, sign_in, work, model, read_files, rates
+):
+    model.judges = judges
+    model.says("Dollar account of", LAYOUT | {"currency": "USD"})
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+
+    # The provider knows no rate: the dollars are listed, in no total, and never added to the rest.
+    sheet = sheet_of(app)
+    assert sorted((line["source_currency"], *figures(line, "amount", "native_amount")) for line in sheet["assets"]) == [
+        ("SGD", 500, 500),
+        ("USD", 0, 980),
+    ]
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [500, 510, -10]
+    assert [(of["type"], of["base_currency"], of["quote_currency"]) for of in sheet["fx_warnings"]] == [
+        ("missing_fx_rate", "USD", "SGD")
+    ]
+    income = report(app, "income-statement", **JANUARY)
+    assert lines_of(income["income"]) == [("Income - Interest", "USD", 0, 10)]
+    assert lines_of(income["expenses"]) == [("Expense - Fees", "SGD", 10, 10), ("Expense - Fees", "USD", 0, 30)]
+    assert figures(income, "total_income", "total_expenses") == [0, 10]
+    assert income["fx_warnings"] == sheet["fx_warnings"]
+    flow = report(app, "cash-flow", **JANUARY)
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
+    assert lines_of(flow["operating"], "subcategory") == [
+        ("Expense - Fees", "SGD", -10, -10),
+        ("Expense - Fees", "USD", 0, -30),
+        ("Income - Interest", "USD", 0, 10),
+    ]
+    assert [(of["currency"], *figures(of, "beginning_cash", "ending_cash")) for of in flow["unconverted_cash"]] == [
+        ("USD", 1000, 980)
+    ]
+    assert (flow["proof_state"], flow["proof_reasons"]) == ("unproven", ["missing_fx_rate"])
+    assert flow["cash_bridge"]["reconciles"]
+
+    # The provider answers: the next report fetches the rates of the days, and the books follow.
+    rates.closes["USDSGD"] = {"2026-01-01": "1.3", "2026-01-10": "1.4", "2026-01-20": "1.5", "2026-01-30": "1.6"}
+    sheet = sheet_of(app)
+    assert sheet["fx_warnings"] == []
+    # Held at the rate of the day; booked at the rate of each day; earned at the mean of the four.
+    names = ("total_assets", "total_equity", "net_income", "unrealized_fx_gain_loss", "cta_adjustment")
+    assert figures(sheet, *names) == [2068, 1810, -39, 299, -2]
+    income = report(app, "income-statement", **JANUARY)
+    assert figures(income, "total_income", "total_expenses", "net_income") == [
+        Decimal("14.5"),
+        Decimal("53.5"),
+        -39,
+    ]
+    flow = report(app, "cash-flow", **JANUARY)
+    assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1810, 2068, -41]
+    assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [299, 0]
+    assert (flow["proof_state"], flow["fx_warnings"], flow["unconverted_cash"]) == ("proven", [], [])
+
+    # Under the other standard the interest earned is investing.
+    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
+    flow = report(app, "cash-flow", **JANUARY)
+    assert figures(flow["summary"], "operating_activities", "investing_activities") == [-55, 14]
+
+    # An exchange is no income and no spending, but what its two sides differ by is.
+    rates.closes["USDSGD"]["2026-02-10"] = "1.5"
+    upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
+    upload(app, "home-february.csv", HOME_IN_FEBRUARY)
+    read_files(app)
+    booked(app)
+    february = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
+    income = report(app, "income-statement", **february)
+    assert lines_of(income["income"]) == []
+    assert lines_of(income["expenses"]) == [("Expense - Exchange Differences", "SGD", 3, 3)]
+    flow = report(app, "cash-flow", **february)
+    assert flow["operating"] + flow["investing"] + flow["financing"] == []
+    # From 2068 to 1967: the dollars held lost 98 to the rate, and the exchange 3.
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [2068, 1967]
+    assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [-101, 0]
+
+    # A stated rate wins over every fetched one.
+    stated = {"currency": "USD", "day": "2026-01-15", "rate": "2"}
+    assert app.put("/exchange-rates", json=stated).status_code == 204
+    sheet = sheet_of(app)
+    assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]

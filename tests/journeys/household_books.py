@@ -7,6 +7,7 @@ each payer what the ledger says of its rows.
 import time
 import uuid
 from collections import Counter
+from datetime import date, timedelta
 from decimal import Decimal
 
 from test_csv import upload
@@ -17,10 +18,13 @@ from common.testing.household_ledger import (
     INCOME_CATEGORIES,
     INCOME_STATEMENT,
     MOVE_CATEGORIES,
+    cash,
+    expected_reports,
     in_transit,
     is_card_bill,
     load_ledger,
     render_statement,
+    report_figures,
     totals,
     truth_lines,
 )
@@ -246,6 +250,74 @@ def assert_the_books(app) -> None:
     assert waiting == sorted((r.day.isoformat(), -LEDGER.base_amount(r)) for r in LEDGER.rows if r.unanswered)
 
 
+def report(app, name: str, **params) -> dict:
+    found = app.get(f"/reports/{name}", params=params)
+    assert found.status_code == 200, found.text
+    return found.json()
+
+
+def cumulated_income(day: date) -> Decimal:
+    """Income less spending of every row up to a day. A card bill is spending."""
+    return sum(
+        (
+            LEDGER.base_amount(row)
+            for row in LEDGER.rows
+            if row.day <= day and (row.category in INCOME_CATEGORIES | EXPENSE_CATEGORIES or is_card_bill(LEDGER, row))
+        ),
+        Decimal("0"),
+    )
+
+
+def assert_the_reports(app) -> None:
+    """The three reports over the books are the ledger's, at every month end and over the whole period."""
+    accounts = {account["id"]: LEDGER.accounts[key].name for key, account in own_accounts(app).items()}
+    period = {"start_date": LEDGER.start.isoformat(), "end_date": LEDGER.end.isoformat()}
+    sheets = {day: report(app, "balance-sheet", as_of_date=day.isoformat()) for day in LEDGER.checkpoints()}
+    income, flow = report(app, "income-statement", **period), report(app, "cash-flow", **period)
+
+    found = report_figures(sheets, income, flow, accounts)
+    truth = expected_reports(LEDGER)
+    zero = Decimal("0")
+    apart = {
+        key: (found.get(key), truth.get(key))
+        for key in found.keys() | truth.keys()
+        if found.get(key, zero) != truth.get(key, zero)
+    }
+    assert not apart, apart  # (the report, the ledger)
+
+    for day, sheet in sheets.items():
+        assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, day
+        owed, held = Decimal(sheet["total_liabilities"]), Decimal(sheet["total_assets"])
+        equity, earned = Decimal(sheet["total_equity"]), Decimal(sheet["net_income"])
+        assert held == owed + equity + earned, day  # one rate on every day: nothing to translate
+        assert earned == cumulated_income(day), day
+        assert sheet["fx_warnings"] == []
+        assert {line["name"] for line in sheet["assets"] if not line["confirmed"]} == {"Unnamed account"}
+
+    # What no file says shows as such.
+    assert {line["name"] for line in income["expenses"] if not line["confirmed"]} == {"Expense - To Confirm"}
+    assert [line["subcategory"] for line in flow["operating"] if not line["confirmed"]] == ["Expense - To Confirm"]
+
+    # The cash flow starts and ends on the ledger's cash and says all that lies between, month by month too.
+    bridge = flow["cash_bridge"]
+    assert bridge["reconciles"] and Decimal(bridge["discrepancy"]) == 0
+    assert (flow["proof_state"], Decimal(bridge["opening_stock_adjustment"])) == ("proven", 0)
+    # A repayment of the card of these books is financing; a bill of a card without a statement here is spending.
+    to_card = sum(row.amount for row in LEDGER.rows if (row.account, row.category) == ("uob_card", "CARD_REPAYMENT"))
+    assert Decimal(flow["summary"]["financing_activities"]) == -to_card
+    trends = {trend["period_end"]: trend for trend in income["trends"]}
+    start = LEDGER.start
+    for day in LEDGER.checkpoints():
+        month = report(app, "cash-flow", start_date=start.isoformat(), end_date=day.isoformat())
+        assert month["cash_bridge"]["reconciles"], day
+        ends = month["summary"]["beginning_cash"], month["summary"]["ending_cash"]
+        assert tuple(map(Decimal, ends)) == (cash(LEDGER, start - timedelta(days=1)), cash(LEDGER, day)), day
+        of_month = cumulated_income(day) - cumulated_income(start - timedelta(days=1))
+        assert Decimal(trends[day.isoformat()]["net_income"]) == of_month, day
+        start = day + timedelta(days=1)
+    assert sum(Decimal(trend["total_income"]) for trend in trends.values()) == Decimal(income["total_income"])
+
+
 def books_without_ids(app) -> tuple[list, list]:
     """The books as one can compare those of two users."""
     accounts = accounts_of(app)
@@ -324,6 +396,15 @@ def assert_what_no_file_explains_is_to_confirm(app, read_files) -> None:
     assert not any(a["confirmed"] for a in accounts.values() if a["name"].startswith("Unexplained"))
     assert_balanced(entries, "base_amount")
     assert_month_ends_of_banks_are_unchanged(app)
+
+    # The reports say the same: the days without a file are named, and the difference stands to confirm.
+    sheet = report(app, "balance-sheet", as_of_date="2026-05-31")
+    assert sheet["is_balanced"]
+    assert [line["confirmed"] for line in sheet["equity"] if line["name"].startswith("Unexplained")] == [False]
+    flow = report(app, "cash-flow", start_date=LEDGER.start.isoformat(), end_date="2026-05-31")
+    bridge = flow["cash_bridge"]
+    assert bridge["reconciles"] and bridge["opening_gap_months"] == ["2026-04"], bridge
+    assert Decimal(bridge["opening_stock_adjustment"]) == Decimal("-512.40"), bridge  # cash that left, unsaid
 
 
 def card_bills(app) -> list[Decimal]:

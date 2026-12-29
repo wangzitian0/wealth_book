@@ -6,6 +6,7 @@ from wealth_book.book.books import (
     file_was_read,
     files_of_accounts,
     rebuild,
+    refresh_rates,
     resolutions,
     say,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "file_was_read",
     "files_of_accounts",
     "rebuild",
+    "refresh_rates",
     "resolutions",
     "say",
 ]
