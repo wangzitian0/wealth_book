@@ -232,6 +232,7 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     expect(page.get_by_role("heading", level=1)).to_have_text("locked.pdf")
     expect(listed).to_contain_text("This PDF is locked with a password.")
     page.get_by_role("link", name="All files").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")  # the file's own page has the same field
     password.fill("not it")
     listed.get_by_role("button", name="Open").click()
     expect(page.get_by_role("alert").filter(has_text="That password does not open this file.")).to_be_visible()
