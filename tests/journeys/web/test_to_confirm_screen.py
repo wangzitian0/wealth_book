@@ -11,8 +11,11 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     rates.closes["USDSGD"] = "2"
     work(**model.settings, **rates.settings)
     sign_up(page)
-    drop(page, FILES | {"broken.pdf": b"%PDF-1.4 and nothing more"})
     listed = page.get_by_role("list", name="Files", exact=True)
+    drop(page, {"broken.pdf": b"%PDF-1.4 and nothing more"})
+    expect(listed.get_by_text("Failed", exact=True)).to_have_count(1, timeout=120_000)
+    # The last file to end asks what the payers are, before it says that it is in the books.
+    drop(page, FILES)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="To confirm").click()
