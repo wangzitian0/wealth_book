@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
+from test_journal import account, bank_account, type_entry
 from test_reports import LAYOUT
 
 EXPORT = (
@@ -81,3 +82,31 @@ def test_a_dividend_is_split_into_the_gross_and_the_tax_withheld(start, sign_in,
     assert listed(app) == [(70, 0, 70, True)]
     for wrong in ({"tax": "0"}, {"net": "-70"}, {"currency": "XYZ"}):
         assert app.put("/dividends", json=said | wrong).status_code == 422, wrong
+
+
+@pytest.mark.uc("UC-34")
+def test_a_dividend_that_is_typed_as_a_split_and_listed_by_the_bank_counts_once(
+    start, sign_in, work, model, read_files
+):
+    a_model(model)
+    app = sign_in(start())
+    work(**model.settings)
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    upload(app, "dollars.csv", EXPORT)
+    read_files(app)
+    booked(app)
+    said = {"day": "2026-01-20", "currency": "USD", "net": "70", "tax": "30", "security": "QZX"}
+    assert app.put("/dividends", json=said).status_code == 204
+    tax = app.post("/accounts", json={"name": "Tax at source", "type": "expense", "currency": "USD"}).json()["id"]
+    cash, income = bank_account(app)["id"], account(app, "Income - Investment")["id"]
+    typed = type_entry(
+        app, "2026-01-20", "Dividend advice", (cash, "debit", "70"), (tax, "debit", "30"), (income, "credit", "100")
+    )
+    assert typed.status_code == 201, typed.text
+
+    # The typed entry stands for the row and says the tax itself: what was said of the net payment adds nothing to it.
+    income_statement = report(app, "income-statement", **PERIOD)
+    assert figures(income_statement, "total_income", "total_expenses", "net_income") == [200, 60, 140]
+    assert figures(report(app, "balance-sheet", as_of_date=PERIOD["end_date"]), "total_assets") == [2140]
+    # That word now finds no payment of its own, and is listed as such.
+    assert listed(app) == [(100, 0, 100, True), (70, 30, 100, False)]

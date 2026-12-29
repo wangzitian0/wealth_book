@@ -93,7 +93,7 @@ class TradeOut(TradeIn):
     amount: Decimal  # what a purchase cost with its fees, or what a sale brought less them
     cost: Decimal | None  # of the units that a sale took; None for a purchase, and where too few are recorded
     gain: Decimal | None
-    in_reports: bool  # a sale that a row of the books is: the reports have its gain
+    in_reports: bool  # a sale that a movement of the books is: the reports have its gain
 
 
 class OpenLots(BaseModel):

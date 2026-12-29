@@ -25,7 +25,7 @@ export function Dividends({ items, disabled, onSave, onDelete }: Props) {
                   <span className="font-medium">{of.memo ?? name}</span>
                   <span className="block text-xs text-content-muted">
                     {day(of.day)}
-                    {of.memo === null ? " · no file lists this payment" : ""}
+                    {of.memo === null ? " · the books have no such payment" : ""}
                   </span>
                 </span>
                 <span className="shrink-0 tabular-nums">{money(of.net, of.currency)} arrived</span>

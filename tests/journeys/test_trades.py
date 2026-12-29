@@ -9,6 +9,7 @@ from household_books import booked, report
 from test_csv import upload
 from test_holdings import COLUMNS
 from test_holdings import EXPORT as HOLDINGS
+from test_journal import account, bank_account, journal, type_entry
 from test_reports import LAYOUT, lines_of
 
 BANK = (
@@ -128,3 +129,45 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     wrong = {"symbol": "QZA", "side": "BUY", "day": "2026-01-05", "units": "1", "price": "1", "currency": "SGD"}
     for field, value in (("units", "0"), ("currency", "SGX"), ("side", "LEND"), ("symbol", " "), ("method", "HIFO")):
         assert app.post("/trades", json=wrong | {field: value}).status_code == 422, field
+
+
+# The money of a sale reaches the bank two days after the trade.
+LATE = (
+    b"Settlement account of,555-000-222\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4600.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,BUY QZF,-1000.00\n"
+    b"2026-03-07,SELL QZF,600.00\n"
+)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_that_is_typed_in_the_journal_and_listed_by_the_bank_counts_once(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Settlement account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "late.csv", LATE)
+    read_files(app)
+    booked(app)
+    trade(app, "QZF", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZF", "SELL", "2026-03-05", "5", "120")
+
+    def once() -> None:
+        assert sales(app) == {("QZF", "2026-03-05"): (500, 100, True)}
+        assert books(app) == (
+            {"0222": 4600, "Investments": 500},
+            [("Income - Realized Capital Gains", "SGD", 100, 100)],
+        )
+
+    once()  # the bank lists the money two days after the trade
+    cash = bank_account(app)["id"]
+    investments = account(app, "Investments")["id"]
+    typed = type_entry(app, "2026-03-05", "Sale of QZF", (cash, "debit", "600"), (investments, "credit", "600"))
+    assert typed.status_code == 201, typed.text
+    once()  # the typed entry stands for the row: the money and the gain are there once
+    assert [of["memo"] for of in journal(app)].count("SELL QZF") == 0

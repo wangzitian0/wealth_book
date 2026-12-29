@@ -2,9 +2,9 @@
 
 A statement lists the money of a trade, not the units. So the units are typed, as their own record, and no row and no
 entry of the books is changed. A purchase opens a lot at its cost, fees included. A sale takes units from the open
-lots by the method that it names, and gains what it brought, less its fees, over their cost. Where a row of the books
-is that money (day, currency and amount), the reports take the lots' cost out of the investments and have the rest as
-a realized gain.
+lots by the method that it names, and gains what it brought, less its fees, over their cost. Where a movement of
+the books is that money, of a row or typed (currency and amount, within the days in which a bank books late), the
+reports take the lots' cost out of the investments and have the rest as a realized gain.
 """
 
 from collections import defaultdict
@@ -195,15 +195,18 @@ async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
 def _proceeds(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
 ) -> dict[UUID, tuple[int, ledger.Line]]:
-    """For each sale that a row of the books is: the place of its entry, and the line that takes the money out of the
-    investments. An entry answers one sale."""
+    """For each sale that a movement of the books is: the place of its entry, and the line that takes the money out of
+    the investments. The nearest day first, within `book.NEAR` as for any two records of one movement; an entry answers
+    one sale."""
     found: dict[UUID, tuple[int, ledger.Line]] = {}
     taken: set[int] = set()
     for sale in sales:
         of = sale.trade
-        for at, entry in enumerate(entries):
-            if at in taken or entry.day != of.day:
-                continue
+        near = sorted((abs(entry.day - of.day), at) for at, entry in enumerate(entries) if at not in taken)
+        for apart, at in near:
+            if apart > book.NEAR:
+                break
+            entry = entries[at]
             line = next(
                 (
                     line
@@ -224,7 +227,7 @@ def _proceeds(
 def listed_sales(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
 ) -> set[UUID]:
-    """The sales that a row of the books is, so that the reports have their gain."""
+    """The sales that a movement of the books is, so that the reports have their gain."""
     return set(_proceeds(accounts, entries, sales))
 
 

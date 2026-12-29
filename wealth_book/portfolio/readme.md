@@ -20,8 +20,9 @@ It stores what a person says was withheld from a dividend, and the trades that a
   as bought is kept, and its cost and gain are not known.
 - A holding of a list costs what the lots that are open on the day of the list cost, where they cover the units held
   in all accounts, and its share where they are more; else what the list says.
-- A sale that a row of the books is (day, currency and amount) is split in the reports: the investments give up the
-  cost of the lots, and the rest is `Income - Realized Capital Gains`. A sale that no row is changes no report.
+- A sale that a movement of the books is, of a row or typed (currency and amount, within three days), is split in the
+  reports: the investments give up the cost of the lots, and the rest is `Income - Realized Capital Gains`. A sale that
+  no movement is changes no report.
 - The units of a holding follow from the lists alone: a typed trade does not move them.
 
 ## Dividends and withholding tax

@@ -50,7 +50,7 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
                 ) : (
                   <>
                     Cost {money(of.cost, of.currency)}, gain {signed(of.gain, of.currency)}
-                    {!of.in_reports && Number(of.gain) !== 0 && " (no file lists this money: it is in no report)"}
+                    {!of.in_reports && Number(of.gain) !== 0 && " (the books have no such money: no report has it)"}
                   </>
                 )}
               </span>

@@ -30,7 +30,7 @@ from wealth_book.book.by_hand import (
     voided,
 )
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.resolution import payer
+from wealth_book.book.resolution import NEAR, payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
 __all__ = [
@@ -38,6 +38,7 @@ __all__ = [
     "Answer",
     "Category",
     "Holder",
+    "NEAR",
     "NewLine",
     "Point",
     "Resolution",
