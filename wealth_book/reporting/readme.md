@@ -2,7 +2,8 @@
 
 Balance sheet, income statement, cash flow statement and holdings in the base currency. They add up the entries of
 the books and what `portfolio` says is held, and search for nothing: what is a transfer or one event is `book`'s word.
-They write nothing; only a package keeps what they said.
+They write nothing; only a package keeps what they said. The entries include those of the tax that a person says was
+withheld from a dividend (`portfolio`).
 
 ## The reports
 

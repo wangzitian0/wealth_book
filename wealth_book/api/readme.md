@@ -35,6 +35,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /valuations` | the values that the person typed, the newest day first, and the kinds that one can be typed of |
 | `PUT /valuations` | what a thing is worth on a day; the same thing and day typed again is corrected |
 | `DELETE /valuations/{id}` | take a typed value back |
+| `GET /dividends` | the dividends of the books, the newest first: what arrived, the tax that was said to be withheld, the gross |
+| `PUT /dividends` | the tax that was withheld from a dividend, named by the day, currency and amount of the payment |
+| `DELETE /dividends/{id}` | take that back |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |

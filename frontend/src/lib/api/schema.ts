@@ -774,6 +774,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dividends */
+        get: operations["dividends_dividends_get"];
+        /** Put Withheld */
+        put: operations["put_withheld_dividends_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dividends/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Withheld */
+        delete: operations["delete_withheld_dividends__record_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1086,6 +1121,33 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** DividendList */
+        DividendList: {
+            /** Items */
+            items: components["schemas"]["DividendOut"][];
+        };
+        /** DividendOut */
+        DividendOut: {
+            /** Id */
+            id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Net */
+            net: string;
+            /** Tax */
+            tax: string;
+            /** Gross */
+            gross: string;
+            /** Security */
+            security: string;
+            /** Memo */
+            memo: string | null;
+        };
         /** Document */
         Document: {
             /** Reporting Standard */
@@ -2242,6 +2304,25 @@ export interface components {
         Voiding: {
             /** Reason */
             reason: string;
+        };
+        /** Withheld */
+        Withheld: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Net */
+            net: number | string;
+            /** Tax */
+            tax: number | string;
+            /**
+             * Security
+             * @default
+             */
+            security: string;
         };
         /** Word */
         Word: {
@@ -3861,6 +3942,86 @@ export interface operations {
             header?: never;
             path: {
                 valuation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dividends_dividends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DividendList"];
+                };
+            };
+        };
+    };
+    put_withheld_dividends_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withheld"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_withheld_dividends__record_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
             };
             cookie?: never;
         };

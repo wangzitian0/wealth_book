@@ -41,6 +41,7 @@ async def load(user_id: UUID, until: date) -> Books:
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
         typed = await pricing.stated_valuations(db, user_id)
     accounts, entries = await ledger.journal(user_id, until=until)
+    accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
     held = await portfolio.load(user_id)
     return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
 

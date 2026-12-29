@@ -17,6 +17,7 @@ import {
   removeConversation,
   removeFile,
   removeValuation,
+  removeWithheld,
   type Said,
   unlockFile,
   upload,
@@ -45,6 +46,8 @@ export type Message = components["schemas"]["MessageOut"];
 export type Conversation = components["schemas"]["ConversationOut"];
 export type Valuations = components["schemas"]["ValuationList"];
 export type Valuation = components["schemas"]["ValuationOut"];
+export type Dividend = components["schemas"]["DividendOut"];
+export type Withheld = components["schemas"]["Withheld"];
 
 // --- who is signed in
 
@@ -305,6 +308,28 @@ export function useDeleteValuation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: removeValuation,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- dividends
+
+export function useDividends() {
+  return useQuery({ queryKey: ["reports", "dividends"], queryFn: async () => (await get("/dividends")).items });
+}
+
+export function useSaveWithheld() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (withheld: Withheld) => put("/dividends", withheld),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useDeleteWithheld() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeWithheld,
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }

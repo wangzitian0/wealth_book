@@ -91,6 +91,10 @@ export function removeValuation(id: string) {
   return send<undefined>(`/valuations/${id}`, { method: "DELETE" });
 }
 
+export function removeWithheld(id: string) {
+  return send<undefined>(`/dividends/${id}`, { method: "DELETE" });
+}
+
 export function put<Path extends PathWith<"put">>(path: Path, body: Body<paths[Path]["put"]>) {
   return send<Answer<paths[Path]["put"]>>(path, {
     method: "PUT",
