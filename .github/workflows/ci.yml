@@ -76,6 +76,11 @@ jobs:
       - name: Journeys over HTTP
         run: make journeys
 
+      - name: Say which user cases the journeys prove
+        if: ${{ !cancelled() }}
+        continue-on-error: true # it shows, it blocks nothing
+        run: uv run --locked python -m common.testing.user_cases tmp/journeys.xml >> "$GITHUB_STEP_SUMMARY"
+
       - name: Render the household statements
         run: make statements
 

@@ -55,6 +55,7 @@ def test_an_upload_is_listed_and_comes_back_as_it_was_sent(start, sign_in, state
     assert app.get(f"/files/{uuid.uuid4()}").status_code == 404
 
 
+@pytest.mark.uc("UC-09")
 def test_the_same_bytes_twice_are_a_conflict(start, sign_in, statements):
     app = sign_in(start())
     name, content = next(iter(statements.items()))

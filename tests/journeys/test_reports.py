@@ -73,6 +73,7 @@ def sheet_of(app) -> dict:
     return sheet
 
 
+@pytest.mark.uc("UC-30", "UC-42")
 def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     start, sign_in, work, model, read_files, rates
 ):

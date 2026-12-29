@@ -8,6 +8,7 @@ import time
 import uuid
 
 import httpx
+import pytest
 from conftest import PASSWORD, ROOT
 from infra2_sdk.storage import S3
 from PIL import Image
@@ -196,6 +197,7 @@ HEADERS = {
 }
 
 
+@pytest.mark.uc("UC-07")
 def test_a_worker_reads_every_line_of_each_export(start, sign_in, work, model, read_files):
     a_model_of_the_exports(model)
     app = sign_in(start())  # the server has no model: what is read, the worker reads

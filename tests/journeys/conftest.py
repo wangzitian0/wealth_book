@@ -32,6 +32,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "a long enough password"
 
 
+def pytest_collection_modifyitems(items):
+    """Put the user cases that a journey proves into its result, where `common.testing.user_cases` reads them."""
+    for item in items:
+        item.user_properties.extend(("uc", case) for mark in item.iter_markers("uc") for case in mark.args)
+
+
 def pytest_report_teststatus(report):
     """The line of a journey that ends says how long it ran, so that the log of a run shows the trend."""
     if report.when == "call" and not report.skipped:

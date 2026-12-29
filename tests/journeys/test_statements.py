@@ -12,6 +12,7 @@ from itertools import groupby
 
 import household_books as books
 import pypdfium2
+import pytest
 from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
 from test_csv import headers_of, rows_by_account, rows_of, upload
@@ -128,6 +129,7 @@ def reading_of(markers) -> dict:
     }
 
 
+@pytest.mark.uc("UC-05", "UC-06", "UC-07", "UC-13", "UC-14", "UC-15", "UC-19", "UC-27", "UC-28", "UC-42", "UC-44")
 def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, work, model, read_files, rates):
     shown: list[list[tuple[int, int]]] = []
     model.sees = reader(lambda markers: shown.append(markers) or reading_of(markers))
@@ -336,6 +338,7 @@ def scan_of(name: str) -> bytes:
     return saved(image, "PDF", resolution=144, quality=95)
 
 
+@pytest.mark.uc("UC-08")
 def test_pictures_and_scans_are_read_like_pages(start, sign_in, work, model, read_files):
     lines = [
         {"date": "2026-04-03", "description": "CORNER SHOP", "amount": "20.00", "direction": "OUT", "currency": "SGD"},
