@@ -50,6 +50,10 @@ def test_a_person_types_what_an_account_held_before_its_files(start, sign_in, wo
     assert opening(app, loan, "2026-01-01", "200").status_code == 200
     found = sheet(app, "2026-01-31")
     assert (found["Home safe"], found["Family loan"]) == (500, 200)
+    # What an account held is no money that moved.
+    flows = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")
+    assert (flows["financing"], flows["cash_bridge"]["reconciles"]) == ([], True)
+    assert Decimal(flows["summary"]["ending_cash"]) == 1870 + 196 + 500
 
     # Before the first balance that a file prints, or on the day of it: the printed one stands, and nothing is left
     # to confirm.

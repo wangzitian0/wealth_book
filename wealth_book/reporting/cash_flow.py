@@ -84,7 +84,9 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         if entry.day < start or not others:
             continue
         kinds = {books.accounts[each.account_id].type for each in others}
-        if AccountType.EQUITY in kinds and not entry.typed:  # a balance that a file states, its one other side cash
+        opening = any(books.accounts[each.account_id].nature is Nature.OPENING for each in others)
+        # A balance that a file or a person states, or that a file does not explain: its one other side is cash.
+        if opening or AccountType.EQUITY in kinds and not entry.typed:
             if entry.day == start and all(first_day[each.account_id] == start for each in cash):
                 opened += value
                 for each in cash:

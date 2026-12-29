@@ -31,7 +31,7 @@ class AccountType(StrEnum):
 
 
 class Nature(StrEnum):
-    """What an asset or a liability is. The other types have none."""
+    """What an account is, where its type does not say enough. An asset or a liability can be each but the last."""
 
     BANK = "bank"
     CARD = "card"
@@ -39,6 +39,7 @@ class Nature(StrEnum):
     OUTSIDE = "outside"  # with own accounts that have no statements here
     LOAN = "loan"
     INVESTMENT = "investment"
+    OPENING = "opening"  # of equity: the other side of a balance that is stated, not of money that moved
 
 
 class Direction(StrEnum):

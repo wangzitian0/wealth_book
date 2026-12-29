@@ -273,7 +273,7 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
     Side.IN_TRANSIT: ("Money in transit", AccountType.ASSET, Nature.IN_TRANSIT, True),
     Side.OUTSIDE: ("Own accounts outside these books", AccountType.ASSET, Nature.OUTSIDE, True),
     Side.CARD_BILL: ("Expense - Card Bills", AccountType.EXPENSE, None, True),
-    Side.OPENING: ("Opening balances", AccountType.EQUITY, None, True),
+    Side.OPENING: ("Opening balances", AccountType.EQUITY, Nature.OPENING, True),
     Side.UNEXPLAINED: ("Unexplained, no file covers these days", AccountType.EQUITY, None, False),
     Side.ON_STATEMENT: ("Unexplained on statements", AccountType.EXPENSE, None, False),
     Side.CONFIRM_INCOME: ("Income - To Confirm", AccountType.INCOME, None, False),

@@ -1556,10 +1556,10 @@ export interface components {
         };
         /**
          * Nature
-         * @description What an asset or a liability is. The other types have none.
+         * @description What an account is, where its type does not say enough. An asset or a liability can be each but the last.
          * @enum {string}
          */
-        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment" | "opening";
         /** NewAccount */
         NewAccount: {
             /** Name */
