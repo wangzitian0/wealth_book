@@ -121,6 +121,12 @@ def test_the_latest_list_of_each_account_is_what_is_held_and_a_newer_price_wins(
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert held(other, "2026-04-30") == [] and total_assets(other, "2026-04-30") == 0
+    # One who holds the same sees the printed prices: what the first user stated is not theirs.
+    upload(other, "march-1.csv", MARCH_FIRST)
+    read_files(other)
+    booked(other)
+    assert held(other, "2026-04-30") == march[:3]
+    assert total_assets(other, "2026-04-30") == Decimal("6000")
 
 
 def picture(width: int) -> bytes:
