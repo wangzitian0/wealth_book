@@ -42,12 +42,20 @@ class BalanceOut(BaseModel):
     on: date | None
 
 
+class CheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    currency: str | None
+    difference: Decimal
+
+
 class FileHeaderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     file_id: UUID
     account: str | None
     balances: list[BalanceOut]
+    checks: list[CheckOut]
 
 
 class FileHeaderList(BaseModel):

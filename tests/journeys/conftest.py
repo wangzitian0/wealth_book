@@ -8,6 +8,7 @@ another stack.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import signal
@@ -164,7 +165,7 @@ class Model:
     """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
 
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
-    string is the JSON of the reply.
+    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead.
     """
 
     def __init__(self) -> None:
@@ -172,6 +173,8 @@ class Model:
         self.replies: list[tuple[str, str]] = []
         self.holds = 0  # the number of requests that are left without an answer
         self.released = threading.Event()
+        self.pictures: list[list[bytes]] = []  # the pictures of each request that had some
+        self.sees = lambda pictures: "I cannot tell."
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -187,7 +190,17 @@ class Model:
                     model.holds -= 1
                     model.released.wait(60)
                     return
-                reply = next((reply for text, reply in model.replies if text in prompt), "I cannot tell.")
+                pictures = [
+                    base64.b64decode(part["image_url"]["url"].split(",", 1)[1])
+                    for part in ([] if isinstance(content, str) else content)
+                    if part.get("type") == "image_url"
+                ]
+                if pictures:
+                    model.pictures.append(pictures)
+                    reply = model.sees(pictures)
+                    reply = reply if isinstance(reply, str) else json.dumps(reply)
+                else:
+                    reply = next((reply for text, reply in model.replies if text in prompt), "I cannot tell.")
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("connection", "close")
@@ -205,6 +218,7 @@ class Model:
             "LLM_BASE_URL": f"http://127.0.0.1:{self.server.server_address[1]}/v1",
             "LLM_API_KEY": "stand-in-key",
             "LLM_SMALL_MODEL": "glm-5.3-flash",
+            "LLM_MULTIMODAL_MODEL": "glm-5.3v-flash",
         }
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

@@ -13,7 +13,7 @@ Import from `wealth_book.llm`:
 | `image_part`, `file_part` | a picture or a file as part of a message |
 | `ModelCallFailed`, `ModelFailureKind` | the one error of a call: `kind`, `summary`, `retryable` |
 | `bad_reply` | that error, for a reply that the caller cannot use |
-| `json_objects` | every whole JSON object of a reply |
+| `json_objects` | every whole JSON object of a reply; a number with a fraction is a `Decimal` |
 | `clean_user_text` | text of a person or of a file, safe to put in a prompt as data |
 | `token_meter` | the tokens of the `complete` calls inside a block |
 | `load_model_client` | at process start; `False` means AI is off |

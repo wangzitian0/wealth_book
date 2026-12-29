@@ -1,5 +1,6 @@
 """What was read from a file: readings, source rows and printed balances. They are added, never edited."""
 
+import asyncio
 import logging
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
@@ -11,8 +12,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.extraction.csv_table import PROMPT_VERSION, Table, read_csv
-from wealth_book.extraction.files import File, Stage, set_stage
+from wealth_book.extraction import csv_table, statement
+from wealth_book.extraction.files import File, Stage, content_type_of, set_stage
+from wealth_book.extraction.pages import pictures_of
+from wealth_book.extraction.table import Table, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config
@@ -23,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 _AMOUNT = Numeric(19, 4)
 _UNEXPECTED = "Reading this file stopped on an unexpected error."
-_NO_MODEL = "A CSV file needs an AI model to be read, and none is set up."
+_NO_MODEL = "This file needs an AI model to be read, and none is set up."
 _MODEL_FAILURES = {
     ModelFailureKind.RATE_LIMIT: "was too busy",
     ModelFailureKind.TIMEOUT: "took too long",
@@ -90,21 +93,40 @@ class BalanceState:
 
 
 @dataclass(frozen=True)
+class Check:
+    """Whether the rows of one currency lead from the printed opening balance to the printed closing one."""
+
+    currency: str | None
+    difference: Decimal  # closing - (opening + money in - money out): zero when the file adds up
+
+
+@dataclass(frozen=True)
 class FileHeader:
-    """What a file says above and beside its rows."""
+    """What a file says above and beside its rows, and whether that adds up."""
 
     file_id: UUID
     account: str | None
     balances: list[BalanceState]
+    checks: list[Check]
 
 
-async def _save(db: AsyncSession, file: File, table: Table) -> None:
+async def _table_of(file: File) -> tuple[Table, str, str]:
+    """What the file says, with the model and the prompt that read it."""
+    content = await store.get(file.stored_key)
+    content_type = content_type_of(file.name)
+    if content_type == "text/csv":
+        return await csv_table.read_csv(content), config().llm_small_model, csv_table.PROMPT_VERSION
+    pictures = await asyncio.to_thread(pictures_of, content, content_type)  # drawing a page takes long
+    return await statement.read_statement(pictures), config().llm_multimodal_model, statement.PROMPT_VERSION
+
+
+async def _save(db: AsyncSession, file: File, table: Table, model: str, prompt_version: str) -> None:
     reading = Reading(
         id=uuid4(),
         user_id=file.user_id,
         file_id=file.id,
-        model=config().llm_small_model,
-        prompt_version=PROMPT_VERSION,
+        model=model,
+        prompt_version=prompt_version,
         account=table.account,
     )
     db.add(reading)
@@ -119,13 +141,13 @@ async def read(file_id: UUID) -> Stage:
         file = await set_stage(db, file_id, Stage.READING)
     reason = None
     try:
-        table = await read_csv(await store.get(file.stored_key))
+        table, model, prompt_version = await _table_of(file)
         async with session() as db:
-            await _save(db, file, table)
+            await _save(db, file, table, model, prompt_version)
             await set_stage(db, file_id, Stage.READ)
     except ModelCallFailed as error:
         how = _MODEL_FAILURES.get(error.kind, "failed")
-        reason = _NO_MODEL if error.kind is ModelFailureKind.NOT_CONFIGURED else f"The AI model for CSV files {how}."
+        reason = _NO_MODEL if error.kind is ModelFailureKind.NOT_CONFIGURED else f"The AI model {how}."
     except AppError as error:
         reason = str(error)
     except Exception:
@@ -179,6 +201,17 @@ async def rows(user_id: UUID, *, limit: int, offset: int) -> list[RowState]:
         ]
 
 
+def _checks(rows: list, balances: list[BalanceState]) -> list[Check]:
+    """One check for each currency of which both ends are printed."""
+    checks = []
+    for currency in dict.fromkeys(balance.currency for balance in balances):
+        ends = {balance.kind: balance.amount for balance in balances if balance.currency == currency}
+        if "opening" in ends and "closing" in ends:
+            own = (row for row in rows if row.currency == currency)
+            checks.append(Check(currency, ends["closing"] - ends["opening"] - moved(own)))
+    return checks
+
+
 async def headers(user_id: UUID) -> list[FileHeader]:
     """The header of each file that was read, in the order of upload."""
     async with session() as db:
@@ -188,14 +221,24 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             .where(Reading.id.in_(_latest_readings(user_id)))
             .order_by(File.created_at, File.id)
         )
-        found = {reading.id: FileHeader(reading.file_id, reading.account, []) for reading in readings}
-        balances = await db.scalars(
+        found = {reading.id: reading for reading in readings}
+        balances: dict[UUID, list[BalanceState]] = {reading_id: [] for reading_id in found}
+        for balance in await db.scalars(
             select(PrintedBalance)
             .where(PrintedBalance.reading_id.in_(found))
-            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.amount)
-        )
-        for balance in balances:
-            found[balance.reading_id].balances.append(
+            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
+        ):
+            balances[balance.reading_id].append(
                 BalanceState(balance.kind, balance.amount, balance.currency, balance.on)
             )
-    return list(found.values())
+        rows: dict[UUID, list] = {reading_id: [] for reading_id in found}
+        for row in await db.execute(
+            select(SourceRow.reading_id, SourceRow.currency, SourceRow.direction, SourceRow.amount).where(
+                SourceRow.reading_id.in_(found)
+            )
+        ):
+            rows[row.reading_id].append(row)
+    return [
+        FileHeader(reading.file_id, reading.account, balances[key], _checks(rows[key], balances[key]))
+        for key, reading in found.items()
+    ]

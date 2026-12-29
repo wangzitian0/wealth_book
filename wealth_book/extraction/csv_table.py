@@ -2,14 +2,13 @@
 
 import csv
 import io
-from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 
 from pydantic import BaseModel, NonNegativeInt, ValidationError
 
 from wealth_book import llm
 from wealth_book.extraction.cells import account_in, amount_in, amount_of, currency_of, date_of
+from wealth_book.extraction.table import Balance, Row, Table
 from wealth_book.platform.errors import Invalid
 
 PROMPT_VERSION = "extraction.csv_mapping.v1"
@@ -81,33 +80,6 @@ class _Layout(BaseModel):
     account_column: Column = None
     account_cell: Cell | None = None
     balances: list[_Balance] | None = None
-
-
-@dataclass(frozen=True)
-class Row:
-    position: int  # the line of the file, from 1
-    date: date | None
-    direction: str | None  # "in" or "out"
-    amount: Decimal | None
-    currency: str | None
-    text: str
-    balance_after: Decimal | None
-    cells: list[str]
-
-
-@dataclass(frozen=True)
-class Balance:
-    kind: str
-    amount: Decimal
-    currency: str | None
-    on: date | None
-
-
-@dataclass(frozen=True)
-class Table:
-    account: str | None
-    rows: list[Row]
-    balances: list[Balance]
 
 
 def _text(content: bytes) -> str:
