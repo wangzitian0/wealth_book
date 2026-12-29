@@ -70,7 +70,9 @@ CATEGORIES: dict[Category, Definition] = {
     Category.GRANTS: _income("donations, grants and sponsorship received", "Grants and Donations"),
     Category.INTEREST: _income("interest earned on deposits or on money lent", "Interest"),
     Category.INVESTMENT_INCOME: _income("dividends, fund distributions and coupons", "Investment"),
-    Category.REFUND: _income("money back for an earlier expense, a reimbursement, tax paid in excess", "Refunds"),
+    Category.REFUND: _income(
+        "money back that no money-out category of the list describes: a reimbursement, tax paid in excess", "Refunds"
+    ),
     Category.OTHER_INCOME: _income("income that is stated and that no other category describes", "Other"),
     Category.DINING: _expense("restaurants, cafes, food stalls, food delivery", "Dining"),
     Category.GROCERIES: _expense("food and household supplies to use at home", "Groceries"),
@@ -125,6 +127,6 @@ OWN_MOVE = frozenset({Category.TRANSFER, Category.CARD_REPAYMENT})
 
 
 def fits(category: Category, money_in: bool) -> bool:
-    """Income needs money in, spending needs money out. Everything else goes either way."""
-    side = CATEGORIES[category].type
-    return side not in (AccountType.INCOME, AccountType.EXPENSE) or (side is AccountType.INCOME) == money_in
+    """Income needs money in. Spending is money out; money in with a spending category is money given back, and lowers
+    that spending. Everything else goes either way."""
+    return money_in or CATEGORIES[category].type is not AccountType.INCOME

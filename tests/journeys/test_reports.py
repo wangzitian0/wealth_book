@@ -411,3 +411,75 @@ def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, 
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], *totals) == [3500, -4877, 18920, 17543]
     assert flow["cash_bridge"]["reconciles"]
+
+
+# A month on a card that the bank pays: a pair of shoes goes back to the shop and a grocer gives a credit that the
+# model calls a refund. The bank pays the card the same amount as the shoes' refund, on the same day.
+CARD_MONTH = (
+    b"Card account of,4000-0000-0000-1207\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,0.00,Closing,-110.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,STRIDEWELL SHOES,-210.00\n"
+    b"2026-01-08,GREENLEAF MARKET,-40.00\n"
+    b"2026-01-09,GREENLEAF CREDIT NOTE,10.00\n"
+    b"2026-01-26,STRIDEWELL SHOES REFUND,65.00\n"
+    b"2026-01-26,PAYMENT RECEIVED - THANK YOU,65.00\n"
+)
+PAYING_BANK = (
+    b"Paying account of,222-333-444\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,1000.00,Closing,935.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-26,STRIDEWELL CARD PAYMENT,-65.00\n"
+)
+CARD_SAID = {
+    "STRIDEWELL SHOES": "SHOPPING",
+    "STRIDEWELL SHOES REFUND": "SHOPPING",
+    "GREENLEAF MARKET": "GROCERIES",
+    "GREENLEAF CREDIT NOTE": "REFUND",
+    "PAYMENT RECEIVED - THANK YOU": "CARD_REPAYMENT",
+    "STRIDEWELL CARD PAYMENT": "CARD_REPAYMENT",
+}
+
+
+@pytest.mark.uc("UC-29", "UC-42")
+def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": CARD_SAID[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Card account of", LAYOUT | {"currency": "SGD", "card": True})
+    model.says("Paying account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "card.csv", CARD_MONTH)
+    upload(app, "bank.csv", PAYING_BANK)
+    read_files(app)
+    booked(app)
+
+    def spent() -> tuple[list[tuple], list[tuple]]:
+        income = report(app, "income-statement", **JANUARY)
+        return lines_of(income["income"]), lines_of(income["expenses"])
+
+    # The shoes cost what did not come back. What the model calls a refund alone is income.
+    assert spent() == (
+        [("Income - Refunds", "SGD", 10, 10)],
+        [("Expense - Groceries", "SGD", 40, 40), ("Expense - Shopping", "SGD", 145, 145)],
+    )
+    # A person says that the credit was for groceries: it is no income then.
+    refund = next(of for of in app.get("/payers").json()["items"] if of["name"] == "GREENLEAF CREDIT NOTE")
+    word = {"row_id": refund["row_id"], "category": "GROCERIES"}
+    assert app.put("/judgements", json={"items": [word]}).status_code == 204
+    assert spent() == ([], [("Expense - Groceries", "SGD", 30, 30), ("Expense - Shopping", "SGD", 145, 145)])
+
+    # The payment left the bank and reached the card: neither spending nor money on its way, and the refund of the
+    # same amount is not taken for it.
+    sheet = sheet_of(app)
+    assert {of["name"]: Decimal(of["amount"]) for of in sheet["assets"] + sheet["liabilities"]} == {
+        "3444": 935,
+        "1207": 110,
+    }
+    assert figures(sheet, "total_assets", "total_liabilities", "net_income") == [935, 110, -175]
+    flow = report(app, "cash-flow", **JANUARY)
+    assert activities(flow)["financing"] == [("1207", -65)]  # by the other side: the card
+    assert flow["operating"] == flow["investing"] == []
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1000, 935]
+    assert flow["cash_bridge"]["reconciles"]
