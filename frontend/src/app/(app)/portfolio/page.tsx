@@ -22,6 +22,7 @@ import {
   useSaveWithheld,
   useTrades,
 } from "@/lib/api/queries";
+import { day } from "@/lib/format";
 import { iso } from "@/lib/period";
 
 export default function PortfolioPage() {
@@ -49,6 +50,12 @@ export default function PortfolioPage() {
     removeTrade.error ??
     save.error ??
     remove.error;
+
+  function confirmTradeDelete(trade: { id: string; symbol: string; day: string }) {
+    const of = `${trade.symbol} of ${day(trade.day)}`;
+    if (window.confirm(`Delete the trade of ${of}? The lots and the gains are worked out again without it.`))
+      removeTrade.mutate(trade.id);
+  }
   return (
     <div className="space-y-4">
       <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
@@ -94,7 +101,7 @@ export default function PortfolioPage() {
           accounts={accounts.data ?? []}
           disabled={addTrade.isPending || removeTrade.isPending}
           onSave={(trade, saved) => addTrade.mutate(trade, { onSuccess: saved })}
-          onDelete={(id) => removeTrade.mutate(id)}
+          onDelete={confirmTradeDelete}
         />
       ) : (
         !error && <Loading label="Loading the trades" />

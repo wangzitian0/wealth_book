@@ -5,7 +5,7 @@ interface Props {
   items: Valuations["items"];
   kinds: Valuations["kinds"];
   disabled: boolean;
-  onDelete: (id: string) => void;
+  onDelete: (value: Valuations["items"][number]) => void;
 }
 
 /** Every value that was typed, the newest day first. */
@@ -28,7 +28,7 @@ export function ValueList({ items, kinds, disabled, onDelete }: Props) {
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onDelete(of.id)}
+              onClick={() => onDelete(of)}
               aria-label={`Delete ${of.name} of ${day(of.day)}`}
               className="text-status-error hover:underline"
             >

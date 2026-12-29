@@ -10,7 +10,7 @@ interface Props {
   accounts: Account[];
   disabled: boolean;
   onSave: (trade: NewTrade, saved: () => void) => void;
-  onDelete: (id: string) => void;
+  onDelete: (trade: TradeList["items"][number]) => void;
 }
 
 const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
@@ -83,7 +83,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => onDelete(of.id)}
+                onClick={() => onDelete(of)}
                 aria-label={`Delete the trade of ${of.symbol} of ${day(of.day)}`}
                 className="text-status-error hover:underline"
               >

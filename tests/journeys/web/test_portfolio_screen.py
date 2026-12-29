@@ -129,7 +129,15 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     assert_no_sideways_scroll(page)
     page.set_viewport_size(wide)
 
-    trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026").click()
+    # A trade is deleted only when the person confirms it.
+    delete = trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026")
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    delete.click()
+    assert asked == ["Delete the trade of QZX of Mar 5, 2026? The lots and the gains are worked out again without it."]
+    expect(typed).to_have_count(3)
+    page.once("dialog", lambda dialog: dialog.accept())
+    delete.click()
     expect(typed).to_have_count(2)
     expect(lots).to_contain_text("QZX · 20 units")
 

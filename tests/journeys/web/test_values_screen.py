@@ -56,5 +56,13 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     assert_no_sideways_scroll(page)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
-    page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026").click()
+    # A value is deleted only when the person confirms it.
+    delete = page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026")
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    delete.click()
+    assert asked == ["Delete Orchard grant of Feb 1, 2026? It leaves your books and reports."]
+    expect(listed).to_have_count(4)
+    page.once("dialog", lambda dialog: dialog.accept())
+    delete.click()
     expect(listed).to_have_count(3)
