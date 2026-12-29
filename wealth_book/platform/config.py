@@ -3,7 +3,7 @@
 from functools import lru_cache
 
 from infra2_sdk.config import EnvironmentManifest, EnvironmentTier, assert_env, resolve_tier
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL = {EnvironmentTier.LOCAL_DEV, EnvironmentTier.LOCAL_TEST, EnvironmentTier.GITHUB_CI}
@@ -23,6 +23,13 @@ class Config(BaseSettings):
     secret_key: SecretStr
     registration_open: bool = False  # True lets more accounts register after the first.
     trust_proxy: bool = False  # True reads the client address from the CDN's CF-Connecting-IP header.
+    # The one model provider. Unset, the app runs with AI off; no default names a provider.
+    llm_provider: str = ""
+    llm_base_url: str = ""
+    llm_api_key: SecretStr = Field(SecretStr(""), json_schema_extra={"empty_ok": True})
+    llm_large_model: str = ""
+    llm_small_model: str = ""
+    llm_multimodal_model: str = ""
 
     @property
     def local(self) -> bool:

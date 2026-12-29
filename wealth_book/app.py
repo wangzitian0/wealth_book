@@ -5,6 +5,7 @@ import logging
 from fastapi import FastAPI
 from infra2_sdk.service import init_service, serve
 
+from wealth_book import llm
 from wealth_book.api import errors, routers
 from wealth_book.platform import database, files
 from wealth_book.platform.config import config, manifest
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
         manifest=manifest(),
         log_level=logging.INFO,
     )
+    llm.load_model_client()  # here, so that no request waits for the import of the provider client
     errors.install(app)
     for router in routers:
         app.include_router(router)

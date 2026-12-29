@@ -5,7 +5,8 @@ The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS
 
 **Status:** a person can register, sign in and upload a statement file, and the file is kept. Nothing reads it yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
-[`extraction`](wealth_book/extraction/readme.md) and [`api`](wealth_book/api/readme.md).
+[`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md) and
+[`api`](wealth_book/api/readme.md).
 
 ## Run it
 

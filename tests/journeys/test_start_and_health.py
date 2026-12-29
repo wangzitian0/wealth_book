@@ -48,3 +48,18 @@ def test_an_upload_with_the_store_down_records_nothing(start, sign_in):
     refused = app.post("/files", files={"file": ("statement.csv", b"date,amount\n")})
     assert (refused.status_code, refused.json()["error_id"]) == (503, "service_unavailable")
     assert app.get("/files").json() == {"items": []}
+
+
+# No model answers on port 1: the start loads the client and calls nothing.
+_PROVIDER = {"LLM_PROVIDER": "zai", "LLM_BASE_URL": "http://127.0.0.1:1/v1", "LLM_SMALL_MODEL": "glm-5.3-flash"}
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{}, {"LLM_API_KEY": "   "}, {"LLM_API_KEY": "not-a-key"}, {**_PROVIDER, "LLM_API_KEY": "not-a-key"}],
+    ids=["no-key", "blank-key", "no-provider", "all-set"],
+)
+def test_the_app_starts_and_keeps_an_upload_with_or_without_a_model(start, sign_in, settings):
+    app = sign_in(start(**settings))
+    assert app.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).status_code == 201
+    assert [item["stage"] for item in app.get("/files").json()["items"]] == ["uploaded"]
