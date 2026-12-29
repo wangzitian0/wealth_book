@@ -75,9 +75,12 @@ def test_a_person_makes_names_and_sorts_accounts(start, sign_in, work, model, re
     )
     for kept in (jar, bank, account(app, "Income - Salary")["id"]):
         assert app.delete(f"/accounts/{kept}").status_code == 409, kept
+    money = make(app, "Money", "asset")
+    assert change(app, group, parent_id=money).status_code == 204
     assert app.delete(f"/accounts/{group}").status_code == 204
     found = accounts(app)
-    assert "Savings" not in found and (found["2333"]["parent_id"], found["Rainy day jar"]["parent_id"]) == (None, None)
+    moved_up = (found["2333"]["parent_id"], found["Rainy day jar"]["parent_id"])
+    assert "Savings" not in found and moved_up == (money, money)
     (entry,) = [of for of in journal(app) if of["typed"]]
     assert app.post(f"/journal-entries/{entry['id']}/void", json={"reason": "No jar"}).status_code == 204
     assert app.delete(f"/accounts/{jar}").status_code == 204
