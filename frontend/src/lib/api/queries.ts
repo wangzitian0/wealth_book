@@ -3,6 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import type { Target } from "@/components/reports/lines";
+
 import { get, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
 import type { components } from "./schema";
 
@@ -10,6 +12,8 @@ export type FileState = components["schemas"]["FileOut"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
+export type Overview = components["schemas"]["Overview"];
+export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
 export type Category = components["schemas"]["CategoryOut"];
@@ -180,9 +184,26 @@ export function useSay() {
   });
 }
 
-// --- reports. Without a day, the server takes today and the start of that year.
+// --- reports. They are asked once their days are known.
 
-export function useBalanceSheet(asOf?: string) {
+/** The first day of the books up to a day: where the period `All` starts. */
+export function useFirstDay(asOf: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["reports", "coverage", asOf],
+    queryFn: () => get("/reports/coverage", { as_of_date: asOf }),
+    enabled,
+  });
+}
+
+export function useOverview(start: string, end: string) {
+  return useQuery({
+    queryKey: ["reports", "overview", start, end],
+    queryFn: () => get("/reports/overview", { start_date: start, end_date: end }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useBalanceSheet(asOf: string) {
   return useQuery({
     queryKey: ["reports", "balance-sheet", asOf],
     queryFn: () => get("/reports/balance-sheet", { as_of_date: asOf }),
@@ -190,26 +211,35 @@ export function useBalanceSheet(asOf?: string) {
   });
 }
 
-export function useIncomeStatement(from?: string, to?: string) {
+export function useIncomeStatement(start: string, end: string) {
   return useQuery({
-    queryKey: ["reports", "income-statement", from, to],
-    queryFn: () => get("/reports/income-statement", { start_date: from, end_date: to }),
+    queryKey: ["reports", "income-statement", start, end],
+    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useCashFlow(from?: string, to?: string) {
+export function useCashFlow(start: string, end: string) {
   return useQuery({
-    queryKey: ["reports", "cash-flow", from, to],
-    queryFn: () => get("/reports/cash-flow", { start_date: from, end_date: to }),
+    queryKey: ["reports", "cash-flow", start, end],
+    queryFn: () => get("/reports/cash-flow", { start_date: start, end_date: end }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useHoldings(asOf?: string) {
+export function useHoldings(asOf: string) {
   return useQuery({
     queryKey: ["reports", "holdings", asOf],
     queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The entries behind a line of a report, while one is chosen. */
+export function useBehind(target?: Target) {
+  return useQuery({
+    queryKey: ["reports", "behind", target?.path, target?.query],
+    queryFn: () => get(target!.path, target!.query),
+    enabled: target !== undefined,
   });
 }

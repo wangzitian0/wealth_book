@@ -73,7 +73,7 @@ nobody has judged is not listed while a file of the user is still on its way int
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`,
+`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
 `not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

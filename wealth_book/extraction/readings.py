@@ -125,6 +125,15 @@ class RowState:
 
 
 @dataclass(frozen=True)
+class Source:
+    """Where an entry of the books is from: a file, and the row of it unless the file only prints a balance."""
+
+    file_id: UUID
+    file_name: str
+    row: RowState | None
+
+
+@dataclass(frozen=True)
 class BalanceState:
     kind: str
     amount: Decimal
@@ -249,6 +258,22 @@ def _latest_readings(user_id: UUID):
     )
 
 
+def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
+    return RowState(
+        id=row.id,
+        file_id=file_id,
+        account_id=row.account_id,
+        position=row.position,
+        date=row.date,
+        direction=row.direction,
+        amount=row.amount,
+        currency=row.currency or said_currency,
+        text=row.text,
+        balance_after=row.balance_after,
+        cells=row.cells,
+    )
+
+
 async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowState]:
     """The source rows of a user: file by file in the order of upload, and line by line."""
     query = (
@@ -261,22 +286,34 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowStat
         .offset(offset)
     )
     async with session() as db:
-        return [
-            RowState(
-                id=row.id,
-                file_id=file_id,
-                account_id=row.account_id,
-                position=row.position,
-                date=row.date,
-                direction=row.direction,
-                amount=row.amount,
-                currency=row.currency or said,
-                text=row.text,
-                balance_after=row.balance_after,
-                cells=row.cells,
-            )
-            for row, file_id, said in await db.execute(query)
-        ]
+        return [_row(row, file_id, said) for row, file_id, said in await db.execute(query)]
+
+
+async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
+    """Where each of these is from. An id is that of a source row, of the account of a reading for a balance, or of a
+    file for what it lists as held.
+
+    A reading that a newer one has replaced is found too: the books hold it until they are worked out anew.
+    """
+    of_rows = (
+        select(SourceRow, File.id, File.name, File.said_currency)
+        .join(Reading, Reading.id == SourceRow.reading_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.user_id == user_id, LIVE, SourceRow.id.in_(ids))
+    )
+    of_balances = (
+        select(ReadingAccount.id, File.id, File.name)
+        .join(Reading, Reading.id == ReadingAccount.reading_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.user_id == user_id, LIVE, ReadingAccount.id.in_(ids))
+    )
+    of_files = select(File.id, File.id, File.name).where(File.user_id == user_id, File.id.in_(ids))
+    async with session() as db:
+        found = {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_files)}
+        found |= {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_balances)}
+        for row, file_id, name, said in await db.execute(of_rows):
+            found[row.id] = Source(file_id, name, _row(row, file_id, said))
+    return found
 
 
 def _checks(rows: list, balances: list[BalanceState]) -> list[Check]:

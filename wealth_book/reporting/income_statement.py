@@ -27,7 +27,7 @@ def income_statement(books: Books, start: date, end: date) -> dict:
             amount, no_mean = average(books, of.native, currency, start, end)
             if no_mean:
                 stood_in.add(currency)
-        lines[account.type].append({**line(account, currency, amount, of.native), "category": of.category})
+        lines[account.type].append({**line(account, currency, amount, of), "category": of.category})
 
     trends = []
     for year, month in sorted({(entry.day.year, entry.day.month) for entry in held}):

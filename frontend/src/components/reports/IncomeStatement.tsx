@@ -1,11 +1,13 @@
 import type { IncomeStatement as Report } from "@/lib/api/queries";
 import { day, figure, money, month } from "@/lib/format";
 
+import { incomeLine, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
-export function IncomeStatement({ report }: { report: Report }) {
+export function IncomeStatement({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
-  const rows = (lines: Report["income"]) => lines.map((line) => accountRow(line, currency, fx_warnings));
+  const rows = (lines: Report["income"]) =>
+    lines.map((line) => ({ ...accountRow(line, currency, fx_warnings), onOpen: () => onOpen(incomeLine(line, report)) }));
   return (
     <div className="space-y-4">
       <p className="text-sm text-content-muted">

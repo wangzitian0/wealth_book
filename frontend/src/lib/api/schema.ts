@@ -387,6 +387,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage */
+        get: operations["coverage_reports_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_reports_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -421,6 +455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/balance-sheet/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balance Sheet Entries */
+        get: operations["balance_sheet_entries_reports_balance_sheet_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/income-statement": {
         parameters: {
             query?: never;
@@ -438,6 +489,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/income-statement/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Income Statement Entries */
+        get: operations["income_statement_entries_reports_income_statement_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/cash-flow": {
         parameters: {
             query?: never;
@@ -447,6 +515,23 @@ export interface paths {
         };
         /** Cash Flow */
         get: operations["cash_flow_reports_cash_flow_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/cash-flow/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Flow Entries */
+        get: operations["cash_flow_entries_reports_cash_flow_entries_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -518,6 +603,8 @@ export interface components {
             total_liabilities: string;
             /** Total Equity */
             total_equity: string;
+            /** Net Assets */
+            net_assets: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */
@@ -534,6 +621,15 @@ export interface components {
             equation_delta: string;
             /** Is Balanced */
             is_balanced: boolean;
+        };
+        /** Behind */
+        Behind: {
+            /** Currency */
+            currency: string;
+            /** Total */
+            total: string;
+            /** Items */
+            items: components["schemas"]["EntryBehind"][];
         };
         /** Body_upload_files_post */
         Body_upload_files_post: {
@@ -681,6 +777,11 @@ export interface components {
             /** Difference */
             difference: string;
         };
+        /** Coverage */
+        Coverage: {
+            /** First Day */
+            first_day: string | null;
+        };
         /** Credentials */
         Credentials: {
             /** Email */
@@ -693,6 +794,22 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** EntryBehind */
+        EntryBehind: {
+            /** Entry Id */
+            entry_id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+        };
         /** EntryList */
         EntryList: {
             /** Items */
@@ -917,6 +1034,11 @@ export interface components {
             source_currency: string;
             /** Native Amount */
             native_amount: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
             /** Category */
             category: string | null;
         };
@@ -1000,6 +1122,18 @@ export interface components {
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        /** Overview */
+        Overview: {
+            balance_sheet: components["schemas"]["BalanceSheet"];
+            income_statement: components["schemas"]["IncomeStatement"];
+            cash_flow: components["schemas"]["CashFlow"];
+            /** Change Since */
+            change_since: string | null;
+            /** Change In Net Assets */
+            change_in_net_assets: string | null;
+            /** Savings Rate */
+            savings_rate: string | null;
+        };
         /** Password */
         Password: {
             /**
@@ -1106,6 +1240,11 @@ export interface components {
             source_currency: string;
             /** Native Amount */
             native_amount: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -1163,6 +1302,17 @@ export interface components {
             reporting_standard?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
+        };
+        /** Source */
+        Source: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            row: components["schemas"]["SourceRowOut"] | null;
         };
         /** SourceRowList */
         SourceRowList: {
@@ -2030,6 +2180,69 @@ export interface operations {
             };
         };
     };
+    coverage_reports_coverage_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coverage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_reports_overview_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     balance_sheet_reports_balance_sheet_get: {
         parameters: {
             query?: {
@@ -2092,6 +2305,40 @@ export interface operations {
             };
         };
     };
+    balance_sheet_entries_reports_balance_sheet_entries_get: {
+        parameters: {
+            query: {
+                account_id: string;
+                currency: string;
+                holdings?: boolean;
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     income_statement_reports_income_statement_get: {
         parameters: {
             query?: {
@@ -2124,6 +2371,40 @@ export interface operations {
             };
         };
     };
+    income_statement_entries_reports_income_statement_entries_get: {
+        parameters: {
+            query: {
+                account_id: string;
+                currency: string;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cash_flow_reports_cash_flow_get: {
         parameters: {
             query?: {
@@ -2143,6 +2424,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashFlow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cash_flow_entries_reports_cash_flow_entries_get: {
+        parameters: {
+            query: {
+                line_id: string;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
                 };
             };
             /** @description Validation Error */

@@ -1,8 +1,8 @@
 // Money stays the decimal string of the server up to here. `Intl` formats the string itself, without a float.
 
-function parts(amount: string, currency: string) {
+function parts(amount: string, currency: string, signDisplay: "negative" | "exceptZero" = "negative") {
   // By its code, not its symbol: `$` reads as more than one currency.
-  const options = { style: "currency", currency, currencyDisplay: "code", signDisplay: "negative" } as const;
+  const options = { style: "currency", currency, currencyDisplay: "code", signDisplay } as const;
   return new Intl.NumberFormat("en-US", options).formatToParts(amount as Intl.StringNumericLiteral);
 }
 
@@ -10,6 +10,19 @@ export function money(amount: string, currency: string): string {
   return parts(amount, currency)
     .map((part) => part.value)
     .join("");
+}
+
+/** A change: with its sign, up as well as down. */
+export function signed(amount: string, currency: string): string {
+  return parts(amount, currency, "exceptZero")
+    .map((part) => part.value)
+    .join("");
+}
+
+/** A share that the server gives in percent. */
+export function percent(value: string): string {
+  const options = { maximumFractionDigits: 0 } as const;
+  return `${new Intl.NumberFormat("en-US", options).format(value as Intl.StringNumericLiteral)}%`;
 }
 
 /** The amount alone, where the currency is said beside it: a table has no room to repeat it. */

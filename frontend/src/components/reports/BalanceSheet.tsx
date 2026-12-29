@@ -1,11 +1,16 @@
 import type { BalanceSheet as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
+import { balanceLine, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
-export function BalanceSheet({ report }: { report: Report }) {
+export function BalanceSheet({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
-  const rows = (lines: Report["assets"]) => lines.map((line) => accountRow(line, currency, fx_warnings));
+  const rows = (lines: Report["assets"]) =>
+    lines.map((line) => ({
+      ...accountRow(line, currency, fx_warnings),
+      onOpen: () => onOpen(balanceLine(line, report.as_of_date)),
+    }));
   return (
     <div className="space-y-4">
       <p className="flex flex-wrap items-center gap-2 text-sm text-content-muted">

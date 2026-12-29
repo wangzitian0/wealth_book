@@ -3,6 +3,9 @@
 import uuid
 
 import pytest
+from household_books import booked, report
+from test_csv import upload
+from test_reports import HOME, LAYOUT, SAID
 
 
 @pytest.mark.uc("UC-01")
@@ -38,3 +41,39 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
 
     # The same bytes are one file per user, not one in the whole app.
     assert other.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).status_code == 201
+
+
+@pytest.mark.uc("UC-01")
+def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [{"index": of["index"], "category": SAID[of["text"]], "why": "x"} for of in payers]
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    owner = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    upload(owner, "home.csv", HOME)
+    read_files(owner)
+    booked(owner)
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+
+    # The routes that take an id of a line of a report.
+    days = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    sheet = report(owner, "balance-sheet", as_of_date=days["end_date"])
+    fees = report(owner, "income-statement", **days)["expenses"][0]
+    paid = report(owner, "cash-flow", **days)["operating"][0]
+    for name, params in (
+        ("balance-sheet", {"as_of_date": days["end_date"], "account_id": sheet["assets"][0]["account_id"]}),
+        ("income-statement", {**days, "account_id": fees["account_id"]}),
+        ("cash-flow", {**days, "line_id": paid["line_id"]}),
+    ):
+        path = f"/reports/{name}/entries"
+        assert owner.get(path, params={"currency": "SGD", **params}).json()["items"], path
+        theirs = other.get(path, params={"currency": "SGD", **params})
+        nobodys = other.get(path, params={"currency": "SGD", **params, "account_id": uuid.uuid4(), "line_id": "x"})
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert other.get("/reports/coverage", params={"as_of_date": days["end_date"]}).json() == {"first_day": None}
+    # The overview takes no id: the other one reads empty statements where the owner reads figures.
+    mine, theirs = (of.get("/reports/overview", params=days).json() for of in (owner, other))
+    assert mine["balance_sheet"]["assets"] and mine["change_since"]
+    assert theirs["change_since"] is None
+    for statement, part in (("balance_sheet", "assets"), ("income_statement", "expenses"), ("cash_flow", "operating")):
+        assert theirs[statement][part] == [], statement

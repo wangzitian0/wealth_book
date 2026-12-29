@@ -119,10 +119,12 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
                     "amount": ZERO,
                     "source_currency": other.currency,
                     "native_amount": ZERO,
+                    "entries": [],
                 },
             )
             row["amount"] += value
             row["native_amount"] += native
+            row["entries"].append((entry, native))
 
     beginning, ending, effect = opened, ZERO, ZERO
     unconverted: defaultdict[str, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])  # at the start and at the end

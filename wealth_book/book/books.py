@@ -620,6 +620,18 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
         ]
 
 
+async def rows_of_events(user_id: UUID, event_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+    """The source rows of each of these events: two files that both list a movement each have a row of it."""
+    query = select(ResolutionRow.event_id, ResolutionRow.row_id).where(
+        ResolutionRow.user_id == user_id, ResolutionRow.event_id.in_(event_ids)
+    )
+    found: defaultdict[UUID, list[UUID]] = defaultdict(list)
+    async with session() as db:
+        for event_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
+            found[event_id].append(row_id)
+    return found
+
+
 async def files_of_accounts(user_id: UUID) -> dict[UUID, list[UUID]]:
     """The files of each own account."""
     found: defaultdict[UUID, list[UUID]] = defaultdict(list)
