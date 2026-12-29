@@ -1,0 +1,52 @@
+import type { BalanceSheet as Report } from "@/lib/api/queries";
+import { day, money } from "@/lib/format";
+
+import { accountRow, Section, Warnings } from "./Section";
+
+export function BalanceSheet({ report }: { report: Report }) {
+  const { currency, fx_warnings } = report;
+  const rows = (lines: Report["assets"]) => lines.map((line) => accountRow(line, currency, fx_warnings));
+  return (
+    <div className="space-y-4">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-content-muted">
+        At the end of {day(report.as_of_date)}, in {currency}
+        {report.is_balanced ? (
+          <span className="badge-success">Balanced</span>
+        ) : (
+          <span className="badge-error">Off by {money(report.equation_delta, currency)}</span>
+        )}
+      </p>
+      <Warnings messages={fx_warnings.map((each) => each.message)} />
+      <Section
+        title="Assets"
+        currency={currency}
+        rows={rows(report.assets)}
+        total={{ label: "Total assets", amount: report.total_assets }}
+      />
+      <Section
+        title="Liabilities"
+        currency={currency}
+        rows={rows(report.liabilities)}
+        total={{ label: "Total liabilities", amount: report.total_liabilities }}
+      />
+      <Section
+        title="Equity"
+        currency={currency}
+        rows={rows(report.equity)}
+        total={{ label: "Total equity", amount: report.total_equity }}
+      />
+      <Section
+        title="Earned and exchange rates"
+        currency={currency}
+        rows={[
+          { key: "income", label: "Net income", amount: report.net_income },
+          { key: "unrealized", label: "Unrealized exchange gain or loss", amount: report.unrealized_fx_gain_loss },
+          { key: "translation", label: "Translation adjustment", amount: report.cta_adjustment },
+        ]}
+      />
+      <p className="text-xs text-content-muted">
+        Assets = liabilities + equity + net income + unrealized exchange gain or loss + translation adjustment.
+      </p>
+    </div>
+  );
+}

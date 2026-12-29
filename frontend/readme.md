@@ -1,0 +1,25 @@
+# frontend
+
+The web pages: Next.js with React, Tailwind and TanStack Query. A person signs in, drops statement files and reads
+the balance sheet, the income statement and the cash flow statement. The pages show what the server says and do no
+money arithmetic.
+
+| Page | What it does |
+|---|---|
+| `/login` | sign in, or create the first account |
+| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed |
+| `/` | the three reports, in the base currency; the report and its days stand in the URL |
+
+The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`
+(`http://localhost:8000` when unset).
+
+| Where | What is there |
+|---|---|
+| `src/lib/api` | the one layer that speaks to the server: the client, the hooks of the screens, the types |
+| `src/components` | what only shows what it is given |
+| `src/app` | the pages: each takes data from a hook and hands it to components |
+
+`schema.ts` is written from the OpenAPI schema of the server by `make web-types`. `make web-check` fails when it is
+behind the server.
+
+`no-sharp` stands in for the image library of Next.js, whose binaries are LGPL. No page optimises a picture.

@@ -1,0 +1,7 @@
+{
+  "name": "sharp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Nothing, in place of the image library of Next.js: its binaries are LGPL and no page optimises a picture."
+}

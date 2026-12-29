@@ -1,0 +1,57 @@
+import Link from "next/link";
+
+export interface NavItem {
+  href: string;
+  label: string;
+}
+
+interface Props {
+  nav: NavItem[];
+  current: string;
+  email: string;
+  onSignOut: () => void;
+  error?: string;
+  children: React.ReactNode;
+}
+
+/** The frame of every screen: a sidebar on a wide screen, a bar at the bottom on a phone. */
+export function AppShell({ nav, current, email, onSignOut, error, children }: Props) {
+  return (
+    <div className="min-h-dvh md:pl-56">
+      <header className="flex items-center justify-between gap-3 border-b bg-surface-card px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:w-56 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r">
+        <span className="font-semibold">wealth_book</span>
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
+        >
+          {nav.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={current === href ? "page" : undefined}
+              className={`flex-1 px-3 py-3 text-center text-sm md:flex-none md:rounded-md md:py-2 md:text-left ${
+                current === href ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex min-w-0 items-center gap-2 md:flex-col md:items-stretch">
+          <span className="truncate text-xs text-content-muted">{email}</span>
+          <button type="button" onClick={onSignOut} className="btn-secondary shrink-0 py-1 text-sm">
+            Sign out
+          </button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-4xl px-4 pb-24 pt-6 md:px-8 md:pb-10">
+        {error && (
+          <p role="alert" className="alert-error mb-4">
+            {error}
+          </p>
+        )}
+        {children}
+      </main>
+    </div>
+  );
+}

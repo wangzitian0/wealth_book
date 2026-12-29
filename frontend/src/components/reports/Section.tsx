@@ -1,0 +1,80 @@
+import { money } from "@/lib/format";
+
+export interface Row {
+  key: string;
+  label: string;
+  amount: string;
+  /** What the amount is in its own currency, when that is not the base currency. */
+  native?: { amount: string; currency: string };
+  /** There is no rate for that currency, so the line is in no total. */
+  unrated?: boolean;
+  toConfirm?: boolean;
+}
+
+interface Props {
+  title: string;
+  currency: string;
+  rows: Row[];
+  total?: { label: string; amount: string };
+}
+
+/** One part of a report: its lines and what the server says they add up to. */
+export function Section({ title, currency, rows, total }: Props) {
+  return (
+    <section aria-label={title} className="card">
+      <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
+      {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">Nothing</p>}
+      <ul>
+        {rows.map((row) => (
+          <li key={row.key} className="flex items-start justify-between gap-3 px-4 py-2 text-sm">
+            <span className="min-w-0 break-words">
+              {row.label}
+              {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
+            </span>
+            <span className="shrink-0 text-right tabular-nums">
+              {row.unrated ? "" : money(row.amount, currency)}
+              {row.native && (
+                <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
+              )}
+              {row.unrated && <span className="block text-xs text-status-warning">No exchange rate</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {total && (
+        <p className="flex justify-between gap-3 border-t px-4 py-2 text-sm font-semibold">
+          <span>{total.label}</span>
+          <span className="tabular-nums">{money(total.amount, currency)}</span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A line of the balance sheet or of the income statement, as a row. */
+export function accountRow(
+  line: { account_id: string; name: string; amount: string; source_currency: string; native_amount: string; confirmed: boolean },
+  base: string,
+  warnings: Record<string, string>[],
+): Row {
+  const foreign = line.source_currency !== base;
+  return {
+    key: `${line.account_id} ${line.source_currency}`,
+    label: line.name,
+    amount: line.amount,
+    native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
+    unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
+    toConfirm: !line.confirmed,
+  };
+}
+
+export function Warnings({ messages }: { messages: string[] }) {
+  if (messages.length === 0) return null;
+  return (
+    <div role="alert" className="alert-warning space-y-1">
+      {messages.map((message) => (
+        <p key={message}>{message}</p>
+      ))}
+    </div>
+  );
+}

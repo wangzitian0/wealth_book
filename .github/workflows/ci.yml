@@ -71,7 +71,7 @@ jobs:
         run: pipx install "uv==${UV_VERSION}"
 
       - name: Start the stack and wait until it is healthy
-        run: make up
+        run: make stack
 
       - name: Journeys over HTTP
         run: make journeys
@@ -89,9 +89,45 @@ jobs:
         run: |
           echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
 
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+
+      - name: Types against the API, lint, type check and build of the web pages
+        run: make web-check
+
+      - name: Start the whole app, from its images
+        run: make up
+
+      - name: Its web pages are served and reach the API
+        run: |
+          curl -sSf -o /dev/null http://127.0.0.1:3000/login
+          curl -sSf -o /dev/null http://127.0.0.1:3000/api/health
+
+      - name: Browser journey
+        run: |
+          uv run --locked --group web playwright install --with-deps chromium
+          make web-journey
+
+      - name: Say what was measured
+        run: |
+          echo "Web: in a browser, sign in, upload and read three reports of the invented household." >> "$GITHUB_STEP_SUMMARY"
+
   finish:
     name: finish
-    needs: [lint, stack]
+    needs: [lint, stack, web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
