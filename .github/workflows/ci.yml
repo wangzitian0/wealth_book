@@ -73,6 +73,9 @@ jobs:
       - name: Start the stack and wait until it is healthy
         run: make up
 
+      - name: Journeys over HTTP
+        run: make journeys
+
       - name: Render the household statements
         run: make statements
 
@@ -84,7 +87,7 @@ jobs:
 
       - name: Say what was measured
         run: |
-          echo "Product: nothing built. Nothing measured." >> "$GITHUB_STEP_SUMMARY"
+          echo "Product: sign in and upload. No reports yet. Nothing measured." >> "$GITHUB_STEP_SUMMARY"
 
   finish:
     name: finish

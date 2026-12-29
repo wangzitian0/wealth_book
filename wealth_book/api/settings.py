@@ -1,0 +1,36 @@
+"""`/settings`: what the user chose."""
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from wealth_book.api.deps import CurrentUser
+from wealth_book.platform import users
+from wealth_book.platform.database import session
+
+router = APIRouter(prefix="/settings", tags=["settings"])
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    base_currency: str
+    reporting_standard: str | None
+    look_budget_tokens: int
+
+
+class SettingsChanges(BaseModel):
+    base_currency: str | None = None
+    reporting_standard: str | None = None
+    look_budget_tokens: int | None = Field(default=None, ge=0)
+
+
+@router.get("", response_model=Settings)
+async def read(user_id: CurrentUser):
+    async with session() as db:
+        return await users.settings_of(db, user_id)
+
+
+@router.patch("", response_model=Settings)
+async def change(body: SettingsChanges, user_id: CurrentUser):
+    async with session() as db:
+        return await users.update_settings(db, user_id, body.model_dump(exclude_unset=True, exclude_none=True))

@@ -1,0 +1,39 @@
+"""What the process is told by its environment."""
+
+from functools import lru_cache
+
+from infra2_sdk.config import EnvironmentManifest, EnvironmentTier, assert_env, resolve_tier
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL = {EnvironmentTier.LOCAL_DEV, EnvironmentTier.LOCAL_TEST, EnvironmentTier.GITHUB_CI}
+
+
+class Config(BaseSettings):
+    """One variable for each field. A field without a default must be set, or the app does not start."""
+
+    model_config = SettingsConfigDict(env_ignore_empty=True, extra="ignore")
+
+    environment: str
+    database_url: SecretStr
+    s3_endpoint: str
+    s3_bucket: str
+    s3_access_key: SecretStr
+    s3_secret_key: SecretStr
+    secret_key: SecretStr
+    registration_open: bool = False  # True lets more accounts register after the first.
+    trust_proxy: bool = False  # True reads the client address from the CDN's CF-Connecting-IP header.
+
+    @property
+    def local(self) -> bool:
+        return resolve_tier(self.environment) in _LOCAL
+
+
+def manifest() -> EnvironmentManifest:
+    return EnvironmentManifest.from_model(Config, source="wealth_book")
+
+
+@lru_cache
+def config() -> Config:
+    assert_env(manifest())  # names every variable that is missing
+    return Config()
