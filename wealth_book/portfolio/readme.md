@@ -25,7 +25,7 @@ It stores what a person says of a dividend, the tax withheld and the security th
   no movement is changes no report.
 - A trade can say which account it is of (`account_id`). A sale that says it takes its units from the list of that
   account and of no other; where its file is read again and the account gets another id, the files that it had find it.
-  Where a sale says no account, or none that a list shows the security of, the units are taken from a list that is older
+  Where a sale says no account, or one that no list is of, the units are taken from a list that is older
   than the sale, of the account that the bank names, else of one that shows the security, so they are not there as money
   and as a holding. What the books credit for them goes with what the lists take the place of, unless the books have
   their purchase beside the lists.

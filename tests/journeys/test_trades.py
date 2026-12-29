@@ -401,6 +401,35 @@ def test_units_bought_and_sold_between_two_lists_are_taken_from_no_other_account
         assert units_on(app, day) == {"QZM": 20}
 
 
+@pytest.mark.uc("UC-33")
+@pytest.mark.parametrize("listed", ["2026-01-31", "2026-02-28"], ids=["before-the-sale", "after-the-sale"])
+def test_a_sale_of_an_account_that_never_listed_the_units_takes_them_from_no_other(
+    start, sign_in, work, model, read_files, listed
+):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        # Bought and sold by the first account between its lists.
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,5500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-02-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    upload(app, "a.csv", of_account("1111", listed, "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    upload(app, "b.csv", of_account("2222", "2026-02-08", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-02-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
+
+    assert units_on(app, "2026-02-28") == {"QZM": 10, "QZQ": 1}
+    # 5500 of money, the ten units of the second account and, from the day of its list, the unit of the first.
+    for day, net in (("2026-02-10", 7100 if listed < "2026-02-10" else 7000), ("2026-02-28", 7100)):
+        assert Decimal(report(app, "balance-sheet", as_of_date=day)["net_assets"]) == net, day
+
+
 # A list that prints no number of an account.
 UNNUMBERED = (
     b"Positions on,2026-01-31\nSymbol,Name,Units,Price,Market Value\nQZM,Quartz Meadow Fund,10,150.00,1500.00\n"

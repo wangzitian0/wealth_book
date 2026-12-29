@@ -19,7 +19,7 @@ from wealth_book import book, extraction, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
-from wealth_book.portfolio.trades import Booked, Side, Trade, lots_of, stated_trades
+from wealth_book.portfolio.trades import Booked, Lot, Side, Trade, lots_of, stated_trades
 
 
 @dataclass(frozen=True)
@@ -169,15 +169,16 @@ def _covered(booked: Booked, lists: Sequence[Listed]) -> bool:
 
 
 def _seller(held: Holdings, trade: Trade, base: str) -> UUID | None:
-    """The account that a sale says, of those whose lists show the security; None: it says none. An account of a list
-    without a number has another id once its file is read again: then it is the account of the files that the said one
-    had."""
+    """The account with lists that a sale says, whether or not they show the security; None: it says none. An account
+    of a list without a number has another id once its file is read again: then it is the account of the files that the
+    said one had, of those whose lists show the security."""
     if trade.account_id is None:
         return None
-    security = (trade.symbol, trade.currency)
-    showing = [of for of in held.lists if any(_security(line, base) == security for line in of.holdings)]
-    found = {of.holder.id for of in showing if trade.account_id in of.holder.account_ids.values()}
-    found = found or {of.holder.id for of in showing if of.file_id in trade.account_files}
+    found = {of.holder.id for of in held.lists if trade.account_id in of.holder.account_ids.values()}
+    if not found:
+        security = (trade.symbol, trade.currency)
+        showing = [of for of in held.lists if any(_security(line, base) == security for line in of.holdings)]
+        found = {of.holder.id for of in showing if of.file_id in trade.account_files}
     return found.pop() if len(found) == 1 else None
 
 
@@ -193,6 +194,7 @@ def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
         if booked is None or booked.entry.day > day:
             continue
         security, left = (trade.symbol, trade.currency), trade.units
+        beside = not _covered(booked, lists)  # the money of the sale stands in the books beside the lists
         if seller := _seller(held, trade, base):  # said: no other account loses units
             candidates = [of for of in lists if of.holder.id == seller]
         else:
@@ -200,7 +202,7 @@ def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
             older = [of for of in lists if of.on < booked.entry.day]
             named = [of for of in older if touched & set(of.holder.account_ids.values())]
             candidates = named or sorted(older, key=lambda of: not shown[of.holder.id, security])
-        beside = not _covered(booked, lists)  # the money of the sale stands in the books beside the lists
+        lots_alone = seller is not None and sale.taken is not None  # their money does not hang on what a list shows
         for of in candidates:
             # Of the lots that the sale took, those that the list knows.
             lots = None if sale.taken is None else [lot for lot in sale.taken if lot.day <= of.on]
@@ -210,19 +212,25 @@ def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
             if not known or not (already or units):
                 continue
             share = Decimal(1) if already else units / known
-            if not beside:
+            if not beside or lots_alone:
                 replaced = Decimal(0)
-            elif lots is None:
-                replaced = trade.amount
-            else:  # a purchase that the books have beside the lists stays there: the credit of its sale cancels it
-                gone = (lot for lot in lots if not _beside(held.booked.get(lot.purchase), lists))
-                replaced = sum((lot.units * lot.unit_cost for lot in gone), Decimal(0))
+            else:
+                replaced = trade.amount if lots is None else _cost_gone(held, lots, lists)
             found.append(Sold(of.holder.id, security, units, to_money(replaced * share), booked))
             if already:
                 break
             shown[of.holder.id, security] -= units
             left -= units
+        if beside and lots_alone:  # a list of another account can have taken the place of what was paid
+            found.append(Sold(seller, security, Decimal(0), to_money(_cost_gone(held, sale.taken, lists)), booked))
     return found
+
+
+def _cost_gone(held: Holdings, lots: Sequence[Lot], lists: Sequence[Listed]) -> Decimal:
+    """Of what these lots cost, what goes with what the lists take the place of. A purchase that the books have beside
+    the lists stays there: the credit of its sale cancels it."""
+    gone = (lot for lot in lots if not _beside(held.booked.get(lot.purchase), lists))
+    return sum((lot.units * lot.unit_cost for lot in gone), Decimal(0))
 
 
 def _beside(purchase: Booked | None, lists: Sequence[Listed]) -> bool:
