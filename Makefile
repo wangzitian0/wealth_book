@@ -10,10 +10,10 @@ up:  ## Start PostgreSQL and the object store, wait until both are healthy
 down:  ## Remove the stack and its data
 	$(COMPOSE) down --volumes --remove-orphans
 
-check:  ## Lint, format check, pin test. A stale uv.lock fails here.
+check:  ## Lint, format check, tests. A stale uv.lock fails here.
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
-	uv run --locked pytest -q tests/tooling
+	uv run --locked pytest -q tests
 
 statements:  ## Render the invented household's statements to tmp/statements
 	uv run --locked python -m common.testing.render_household tmp/statements
