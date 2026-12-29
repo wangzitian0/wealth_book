@@ -115,12 +115,17 @@ def _latest(lists: Iterable[Listed], day: date) -> list[list[Listed]]:
 
 
 async def fetch_prices(user_id: UUID, today: date) -> tuple[list[pricing.Price], list[str]]:
-    """Ask the market for the price of what is held today, in units. With the prices, the symbols that it has none of."""
+    """Ask the market for the price of what is held today, in units, by its symbol. A holding that a list only names
+    is not asked for: a name is no ticker, and it stays here. With the prices, what has none."""
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-    held = await load(user_id)
-    symbols = {(of.symbol or of.name).upper() for of in positions(held, today, base) if of.units}
-    return await pricing.fetch_prices(user_id, sorted(symbols), today)
+    held = [of for of in positions(await load(user_id), today, base) if of.units]
+    currencies: defaultdict[str, set[str]] = defaultdict(set)
+    for of in held:
+        if of.symbol:
+            currencies[of.symbol.upper()].add(of.cost_currency)  # the currency of its list
+    found, missing = await pricing.fetch_prices(user_id, currencies, today)
+    return found, sorted({*missing, *(of.name.upper() for of in held if not of.symbol)})
 
 
 def latest(held: Holdings, day: date) -> list[Listed]:
@@ -290,7 +295,9 @@ def positions(held: Holdings, day: date, base: str) -> list[Position]:
             units = _sum([line.units for line in of])
             value = _sum([pricing.printed_value(line.value, line.units, line.price) for line in of])
             listed = pricing.Worth(of[0].price, first.on, currency or base, value)
-            now = pricing.worth(listed, units, symbol or name, held.prices, day)
+            # A fetched price is of a symbol: what a list only names has what a person states.
+            prices = held.prices if symbol else [price for price in held.prices if price.stated]
+            now = pricing.worth(listed, units, symbol or name, prices, day)
             found.append(
                 Position(
                     holder=first.holder,

@@ -19,6 +19,14 @@ BROKER = (
 )
 
 
+# Gold, named in words only, in a second account.
+VAULT = (
+    b"Holdings of,555-000-8888,As of,2026-01-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b",Gold,2,50.00,100.00,SGD\n"
+)
+
+
 def held(app) -> dict[str, tuple]:
     found = report(app, "holdings", as_of_date=time.strftime("%Y-%m-%d"))["holdings"]
     return {of["symbol"] or of["name"]: (Decimal(of["price"]), Decimal(of["amount"])) for of in found}
@@ -60,6 +68,12 @@ def test_a_price_that_the_market_has_moves_what_is_held_and_the_net_worth(
     # The books of the end of the month of the list are as the list says: the price is of today.
     assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["net_assets"]) == 1200
 
+    # A quote in another currency than the list's is of another company or market: it changes nothing.
+    rates.closes["QZM"], rates.currencies["QZM"] = "90", "USD"
+    assert "QZM" in fetched(app)[1]
+    assert held(app)["QZM"] == (120, 1200) and net_worth(app) == 1425
+    rates.closes["QZM"], rates.currencies["QZM"] = "120", "SGD"
+
     # What a person states for that day is not replaced by what the market says.
     today = time.strftime("%Y-%m-%d")
     stated = {"symbol": "QZM", "day": today, "currency": "SGD", "price": "150"}
@@ -72,6 +86,15 @@ def test_a_price_that_the_market_has_moves_what_is_held_and_the_net_worth(
     rates.currencies["0987.HK"] = "GBp"
     assert "987" in fetched(app)[1]
     assert held(app)["987"] == (25, 125)
+
+    # What a list only names is not asked of the market, also where the name reads like a ticker.
+    upload(app, "vault.csv", VAULT)
+    read_files(app)
+    booked(app)
+    rates.closes["GOLD"], rates.currencies["GOLD"] = "9", "SGD"
+    rates.asked.clear()
+    assert "GOLD" in fetched(app)[1] and "GOLD" not in rates.asked
+    assert held(app)["Gold"] == (50, 100)
 
     # Another user holds nothing, so nothing is asked for them.
     other = sign_in(start(REGISTRATION_OPEN="true", **rates.settings), "other@example.com")

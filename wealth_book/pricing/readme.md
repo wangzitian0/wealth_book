@@ -20,8 +20,9 @@ prices of securities, and what a person types that other things are worth.
 - The latest price up to the day of a report wins over the list when its day is after the day of the list; a price
   that a person states wins on the day of the list too. Then the value is the units times it.
 - Without such a price the value is the printed one, else units times the printed price, else none.
-- The market is asked for a symbol that reads like a ticker, and a Hong Kong number as `.HK`: not for a fund that a
-  list names in words. A quote in a unit that is no ISO currency, such as `GBp` for pence, is not taken.
+- The market is asked for a symbol that reads like a ticker, and a Hong Kong number as `.HK`, never by the name of a
+  security. A quote is taken only in the currency of the list that holds the security: one in another, such as `GBp`
+  for pence, is of another listing.
 
 ## Exchange rates
 

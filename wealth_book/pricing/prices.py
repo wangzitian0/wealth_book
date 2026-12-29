@@ -3,7 +3,7 @@ and the closes that are fetched from the market."""
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -87,17 +87,12 @@ def _ticker(symbol: str) -> str | None:
     return symbol
 
 
-def _is_iso(currency: str) -> bool:
-    """Whether it is a currency as ISO 4217 writes it. The provider quotes some markets in hundredths, such as `GBp`."""
-    try:
-        return Currency(currency).code == currency
-    except InvalidCurrencyError:
-        return False
-
-
-async def fetch_prices(user_id: UUID, symbols: Sequence[str], today: date) -> tuple[list[Price], list[str]]:
-    """Ask the provider for the last close of each security, and keep it. With what is kept, the symbols of which the
-    provider has no price."""
+async def fetch_prices(
+    user_id: UUID, held: Mapping[str, Collection[str]], today: date
+) -> tuple[list[Price], list[str]]:
+    """Ask the provider for the last close of each security, and keep it where it is in a currency that the security is
+    held in: a quote in another is of another company, or of another market, or in hundredths, such as `GBp`. With
+    what is kept, the symbols of which the provider has no such price."""
     turns = asyncio.Semaphore(_AT_ONCE)
 
     async def fetch(symbol: str) -> Price | str:
@@ -106,13 +101,13 @@ async def fetch_prices(user_id: UUID, symbols: Sequence[str], today: date) -> tu
             return symbol
         async with turns:
             found = await last_close(config().fx_url, ticker, today - _LOOKBACK, today)
-        if found is None or not _is_iso(found[1]) or found[2] <= 0:
+        if found is None or found[1] not in held[symbol] or found[2] <= 0:
             return symbol
         day, currency, price = found
         await _keep(user_id, symbol, day, {"currency": currency, "price": price, "stated": False})
         return Price(symbol, day, currency, price, stated=False)
 
-    found = await asyncio.gather(*(fetch(symbol) for symbol in symbols))
+    found = await asyncio.gather(*(fetch(symbol) for symbol in sorted(held)))
     return [of for of in found if isinstance(of, Price)], [of for of in found if isinstance(of, str)]
 
 
@@ -136,7 +131,9 @@ def worth(listed: Worth, units: Decimal | None, symbol: str, prices: Sequence[Pr
     newer = [
         of
         for of in prices
-        if of.symbol == symbol.upper() and listed.price_day <= of.day <= on and (of.stated or of.day > listed.price_day)
+        if of.symbol == symbol.upper()
+        and listed.price_day <= of.day <= on
+        and (of.stated or (of.day > listed.price_day and of.currency == listed.currency))
     ]
     if units is None or not newer:
         return listed

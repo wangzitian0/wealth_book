@@ -67,10 +67,12 @@ def _unmatched(books: Books, day: date) -> str | None:
     return f"On {day} the holdings lists and the typed trades do not have the same units of {', '.join(sorted(other))}."
 
 
-def _price(books: Books, symbol: str, day: date) -> tuple[Decimal, str] | None:
+def _price(books: Books, symbol: str, currency: str, day: date) -> tuple[Decimal, str] | None:
     """What one unit was worth on a day, as far as the day itself says: the price that a person states for it, else
     that of a list of that day, else the close that was fetched, else that of a trade of that day."""
     of_day = next((of for of in books.holdings.prices if (of.symbol, of.day) == (symbol, day)), None)
+    if of_day and not of_day.stated and of_day.currency != currency:
+        of_day = None  # a close that was fetched for what is held in another currency
     if of_day and of_day.stated:
         return of_day.price, of_day.currency
     for listed in books.holdings.lists:
@@ -87,11 +89,11 @@ def _price(books: Books, symbol: str, day: date) -> tuple[Decimal, str] | None:
 def _value_of_lots(books: Books, day: date) -> tuple[Decimal, str | None]:
     """What the units that are held at the end of a day are worth, at the prices of that day; or why not."""
     total = ZERO
-    for (symbol, _), lots in portfolio.lots_of(books.holdings.trades, day).open.items():
+    for (symbol, currency), lots in portfolio.lots_of(books.holdings.trades, day).open.items():
         units = sum((lot.units for lot in lots), ZERO)
         if not units:
             continue
-        found = _price(books, symbol, day)
+        found = _price(books, symbol, currency, day)
         if found is None or not rated(books, found[1], day):
             return ZERO, f"The return of the period needs the price of {symbol} on {day}, when money went in or out."
         total += closing(books, to_money(units * found[0]), found[1], day)
