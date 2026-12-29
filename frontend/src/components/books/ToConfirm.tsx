@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { Account, Category, Point, Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
@@ -182,9 +182,33 @@ function place(point: Point) {
   return point.file_id ? `/files/${point.file_id}` : null;
 }
 
+/** The answers of these that would change something: the payer or payment is listed, and says something else. */
+function pending(words: Record<string, Word>, points: Point[]): Record<string, Word> {
+  const listed = new Map<string, { category: string; account: string; byPerson: boolean }>();
+  for (const point of points) {
+    const said = { category: point.category!, account: point.account ?? "" };
+    if (point.row_id) listed.set(`true ${point.row_id}`, { ...said, byPerson: point.by_person });
+    for (const movement of point.movements) {
+      listed.set(`false ${movement.row_id}`, { ...said, byPerson: movement.by_person });
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(words).filter(([key, word]) => {
+      const now = listed.get(key);
+      if (!now) return false;
+      if (word.category === null) return now.byPerson;
+      return word.category !== now.category || (word.account ?? "") !== now.account;
+    }),
+  );
+}
+
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
 export function PointList({ label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
-  const [chosen, setChosen] = useState<Record<string, Word>>({});
+  // Kept with the tab until they are saved or discarded: a look at another page, or a reload, loses none.
+  const kept = `chosen ${label}`;
+  const [words, setChosen] = useState<Record<string, Word>>(() => JSON.parse(sessionStorage.getItem(kept) ?? "{}"));
+  useEffect(() => sessionStorage.setItem(kept, JSON.stringify(words)), [kept, words]);
+  const chosen = pending(words, points); // one kept from before may no longer be an answer
   const count = Object.keys(chosen).length;
 
   /** One choice: of a payer or of one payment, with what it shows as long as it is not saved. */

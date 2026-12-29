@@ -74,6 +74,17 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     bar = page.get_by_role("navigation", name="Main")
     expect(bar.get_by_role("link")).to_have_text(["Files", "To confirm6", "Reports", "Chat", "More"])
     page.set_viewport_size(wide)
+    # What is chosen and not saved is still there after a look at another page, and after a reload.
+    waiting.click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Journal").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Journal")
+    waiting.click()
+    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
+    page.reload()
+    expect(open_points.filter(has_text="QR 7F3K").get_by_label("Category of QR 7F3K", exact=True)).to_have_value(
+        "DINING"
+    )
+    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
     expect(waiting).to_have_text("To confirm3")
@@ -107,3 +118,8 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.get_by_role("button", name="Judge the payers again").click()
     expect(page.get_by_text("Judged ", exact=False)).to_be_visible(timeout=120_000)
     expect(payers.filter(has_text="City League")).to_contain_text("Office")
+
+    # Nothing of this is left to the next person at the browser.
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url("/login")
+    assert page.evaluate("sessionStorage.length") == 0

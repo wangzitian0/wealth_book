@@ -85,7 +85,10 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => post("/auth/logout"),
     // A new document, once: the next person at this browser finds nothing of this one in memory.
-    onSuccess: () => window.location.assign("/login"),
+    onSuccess: () => {
+      sessionStorage.clear(); // nor in what the tab kept, as answers that were not saved
+      window.location.assign("/login");
+    },
   });
 }
 
