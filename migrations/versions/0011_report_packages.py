@@ -1,6 +1,6 @@
 """report packages: the reports of a period, frozen as they were
 
-Revision ID: 0014
+Revision ID: 0011
 Revises: 0010
 """
 
@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0014"
+revision = "0011"
 down_revision = "0010"
 
 
