@@ -18,7 +18,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, whether its rows add up to them, and the holdings it lists |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |
-| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`) |
+| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, and `typed=true` lists only those; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first |
+| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422` |
+| `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
 | `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |

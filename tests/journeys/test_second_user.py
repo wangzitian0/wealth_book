@@ -24,7 +24,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
-    assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages
+    elsewhere = {"/journal-entries/{entry_id}/void"}  # test_journal.py tries it on an entry of the owner
+    assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | elsewhere
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
@@ -35,7 +36,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
         nobodys = other.request(method, path.format(file_id=uuid.uuid4()), json=body)
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
-    for path in by_id - only_changes:
+    for path in by_id - only_changes - elsewhere:
         owned = path.format(file_id=file_id, package_id=package_id)
         assert owner.get(owned).status_code == 200
         theirs = other.get(owned)

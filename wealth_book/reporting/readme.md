@@ -18,7 +18,8 @@ They write nothing; only a package keeps what they said.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
   investing or financing by its other side: cards, loans and own accounts outside these books are financing,
   investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
-  investing and interest paid is financing. A balance that a file states is no movement. `fx_effect` is what the
+  investing and interest paid is financing. A balance that a file states is no movement; equity that a person typed
+  against cash is financing. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base

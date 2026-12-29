@@ -11,6 +11,7 @@ arithmetic.
 | `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted; a locked PDF asks for its password; an account, a currency or a note can be said with an upload or a new reading |
 | `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments, each with the choice of its category and if wanted an account of one's own under it; the choices are saved together |
 | `/payers` | every payer and what it is; the category of a payer or of one payment is changed here, or the answer taken back |
+| `/journal` | every entry, newest first; a new entry is typed with its lines, and a typed one is voided with why; the voided ones are listed apart |
 | `/` | home: the three statements of a period side by side with their largest lines, and a tab for each and for the holdings, in the base currency. A period is 1M, 1Q, 1Y, YTD, 3Y, all of the books, or two days of one's own; a line opens its entries, their source rows and the files as they were sent. A balance sheet that is off opens the entries that do not add up. A tab scores the quality of the data and leads to what takes points away. A tab freezes the reports of the chosen period as a package, shows the frozen ones and downloads them. The tab and the period stand in the URL |
 | `/settings` | the base currency of the reports |
 

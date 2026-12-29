@@ -11,6 +11,7 @@ const NAV: NavItem[] = [
   { href: "/files", label: "Files" },
   { href: "/to-confirm", label: "To confirm" },
   { href: "/payers", label: "Payers" },
+  { href: "/journal", label: "Journal" },
   { href: "/", label: "Reports" },
   { href: "/settings", label: "Settings" },
 ];

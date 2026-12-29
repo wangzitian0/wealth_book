@@ -80,6 +80,18 @@ def payer(text: str) -> str:
     return " ".join(word for word in words if not re.search(r"\d{3,}", word))[:_PAYER_LENGTH] or "?"
 
 
+@dataclass(frozen=True)
+class TypedMove:
+    """What one line of an entry that a person typed moves on an account."""
+
+    entry_id: UUID
+    on: date
+    account_id: UUID
+    money_in: bool  # a debit
+    amount: Decimal
+    currency: str
+
+
 def speaker(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Row:
     """The row whose wording names the payer of a movement.
 

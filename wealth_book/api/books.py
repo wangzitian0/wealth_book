@@ -59,6 +59,8 @@ class EntryOut(BaseModel):
     lines: list[LineOut]
     gap_from: date | None
     gap_to: date | None
+    typed: bool  # True: a person typed it
+    void_reason: str | None
 
 
 class EntryList(BaseModel):
@@ -73,6 +75,7 @@ class ResolutionOut(BaseModel):
     event_id: UUID
     other_event_id: UUID | None
     reason: str
+    typed_id: UUID | None  # the entry that a person typed and that stands for this row
 
 
 class ResolutionList(BaseModel):
@@ -118,6 +121,32 @@ class PointOut(BaseModel):
 
 class PointList(BaseModel):
     items: list[PointOut]
+
+
+Memo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+Amount = Annotated[Decimal, Field(gt=0, max_digits=19, decimal_places=4)]
+RateOfOne = Annotated[Decimal, Field(gt=0, max_digits=19, decimal_places=6)]  # of one unit in the base currency
+
+
+class TypedLine(BaseModel):
+    account_id: UUID
+    direction: ledger.Direction
+    amount: Amount
+    rate: RateOfOne | None = None  # of the account's currency; left out, it is looked up
+
+
+class TypedEntry(BaseModel):
+    day: date
+    memo: Memo
+    lines: list[TypedLine] = Field(min_length=2, max_length=100)
+
+
+class Typed(BaseModel):
+    id: UUID
+
+
+class Voiding(BaseModel):
+    reason: Memo
 
 
 class CategoryOut(BaseModel):
@@ -180,38 +209,57 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     }
 
 
+def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        day=entry.day,
+        memo=entry.memo,
+        source_id=entry.source_id,
+        base_currency=entry.base_currency,
+        lines=[
+            LineOut(
+                account_id=line.account_id,
+                direction=line.direction,
+                amount=line.amount,
+                currency=line.currency,
+                rate=line.rate,
+                base_amount=ledger.base_amount(line, entry.base_currency),
+                category=line.category,
+            )
+            for line in entry.lines
+        ],
+        gap_from=entry.gap_from,
+        gap_to=entry.gap_to,
+        typed=entry.typed,
+        void_reason=void_reason,
+    )
+
+
 @router.get("/journal-entries", response_model=EntryList)
 async def journal_entries(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
+    status: Literal["posted", "void"] = "posted",
+    newest_first: bool = False,
+    typed: bool | None = None,
 ):
-    return {
-        "items": [
-            EntryOut(
-                id=entry.id,
-                day=entry.day,
-                memo=entry.memo,
-                source_id=entry.source_id,
-                base_currency=entry.base_currency,
-                lines=[
-                    LineOut(
-                        account_id=line.account_id,
-                        direction=line.direction,
-                        amount=line.amount,
-                        currency=line.currency,
-                        rate=line.rate,
-                        base_amount=ledger.base_amount(line, entry.base_currency),
-                        category=line.category,
-                    )
-                    for line in entry.lines
-                ],
-                gap_from=entry.gap_from,
-                gap_to=entry.gap_to,
-            )
-            for entry in await ledger.entries(user_id, limit=limit, offset=offset)
-        ]
-    }
+    """The entries of the books, or the voided ones that a person typed."""
+    if status == "void":
+        return {"items": [_entry_out(*of) for of in (await book.voided(user_id))[offset : offset + limit]]}
+    found = await ledger.entries(user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed)
+    return {"items": [_entry_out(entry) for entry in found]}
+
+
+@router.post("/journal-entries", response_model=Typed, status_code=201)
+async def type_entry(body: TypedEntry, user_id: CurrentUser):
+    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
+    return {"id": await book.type_entry(user_id, body.day, body.memo, lines)}
+
+
+@router.post("/journal-entries/{entry_id}/void", status_code=204)
+async def void_entry(entry_id: UUID, body: Voiding, user_id: CurrentUser) -> None:
+    await book.void_entry(user_id, entry_id, body.reason)
 
 
 @router.get("/resolutions", response_model=ResolutionList)

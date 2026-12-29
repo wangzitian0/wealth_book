@@ -255,10 +255,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Journal Entries */
+        /**
+         * Journal Entries
+         * @description The entries of the books, or the voided ones that a person typed.
+         */
         get: operations["journal_entries_journal_entries_get"];
         put?: never;
-        post?: never;
+        /** Type Entry */
+        post: operations["type_entry_journal_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Entry */
+        post: operations["void_entry_journal_entries__entry_id__void_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -938,6 +959,10 @@ export interface components {
             gap_from: string | null;
             /** Gap To */
             gap_to: string | null;
+            /** Typed */
+            typed: boolean;
+            /** Void Reason */
+            void_reason: string | null;
         };
         /** FileHeaderList */
         FileHeaderList: {
@@ -1713,6 +1738,8 @@ export interface components {
             other_event_id: string | null;
             /** Reason */
             reason: string;
+            /** Typed Id */
+            typed_id: string | null;
         };
         /**
          * Said
@@ -1828,6 +1855,39 @@ export interface components {
             /** Net Income */
             net_income: string;
         };
+        /** Typed */
+        Typed: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** TypedEntry */
+        TypedEntry: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Lines */
+            lines: components["schemas"]["TypedLine"][];
+        };
+        /** TypedLine */
+        TypedLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            direction: components["schemas"]["Direction"];
+            /** Amount */
+            amount: number | string;
+            /** Rate */
+            rate?: number | string | null;
+        };
         /** UnconvertedCash */
         UnconvertedCash: {
             /** Currency */
@@ -1866,6 +1926,11 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Voiding */
+        Voiding: {
+            /** Reason */
+            reason: string;
         };
         /** Word */
         Word: {
@@ -2409,6 +2474,9 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                status?: "posted" | "void";
+                newest_first?: boolean;
+                typed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -2424,6 +2492,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EntryList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    type_entry_journal_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TypedEntry"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Typed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_entry_journal_entries__entry_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Voiding"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
