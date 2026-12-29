@@ -239,7 +239,12 @@ function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+    // A form is emptied when the change is done. The count of what is open is asked anew beside it: it takes longer
+    // than the lists, and would empty the form under the hands of one who has gone on to the next.
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["reports", "to-confirm"] });
+      return client.invalidateQueries({ queryKey: ["reports"], predicate: ({ queryKey }) => queryKey[1] !== "to-confirm" });
+    },
   });
 }
 
@@ -273,8 +278,13 @@ export function useVoidEntry() {
 
 // --- payers and what is open. Their keys are under "reports": what makes a report old makes these lists old.
 
-export function useToConfirm() {
-  return useQuery({ queryKey: ["reports", "to-confirm"], queryFn: async () => (await get("/to-confirm")).items });
+/** The one list of what is open. The navigation counts it, Home names its first point, and its page shows it. */
+export function useToConfirm(enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "to-confirm"],
+    queryFn: async () => (await get("/to-confirm")).items,
+    enabled,
+  });
 }
 
 export function usePayers() {

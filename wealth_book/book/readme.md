@@ -115,8 +115,10 @@ category, with its movements. A person's word on a payer is given by naming one 
 once.
 
 One list says what a person can still look at: the files that could not be read, then by the money, most first, the
-differences between printed balances and rows, and the payers that nobody knows, each with its movements. A payer that
-nobody has judged is not listed while a file of the user is still on its way into the books.
+differences between printed balances and rows, and the payers that nobody knows, each with its movements; after them
+the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
+made can be. A payer that nobody has judged is not listed while a file of the user is still on its way into the books.
+The pages and the chat read this list through `reporting.open_points`, which adds the securities without a value.
 
 ## Tables and interface
 

@@ -3,6 +3,8 @@ import Link from "next/link";
 export interface NavItem {
   href: string;
   label: string;
+  /** How many things wait there. */
+  count?: number;
 }
 
 interface Props {
@@ -24,7 +26,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
           aria-label="Main"
           className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
         >
-          {nav.map(({ href, label }) => {
+          {nav.map(({ href, label, count }) => {
             // A page under a screen, as that of one file, is of that screen.
             const here = current === href || current.startsWith(`${href}/`);
             return (
@@ -37,6 +39,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
                 }`}
               >
                 {label}
+                {count ? <span className="badge-warning ml-1 px-1.5">{count}</span> : null}
               </Link>
             );
           })}

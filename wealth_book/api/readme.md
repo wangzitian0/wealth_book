@@ -29,7 +29,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
 | `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
-| `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first |
+| `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first, then accounts of unknown kind and securities without a value |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |

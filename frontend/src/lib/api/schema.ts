@@ -1853,11 +1853,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer";
+            kind: "file" | "difference" | "payer" | "account" | "holding";
             /** Name */
             name: string;
             /** File Id */
             file_id: string | null;
+            /** Account Id */
+            account_id: string | null;
             /** Reason */
             reason: string | null;
             /** Money In */

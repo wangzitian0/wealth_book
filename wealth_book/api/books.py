@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from wealth_book import book, extraction, ledger, pricing
+from wealth_book import book, extraction, ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -157,9 +157,10 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "difference", "payer"]
+    kind: Literal["file", "difference", "payer", "account", "holding"]
     name: str
     file_id: UUID | None
+    account_id: UUID | None
     reason: str | None
     money_in: bool | None
     currency: str | None
@@ -409,7 +410,7 @@ async def payers(user_id: CurrentUser):
 
 @router.get("/to-confirm", response_model=PointList)
 async def to_confirm(user_id: CurrentUser):
-    return {"items": await book.to_confirm(user_id)}
+    return {"items": await reporting.open_points(user_id)}
 
 
 @router.put("/judgements", status_code=204)
