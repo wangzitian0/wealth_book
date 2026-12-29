@@ -80,9 +80,16 @@ def sign_up(page: Page) -> None:
     expect(page).to_have_url("/files")
 
 
+AREA = "Drop statement files here, or click to choose"
+
+
+def payloads(files: dict[str, bytes]) -> list[dict]:
+    return [{"name": name, "mimeType": "application/octet-stream", "buffer": data} for name, data in files.items()]
+
+
 def drop(page: Page, files: dict[str, bytes]) -> None:
-    chosen = [{"name": name, "mimeType": "application/octet-stream", "buffer": data} for name, data in files.items()]
-    page.get_by_label("Statement files").set_input_files(chosen)
+    """Drag the files onto the area and let them go. It fails where the area does not take a drop."""
+    page.get_by_text(AREA).drop({"files": payloads(files)})
 
 
 def show(page: Page, **days: str) -> None:
@@ -189,8 +196,11 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     work(**model.settings, **rates.settings)
     sign_up(page)
 
+    # A click on the area where files are dropped chooses them instead.
     name, content = next(iter(books.CSV_FILES.items()))
-    drop(page, {name: content})
+    with page.expect_file_chooser() as chooser:
+        page.get_by_text(AREA).click()
+    chooser.value.set_files(payloads({name: content}))
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
