@@ -53,6 +53,7 @@ export type Price = components["schemas"]["Price"];
 export type TradeList = components["schemas"]["TradeList"];
 export type NewTrade = components["schemas"]["TradeIn"];
 export type Allocation = components["schemas"]["Allocation"];
+export type Performance = components["schemas"]["Performance"];
 
 // --- who is signed in
 
@@ -435,6 +436,13 @@ export function useAllocation(asOf: string, includeRestricted: boolean) {
     queryKey: ["reports", "allocation", asOf, includeRestricted],
     queryFn: () => get("/reports/allocation", { as_of_date: asOf, include_restricted: String(includeRestricted) }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function usePerformance(end: string) {
+  return useQuery({
+    queryKey: ["reports", "performance", end],
+    queryFn: () => get("/reports/performance", { end_date: end }),
   });
 }
 

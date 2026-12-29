@@ -8,6 +8,7 @@ from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.overview import first_day, overview
 from wealth_book.reporting.package import ReportPackage, as_csv, as_zip, current_reports, keep, package, packages
+from wealth_book.reporting.performance import performance
 from wealth_book.reporting.quality import quality
 from wealth_book.reporting.trace import behind
 
@@ -30,6 +31,7 @@ __all__ = [
     "overview",
     "package",
     "packages",
+    "performance",
     "period_of",
     "quality",
     "unbalanced",

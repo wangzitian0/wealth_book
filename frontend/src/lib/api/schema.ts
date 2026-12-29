@@ -532,6 +532,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Performance */
+        get: operations["performance_reports_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/holdings": {
         parameters: {
             query?: never;
@@ -2040,6 +2057,39 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** Performance */
+        Performance: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Value At Start */
+            value_at_start: string | null;
+            /** Value */
+            value: string | null;
+            /** Bought */
+            bought: string | null;
+            /** Sold */
+            sold: string | null;
+            /** Dividends */
+            dividends: string | null;
+            /** Xirr */
+            xirr: string | null;
+            /** Time Weighted Return */
+            time_weighted_return: string | null;
+            /** Dividend Yield */
+            dividend_yield: string | null;
+            /** Notes */
+            notes: string[];
         };
         /** Period */
         Period: {
@@ -3652,6 +3702,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Allocation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    performance_reports_performance_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Performance"];
                 };
             };
             /** @description Validation Error */

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Allocation } from "@/components/portfolio/Allocation";
 import { Dividends } from "@/components/portfolio/Dividends";
 import { Gains } from "@/components/portfolio/Gains";
+import { Performance } from "@/components/portfolio/Performance";
 import { Trades } from "@/components/portfolio/Trades";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
@@ -13,6 +14,7 @@ import {
   useDeleteWithheld,
   useDividends,
   useHoldings,
+  usePerformance,
   useSavePrice,
   useSaveTrade,
   useSaveWithheld,
@@ -25,6 +27,7 @@ export default function PortfolioPage() {
   const today = iso(new Date());
   const allocation = useAllocation(today, include);
   const holdings = useHoldings(today);
+  const performance = usePerformance(today);
   const price = useSavePrice();
   const trades = useTrades();
   const addTrade = useSaveTrade();
@@ -35,6 +38,7 @@ export default function PortfolioPage() {
   const error =
     allocation.error ??
     holdings.error ??
+    performance.error ??
     trades.error ??
     dividends.error ??
     price.error ??
@@ -44,7 +48,7 @@ export default function PortfolioPage() {
     remove.error;
   return (
     <div className="space-y-4">
-      <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and what they pay." />
+      <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
       {error && <ErrorAlert message={error.message} />}
       {allocation.data ? (
         <Allocation report={allocation.data} include={include} onInclude={setInclude} />
@@ -59,6 +63,11 @@ export default function PortfolioPage() {
         />
       ) : (
         !error && <Loading label="Loading the holdings" />
+      )}
+      {performance.data ? (
+        <Performance report={performance.data} />
+      ) : (
+        !error && <Loading label="Loading the performance" />
       )}
       {trades.data ? (
         <Trades

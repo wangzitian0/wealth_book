@@ -12,17 +12,13 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger, portfolio, pricing
+from wealth_book import ledger, portfolio
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.money import Ratio
-from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates
+from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates, rated
 
 # The category of a row that bought or sold securities.
 _TRADE = "INVESTMENT_TRADE"
-
-
-def _rated(books: Books, currency: str, day: date) -> bool:
-    return currency == books.base or pricing.rate_of(books.rates.get(currency), day) is not None
 
 
 def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, str], Sum]:
@@ -63,8 +59,8 @@ def valuation(books: Books, day: date) -> Valuation:
     for (_, currency), of in of_account.items():
         holder = of[0].holder
         native = sum((position.value or ZERO for position in of), ZERO)
-        rated = _rated(books, currency, day)
-        if not rated:
+        known = rated(books, currency, day)
+        if not known:
             missing.add(currency)
         account_id = holder.account_ids.get(currency, next(iter(holder.account_ids.values())))
         account = books.accounts.get(account_id)
@@ -76,7 +72,7 @@ def valuation(books: Books, day: date) -> Valuation:
                 "type": AccountType.ASSET,
                 "nature": Nature.INVESTMENT,
                 "confirmed": all(position.confirmed for position in of),
-                "amount": closing(books, native, currency, day) if rated else ZERO,
+                "amount": closing(books, native, currency, day) if known else ZERO,
                 "source_currency": currency,
                 "native_amount": native,
                 "holdings": True,  # an account can have a line of its money and one of what it holds
@@ -102,13 +98,13 @@ def holdings(books: Books, day: date) -> dict:
     items, missing, total = [], set(), ZERO
     for of in held:
         amount = cost = gain = percent = None
-        if not _rated(books, of.currency, day):
+        if not rated(books, of.currency, day):
             missing.add(of.currency)
         elif of.value is not None:
             amount = closing(books, of.value, of.currency, day)
             total += amount
         if of.cost is not None:
-            if not _rated(books, of.cost_currency, of.cost_day):
+            if not rated(books, of.cost_currency, of.cost_day):
                 missing.add(of.cost_currency)
             else:
                 cost = closing(books, of.cost, of.cost_currency, of.cost_day)

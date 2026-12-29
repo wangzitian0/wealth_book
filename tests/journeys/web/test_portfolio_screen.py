@@ -1,5 +1,7 @@
-"""The portfolio in a browser: a person reads what net worth is made of and what the holdings have gained, states a newer price, and types the tax
-that was withheld from a dividend that a file lists."""
+"""The portfolio in a browser: a person reads what net worth is made of, what the holdings have gained and returned,
+states a newer price, records trades, and types the tax that was withheld from a dividend that a file lists."""
+
+from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import expect
@@ -113,3 +115,35 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026").click()
     expect(typed).to_have_count(2)
     expect(lots).to_contain_text("QZX · 20 units")
+
+
+@pytest.mark.uc("UC-39")
+def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F811
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    now = date.today()
+    listed_now = (
+        f"Holdings of,555-000-4444,As of,{now}\n"
+        "Symbol,Name,Units,Price,Market Value,Currency\n"
+        "QZK,Quartz Kite Fund,10,110.00,1100.00,SGD\n"
+    )
+    drop(page, {"now.csv": listed_now.encode()})
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    performance = page.get_by_role("region", name="Performance")
+    expect(performance).to_contain_text("A return needs the trades that bought what is held.")
+
+    form = page.get_by_role("form", name="Record a trade")
+    form.get_by_label("Security").fill("qzk")
+    form.get_by_label("Day").fill(str(now - timedelta(days=365)))
+    form.get_by_label("Units").fill("10")
+    form.get_by_label("Price of one").fill("100")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+
+    # 1000 became 1100 in 365 days.
+    expect(performance.get_by_text("10.00%", exact=True)).to_be_visible()
+    assert_no_sideways_scroll(page)

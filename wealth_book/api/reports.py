@@ -188,6 +188,21 @@ class Allocation(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class Performance(BaseModel):
+    start_date: date
+    end_date: date
+    currency: str
+    value_at_start: Decimal | None  # of the holdings, at the end of start_date
+    value: Decimal | None  # at the end of end_date
+    bought: Decimal | None  # after start_date
+    sold: Decimal | None
+    dividends: Decimal | None
+    xirr: Decimal | None  # a year, in percent, of every trade and dividend up to end_date
+    time_weighted_return: Decimal | None  # from start_date to end_date, in percent
+    dividend_yield: Decimal | None  # the dividends of the 365 days up to end_date of the value then, in percent
+    notes: list[str]  # why a figure is not there
+
+
 class Overview(BaseModel):
     balance_sheet: BalanceSheet  # at the end of the period
     income_statement: IncomeStatement
@@ -285,6 +300,12 @@ async def allocation(user_id: CurrentUser, as_of_date: date | None = None, inclu
     """Without the restricted: without what is restricted or illiquid, and what is owed on it."""
     day = as_of_date or date.today()
     return reporting.allocation(await reporting.books_for(user_id, day), day, include_restricted)
+
+
+@router.get("/performance", response_model=Performance)
+async def performance(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+    start, end = reporting.period_of(start_date, end_date)
+    return await reporting.performance(user_id, await reporting.books_for(user_id, end, start), start, end)
 
 
 @router.get("/holdings", response_model=Holdings)

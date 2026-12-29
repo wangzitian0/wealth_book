@@ -35,8 +35,14 @@ withheld from a dividend (`portfolio`).
   `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
-  is its value at the rate of the day less its cost at the rate of the day of its list. One without a recorded cost has
-  no gain, and then there is no total gain either.
+  is its value at the rate of the day less its cost at the rate of the day of its list, or of the oldest open lot
+  where the typed trades say the cost. One without a recorded cost has no gain, and then there is no total gain either.
+- **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
+  worth. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  `time_weighted_return` is the gain from `start_date` to `end_date`, less what was put in since, as a share of the
+  value at the start: one period, not chained over the payments inside it. `dividend_yield` is the dividends of the
+  365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
+  units of each security on the day, and a figure that cannot be told is left out with a note.
 
 ## A sheet that is off
 
@@ -84,7 +90,7 @@ that two files list names both, and a balance that a file prints names that file
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `allocation`, `books_for` (the same after the rates of its days are fetched), `period_of`
+Import from `wealth_book.reporting`: `load`, `allocation`, `performance`, `books_for` (the same after the rates of its days are fetched), `period_of`
 (the days of a period that names none), `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
 `behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
 `package`, `as_csv`, `as_zip`, `ReportPackage`.

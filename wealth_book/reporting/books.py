@@ -76,6 +76,11 @@ def sums(books: Books, entries: Iterable[ledger.Entry]) -> dict[tuple[UUID, str]
     return found
 
 
+def rated(books: Books, currency: str, day: date) -> bool:
+    """Whether an amount of a currency can be said in the base currency on a day."""
+    return currency == books.base or pricing.rate_of(books.rates.get(currency), day) is not None
+
+
 def closing(books: Books, amount: Decimal, currency: str, day: date) -> Decimal:
     """An amount in the base currency at the rate of one day. Zero for a currency without a rate."""
     if currency == books.base:
