@@ -37,6 +37,8 @@ bank or card statement in a PDF or a picture.
 - What the page shows to be wrong is put right: a line that only states a balance is no row; a year outside the
   statement period is moved into it; a direction that the running balance contradicts is turned.
 - What the holder owes is below zero, so that opening + money in - money out = closing for a card too.
+- The model copies each account number as the page prints it, and the code cuts it to its last four: a model that
+  is asked to cut it takes the wrong digits.
 - A file may hold several accounts, each in one currency or several. The pages of one account that different calls
   read are put together by the number, or by the running balance when a call misread it. The rows of a
   supplementary card are of the card that has the balances.

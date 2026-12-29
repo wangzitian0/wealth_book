@@ -100,14 +100,14 @@ def line(row, currency: str) -> dict:
 
 
 def reading_of(markers) -> dict:
-    """What a model that reads well answers: what the pages print. It gives more of each number than it is asked."""
+    """What a model that reads well answers: what the pages print, each account number copied as printed."""
     accounts = []
     for index, shown in groupby(markers, key=lambda marker: marker[0]):
         statement = LEDGER.statements[index]
         printed = document(LEDGER, statement)
         pages = [printed.pages[number - 1] for _, number in shown]
         entry = {
-            "account_last4": printed.account_number,
+            "account_number": printed.account_number,
             "card": printed.debt,
             "currency": printed.currency,
             "transactions": [line(row, printed.currency) for page in pages for row in page.rows],
@@ -183,13 +183,18 @@ def careless_reading_of(markers) -> dict:
         entry["transactions"] = with_lines
     elif statement_id == "dbs-current-2026-02":  # the number is seen on the later pages only
         if markers[0][1] == 1:
-            del entry["account_last4"]
+            del entry["account_number"]
     elif statement_id == "uob-credit-card-2026-01":
         for row in rows:  # purchases printed without a sign, taken as money in
             row["direction"] = turned[row["direction"]]
         # the last rows as those of a supplementary card, which has a number of its own and no balance
         entry["transactions"] = rows[:-2]
-        supplement = {"account_last4": "9999", "card": True, "currency": "SGD", "transactions": rows[-2:]}
+        supplement = {
+            "account_number": "0000-0000-0000-9999",
+            "card": True,
+            "currency": "SGD",
+            "transactions": rows[-2:],
+        }
         reply["accounts"].append(supplement)
     elif statement_id == "uob-credit-card-2026-02":  # not seen to be a card: what is owed looks like money held
         entry.update(card=False, currency=None)  # and its currency is said beside the rows only
@@ -252,7 +257,7 @@ def test_the_accounts_of_one_file_keep_their_own_rows_and_balances(start, sign_i
         reply = reading_of(markers) | {"institution": "Sample Bank"}
         entry = reply["accounts"][-1]
         if not calls:  # the first page of the last account, with no row on it: a digit of its number is misread
-            entry["account_last4"] = entry["account_last4"].replace("082-3", "882-3")
+            entry["account_number"] = entry["account_number"].replace("082-3", "882-3")
         else:  # no balance is reported of its later pages
             del entry["opening_balance"], entry["closing_balance"]
         calls.append(markers)
@@ -308,7 +313,7 @@ def test_pictures_and_scans_are_read_like_pages(start, sign_in, work, model, rea
     two_currencies = {
         "period_start": "2026-04-01",
         "period_end": "2026-04-30",
-        "accounts": [{"account_last4": "901-22-7", "balances": balances, "transactions": lines}],
+        "accounts": [{"account_number": "901-22-7", "balances": balances, "transactions": lines}],
     }
     marked = "dbs-savings-2026-01"  # its page of notices stands for a page that the ledger does not print
 
@@ -369,7 +374,7 @@ def test_a_statement_that_cannot_be_read_ends_with_a_reason(start, sign_in, work
         "dbs-current-2026-01": {"accounts": []},
         "dbs-current-2026-02": "I cannot tell.",
         # The reply ends early: a whole account inside it is not the statement.
-        "dbs-current-2026-03": '{"accounts": [{"account_last4": "4175", "transactions": []},',
+        "dbs-current-2026-03": '{"accounts": [{"account_number": "012-804417-5", "transactions": []},',
     }
     model.sees = reader(lambda markers: replies[statement_of(markers)])
     unreadable = {

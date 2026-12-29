@@ -18,7 +18,7 @@ from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4
 from wealth_book.extraction.table import Account, Balance, Row, moved, named_as_card, owes_at_both_ends
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v2"
+PROMPT_VERSION = "extraction.statement.v3"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -28,7 +28,7 @@ _BEFORE_PERIOD = timedelta(days=7)  # a bank may book a row of the last days bef
 
 _PROMPT = """The pictures are pages of a statement of a bank or a card issuer.
 Write down what the pages print. Never compute, adjust or invent an amount, a date or a balance.
-Leave out the holder's name, address, identity numbers and full account numbers.
+Leave out the holder's name, address and identity numbers.
 
 Return ONLY one JSON object, no other text (null where the pages print nothing of the kind):
 {
@@ -37,7 +37,7 @@ Return ONLY one JSON object, no other text (null where the pages print nothing o
   "period_end": "YYYY-MM-DD",
   "accounts": [one entry for each account or card that the pages show:
     {
-      "account_last4": the last 4 letters or digits of its number, never more of it,
+      "account_number": the number of the account or card, copied whole, as printed,
       "card": true for a credit card,
       "currency": its ISO 4217 code,
       "opening_balance": "10000.00",
@@ -83,8 +83,8 @@ Rules:
 12. Where unsure of a field, use null and keep the transaction."""
 
 _CONTEXT = (
-    "The first picture is page 1, shown only for its column headings and currency: report no transaction of it. "
-    "The pictures after it are the pages to read."
+    "The first picture is page 1, shown only for its column headings and currency: report no transaction and no "
+    "balance of it, and no account that the pages after it do not show. The pictures after it are the pages to read."
 )
 _PART = """These are pages {first} to {last} of {total} pages.
 {context}
@@ -115,7 +115,7 @@ class _Ends(BaseModel):
 class _Entry(BaseModel):
     """What the model read of one account on some pages."""
 
-    account_last4: Said = None
+    account_number: Said = None  # as printed: the code cuts it, a model that is asked to cuts it wrong
     card: bool | None = None
     currency: str | None = None
     opening_balance: Said = None
@@ -225,7 +225,7 @@ def _by_account(parts: Sequence[_Part], institution: str | None) -> list[tuple[s
     for part in parts:
         keys = []
         for entry in part.accounts:
-            key: object = last4(str(entry.account_last4 or ""))
+            key: object = last4(str(entry.account_number or ""))
             if key is None:  # a later page that prints no number goes on with the account before it
                 alone = len(part.accounts) == 1 and last is not None
                 key = last if alone else ("unnumbered", currency_of(entry.currency))
