@@ -49,4 +49,4 @@ web-check: web-types  ## The types, lint, type check and build of the web pages
 	cd frontend && npm run lint && npm run typecheck && npm run build
 
 web-journey:  ## The browser journey, against the stack, on the pages that `make web-check` built
-	uv run --locked --group web pytest -v tests/journeys/web -o faulthandler_timeout=240
+	uv run --locked --group web pytest -v tests/journeys/web -n 2 --dist worksteal -o faulthandler_timeout=240
