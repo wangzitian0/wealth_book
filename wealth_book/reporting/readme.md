@@ -49,7 +49,9 @@ changes nothing: every report is there whatever it says.
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
 the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
 names the files that it is from. It is exported as CSV, one table with the lines and totals of the four reports and
-their warnings, or as JSON, the whole document.
+their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
+and a `manifest.json` with the period, the tax year (that of the last day), the currency, the quality of the data then,
+and the SHA-256 and size of each CSV.
 
 ## Home, and what a line is made of
 
@@ -69,4 +71,4 @@ with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings
 
 Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
 `behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
-`package`, `as_csv`, `ReportPackage`.
+`package`, `as_csv`, `as_zip`, `ReportPackage`.

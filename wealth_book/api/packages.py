@@ -127,12 +127,14 @@ async def read(package_id: UUID, user_id: CurrentUser):
 @router.get(
     "/{package_id}/export",
     response_class=Response,
-    responses={200: {"content": {"text/csv": {}, "application/json": {}}}},
+    responses={200: {"content": {"text/csv": {}, "application/json": {}, "application/zip": {}}}},
 )
-async def export(package_id: UUID, user_id: CurrentUser, format: Literal["csv", "json"] = "csv") -> Response:
+async def export(package_id: UUID, user_id: CurrentUser, format: Literal["csv", "json", "zip"] = "csv") -> Response:
     kept = await reporting.package(user_id, package_id)
     if format == "json":
         content, media_type = Package.model_validate(kept).model_dump_json(), "application/json"
+    elif format == "zip":
+        content, media_type = reporting.as_zip(kept), "application/zip"
     else:
         content, media_type = reporting.as_csv(kept.document), "text/csv; charset=utf-8"
     name = f"report-package-{kept.end_date}-{kept.id}.{format}"

@@ -36,7 +36,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
 | `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`) |
 | `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
-| `GET /reports/packages/{id}/export` | that package as `format=csv` or `json` |
+| `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period |

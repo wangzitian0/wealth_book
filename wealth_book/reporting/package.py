@@ -3,9 +3,12 @@ out again, so it stays the same while the books change. Each of its lines names 
 """
 
 import csv
+import hashlib
+import json
+import zipfile
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime
-from io import StringIO
+from io import BytesIO, StringIO
 from uuid import UUID
 
 from sqlalchemy import DateTime, String, select
@@ -194,4 +197,34 @@ def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
         warnings = [{"section": "Warning", "line": each["message"]} for each in of["fx_warnings"]]
         for row in (*_ROWS[statement](of), *warnings):
             writer.writerow({"statement": statement, "currency": of["currency"], **row})
+    return out.getvalue()
+
+
+def as_zip(kept: ReportPackage) -> bytes:
+    """A package as an archive: one CSV for each report, and a manifest with the SHA-256 and size of each of them.
+
+    Its files are dated when the package was made, so the archive of a package is the same bytes each time.
+    """
+    contents = {f"{name}.csv": as_csv(kept.document, [name]).encode() for name in STATEMENTS}
+    quality_then = kept.document["quality"]
+    manifest = {
+        "package_id": str(kept.id),
+        "created_at": kept.created_at.isoformat(),
+        "start_date": kept.start_date.isoformat(),
+        "end_date": kept.end_date.isoformat(),
+        "as_of_date": kept.end_date.isoformat(),
+        "tax_year": kept.end_date.year,
+        "reporting_currency": kept.currency,
+        "reporting_standard": kept.document["reporting_standard"],
+        "data_quality": {"score": quality_then["score"], "grade": quality_then["grade"]},
+        "files": [
+            {"filename": name, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+            for name, data in contents.items()
+        ],
+    }
+    contents["manifest.json"] = json.dumps(manifest, indent=2, sort_keys=True).encode()
+    out = BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, data in contents.items():
+            archive.writestr(zipfile.ZipInfo(name, date_time=kept.created_at.timetuple()[:6]), data)
     return out.getvalue()

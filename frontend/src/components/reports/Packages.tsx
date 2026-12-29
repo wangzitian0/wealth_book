@@ -14,6 +14,7 @@ import { IncomeStatement } from "./IncomeStatement";
 const EXPORTS = [
   ["csv", "CSV"],
   ["json", "JSON"],
+  ["zip", "ZIP"],
 ] as const;
 
 const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_date)}`;

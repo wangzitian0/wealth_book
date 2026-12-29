@@ -3072,7 +3072,7 @@ export interface operations {
     export_reports_packages__package_id__export_get: {
         parameters: {
             query?: {
-                format?: "csv" | "json";
+                format?: "csv" | "json" | "zip";
             };
             header?: never;
             path: {
@@ -3090,6 +3090,7 @@ export interface operations {
                 content: {
                     "text/csv": unknown;
                     "application/json": unknown;
+                    "application/zip": unknown;
                 };
             };
             /** @description Validation Error */
