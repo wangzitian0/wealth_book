@@ -222,6 +222,7 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     locked = locked_statement("s3same open")
     drop(page, {"locked.pdf": locked})
     password = listed.get_by_label("Password of locked.pdf")
+    expect(password).to_be_visible(timeout=120_000)  # the file has been read and found locked
     # The original of a file that is not read opens too, and its own page says why.
     expect(listed.get_by_role("link", name="Open the original of locked.pdf")).to_have_attribute("target", "_blank")
     with page.expect_download() as original:
