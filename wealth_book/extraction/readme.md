@@ -16,10 +16,12 @@ bank or card statement in a PDF or a picture.
 
 - The text is UTF-8 or GB18030.
 - A model says where things are: the line of the column names, the columns, the words that mean money in or out,
-  and the cells above the table that hold the account number and the printed balances. It writes no number and no
-  date: each one is read from the cell that it points at.
+  the column or cell that holds the account number, the cells that hold the printed balances, the institution and
+  whether the file is of a card. It writes no amount and no date: each one is read from the cell that it points at.
 - Every line below the column names that is not blank is one source row, a total line too. A row keeps the line as
-  the file has it (`cells`), and what the line does not say is empty: date, direction, amount, currency.
+  the file has it (`cells`), with the account numbers of the file cut to their last four, and what the line does not
+  say is empty: date, direction, amount, currency.
+- A column of account numbers that shows several gives several accounts, and each row is of the one on its line.
 - A date is read in the format that the model names, else in the common ones, day before month.
 - A read adds a reading with its rows and printed balances. Nothing read is edited. The newest reading of a file
   is the one that is shown.
@@ -35,18 +37,33 @@ bank or card statement in a PDF or a picture.
 - What the page shows to be wrong is put right: a line that only states a balance is no row; a year outside the
   statement period is moved into it; a direction that the running balance contradicts is turned.
 - What the holder owes is below zero, so that opening + money in - money out = closing for a card too.
-- One account per file, in one currency or several.
+- The model copies each account number as the page prints it, and the code cuts it to its last four: a model that
+  is asked to cut it takes the wrong digits.
+- A file may hold several accounts, each in one currency or several. The pages of one account that different calls
+  read are put together by the number, or by the running balance when a call misread it. The rows of a
+  supplementary card are of the card that has the balances.
 - A file fails when it cannot be opened, shows no transaction and no balance, or when the model cannot be used.
+
+## Accounts
+
+A file has one or more accounts, and each row and printed balance is of one of them. A file header says of an
+account:
+
+- the last four letters or digits of its number, or nothing. No more of the number is kept in the database or
+  given by the API. The uploaded file itself is kept as it is, and so is what a description prints.
+- the institution as the file names it, or nothing;
+- whether it is a card (`card`) or a bank account: what the file says, the name of the institution, or a balance
+  that is owed at both ends.
 
 ## Whether it adds up
 
-For each currency of which both the opening and the closing balance are printed, a file header gives the
-difference between the closing balance and the opening one plus the rows. Zero: nothing is missing. A file with a
-difference is read all the same.
+For each account and each currency of which both the opening and the closing balance are printed, a file header
+gives the difference between the closing balance and the opening one plus the rows. Zero: nothing is missing. A
+file with a difference is read all the same.
 
 ## Tables and interface
 
-Tables: `files`, `readings` (model, prompt version, account), `source_rows`, `printed_balances`.
+Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
 
 Import from `wealth_book.extraction`: `add_file`, `discard`, `list_files`, `get_file`, `original`,
 `read`, `rows`, `headers`. All but `read` take the user; `read` takes the file and runs in a worker.

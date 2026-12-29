@@ -32,6 +32,7 @@ BANK_LAYOUT = {
     "balance": 4,
     "currency_column": 5,
     "currencies": {"人民币": "CNY"},
+    "institution": "测试银行",
     "account_cell": [1, 1],
     "balances": [{"kind": "closing", "cell": [2, 3]}],
 }
@@ -92,9 +93,19 @@ CARD_LAYOUT = {
     "description": [1],
     "amount": 2,
     "positive_is": "out",
+    "card": True,
     "account_column": 3,
     "balances": [{"kind": "credit_limit", "cell": [6, 2]}],
 }
+
+# Two accounts in one export. The model does not point at the column of their numbers: its name says what it is.
+TWO = (
+    b"Date,Account Number,Details,Amount\n"
+    b"01/11/2026,210-55-000123,SALARY,1000.00\n"
+    b"02/11/2026,210-55-000987,CARD BILL,-20.00\n"
+    b"03/11/2026,210-55-000123,TO 210-55-000987,-300.00\n"
+)
+TWO_LAYOUT = {"header_line": 0, "date": 0, "description": [2], "amount": 3, "currency": "SGD"}
 
 FILES = {"bank.csv": BANK, "wallet.csv": WALLET, "savings.csv": SAVINGS, "card.csv": CARD}
 
@@ -123,15 +134,29 @@ def rows_of(app) -> dict[str, list[tuple]]:
     return found
 
 
-def headers_of(app) -> dict[str, tuple]:
+def headers_of(app) -> dict[str, list[tuple]]:
+    """The accounts of each file: number, institution, whether it is a card, and the printed balances."""
     names = {item["id"]: item["name"] for item in app.get("/files").json()["items"]}
-    return {
-        names[header["file_id"]]: (
-            header["account"],
-            [tuple(balance[key] for key in ("kind", "amount", "currency", "on")) for balance in header["balances"]],
-        )
-        for header in app.get("/file-headers").json()["items"]
-    }
+    found: dict[str, list[tuple]] = {}
+    for header in app.get("/file-headers").json()["items"]:
+        balances = [
+            tuple(balance[key] for key in ("kind", "amount", "currency", "on")) for balance in header["balances"]
+        ]
+        account = (header["account"], header["institution"], header["card"], balances)
+        found.setdefault(names[header["file_id"]], []).append(account)
+    return found
+
+
+def rows_by_account(app) -> dict[tuple[str, str], list[tuple]]:
+    """The rows of each account of each file, in order: date, direction, amount, currency, text, balance after."""
+    names = {item["id"]: item["name"] for item in app.get("/files").json()["items"]}
+    numbers = {header["account_id"]: header["account"] for header in app.get("/file-headers").json()["items"]}
+    found: dict[tuple[str, str], list[tuple]] = {}
+    for row in app.get("/source-rows").json()["items"]:
+        fields = ("date", "direction", "amount", "currency", "text", "balance_after")
+        account = (names[row["file_id"]], numbers[row["account_id"]])
+        found.setdefault(account, []).append(tuple(row[field] for field in fields))
+    return found
 
 
 BANK_ROWS = [
@@ -162,10 +187,10 @@ ROWS = {
     ],
 }
 HEADERS = {
-    "bank.csv": ("6200 0000 1234 9921", [("closing", "31643.6000", None, None)]),
-    "wallet.csv": (None, []),
-    "savings.csv": ("120-9-467781", [("available", "3210.5000", "SGD", "2026-11-30")]),
-    "card.csv": ("xxxx-xxxx-xxxx-4242", []),
+    "bank.csv": [("9921", "测试银行", False, [("closing", "31643.6000", None, None)])],
+    "wallet.csv": [(None, None, False, [])],
+    "savings.csv": [("7781", None, False, [("available", "3210.5000", "SGD", "2026-11-30")])],
+    "card.csv": [("4242", None, True, [])],
 }
 
 
@@ -340,3 +365,24 @@ def test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it(stack, start, 
         time.sleep(0.5)
     # CI gives the container no model. With one in the shell of `make up`, it reads the file.
     assert item["reason"] in (None, "This file needs an AI model to be read, and none is set up."), item
+
+
+def test_two_accounts_of_one_export_do_not_mix_and_no_whole_number_is_kept(start, sign_in, work, model, read_files):
+    model.says("CARD BILL", TWO_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "two.csv", TWO)
+    assert read_files(app)["two.csv"]["stage"] == "read"
+
+    assert rows_by_account(app) == {
+        ("two.csv", "0123"): [
+            ("2026-11-01", "in", "1000.0000", "SGD", "SALARY", None),
+            ("2026-11-03", "out", "300.0000", "SGD", "TO 0987", None),
+        ],
+        ("two.csv", "0987"): [("2026-11-02", "out", "20.0000", "SGD", "CARD BILL", None)],
+    }
+    assert headers_of(app) == {"two.csv": [("0123", None, False, []), ("0987", None, False, [])]}
+    rows = app.get("/source-rows").json()["items"]
+    assert [row["cells"][1] for row in rows] == ["0123", "0987", "0123"]
+    kept = app.get("/source-rows").text + app.get("/file-headers").text
+    assert "210-55" not in kept

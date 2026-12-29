@@ -1,4 +1,4 @@
-"""What was read from a file: readings, source rows and printed balances. They are added, never edited."""
+"""What was read from a file: readings, their accounts, source rows and printed balances. Added, never edited."""
 
 import asyncio
 import logging
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book.extraction import csv_table, statement
 from wealth_book.extraction.files import File, Stage, content_type_of, set_stage
 from wealth_book.extraction.pages import pictures_of
-from wealth_book.extraction.table import Table, moved
+from wealth_book.extraction.table import Account, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config
@@ -43,13 +43,29 @@ class Reading(IdMixin, OwnedMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     model: Mapped[str]
     prompt_version: Mapped[str]
-    account: Mapped[str | None]  # as the file prints it
+
+
+class ReadingAccount(IdMixin, Base):
+    """One account of a reading: its rows and printed balances name it."""
+
+    __tablename__ = "reading_accounts"
+
+    reading_id: Mapped[UUID] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int]  # in the order of the file
+    number: Mapped[str | None] = mapped_column(String(4))  # the last four of the account number
+    institution: Mapped[str | None]  # as printed
+    card: Mapped[bool]
+
+
+def _account_id() -> Mapped[UUID]:
+    return mapped_column(ForeignKey("reading_accounts.id", ondelete="CASCADE"), index=True)
 
 
 class SourceRow(IdMixin, Base):
     __tablename__ = "source_rows"
 
     reading_id: Mapped[UUID] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[UUID] = _account_id()
     position: Mapped[int]
     date: Mapped[date | None]
     direction: Mapped[str | None]
@@ -64,6 +80,7 @@ class PrintedBalance(IdMixin, Base):
     __tablename__ = "printed_balances"
 
     reading_id: Mapped[UUID] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[UUID] = _account_id()
     kind: Mapped[str]  # "opening", "closing", "ledger" or "available"
     amount: Mapped[Decimal] = mapped_column(_AMOUNT)
     currency: Mapped[str | None] = mapped_column(String(3))
@@ -74,6 +91,7 @@ class PrintedBalance(IdMixin, Base):
 class RowState:
     id: UUID
     file_id: UUID
+    account_id: UUID
     position: int
     date: date | None
     direction: str | None
@@ -102,15 +120,18 @@ class Check:
 
 @dataclass(frozen=True)
 class FileHeader:
-    """What a file says above and beside its rows, and whether that adds up."""
+    """What a file says above and beside the rows of one of its accounts, and whether that adds up."""
 
     file_id: UUID
-    account: str | None
+    account_id: UUID
+    account: str | None  # the last four of its number
+    institution: str | None
+    card: bool
     balances: list[BalanceState]
     checks: list[Check]
 
 
-async def _table_of(file: File) -> tuple[Table, str, str]:
+async def _accounts_of(file: File) -> tuple[list[Account], str, str]:
     """What the file says, with the model and the prompt that read it."""
     content = await store.get(file.stored_key)
     content_type = content_type_of(file.name)
@@ -120,19 +141,33 @@ async def _table_of(file: File) -> tuple[Table, str, str]:
     return await statement.read_statement(pictures), config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
-async def _save(db: AsyncSession, file: File, table: Table, model: str, prompt_version: str) -> None:
+async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> None:
     reading = Reading(
         id=uuid4(),
         user_id=file.user_id,
         file_id=file.id,
         model=model,
         prompt_version=prompt_version,
-        account=table.account,
     )
     db.add(reading)
-    await db.flush()  # the rows name it
-    db.add_all(SourceRow(reading_id=reading.id, **asdict(row)) for row in table.rows)
-    db.add_all(PrintedBalance(reading_id=reading.id, **asdict(balance)) for balance in table.balances)
+    await db.flush()  # the accounts name it
+    ids = [uuid4() for _ in accounts]
+    for position, (key, account) in enumerate(zip(ids, accounts, strict=True), start=1):
+        db.add(
+            ReadingAccount(
+                id=key,
+                reading_id=reading.id,
+                position=position,
+                number=account.number,
+                institution=account.institution,
+                card=account.card,
+            )
+        )
+    await db.flush()  # the rows and the balances name them
+    for key, account in zip(ids, accounts, strict=True):
+        of = {"reading_id": reading.id, "account_id": key}
+        db.add_all(SourceRow(**of, **asdict(row)) for row in account.rows)
+        db.add_all(PrintedBalance(**of, **asdict(balance)) for balance in account.balances)
 
 
 async def read(file_id: UUID) -> Stage:
@@ -141,9 +176,9 @@ async def read(file_id: UUID) -> Stage:
         file = await set_stage(db, file_id, Stage.READING)
     reason = None
     try:
-        table, model, prompt_version = await _table_of(file)
+        accounts, model, prompt_version = await _accounts_of(file)
         async with session() as db:
-            await _save(db, file, table, model, prompt_version)
+            await _save(db, file, accounts, model, prompt_version)
             await set_stage(db, file_id, Stage.READ)
     except ModelCallFailed as error:
         how = _MODEL_FAILURES.get(error.kind, "failed")
@@ -188,6 +223,7 @@ async def rows(user_id: UUID, *, limit: int, offset: int) -> list[RowState]:
             RowState(
                 id=row.id,
                 file_id=file_id,
+                account_id=row.account_id,
                 position=row.position,
                 date=row.date,
                 direction=row.direction,
@@ -213,32 +249,42 @@ def _checks(rows: list, balances: list[BalanceState]) -> list[Check]:
 
 
 async def headers(user_id: UUID) -> list[FileHeader]:
-    """The header of each file that was read, in the order of upload."""
+    """A header for each account of each file that was read, in the order of upload."""
     async with session() as db:
-        readings = await db.scalars(
-            select(Reading)
-            .join(File, File.id == Reading.file_id)
-            .where(Reading.id.in_(_latest_readings(user_id)))
-            .order_by(File.created_at, File.id)
-        )
-        found = {reading.id: reading for reading in readings}
-        balances: dict[UUID, list[BalanceState]] = {reading_id: [] for reading_id in found}
+        accounts = (
+            await db.execute(
+                select(ReadingAccount, Reading.file_id)
+                .join(Reading, Reading.id == ReadingAccount.reading_id)
+                .join(File, File.id == Reading.file_id)
+                .where(Reading.id.in_(_latest_readings(user_id)))
+                .order_by(File.created_at, File.id, ReadingAccount.position)
+            )
+        ).all()
+        balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, _ in accounts}
         for balance in await db.scalars(
             select(PrintedBalance)
-            .where(PrintedBalance.reading_id.in_(found))
+            .where(PrintedBalance.account_id.in_(balances))
             .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
         ):
-            balances[balance.reading_id].append(
+            balances[balance.account_id].append(
                 BalanceState(balance.kind, balance.amount, balance.currency, balance.on)
             )
-        rows: dict[UUID, list] = {reading_id: [] for reading_id in found}
+        rows: dict[UUID, list] = {key: [] for key in balances}
         for row in await db.execute(
-            select(SourceRow.reading_id, SourceRow.currency, SourceRow.direction, SourceRow.amount).where(
-                SourceRow.reading_id.in_(found)
+            select(SourceRow.account_id, SourceRow.currency, SourceRow.direction, SourceRow.amount).where(
+                SourceRow.account_id.in_(balances)
             )
         ):
-            rows[row.reading_id].append(row)
+            rows[row.account_id].append(row)
     return [
-        FileHeader(reading.file_id, reading.account, balances[key], _checks(rows[key], balances[key]))
-        for key, reading in found.items()
+        FileHeader(
+            file_id=file_id,
+            account_id=account.id,
+            account=account.number,
+            institution=account.institution,
+            card=account.card,
+            balances=balances[account.id],
+            checks=_checks(rows[account.id], balances[account.id]),
+        )
+        for account, file_id in accounts
     ]
