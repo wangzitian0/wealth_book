@@ -16,6 +16,7 @@ export type Overview = components["schemas"]["Overview"];
 export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
+export type Quality = components["schemas"]["Quality"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 
@@ -250,6 +251,14 @@ export function useHoldings(asOf: string) {
   return useQuery({
     queryKey: ["reports", "holdings", asOf],
     queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useQuality(asOf: string) {
+  return useQuery({
+    queryKey: ["reports", "quality", asOf],
+    queryFn: () => get("/reports/quality", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
   });
 }

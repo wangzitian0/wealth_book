@@ -12,6 +12,7 @@ import { LineDrawer } from "@/components/reports/LineDrawer";
 import type { Target } from "@/components/reports/lines";
 import { Overview } from "@/components/reports/Overview";
 import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
+import { Quality } from "@/components/reports/Quality";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
@@ -21,6 +22,7 @@ import {
   useHoldings,
   useIncomeStatement,
   useOverview,
+  useQuality,
 } from "@/lib/api/queries";
 import { readPeriod } from "@/lib/period";
 
@@ -30,7 +32,11 @@ const REPORTS = [
   ["income-statement", "Income statement"],
   ["cash-flow", "Cash flow"],
   ["holdings", "Holdings"],
+  ["quality", "Data quality"],
 ] as const;
+
+/** The reports that are of one day, the end of the period. */
+const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
 
 interface TabProps {
   start: string;
@@ -97,12 +103,22 @@ function HoldingsTab({ end, onOpen }: TabProps) {
   );
 }
 
+function QualityTab({ end, address }: TabProps) {
+  const { data, error, isPlaceholderData } = useQuality(end);
+  return (
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+      {data && <Quality report={data} sheet={address({ report: "balance-sheet" })} />}
+    </Frame>
+  );
+}
+
 const TABS = {
   overview: OverviewTab,
   "balance-sheet": BalanceSheetTab,
   "income-statement": IncomeStatementTab,
   "cash-flow": CashFlowTab,
   holdings: HoldingsTab,
+  quality: QualityTab,
 };
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -152,7 +168,7 @@ function Reports() {
             </Link>
           ))}
         </nav>
-        <PeriodBar period={period} ready={ready} oneDay={shown === "balance-sheet" || shown === "holdings"} onChange={change} />
+        <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
         {ready ? (
           <Tab start={period.start} end={period.end} address={address} onOpen={setTarget} />
         ) : (

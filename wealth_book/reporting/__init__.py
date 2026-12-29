@@ -6,6 +6,7 @@ from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.overview import first_day, overview
+from wealth_book.reporting.quality import quality
 from wealth_book.reporting.trace import behind
 
 __all__ = [
@@ -18,5 +19,6 @@ __all__ = [
     "income_statement",
     "load",
     "overview",
+    "quality",
     "unbalanced",
 ]

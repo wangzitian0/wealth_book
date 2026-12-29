@@ -421,6 +421,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quality */
+        get: operations["quality_reports_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -1216,6 +1233,39 @@ export interface components {
             currency: string;
             /** Price */
             price: number | string;
+        };
+        /** Quality */
+        Quality: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Score */
+            score: number;
+            /**
+             * Grade
+             * @enum {string}
+             */
+            grade: "A" | "B" | "C" | "D";
+            /** Parts */
+            parts: components["schemas"]["QualityPart"][];
+        };
+        /** QualityPart */
+        QualityPart: {
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "equation" | "balances" | "categories" | "files";
+            /** Points */
+            points: number;
+            /** Of */
+            of: number;
+            /** Open */
+            open: number;
+            /** Summary */
+            summary: string;
         };
         /** Rate */
         Rate: {
@@ -2247,6 +2297,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quality_reports_quality_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quality"];
                 };
             };
             /** @description Validation Error */

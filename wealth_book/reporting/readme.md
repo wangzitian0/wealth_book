@@ -30,6 +30,20 @@ The books are worked out from the files and each entry balances, so the sheet ad
 names the entries whose debits and credits differ, each with its part of the difference and the rows and files that it
 is from. The parts add up to `equation_delta`. Reading one of those files again works the books out anew.
 
+## The quality of the data
+
+`quality` scores the books of a day from 0 to 100, in four parts:
+
+| Part | Points | All of them when |
+|---|---:|---|
+| `equation` | 40 | the balance sheet adds up; else none |
+| `balances` | 25 | no money is unexplained: each file's rows reach its balances, and each follows the one before. One month with such money leaves 15, two leave 5, more leave none |
+| `categories` | 20 | every movement has a category; else the share of them that has one |
+| `files` | 15 | every uploaded file is in the books; else 5 |
+
+Books with nothing in them have 70. The grade is A from 95, B from 80, C from 60 and D below. The score is shown and
+changes nothing: every report is there whatever it says.
+
 ## Home, and what a line is made of
 
 `overview` puts the three statements of one period side by side, with what net assets changed by from the day before it.
@@ -47,4 +61,4 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `unbalanced`, `first_day`, `Books`.
+`behind`, `unbalanced`, `quality`, `first_day`, `Books`.

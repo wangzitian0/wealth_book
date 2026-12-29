@@ -4,6 +4,7 @@ one period, and what each line of them is made of."""
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -159,6 +160,21 @@ class Overview(BaseModel):
     savings_rate: Decimal | None  # net income in percent of income; None without income
 
 
+class QualityPart(BaseModel):
+    part: Literal["equation", "balances", "categories", "files"]
+    points: int
+    of: int
+    open: int  # how many entries, months, movements or files are not as they should be
+    summary: str
+
+
+class Quality(BaseModel):
+    as_of_date: date
+    score: int  # of 100
+    grade: Literal["A", "B", "C", "D"]
+    parts: list[QualityPart]
+
+
 class Coverage(BaseModel):
     first_day: date | None  # of the books; None where they hold nothing up to the day asked for
 
@@ -223,6 +239,12 @@ async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
 async def overview(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
     start, end = _period(start_date, end_date)
     return reporting.overview(await _books(user_id, end, start), start, end)
+
+
+@router.get("/quality", response_model=Quality)
+async def quality(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    return await reporting.quality(user_id, await _books(user_id, day), day)
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
