@@ -93,7 +93,8 @@ that two files list names both, and a balance that a file prints names that file
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `allocation`, `performance`, `books_for` (the same after the rates of its days are fetched), `period_of`
-(the days of a period that names none), `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
-`package`, `as_csv`, `as_zip`, `ReportPackage`.
+Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
+`period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
+`income_statement`, `cash_flow`, `holdings`, `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
+`quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`, `as_csv`,
+`as_zip`, `ReportPackage`.
