@@ -23,10 +23,11 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - A sale that a movement of the books is, of a row or typed (currency and amount, within three days), is split in the
   reports: the investments give up the cost of the lots, and the rest is `Income - Realized Capital Gains`. A sale that
   no movement is changes no report.
-- Which account sold, the lists say first: the one whose list shows fewer units than the list before the sale. Only
-  what no list shows as gone is taken from a list that is older than the sale, of the account that the bank names, else
-  of one that shows the security, so the units are not there as money and as a holding. What the books credit for them
-  goes with what the lists take the place of, unless the books have their purchase beside the lists.
+- A trade can say which account it is of (`account_id`). A sale that says it takes its units from the list of that
+  account and of no other. Where it does not say, they are taken from a list that is older than the sale, of the account
+  that the bank names, else of one that shows the security, so they are not there as money and as a holding. What the
+  books credit for them goes with what the lists take the place of, unless the books have their purchase beside the
+  lists.
 - Else the units of a holding follow from the lists: a purchase, and a sale that the books do not have, change none.
 
 ## Dividends and withholding tax

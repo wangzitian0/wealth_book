@@ -32,7 +32,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/reports/packages").json() == {"items": []}
     assert other.get("/chat/sessions").json() == {"items": []}
     assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
-    assert other.get("/trades").json() == {"items": [], "open": []}
+    assert other.get("/trades").json() == {"items": [], "open": [], "accounts": []}
     assert other.get("/reports/balance-sheet", params={"as_of_date": "2026-01-31"}).json()["assets"] == []
 
     # Every route that takes an id. A new one fails here until it is checked too.
@@ -80,6 +80,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/accounts").json() == other.get("/journal-entries").json() == {"items": []}
     # An account of theirs cannot hold one of the first user's, and no line of theirs is on one.
     assert other.post("/accounts", json=mine | {"name": "Box", "parent_id": first}).status_code == 404
+    # Nor can a trade be said to be of it.
+    theirs = {"day": "2026-01-05", "side": "SELL", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
+    assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
     assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
     assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]

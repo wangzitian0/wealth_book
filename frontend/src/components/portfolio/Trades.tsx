@@ -1,5 +1,7 @@
 // What a person bought and sold, in units: a statement lists the money of a trade and not the units.
 
+import { useState } from "react";
+
 import type { NewTrade, TradeList } from "@/lib/api/queries";
 import { day, money, plain, signed } from "@/lib/format";
 
@@ -10,7 +12,13 @@ interface Props {
   onDelete: (id: string) => void;
 }
 
+const NOTHING_TYPED = { sell: false, symbol: "" };
+
 export function Trades({ trades, disabled, onSave, onDelete }: Props) {
+  // What the form says so far: a sale of what several accounts hold has to say which one sold.
+  const [typed, setTyped] = useState(NOTHING_TYPED);
+  const listed = trades.accounts.filter((of) => of.symbols.includes(typed.symbol));
+  const sellers = listed.length > 0 ? listed : trades.accounts;
   return (
     <section aria-label="Trades" className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">Trades and cost basis</h2>
@@ -39,6 +47,7 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
                   {day(of.day)} · at {plain(of.price)} {of.currency}
                   {Number(of.fees) !== 0 && ` · fees ${money(of.fees, of.currency)}`}
                   {of.side === "SELL" && ` · ${of.method}`}
+                  {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${account.name}`)}
                 </span>
               </span>
               <span className="shrink-0 tabular-nums">{money(of.amount, of.currency)}</span>
@@ -75,7 +84,14 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
           const form = event.currentTarget;
           const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
           const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
-          onSave({ ...trade, fees: said.fees || "0" }, () => form.reset());
+          onSave({ ...trade, fees: said.fees || "0", account_id: said.account_id || null }, () => {
+            form.reset();
+            setTyped(NOTHING_TYPED);
+          });
+        }}
+        onChange={(event) => {
+          const said = new FormData(event.currentTarget);
+          setTyped({ sell: said.get("side") === "SELL", symbol: String(said.get("symbol") ?? "").toUpperCase() });
         }}
       >
         {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
@@ -119,6 +135,19 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
               <option value="AvgCost">At the average cost</option>
             </select>
           </label>
+          {typed.sell && trades.accounts.length > 0 && (
+            <label className="col-span-2 grid gap-1">
+              <span className="text-xs text-content-muted">Sold from</span>
+              <select name="account_id" required={listed.length > 1} className="input">
+                <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
+                {sellers.map((of) => (
+                  <option key={of.id} value={of.id}>
+                    {of.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button type="submit" className="btn-primary col-span-full">
             Save trade
           </button>

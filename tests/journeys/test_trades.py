@@ -2,6 +2,7 @@
 the reports have the gain where a statement lists the money. Every name, symbol and number is invented; the figures
 are the arithmetic of the trades below."""
 
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -280,8 +281,12 @@ def of_account(number: str, day: str, *lines: str) -> bytes:
     return (header + "".join(f"{line}\n" for line in lines)).encode()
 
 
-@pytest.mark.uc("UC-33")
-def test_a_sale_that_one_account_lists_as_gone_takes_nothing_from_another(start, sign_in, work, model, read_files):
+def account_of(app, number: str) -> str:
+    """The account that lists what is held under a number, as a trade names it."""
+    return next(of["id"] for of in app.get("/trades").json()["accounts"] if number in of["name"])
+
+
+def broker_books(start, sign_in, work, model, rows: bytes):
     model.judges = lambda payers: [
         {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
     ]
@@ -289,10 +294,24 @@ def test_a_sale_that_one_account_lists_as_gone_takes_nothing_from_another(start,
     model.says("Holdings of", HOLDINGS)
     app = sign_in(start())
     work(**model.settings)
-    upload(
-        app,
-        "bank.csv",
-        b"Everyday account of,555-000-333\n"
+    upload(app, "bank.csv", b"Everyday account of,555-000-333\n" + rows)
+    return app
+
+
+def units_on(app, day: str) -> dict[str, Decimal]:
+    units: dict[str, Decimal] = {}
+    for of in report(app, "holdings", as_of_date=day)["holdings"]:
+        units[of["symbol"]] = units.get(of["symbol"], 0) + Decimal(of["units"])
+    return units
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_that_says_its_account_takes_its_units_from_no_other(start, sign_in, work, model, read_files):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
         b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
         b"Date,Details,Amount\n"
         b"2026-01-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
@@ -307,7 +326,7 @@ def test_a_sale_that_one_account_lists_as_gone_takes_nothing_from_another(start,
     booked(app)
     trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
     trade(app, "QZM", "BUY", "2026-01-06", "10", "100")
-    trade(app, "QZM", "SELL", "2026-02-10", "10", "150")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
     upload(app, "later.csv", of_account("1111", "2026-02-28", "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
     read_files(app)
     booked(app)
@@ -317,5 +336,66 @@ def test_a_sale_that_one_account_lists_as_gone_takes_nothing_from_another(start,
         assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
         # 4500 of money, the ten units of the second account at 150, and the 100 that the first still lists.
         assert Decimal(sheet["net_assets"]) == 6100
-        found = report(app, "holdings", as_of_date=day)["holdings"]
-        assert sorted((of["symbol"], Decimal(of["units"])) for of in found) == [("QZM", 10), ("QZQ", 1)]
+        assert units_on(app, day) == {"QZM": 10, "QZQ": 1}
+    nobody = {"symbol": "QZM", "side": "SELL", "day": "2026-02-10", "units": "1", "price": "1", "currency": "SGD"}
+    assert app.post("/trades", json=nobody | {"account_id": str(uuid.uuid4())}).status_code == 422
+
+
+@pytest.mark.uc("UC-33")
+def test_units_that_moved_between_accounts_are_not_held_twice_after_a_sale(start, sign_in, work, model, read_files):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    ten = "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"
+    upload(app, "a.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "b.csv", of_account("2222", "2026-01-31", ten))
+    # The second account moves its units to a third. The first sells its own, and has only its old list.
+    upload(app, "b-later.csv", of_account("2222", "2026-02-28", "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    upload(app, "c.csv", of_account("3333", "2026-02-28", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
+
+    assert units_on(app, "2026-02-28") == {"QZM": 10, "QZQ": 1}
+    # 4500 of money, the units of the third account, and the 100 of the second.
+    assert Decimal(report(app, "balance-sheet", as_of_date="2026-02-28")["net_assets"]) == 6100
+
+
+@pytest.mark.uc("UC-33")
+def test_units_bought_and_sold_between_two_lists_are_taken_from_no_other_account(
+    start, sign_in, work, model, read_files
+):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        # The later purchase does not name the broker: the books have it beside the lists.
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,3100.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-05,BUY UNITS,-500.00\n"
+        b"2026-02-20,SALE OF UNITS,600.00\n",
+    )
+    ten = "QZM,Quartz Meadow Fund,10,100.00,1000.00,SGD"
+    upload(app, "a.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "b.csv", of_account("2222", "2026-01-31", ten))
+    # The first account's list of the day of the sale still shows the units that the sale takes.
+    upload(app, "a-later.csv", of_account("1111", "2026-02-20", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "BUY", "2026-02-05", "5", "100")
+    trade(app, "QZM", "SELL", "2026-02-20", "5", "120", account_id=account_of(app, "1111"))
+
+    # The oldest units are sold, which the second account's list knows too: it keeps them all the same.
+    for day in ("2026-02-20", "2026-02-28"):
+        assert units_on(app, day) == {"QZM": 20}

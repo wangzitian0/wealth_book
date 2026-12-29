@@ -82,6 +82,7 @@ class TradeIn(BaseModel):
     currency: str
     fees: Decimal = Field(default=Decimal(0), ge=0, max_digits=19, decimal_places=4)
     method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
+    account_id: UUID | None = None  # the account that bought or sold, where the person says
 
 
 class TradeId(BaseModel):
@@ -105,9 +106,16 @@ class OpenLots(BaseModel):
     since: date  # of the oldest lot
 
 
+class ListingAccount(BaseModel):
+    id: UUID  # what a trade names as its account_id
+    name: str
+    symbols: list[str]  # of every security that a list of it showed
+
+
 class TradeList(BaseModel):
     items: list[TradeOut]  # the newest day first
     open: list[OpenLots]  # what the purchases leave after the sales
+    accounts: list[ListingAccount]  # that lists of holdings are of: a trade can say that it is of one
 
 
 @router.get("/trades", response_model=TradeList)
@@ -129,7 +137,9 @@ async def trades(user_id: CurrentUser):
             units = sum((lot.units for lot in of), Decimal(0))
             cost = to_money(sum((lot.units * lot.unit_cost for lot in of), Decimal(0)))
             found.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
-    return {"items": items, "open": found}
+    holders = portfolio.listing_accounts(await portfolio.load(user_id))
+    named = [{"id": key, "name": name, "symbols": symbols} for key, name, symbols in holders]
+    return {"items": items, "open": found, "accounts": named}
 
 
 @router.post("/trades", response_model=TradeId, status_code=201)

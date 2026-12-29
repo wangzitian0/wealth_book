@@ -184,3 +184,37 @@ def test_a_person_reads_the_holdings_by_sector_and_by_country(page, work, model)
     countries = page.get_by_role("region", name="Holdings by geography")
     expect(countries.get_by_role("listitem").filter(has_text="United States")).to_contain_text("71.43%")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_person_says_which_account_sold_what_two_accounts_hold(page, work, model):  # noqa: F811
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    held = {
+        f"{number}.csv": (
+            f"Holdings of,555-000-{number},As of,2026-01-31\nSymbol,Name,Units,Price,Market Value,Currency\n"
+            "QZM,Quartz Meadow Fund,10,100.00,1000.00,SGD\n"
+        ).encode()
+        for number in ("1111", "2222")
+    }
+    drop(page, held)
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a trade")
+    form.get_by_label("Side").select_option("SELL")
+    form.get_by_label("Security").fill("qzm")
+    sold_from = form.get_by_label("Sold from")
+    expect(sold_from).to_have_attribute("required", "")
+    sold_from.select_option(index=1)
+    form.get_by_label("Day").fill("2026-02-10")
+    form.get_by_label("Units").fill("10")
+    form.get_by_label("Price of one").fill("150")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+
+    typed = page.get_by_role("list", name="Typed trades")
+    expect(typed.get_by_role("listitem")).to_contain_text("1111")
+    assert_no_sideways_scroll(page)

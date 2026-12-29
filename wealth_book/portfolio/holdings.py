@@ -19,7 +19,7 @@ from wealth_book import book, extraction, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
-from wealth_book.portfolio.trades import Booked, Lot, Sale, Side, Trade, lots_of, stated_trades
+from wealth_book.portfolio.trades import Booked, Side, Trade, lots_of, stated_trades
 
 
 @dataclass(frozen=True)
@@ -128,6 +128,17 @@ async def fetch_prices(user_id: UUID, today: date) -> tuple[list[pricing.Price],
     return found, sorted({*missing, *(of.name.upper() for of in held if not of.symbol)})
 
 
+def listing_accounts(held: Holdings) -> list[tuple[UUID, str, list[str]]]:
+    """The accounts that lists of holdings are of: one of its ledger accounts, its name, and every security that one of
+    its lists ever showed. A trade can say that it is of one."""
+    found: dict[UUID, tuple[book.Holder, set[str]]] = {}
+    for listed in held.lists:
+        symbols = found.setdefault(listed.holder.id, (listed.holder, set()))[1]
+        symbols |= {(of.symbol or of.name).upper() for of in listed.holdings}
+    accounts = [(next(iter(of.account_ids.values())), of.name, sorted(symbols)) for of, symbols in found.values()]
+    return sorted(accounts, key=lambda of: (of[1], str(of[0])))
+
+
 def latest(held: Holdings, day: date) -> list[Listed]:
     """The list of each account that says what it holds at the end of a day, also one that says nothing is held."""
     return [lists[0] for lists in _latest(held.lists, day)]
@@ -152,22 +163,6 @@ def _shown(held: Holdings, day: date, base: str) -> Counter[tuple[UUID, tuple[st
     return shown
 
 
-def _history(held: Holdings, day: date, base: str) -> dict[UUID, list[tuple[date, Counter[tuple[str, str]]]]]:
-    """For each account: the units that each of its lists up to a day shows, list after list. Of the files of one day
-    the one uploaded last counts."""
-    found: defaultdict[UUID, dict[date, tuple[int, Counter]]] = defaultdict(dict)
-    for listed in sorted(held.lists, key=lambda of: (of.on, of.order)):
-        if listed.on > day:
-            continue
-        order, units = found[listed.holder.id].get(listed.on, (None, Counter()))
-        if order != listed.order:
-            units = Counter()
-        for holding in listed.holdings:
-            units[_security(holding, base)] += holding.units or 0
-        found[listed.holder.id][listed.on] = (listed.order, units)
-    return {holder: [(on, units) for on, (_, units) in days.items()] for holder, days in found.items()}
-
-
 def _covered(booked: Booked, lists: Sequence[Listed]) -> bool:
     """Whether a movement of the books is in what a list takes the place of."""
     return any(booked.line.account_id in of.holder.account_ids.values() and booked.entry.day <= of.on for of in lists)
@@ -176,80 +171,40 @@ def _covered(booked: Booked, lists: Sequence[Listed]) -> bool:
 def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
     """What the sales that the books have by a day take from the lists, and from what the books carry beside them.
 
-    Which account sold, the lists say before anything else: one whose list shows fewer units than the one before the
-    sale sold them, and no other account loses them. Only what no list shows as gone is taken from a list that is
-    older than the sale: of the account that the bank names, else of one that shows the security. The account that a
-    bank names is one of its broker's, not surely the one that sold, so it is asked last."""
+    A sale may say which account sold: then only that account's list changes. Where it does not, it is of the account
+    whose list the bank names, else of one that shows the security, from a list that is older than its entry."""
     shown, found = _shown(held, day, base), []
-    lists, history = latest(held, day), _history(held, day, base)
-    holders = {of.holder.id: of.holder for of in lists}
-    explained: Counter[tuple[UUID, date, tuple[str, str]]] = Counter()  # of what a list shows as gone, by the sales
+    lists = latest(held, day)
     for sale in lots_of(held.trades, day).sales:
         trade, booked = sale.trade, held.booked.get(sale.trade.id)
         if booked is None or booked.entry.day > day:
             continue
         security, left = (trade.symbol, trade.currency), trade.units
+        if trade.account_id:  # said: no other account loses units
+            candidates = [of for of in lists if trade.account_id in of.holder.account_ids.values()]
+        else:
+            touched = {line.account_id for line in booked.entry.lines}
+            older = [of for of in lists if of.on < booked.entry.day]
+            named = [of for of in older if touched & set(of.holder.account_ids.values())]
+            candidates = named or sorted(older, key=lambda of: not shown[of.holder.id, security])
         beside = not _covered(booked, lists)  # the money of the sale stands in the books beside the lists
-
-        def lots_by(on: date, sale: Sale = sale, units: Decimal = trade.units) -> tuple[list[Lot] | None, Decimal]:
-            """Of the lots that the sale took, those that a list of a day knows, and their units."""
-            if sale.taken is None:
-                return None, units
-            lots = [lot for lot in sale.taken if lot.day <= on]
-            return lots, sum((lot.units for lot in lots), Decimal(0))
-
-        def money(lots: list[Lot] | None, share: Decimal) -> Decimal:
-            """What goes with what the lists take the place of. A purchase that the books have beside the lists stays
-            there: the credit of its sale cancels it."""
-            if not beside:
-                return Decimal(0)
-            if lots is None:
-                return to_money(trade.amount * share)
-            gone = (lot for lot in lots if not _beside(held.booked.get(lot.purchase), lists))
-            return to_money(sum((lot.units * lot.unit_cost for lot in gone), Decimal(0)) * share)
-
-        seen_gone = set()  # accounts whose lists say what they sold
-        for holder_id, days in history.items():
-            before = next(((on, units) for on, units in reversed(days) if on < trade.day), None)
-            after = next(((on, units) for on, units in days if on >= trade.day), None)
-            if before is None or after is None:
-                continue  # its lists cannot say what it sold
-            own = set(holders[holder_id].account_ids.values())
-            seen_gone.add(holder_id)
-            bought = sum(
-                (
-                    of.units
-                    for of in held.trades
-                    if of.side is Side.BUY
-                    and (of.symbol, of.currency) == security
-                    and before[0] < of.day <= after[0]
-                    and (purchase := held.booked.get(of.id))
-                    and purchase.line.account_id in own
-                ),
-                Decimal(0),
-            )
-            key = (holder_id, after[0], security)
-            units = min(left, before[1][security] + bought - after[1][security] - explained[key])
-            lots, known = lots_by(after[0])
-            if units > 0 and known:
-                explained[key] += units
-                left -= units
-                found.append(Sold(holder_id, security, Decimal(0), money(lots, units / known), booked))
-        touched = {line.account_id for line in booked.entry.lines}
-        older = [
-            of for of in lists if of.on < booked.entry.day and not (of.on >= trade.day and of.holder.id in seen_gone)
-        ]
-        named = [of for of in older if touched & set(of.holder.account_ids.values())]
-        for of in named or sorted(older, key=lambda of: not shown[of.holder.id, security]):
-            if left <= 0:
-                break
-            lots, known = lots_by(of.on)
+        for of in candidates:
+            # Of the lots that the sale took, those that the list knows.
+            lots = None if sale.taken is None else [lot for lot in sale.taken if lot.day <= of.on]
+            known = left if lots is None else sum((lot.units for lot in lots), Decimal(0))
             already = trade.day <= of.on  # the list shows the sale: only its money is booked after the list
             units = Decimal(0) if already else min(known, left, shown[of.holder.id, security])
             if not known or not (already or units):
                 continue
-            share = min(left, known) / known if already else units / known
-            found.append(Sold(of.holder.id, security, units, money(lots, share), booked))
+            share = Decimal(1) if already else units / known
+            if not beside:
+                replaced = Decimal(0)
+            elif lots is None:
+                replaced = trade.amount
+            else:  # a purchase that the books have beside the lists stays there: the credit of its sale cancels it
+                gone = (lot for lot in lots if not _beside(held.booked.get(lot.purchase), lists))
+                replaced = sum((lot.units * lot.unit_cost for lot in gone), Decimal(0))
+            found.append(Sold(of.holder.id, security, units, to_money(replaced * share), booked))
             if already:
                 break
             shown[of.holder.id, security] -= units

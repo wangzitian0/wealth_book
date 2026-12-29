@@ -2033,6 +2033,18 @@ export interface components {
          * @enum {string}
          */
         Liquidity: "liquid" | "restricted" | "illiquid" | "liability";
+        /** ListingAccount */
+        ListingAccount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Symbols */
+            symbols: string[];
+        };
         /** MessageOut */
         MessageOut: {
             /**
@@ -2576,6 +2588,8 @@ export interface components {
             fees: number | string;
             /** @default FIFO */
             method: components["schemas"]["Method"];
+            /** Account Id */
+            account_id?: string | null;
         };
         /** TradeList */
         TradeList: {
@@ -2583,6 +2597,8 @@ export interface components {
             items: components["schemas"]["TradeOut"][];
             /** Open */
             open: components["schemas"]["OpenLots"][];
+            /** Accounts */
+            accounts: components["schemas"]["ListingAccount"][];
         };
         /** TradeOut */
         TradeOut: {
@@ -2607,6 +2623,8 @@ export interface components {
             fees: string;
             /** @default FIFO */
             method: components["schemas"]["Method"];
+            /** Account Id */
+            account_id?: string | null;
             /**
              * Id
              * Format: uuid

@@ -50,6 +50,7 @@ class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
     currency: Mapped[str] = mapped_column(String(3))
     fees: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     method: Mapped[str]  # of a sale
+    account_id: Mapped[UUID | None]  # of the ledger, that bought or sold; None: not said
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ class Trade:
     currency: str
     fees: Decimal
     method: Method
+    account_id: UUID | None = None
 
     @property
     def amount(self) -> Decimal:
@@ -153,6 +155,7 @@ async def stated_trades(db: AsyncSession, user_id: UUID) -> list[Trade]:
             row.currency,
             row.fees,
             Method(row.method),
+            row.account_id,
         )
         for row in await db.scalars(query)
     ]
@@ -181,13 +184,16 @@ async def add_trade(
     currency: str,
     fees: Decimal,
     method: Method,
+    account_id: UUID | None = None,
 ) -> UUID:
+    if account_id and account_id not in {of.id for of in await ledger.accounts(user_id)}:
+        raise Invalid("account_id names no account of yours")
     try:
         currency = Currency(currency).code
     except InvalidCurrencyError as error:
         raise Invalid("currency is not an ISO 4217 currency code") from error
     row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
-    row.currency, row.fees, row.method = currency, fees, method
+    row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
     async with session() as db:
         db.add(row)
         await db.flush()
