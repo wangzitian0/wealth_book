@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.9.18"
+
+# Every run runs every job: no path or event picks which ones. A new job goes into `finish.needs`.
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the secret scan reads every commit
+
+      - name: Secret scan of commits and files (gitleaks)
+        env:
+          VERSION: "8.18.4"
+          SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -sSfL --retry 3 --retry-connrefused -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --redact --no-banner --exit-code 1
+          "$RUNNER_TEMP/gitleaks" detect --source . --no-git --redact --no-banner --exit-code 1
+
+      - name: Workflow lint (actionlint)
+        env:
+          VERSION: "1.7.9"
+          SHA256: 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL --retry 3 --retry-connrefused -o "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "${SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: Code lint and the production reservation pin
+        run: |
+          pipx install "uv==${UV_VERSION}"
+          make check
+
+  stack:
+    name: Stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+
+      - name: Start the stack and wait until it is healthy
+        run: make up
+
+      - name: Render the household statements
+        run: make statements
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: household-statements
+          path: tmp/statements/
+          if-no-files-found: error
+
+      - name: Say what was measured
+        run: |
+          echo "Product: nothing built. Nothing measured." >> "$GITHUB_STEP_SUMMARY"
+
+  finish:
+    name: finish
+    needs: [lint, stack]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job must have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          [ -n "$RESULTS" ]
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

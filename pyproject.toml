@@ -1,0 +1,33 @@
+[project]
+name = "wealth-book"
+version = "0.0.0"
+description = "Upload statement files, get right reports"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+# The harness. Every dependency carries a permissive licence.
+dependencies = [
+    # The stand-ins of docker-compose.yml.
+    "infra2-sdk @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.18.10/infra2_sdk-4.18.10-py3-none-any.whl",
+    "pillow>=10",
+    "pypdfium2>=4",
+    "pyyaml>=6",
+    "reportlab>=4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "BLE"]
+# Line length is the formatter's job.
+ignore = ["E501"]

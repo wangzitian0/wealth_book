@@ -1,0 +1,10 @@
+# The one stack of local development and of CI.
+#
+#   make up      # start PostgreSQL and the object store, wait until healthy
+#   make down    # remove them and their data
+#
+# The stand-ins come from infra2-sdk (`python -m infra2_sdk.testkit compose-file`).
+name: wealth-book
+
+include:
+  - ${TESTKIT_COMPOSE:?run `make up` or `make down`}
