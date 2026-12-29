@@ -16,6 +16,9 @@ import {
   removeAccount,
   removeConversation,
   removeFile,
+  removeTrade,
+  removeValuation,
+  removeWithheld,
   type Said,
   unlockFile,
   upload,
@@ -45,6 +48,15 @@ export type NewAccount = components["schemas"]["NewAccount"];
 export type AccountChanges = components["schemas"]["AccountChanges"];
 export type Message = components["schemas"]["MessageOut"];
 export type Conversation = components["schemas"]["ConversationOut"];
+export type Valuations = components["schemas"]["ValuationList"];
+export type Valuation = components["schemas"]["ValuationOut"];
+export type Dividend = components["schemas"]["DividendOut"];
+export type Withheld = components["schemas"]["Withheld"];
+export type Price = components["schemas"]["Price"];
+export type TradeList = components["schemas"]["TradeList"];
+export type NewTrade = components["schemas"]["TradeIn"];
+export type Allocation = components["schemas"]["Allocation"];
+export type Performance = components["schemas"]["Performance"];
 
 // --- who is signed in
 
@@ -327,6 +339,82 @@ export function useSaveBaseCurrency() {
   });
 }
 
+// --- typed values
+
+export function useValuations() {
+  return useQuery({ queryKey: ["reports", "valuations"], queryFn: () => get("/valuations") });
+}
+
+export function useSaveValuation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (typed: Omit<Valuation, "id">) => put("/valuations", typed),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useDeleteValuation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeValuation,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- prices
+
+export function useSavePrice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (price: Price) => put("/prices", price),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- trades
+
+export function useTrades() {
+  return useQuery({ queryKey: ["reports", "trades"], queryFn: () => get("/trades") });
+}
+
+export function useSaveTrade() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (trade: NewTrade) => post("/trades", trade),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useDeleteTrade() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeTrade,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- dividends
+
+export function useDividends() {
+  return useQuery({ queryKey: ["reports", "dividends"], queryFn: async () => (await get("/dividends")).items });
+}
+
+export function useSaveWithheld() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (withheld: Withheld) => put("/dividends", withheld),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useDeleteWithheld() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeWithheld,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 // --- reports. They are asked once their days are known.
 
 /** The first day of the books up to a day: where the period `All` starts. */
@@ -383,6 +471,21 @@ export function useQuality(asOf: string) {
     queryKey: ["reports", "quality", asOf],
     queryFn: () => get("/reports/quality", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useAllocation(asOf: string, includeRestricted: boolean) {
+  return useQuery({
+    queryKey: ["reports", "allocation", asOf, includeRestricted],
+    queryFn: () => get("/reports/allocation", { as_of_date: asOf, include_restricted: String(includeRestricted) }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePerformance(end: string) {
+  return useQuery({
+    queryKey: ["reports", "performance", end],
+    queryFn: () => get("/reports/performance", { end_date: end }),
   });
 }
 

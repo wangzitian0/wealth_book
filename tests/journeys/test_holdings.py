@@ -129,6 +129,73 @@ def test_the_latest_list_of_each_account_is_what_is_held_and_a_newer_price_wins(
     assert total_assets(other, "2026-04-30") == Decimal("6000")
 
 
+# The same kind of export with what was paid. The second account does not say it for its holding.
+PAID = (
+    b"Holdings of,555-000-3333,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,SGD,4000.00\n"
+    b"QZY,Quartz Bond Fund,40,25.00,1000.00,SGD,1200.00\n"
+    b"QZU,Quartz Harbour Fund,2,100.00,200.00,USD,150.00\n"
+)
+NOT_SAID = (
+    b"Holdings of,555-000-4444,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZW,Quartz Warrant,7,3.00,21.00,SGD,\n"
+)
+
+
+def gains(app, day: str) -> tuple[list[tuple], list]:
+    """Each holding of a day with its cost in the base currency and its unrealized gain, and the totals."""
+    found = report(app, "holdings", as_of_date=day)
+    each = [
+        (
+            of["symbol"],
+            *(
+                None if of[key] is None else Decimal(of[key])
+                for key in ("amount", "cost_amount", "gain", "gain_percent")
+            ),
+        )
+        for of in found["holdings"]
+    ]
+    totals = [found[key] for key in ("total_cost", "total_gain", "total_gain_percent")]
+    return each, [None if of is None else Decimal(of) for of in totals] + [found["without_cost"]]
+
+
+@pytest.mark.uc("UC-35")
+def test_a_holding_with_a_known_cost_shows_what_it_has_gained_and_a_stated_price_moves_it(
+    start, sign_in, work, model, rates, read_files
+):
+    model.says("Holdings of", EXPORT | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    rates.closes["USDSGD"] = "2"
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "paid.csv", PAID)
+    read_files(app)
+    booked(app)
+
+    printed = [
+        ("QZU", 400, 300, 100, Decimal("33.33")),
+        ("QZX", 5000, 4000, 1000, 25),
+        ("QZY", 1000, 1200, -200, Decimal("-16.67")),
+    ]
+    assert gains(app, "2026-03-31") == (printed, [5500, 900, Decimal("16.36"), 0])
+    # A newer price of a person moves the gain, not the cost; in another currency than the cost, each at its rate.
+    state(app, "600.00", "QZX", "2026-04-15")
+    said = {"symbol": "QZY", "day": "2026-04-15", "currency": "USD", "price": "20"}
+    assert app.put("/prices", json=said).status_code == 204
+    april = [printed[0], ("QZX", 6000, 4000, 2000, 50), ("QZY", 1600, 1200, 400, Decimal("33.33"))]
+    assert gains(app, "2026-04-30") == (april, [5500, 2500, Decimal("45.45"), 0])
+    assert gains(app, "2026-03-31") == (printed, [5500, 900, Decimal("16.36"), 0])
+
+    # A holding whose cost no file says has no gain, and a total over an unknown cost is unknown.
+    upload(app, "not-said.csv", NOT_SAID)
+    read_files(app)
+    booked(app)
+    each, totals = gains(app, "2026-04-30")
+    assert each == [*april, ("QZW", 21, None, None, None)]
+    assert totals == [None, None, None, 1]
+
+
 def picture(width: int) -> bytes:
     """A blank picture that the stand-in model can tell from the others by its width."""
     out = io.BytesIO()
@@ -359,6 +426,51 @@ def test_the_total_of_a_broker_account_printed_as_its_balance_is_not_cash(
     # No printed figure is cash: the holdings, and what the rows moved.
     assets = {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
     assert assets == {"Pelican Securities 0017 holdings": 2840, "Pelican Securities 0017": -660}
+
+
+# What a list says of each security: its sector and its country or region, or nothing.
+CLASSIFIED = (
+    b"Holdings of,555-000-7777,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Sector,Region\n"
+    b"QZV,Quartz Chip Fund,1,1000.00,1000.00,SGD,Technology,\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,SGD,technology,United States\n"
+    b"QZY,Quartz Bond Fund,40,25.00,1000.00,SGD,,Singapore\n"
+)
+CLASSIFIED_LAYOUT = EXPORT | {"holdings": COLUMNS | {"date_cell": [0, 3], "sector": 6, "geography": 7}}
+
+
+@pytest.mark.uc("UC-38")
+def test_what_is_held_is_shared_out_by_the_sector_and_the_country_that_the_lists_say(
+    start, sign_in, work, model, read_files
+):
+    of_pages = {"sector": "Energy", "geography": "Singapore"}
+    model.sees = lambda pictures: statement(
+        ("2026-03-01", "2026-03-31"), cash("0.00", "0.00"), [], [holding("QZU", "10", "100", "1000.00") | of_pages]
+    )
+    model.says("Holdings of", CLASSIFIED_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "classified.csv", CLASSIFIED)
+    upload(app, "pelican.png", picture(107))
+    assert {item["stage"] for item in read_files(app).values()} == {"read"}
+    booked(app)
+
+    found = report(app, "holdings", as_of_date="2026-03-31")
+    assert Decimal(found["total"]) == 8000
+
+    def shares(by: str) -> list[tuple]:
+        return [
+            (of["name"] and of["name"].lower(), Decimal(of["amount"]), Decimal(of["percent"]), of["count"])
+            for of in found[by]
+        ]
+
+    # One name in capitals and not is one share; what no list says is a share of its own.
+    assert shares("by_sector") == [("technology", 6000, 75, 2), (None, 1000, 12.5, 1), ("energy", 1000, 12.5, 1)]
+    assert shares("by_geography") == [
+        ("united states", 5000, 62.5, 1),
+        ("singapore", 2000, 25, 2),
+        (None, 1000, 12.5, 1),
+    ]
 
 
 @pytest.mark.uc("UC-11")

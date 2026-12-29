@@ -1,0 +1,282 @@
+"""What a person types of a purchase or a sale, the lots that they leave, and what a sale gained.
+
+A statement lists the money of a trade, not the units. So the units are typed, as their own record, and no row and no
+entry of the books is changed. A purchase opens a lot at its cost, fees included. A sale takes units from the open
+lots by the method that it names, and gains what it brought, less its fees, over their cost. Where a movement of
+the books is that money, of a row or typed (currency and amount, within the days in which a bank books late), the
+reports take the lots' cost out of the investments and have the rest as a realized gain. A purchase is such a
+movement too.
+"""
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID, uuid5
+
+from sqlalchemy import ARRAY, Numeric, String, Uuid, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from wealth_book import book, ledger
+from wealth_book.money import Currency, InvalidCurrencyError, to_money
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
+from wealth_book.platform.errors import Invalid
+
+
+class Side(StrEnum):
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+class Method(StrEnum):
+    """Which units a sale takes."""
+
+    FIFO = "FIFO"  # the oldest first
+    LIFO = "LIFO"  # the newest first
+    AVERAGE = "AvgCost"  # any of them, each at the mean cost of all
+
+
+class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
+    __tablename__ = "trades"
+
+    day: Mapped[date]
+    side: Mapped[str]
+    symbol: Mapped[str]  # in capitals, as a price names it
+    units: Mapped[Decimal] = mapped_column(Numeric(23, 6))
+    price: Mapped[Decimal] = mapped_column(Numeric(23, 8))  # of one unit
+    currency: Mapped[str] = mapped_column(String(3))
+    fees: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    method: Mapped[str]  # of a sale
+    account_id: Mapped[UUID | None]  # of the ledger, that bought or sold; None: not said
+    account_files: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)  # of that account, when it was said
+
+
+@dataclass(frozen=True)
+class Trade:
+    id: UUID
+    day: date
+    side: Side
+    symbol: str
+    units: Decimal
+    price: Decimal
+    currency: str
+    fees: Decimal
+    method: Method
+    account_id: UUID | None = None
+    account_files: tuple[UUID, ...] = ()
+
+    @property
+    def amount(self) -> Decimal:
+        """The money of the trade: what a purchase cost, or what a sale brought."""
+        fees = self.fees if self.side is Side.BUY else -self.fees
+        return to_money(self.units * self.price + fees)
+
+
+@dataclass(frozen=True)
+class Lot:
+    """Units of one purchase: those that are not sold, or those that a sale took."""
+
+    purchase: UUID
+    day: date
+    units: Decimal
+    unit_cost: Decimal
+
+
+@dataclass(frozen=True)
+class Sale:
+    trade: Trade
+    taken: tuple[Lot, ...] | None  # None: more were sold than are recorded as bought
+
+    @property
+    def cost(self) -> Decimal | None:
+        """Of the units that it took."""
+        return None if self.taken is None else to_money(sum((of.units * of.unit_cost for of in self.taken), Decimal(0)))
+
+    @property
+    def gain(self) -> Decimal | None:
+        return None if self.cost is None else self.trade.amount - self.cost
+
+
+@dataclass(frozen=True)
+class Lots:
+    open: Mapping[tuple[str, str], Sequence[Lot]]  # by symbol and currency, the oldest first
+    sales: Sequence[Sale]  # in the order of their days
+
+
+def _take(lots: list[Lot], units: Decimal, method: Method) -> tuple[Lot, ...] | None:
+    """Take units out of the lots, and say which. None, and nothing is left, where there are not enough."""
+    held = sum((lot.units for lot in lots), Decimal(0))
+    if held < units:
+        lots.clear()
+        return None
+    if method is Method.AVERAGE:  # from then on every unit that is left has cost the mean
+        mean = sum((lot.units * lot.unit_cost for lot in lots), Decimal(0)) / held
+        lots[:] = [replace(lot, unit_cost=mean) for lot in lots]
+    taken, at = [], -1 if method is Method.LIFO else 0
+    while units:
+        lot = lots[at]
+        part = min(lot.units, units)
+        taken.append(replace(lot, units=part))
+        units -= part
+        if part == lot.units:
+            del lots[at]
+        else:
+            lots[at] = replace(lot, units=lot.units - part)
+    return tuple(taken)
+
+
+def lots_of(trades: Sequence[Trade], until: date = date.max) -> Lots:
+    """The lots and sales up to the end of a day. The purchases of a day come before its sales."""
+    open_: defaultdict[tuple[str, str], list[Lot]] = defaultdict(list)
+    sales = []
+    for of in sorted(trades, key=lambda of: (of.day, of.side is Side.SELL)):  # else in the order they were typed
+        if of.day > until:
+            continue
+        lots = open_[of.symbol, of.currency]
+        if of.side is Side.BUY:
+            lots.append(Lot(of.id, of.day, of.units, of.amount / of.units))
+        else:
+            sales.append(Sale(of, _take(lots, of.units, of.method)))
+    return Lots(open_, sales)
+
+
+async def stated_trades(db: AsyncSession, user_id: UUID) -> list[Trade]:
+    """Every trade that the user typed, in the order of typing."""
+    query = select(TradeRow).where(TradeRow.user_id == user_id).order_by(TradeRow.created_at, TradeRow.id)
+    return [
+        Trade(
+            row.id,
+            row.day,
+            Side(row.side),
+            row.symbol,
+            row.units,
+            row.price,
+            row.currency,
+            row.fees,
+            Method(row.method),
+            row.account_id,
+            tuple(row.account_files),
+        )
+        for row in await db.scalars(query)
+    ]
+
+
+async def load_trades(user_id: UUID) -> list[Trade]:
+    async with session() as db:
+        return await stated_trades(db, user_id)
+
+
+async def trade_days(user_id: UUID) -> dict[str, set[date]]:
+    """The days of each currency whose rate a report needs for what was paid."""
+    found: defaultdict[str, set[date]] = defaultdict(set)
+    for of in await load_trades(user_id):
+        found[of.currency].add(of.day)
+    return found
+
+
+async def add_trade(
+    user_id: UUID,
+    day: date,
+    side: Side,
+    symbol: str,
+    units: Decimal,
+    price: Decimal,
+    currency: str,
+    fees: Decimal,
+    method: Method,
+    account_id: UUID | None = None,
+) -> UUID:
+    if account_id and account_id not in {of.id for of in await ledger.accounts(user_id)}:
+        raise Invalid("account_id names no account of yours")
+    try:
+        currency = Currency(currency).code
+    except InvalidCurrencyError as error:
+        raise Invalid("currency is not an ISO 4217 currency code") from error
+    row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
+    row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
+    row.account_files = (await book.files_of_accounts(user_id)).get(account_id, []) if account_id else []
+    async with session() as db:
+        db.add(row)
+        await db.flush()
+        return row.id
+
+
+async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
+    async with session() as db:
+        await db.delete(await owned(db, TradeRow, trade_id, user_id))
+
+
+@dataclass(frozen=True)
+class Booked:
+    """The movement of the books that a trade is: its entry, and the line of it that puts the money into the
+    investments or takes it out of them."""
+
+    entry: ledger.Entry
+    line: ledger.Line
+
+
+def _movements(
+    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], trades: Sequence[Trade]
+) -> dict[UUID, tuple[int, ledger.Line]]:
+    """For each trade that a movement of the books is: the place of its entry, and its line of the investments. The
+    nearest day first, within `book.NEAR` as for any two records of one movement; an entry answers one trade."""
+    found: dict[UUID, tuple[int, ledger.Line]] = {}
+    taken: set[int] = set()
+    for of in sorted(trades, key=lambda of: of.day):
+        way = ledger.Direction.DEBIT if of.side is Side.BUY else ledger.Direction.CREDIT
+        near = sorted((abs(entry.day - of.day), at) for at, entry in enumerate(entries) if at not in taken)
+        for apart, at in near:
+            if apart > book.NEAR:
+                break
+            line = next(
+                (
+                    line
+                    for line in entries[at].lines
+                    if line.direction is way
+                    and accounts[line.account_id].nature is ledger.Nature.INVESTMENT
+                    and (line.currency, line.amount) == (of.currency, of.amount)
+                ),
+                None,
+            )
+            if line:
+                found[of.id] = at, line
+                taken.add(at)
+                break
+    return found
+
+
+def listed_sales(
+    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
+) -> set[UUID]:
+    """The sales that a movement of the books is, so that the reports have their gain."""
+    return set(_movements(accounts, entries, [sale.trade for sale in sales]))
+
+
+def with_realized_gains(
+    user_id: UUID,
+    accounts: Mapping[UUID, ledger.Account],
+    entries: Sequence[ledger.Entry],
+    trades: Sequence[Trade],
+) -> tuple[dict[UUID, ledger.Account], list[ledger.Entry], dict[UUID, Booked]]:
+    """The accounts and entries of the books, with each sale split into the cost of what was sold and its gain; and
+    the movement of each trade that the books have."""
+    accounts, entries = dict(accounts), list(entries)
+    found = _movements(accounts, entries, trades)
+    for sale in lots_of(trades).sales:
+        if not sale.gain or sale.trade.id not in found:
+            continue
+        at, proceeds = found[sale.trade.id]
+        key = uuid5(user_id, f"realized {proceeds.currency}")
+        name = "Income - Realized Capital Gains"
+        accounts[key] = ledger.Account(key, ledger.AccountType.INCOME, None, name, proceeds.currency, True)
+        way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
+        income = book.Category.INVESTMENT_INCOME.value
+        gain = ledger.Line(key, way, abs(sale.gain), proceeds.currency, proceeds.rate, income)
+        cost = replace(proceeds, amount=sale.cost)
+        found[sale.trade.id] = at, cost
+        lines = [cost if line is proceeds else line for line in entries[at].lines]
+        entries[at] = replace(entries[at], lines=(*lines, gain))
+    return accounts, entries, {trade: Booked(entries[at], line) for trade, (at, line) in found.items()}

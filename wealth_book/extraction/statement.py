@@ -62,7 +62,7 @@ Return ONLY one JSON object, no other text (null where the pages print nothing o
       "holdings": the list of the securities that the account holds, null where the pages print no such list and []
           where the list says that nothing is held:
           [{"symbol": "as printed", "name": "as printed", "units": "10", "price": "52.40", "value": "524.00",
-            "cost": "500.00", "currency": "USD"}],
+            "cost": "500.00", "currency": "USD", "sector": "as printed", "geography": "as printed"}],
       "holdings_date": "YYYY-MM-DD", the day that the list of holdings is of
     }
   ]
@@ -92,8 +92,8 @@ Rules:
 9. "currency" of a transaction is the one that moved on this statement. Of a conversion, keep the other currency,
    the rate and a fee in "description"; a fee printed on its own line is its own transaction.
 10. A list of securities held goes into "holdings" of its account, one entry for each security: its symbol and
-    name, the units, the price of one unit, the market value and, only where a column prints it, what was paid
-    ("cost"). Its lines are no transactions; a purchase, a sale, a dividend and a fee are transactions. A market
+    name, the units, the price of one unit, the market value and, only where the list prints them, what was paid
+    ("cost"), the sector of the security and its country or region ("geography"). Its lines are no transactions; a purchase, a sale, a dividend and a fee are transactions. A market
     value, its total and a total portfolio value are no balance: a balance of such an account is an amount of cash.
 11. Accounts or cards with different numbers (a savings account and a card, two accounts in one currency) are
     entries of their own, each with its own balances and transactions. One account that holds several currencies is
@@ -145,6 +145,8 @@ class _Holding(BaseModel):
     value: Said = None
     cost: Said = None
     currency: str | None = None
+    sector: str | None = None
+    geography: str | None = None
 
 
 class _Entry(BaseModel):
@@ -443,6 +445,8 @@ def _listed(entries: list[_Entry], currency: str | None, period_end: date | None
                     value=value,
                     cost=_amount(line.cost),
                     currency=currency_of(line.currency) or currency,
+                    sector=(line.sector or "").strip() or None,
+                    geography=(line.geography or "").strip() or None,
                 )
             )
     on = next(filter(None, (date_of(entry.holdings_date or "") for entry in said)), None)

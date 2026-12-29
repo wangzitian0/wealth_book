@@ -571,17 +571,20 @@ def holders_of(file_accounts: Sequence[FileAccountRow], accounts: Sequence[ledge
     return {row.reading_account_id: holders[row.holder_id] for row in file_accounts if row.holder_id in holders}
 
 
-async def _fetch_rates(user_id: UUID, *on: date) -> bool:
-    """Ask for the rates that the rows, the printed balances and the days ``on`` lack. True: one was stored."""
+async def _fetch_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None) -> bool:
+    """Ask for the rates that the rows, the printed balances, the days ``on`` and the days of ``also`` by currency lack.
+    True: one was stored."""
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     days: defaultdict[str, set[date]] = defaultdict(set)
     async with session() as db:
-        for price in await pricing.stated_prices(db, user_id):
+        for price in await pricing.stored_prices(db, user_id):
             days[price.currency].add(price.day)
         for of in await typed.hands(db, user_id):
             for line in of.lines:
                 days[line.currency].add(of.day)
+        for of in await pricing.stated_valuations(db, user_id):
+            days[of.currency].add(of.day)
     for header in await extraction.headers(user_id):
         for balance in header.balances:
             if balance.on:
@@ -592,6 +595,8 @@ async def _fetch_rates(user_id: UUID, *on: date) -> bool:
     for row in await extraction.rows(user_id, limit=None, offset=0):
         if row.date:
             days[row.currency or base].add(row.date)
+    for currency, asked in (also or {}).items():
+        days[currency] |= asked
     for of_currency in days.values():
         # No rate is after today, and none is needed before the first day of the currency.
         first = min(of_currency)
@@ -599,9 +604,9 @@ async def _fetch_rates(user_id: UUID, *on: date) -> bool:
     return await pricing.fetch_missing(user_id, base, days)
 
 
-async def refresh_rates(user_id: UUID, *on: date) -> None:
+async def refresh_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None) -> None:
     """Before a report of the days ``on``: fetch what is lacking, and book anew when that brought a rate."""
-    if await _fetch_rates(user_id, *on):
+    if await _fetch_rates(user_id, *on, also=also):
         await rebuild(user_id)
 
 

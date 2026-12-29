@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from wealth_book import reporting
 from wealth_book.api.deps import CurrentUser, Offset
@@ -43,11 +43,23 @@ class FrozenCashLine(CashFlowLine):
 class FrozenHolding(Holding):
     files: list[str]
 
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_gains(cls, said: dict) -> dict:
+        return dict.fromkeys(("cost_amount", "gain", "gain_percent")) | said
+
 
 class FrozenBalanceSheet(BalanceSheet):
     assets: list[FrozenLine]
     liabilities: list[FrozenLine]
     equity: list[FrozenLine]
+
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_typed_values(cls, said: dict) -> dict:
+        """A package from before a person could type what things are worth has nothing of it."""
+        of_none = {"restricted_assets": 0, "valuation_adjustment": 0}
+        return of_none | {"net_assets_without_restricted": said.get("net_assets")} | said
 
 
 class FrozenIncomeStatement(IncomeStatement):
@@ -63,6 +75,12 @@ class FrozenCashFlow(CashFlow):
 
 class FrozenHoldings(Holdings):
     holdings: list[FrozenHolding]
+
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_gains(cls, said: dict) -> dict:
+        of_none = dict.fromkeys(("total_cost", "total_gain", "total_gain_percent"))
+        return of_none | {"without_cost": len(said["holdings"])} | said
 
 
 class Document(BaseModel):

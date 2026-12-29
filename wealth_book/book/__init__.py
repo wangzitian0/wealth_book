@@ -31,7 +31,7 @@ from wealth_book.book.by_hand import (
 )
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
-from wealth_book.book.resolution import payer
+from wealth_book.book.resolution import NEAR, payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
 __all__ = [
@@ -41,6 +41,7 @@ __all__ = [
     "Category",
     "Coverage",
     "Holder",
+    "NEAR",
     "NewLine",
     "Point",
     "Resolution",

@@ -2,7 +2,8 @@
 
 Balance sheet, income statement, cash flow statement and holdings in the base currency. They add up the entries of
 the books and what `portfolio` says is held, and search for nothing: what is a transfer or one event is `book`'s word.
-They write nothing; only a package keeps what they said.
+They write nothing; only a package keeps what they said. The entries include those of the tax that a person says was
+withheld from a dividend (`portfolio`).
 
 ## The reports
 
@@ -13,7 +14,12 @@ They write nothing; only a package keeps what they said.
   of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of
   Investments, so nothing is held twice. Of a broker whose files show no money, all that was sent to it up to that day
   is in the list and is taken out the same way; what was sent since stands at what was sent. What the holdings are worth
-  above that is `investment_gain_loss`, and assets = liabilities + equity + net income + the three.
+  above that is `investment_gain_loss`. A thing whose value a person typed (`pricing`) is a line of assets or of
+  liabilities at the rate of that day, and what those lines add to net assets is `valuation_adjustment`. What is restricted or
+  illiquid of them is `restricted_assets`. `net_assets_without_restricted` leaves it out, and what is owed on it: a debt
+  whose name has the whole name of such a thing (`Harbour flat loan`), never a card, or a typed mortgage when no
+  property can be had. A shared word is not enough, so a debt that is not clearly tied stays counted. So assets =
+  liabilities + equity + net income + the four.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
@@ -23,8 +29,26 @@ They write nothing; only a package keeps what they said.
   no movement; other equity that a person typed against cash is financing. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
+- **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
+  real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
+  share of net worth. What is owed is below zero. `include_restricted=false` leaves out what
+  `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
-  currency, cost and the day of the list. One without a value is listed and in no total.
+  currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
+  is its value at the rate of the day less its cost at the rate of the day of its list, or, where the typed trades say
+  the cost, each open lot at the rate of its own day. One without a recorded cost has no gain, and then there is no
+  total gain either.
+  `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
+  without a name.
+- **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
+  worth. A dividend counts where the person's word of it or the movement itself names a security that was bought
+  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
+  gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
+  parts are multiplied. So money that goes in or out changes no return. What is there on such a day takes the price of
+  that day, stated, listed or of a trade; a security without one leaves the figure out. `dividend_yield` is the dividends of the
+  365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
+  units of each security on the day, and a figure that cannot be told is left out with a note.
 
 ## A sheet that is off
 
@@ -77,7 +101,8 @@ that two files list names both, and a balance that a file prints names that file
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched), `period_of`
-(the days of a period that names none), `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `unbalanced`, `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
-`package`, `as_csv`, `as_zip`, `ReportPackage`.
+Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
+`period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
+`income_statement`, `cash_flow`, `holdings`, `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
+`quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
+`as_csv`, `as_zip`, `ReportPackage`.

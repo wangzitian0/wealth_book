@@ -1,0 +1,170 @@
+"""`/dividends`: the dividends of the books, and what a person says was withheld from them. `/trades`: what a person
+types of a purchase or a sale, with the lots that are open and what each sale gained. `/prices/fetch`: the price of
+what is held, asked of the market."""
+
+from dataclasses import asdict
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from wealth_book import ledger, portfolio
+from wealth_book.api.deps import CurrentUser, Name, Text
+from wealth_book.money import to_money
+
+router = APIRouter(tags=["portfolio"])
+
+# An amount that is stored, above zero.
+AMOUNT = Field(gt=0, max_digits=19, decimal_places=4)
+
+
+class Withheld(BaseModel):
+    day: date  # of the payment, as a statement lists it
+    currency: str
+    net: Decimal = AMOUNT  # what arrived
+    tax: Decimal | None = Field(default=None, gt=0, max_digits=19, decimal_places=4)  # None: not said here
+    security: Text = Field(default="", max_length=200)  # that paid it; one of the two is said
+
+
+class DividendOut(BaseModel):
+    id: UUID | None  # of what was said of it; None: nothing was
+    day: date
+    currency: str
+    net: Decimal
+    tax: Decimal
+    gross: Decimal
+    security: str
+    memo: str | None  # of the movement in the books; None: no file lists such a payment
+
+
+class DividendList(BaseModel):
+    items: list[DividendOut]  # the newest day first
+
+
+@router.get("/dividends", response_model=DividendList)
+async def dividends(user_id: CurrentUser):
+    found = await portfolio.dividends(user_id, *await ledger.journal(user_id, until=date.max))
+    return {
+        "items": [
+            DividendOut(
+                id=of.record_id,
+                day=of.day,
+                currency=of.currency,
+                net=of.net,
+                tax=of.tax,
+                gross=of.gross,
+                security=of.security,
+                memo=None if of.entry is None else of.entry.memo,
+            )
+            for of in sorted(found, key=lambda of: of.day, reverse=True)
+        ]
+    }
+
+
+@router.put("/dividends", status_code=204)
+async def put_withheld(body: Withheld, user_id: CurrentUser) -> None:
+    await portfolio.put_withheld(user_id, body.day, body.currency, body.net, body.tax, body.security.strip())
+
+
+@router.delete("/dividends/{record_id}", status_code=204)
+async def delete_withheld(record_id: UUID, user_id: CurrentUser) -> None:
+    await portfolio.delete_withheld(user_id, record_id)
+
+
+class TradeIn(BaseModel):
+    day: date
+    side: portfolio.Side
+    symbol: Name  # or the name of a security that has no symbol
+    units: Decimal = Field(gt=0, max_digits=23, decimal_places=6)
+    price: Decimal = Field(gt=0, max_digits=23, decimal_places=8)  # of one unit
+    currency: str
+    fees: Decimal = Field(default=Decimal(0), ge=0, max_digits=19, decimal_places=4)
+    method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
+    account_id: UUID | None = None  # the account that bought or sold, where the person says
+
+
+class TradeId(BaseModel):
+    id: UUID
+
+
+class TradeOut(TradeIn):
+    id: UUID
+    symbol: str
+    amount: Decimal  # what a purchase cost with its fees, or what a sale brought less them
+    cost: Decimal | None  # of the units that a sale took; None for a purchase, and where too few are recorded
+    gain: Decimal | None
+    in_reports: bool  # a sale that a movement of the books is: the reports have its gain
+
+
+class OpenLots(BaseModel):
+    symbol: str
+    currency: str
+    units: Decimal
+    cost: Decimal
+    since: date  # of the oldest lot
+
+
+class ListingAccount(BaseModel):
+    id: UUID  # what a trade names as its account_id
+    name: str
+    symbols: list[str]  # of every security that a list of it showed
+
+
+class TradeList(BaseModel):
+    items: list[TradeOut]  # the newest day first
+    open: list[OpenLots]  # what the purchases leave after the sales
+    accounts: list[ListingAccount]  # that lists of holdings are of: a trade can say that it is of one
+
+
+@router.get("/trades", response_model=TradeList)
+async def trades(user_id: CurrentUser):
+    typed = await portfolio.load_trades(user_id)
+    lots = portfolio.lots_of(typed)
+    sales = {sale.trade.id: sale for sale in lots.sales}
+    accounts, entries = await ledger.journal(user_id, until=date.max)
+    listed = portfolio.listed_sales(accounts, entries, lots.sales)
+    items = []
+    for of in sorted(typed, key=lambda of: of.day, reverse=True):
+        sale = sales.get(of.id)
+        cost, gain = (sale.cost, sale.gain) if sale else (None, None)
+        said = {**asdict(of), "amount": of.amount, "cost": cost, "gain": gain, "in_reports": of.id in listed}
+        items.append(said)
+    found = []
+    for (symbol, currency), of in sorted(lots.open.items()):
+        if of:
+            units = sum((lot.units for lot in of), Decimal(0))
+            cost = to_money(sum((lot.units * lot.unit_cost for lot in of), Decimal(0)))
+            found.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
+    holders = portfolio.listing_accounts(await portfolio.load(user_id))
+    named = [{"id": key, "name": name, "symbols": symbols} for key, name, symbols in holders]
+    return {"items": items, "open": found, "accounts": named}
+
+
+@router.post("/trades", response_model=TradeId, status_code=201)
+async def add_trade(body: TradeIn, user_id: CurrentUser):
+    return {"id": await portfolio.add_trade(user_id, **body.model_dump())}
+
+
+@router.delete("/trades/{trade_id}", status_code=204)
+async def delete_trade(trade_id: UUID, user_id: CurrentUser) -> None:
+    await portfolio.delete_trade(user_id, trade_id)
+
+
+class FetchedPrice(BaseModel):
+    symbol: str
+    day: date  # of the close
+    currency: str
+    price: Decimal
+
+
+class FetchedPrices(BaseModel):
+    items: list[FetchedPrice]
+    not_found: list[str]  # held, and the market has no price of them: they keep what the list says
+
+
+@router.post("/prices/fetch", response_model=FetchedPrices)
+async def fetch_prices(user_id: CurrentUser):
+    found, missing = await portfolio.fetch_prices(user_id, date.today())
+    return {"items": [asdict(of) for of in found], "not_found": missing}

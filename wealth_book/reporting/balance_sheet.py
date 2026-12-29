@@ -2,15 +2,18 @@
 
 What is held and owed is taken at the rate of that day. Equity is taken at the rate of the day it was booked, and net
 income at the mean rate since the books began. What the three rates differ by is said on two lines of its own. What
-the securities that are held are worth above what was paid for them is a third (`holdings`), so
-assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain.
+the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
+that things are worth, less what is typed as owed, a fourth (`typed_values`), so
+assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
 
-The three lines hold what the rates and the holdings differ by, so a sheet is off only by entries whose debits and
-credits differ: `unbalanced` names them.
+The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
+entries whose debits and credits differ: `unbalanced` names them.
 """
 
+from collections import Counter
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
@@ -27,6 +30,7 @@ from wealth_book.reporting.books import (
     unrated,
 )
 from wealth_book.reporting.holdings import valuation
+from wealth_book.reporting.typed_values import out_of_reach, typed_values
 
 _OWN = (Nature.BANK, Nature.CARD)
 
@@ -34,7 +38,8 @@ _OWN = (Nature.BANK, Nature.CARD)
 def balance_sheet(books: Books, day: date) -> dict:
     held = [entry for entry in books.entries if entry.day <= day]
     securities = valuation(books, day)
-    missing = unrated(books, held) | securities.missing
+    typed = typed_values(books, day)
+    missing = unrated(books, held) | securities.missing | typed.missing
     first = min((entry.day for entry in held), default=day)
     lines: dict[AccountType, list[dict]] = {AccountType.ASSET: [], AccountType.LIABILITY: [], AccountType.EQUITY: []}
     unrealized = income_booked = net_income = ZERO
@@ -43,8 +48,15 @@ def balance_sheet(books: Books, day: date) -> dict:
     for key, of in securities.replaced.items():
         found[key].native -= of.native
         found[key].booked -= of.booked
-        gone = {entry.id for entry, _ in of.entries}
-        found[key].entries = [each for each in found[key].entries if each[0].id not in gone]
+        replaced: Counter[UUID] = Counter()
+        for entry, amount in of.entries:
+            replaced[entry.id] += amount
+        left: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
+        for entry, amount in found[key].entries:
+            left[entry.id] = entry, amount + left.get(entry.id, (entry, ZERO))[1]
+        found[key].entries = [
+            (entry, amount - replaced[entry.id]) for entry, amount in left.values() if amount != replaced[entry.id]
+        ]
         paid += of.booked
     for (account_id, currency), of in found.items():
         account = books.accounts[account_id]
@@ -74,9 +86,14 @@ def balance_sheet(books: Books, day: date) -> dict:
             shown.add(holder.id)
             holder = books.accounts.get(holder.parent_id)
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
+    for each in typed.lines:
+        lines[each["type"]].append(each)
+    adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     translation = income_booked - net_income
-    difference = assets - (liabilities + equity + net_income + unrealized + translation + investment)
+    difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
+    held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
+    restricted = sum((each["amount"] for each in held_back), ZERO)
     return {
         "as_of_date": day,
         "currency": books.base,
@@ -87,10 +104,16 @@ def balance_sheet(books: Books, day: date) -> dict:
         "total_liabilities": liabilities,
         "total_equity": equity,
         "net_assets": assets - liabilities,
+        "restricted_assets": restricted,  # of the total assets: restricted or illiquid
+        "net_assets_without_restricted": assets
+        - liabilities
+        - restricted
+        + sum((of["amount"] for of in owed_on_it), ZERO),
         "net_income": net_income,
         "unrealized_fx_gain_loss": unrealized,
         "cta_adjustment": translation,
         "investment_gain_loss": investment,
+        "valuation_adjustment": adjustment,
         "fx_warnings": missing_rates(books, missing),
         "equation_delta": difference,
         "is_balanced": difference == 0,

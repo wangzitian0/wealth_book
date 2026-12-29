@@ -16,7 +16,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-/** The frame of every screen: a sidebar on a wide screen, a bar at the bottom on a phone. */
+/** The frame of every screen: a sidebar on a wide screen, a bar at the bottom on a phone, in two rows. */
 export function AppShell({ nav, current, email, onSignOut, error, children }: Props) {
   return (
     <div className="min-h-dvh md:pl-56">
@@ -24,7 +24,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
         <span className="font-semibold">wealth_book</span>
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
+          className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:flex-nowrap md:gap-1 md:border-t-0"
         >
           {nav.map(({ href, label, count }) => {
             // A page under a screen, as that of one file, is of that screen.
@@ -34,7 +34,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
                 key={href}
                 href={href}
                 aria-current={here ? "page" : undefined}
-                className={`flex-1 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
+                className={`grow basis-1/5 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
                   here ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
                 }`}
               >

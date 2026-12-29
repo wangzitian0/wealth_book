@@ -1,0 +1,473 @@
+"""A person types purchases and sales; the lots that they leave say what a holding cost and what a sale gained, and
+the reports have the gain where a statement lists the money. Every name, symbol and number is invented; the figures
+are the arithmetic of the trades below."""
+
+import uuid
+from decimal import Decimal
+
+import pytest
+from household_books import booked, report
+from test_csv import upload
+from test_holdings import COLUMNS, UNNAMED
+from test_holdings import EXPORT as HOLDINGS
+from test_journal import account, bank_account, journal, type_entry
+from test_reports import LAYOUT, lines_of
+
+BANK = (
+    b"Everyday account of,555-000-111\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4484.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,BUY QZA,-1010.00\n"
+    b"2026-02-05,BUY QZA,-1300.00\n"
+    b"2026-03-05,SELL QZA,1794.00\n"
+)
+# What a broker lists at the end of March. QZA, QZB and QZC have their cost from the trades, QZD from the list.
+HELD = (
+    b"Holdings of,555-000-3333,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZA,Quartz Index Fund,8,150.00,1200.00,SGD,\n"
+    b"QZB,Quartz Bond Fund,4,150.00,600.00,SGD,999.00\n"
+    b"QZC,Quartz Harbour Fund,4,150.00,600.00,SGD,\n"
+    b"QZD,Quartz Warrant,5,100.00,500.00,SGD,400.00\n"
+)
+
+
+def trade(app, symbol: str, side: str, day: str, units: str, price: str, **more) -> str:
+    said = {"symbol": symbol, "side": side, "day": day, "units": units, "price": price, "currency": "SGD", **more}
+    sent = app.post("/trades", json=said)
+    assert sent.status_code == 201, sent.text
+    return sent.json()["id"]
+
+
+def sales(app) -> dict[tuple[str, str], tuple]:
+    """Each sale: what its units cost, what it gained, and whether the reports have that."""
+    return {
+        (of["symbol"], of["day"]): (
+            None if of["cost"] is None else Decimal(of["cost"]),
+            None if of["gain"] is None else Decimal(of["gain"]),
+            of["in_reports"],
+        )
+        for of in app.get("/trades").json()["items"]
+        if of["side"] == "SELL"
+    }
+
+
+def open_lots(app) -> dict[str, tuple]:
+    found = app.get("/trades").json()["open"]
+    return {of["symbol"]: (Decimal(of["units"]), Decimal(of["cost"]), of["since"]) for of in found}
+
+
+def books(app) -> tuple[dict, list[tuple]]:
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31")
+    assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-03-31")["income"]
+    return {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}, lines_of(income)
+
+
+@pytest.mark.uc("UC-33")
+def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_have_the_gain(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv", BANK)
+    read_files(app)
+    booked(app)
+    # Without the units, the investments are what was paid less what a sale brought.
+    assert books(app) == ({"0111": 4484, "Investments": 516}, [])
+
+    # One history for three securities, each sold by its own method: 10 at 100 with a fee of 10, then 10 at 130.
+    for symbol, method, sold in (("qza", "FIFO", "05"), ("QZB", "LIFO", "10"), ("QZC", "AvgCost", "11")):
+        trade(app, symbol, "BUY", "2026-01-05", "10", "100", fees="10")
+        trade(app, symbol, "BUY", "2026-02-05", "10", "130")
+        trade(app, symbol, "SELL", f"2026-03-{sold}", "12", "150", fees="6", method=method)
+    # A second sale at the mean cost: what is left costs the mean too, not the price of the last purchase.
+    trade(app, "QZC", "SELL", "2026-03-12", "4", "150", method="AvgCost")
+    trade(app, "QZD", "BUY", "2026-01-05", "3", "10")
+    oversold = trade(app, "QZE", "SELL", "2026-03-13", "2", "10")
+
+    assert sales(app) == {
+        ("QZA", "2026-03-05"): (1270, 524, True),  # 10 of the first lot and 2 of the second
+        ("QZB", "2026-03-10"): (1502, 292, False),  # 10 of the second and 2 of the first
+        ("QZC", "2026-03-11"): (1386, 408, False),  # 12 at 115.50
+        ("QZC", "2026-03-12"): (462, 138, False),  # 4 at 115.50
+        ("QZE", "2026-03-13"): (None, None, False),  # more than is recorded as bought: the cost is not known
+    }
+    assert open_lots(app) == {
+        "QZA": (8, 1040, "2026-02-05"),
+        "QZB": (8, 808, "2026-01-05"),
+        "QZC": (4, 462, "2026-02-05"),
+        "QZD": (3, 30, "2026-01-05"),
+    }
+    # The bank lists the sale of QZA: the investments keep the cost of the 8 that are left, and the rest is income.
+    assert books(app) == ({"0111": 4484, "Investments": 1040}, [("Income - Realized Capital Gains", "SGD", 524, 524)])
+
+    # A holding costs what its open lots cost, its share of them where fewer units are held; where the lots do not
+    # cover it, what the list says.
+    upload(app, "held.csv", HELD)
+    read_files(app)
+    booked(app)
+    held = report(app, "holdings", as_of_date="2026-03-31")["holdings"]
+    assert [(of["symbol"], Decimal(of["cost"]), Decimal(of["gain"])) for of in held] == [
+        ("QZA", 1040, 160),
+        ("QZB", 404, 196),  # 4 of the 8 that are open
+        ("QZC", 462, 138),
+        ("QZD", 400, 100),
+    ]
+
+    # A trade typed wrong is deleted, and the books follow.
+    for of in app.get("/trades").json()["items"]:
+        if (of["symbol"], of["side"]) == ("QZA", "SELL"):
+            assert app.delete(f"/trades/{of['id']}").status_code == 204
+    assert app.delete(f"/trades/{oversold}").status_code == 204
+    assert books(app)[1] == []
+
+    wrong = {"symbol": "QZA", "side": "BUY", "day": "2026-01-05", "units": "1", "price": "1", "currency": "SGD"}
+    for field, value in (("units", "0"), ("currency", "SGX"), ("side", "LEND"), ("symbol", " "), ("method", "HIFO")):
+        assert app.post("/trades", json=wrong | {field: value}).status_code == 422, field
+
+
+# The money of a sale reaches the bank two days after the trade.
+LATE = (
+    b"Settlement account of,555-000-222\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4600.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,BUY QZF,-1000.00\n"
+    b"2026-03-07,SELL QZF,600.00\n"
+)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_that_is_typed_in_the_journal_and_listed_by_the_bank_counts_once(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Settlement account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "late.csv", LATE)
+    read_files(app)
+    booked(app)
+    trade(app, "QZF", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZF", "SELL", "2026-03-05", "5", "120")
+
+    def once() -> None:
+        assert sales(app) == {("QZF", "2026-03-05"): (500, 100, True)}
+        assert books(app) == (
+            {"0222": 4600, "Investments": 500},
+            [("Income - Realized Capital Gains", "SGD", 100, 100)],
+        )
+
+    once()  # the bank lists the money two days after the trade
+    cash = bank_account(app)["id"]
+    investments = account(app, "Investments")["id"]
+    typed = type_entry(app, "2026-03-05", "Sale of QZF", (cash, "debit", "600"), (investments, "credit", "600"))
+    assert typed.status_code == 201, typed.text
+    once()  # the typed entry stands for the row: the money and the gain are there once
+    assert [of["memo"] for of in journal(app)].count("SELL QZF") == 0
+
+
+# The bank names the broker, so the money of each trade goes to the account that the broker's list is of.
+BROKERED = (
+    b"Everyday account of,555-000-333\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,5080.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+    b"2026-02-10,HARBOUR BROKERS SELL QZM,600.00\n"
+    b"2026-03-10,HARBOUR BROKERS SELL QZM,480.00\n"
+)
+
+
+def listed(day: str, units: int, value: str) -> bytes:
+    return (
+        f"Holdings of,555-000-6666,As of,{day}\n"
+        "Symbol,Name,Units,Price,Market Value,Currency\n"
+        f"QZM,Quartz Meadow Fund,{units},150.00,{value},SGD\n"
+    ).encode()
+
+
+@pytest.mark.uc("UC-33")
+def test_what_is_sold_after_a_list_is_in_the_net_worth_as_money_and_not_as_a_holding_too(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "brokered.csv", BROKERED)
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "4", "150")  # a gain of 200
+    trade(app, "QZM", "SELL", "2026-03-10", "6", "80")  # a loss of 120
+
+    def net_worth() -> list[Decimal]:
+        """At the end of January, of February and of March."""
+        found = []
+        for day in ("2026-01-31", "2026-02-28", "2026-03-31"):
+            sheet = report(app, "balance-sheet", as_of_date=day)
+            assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+            found.append(Decimal(sheet["net_assets"]))
+        return found
+
+    def held(day: str) -> list[tuple]:
+        found = report(app, "holdings", as_of_date=day)["holdings"]
+        return [(of["symbol"], Decimal(of["units"]), Decimal(of["amount"]), Decimal(of["cost"])) for of in found]
+
+    # No list: the securities are at what was paid for what is left of them.
+    assert net_worth() == [5000, 5200, 5080]
+
+    # A list of the end of January, at 150 a unit. Each sale after it takes its units out of it.
+    upload(app, "january.csv", listed("2026-01-31", 10, "1500.00"))
+    read_files(app)
+    booked(app)
+    assert net_worth() == [5500, 5500, 5080]
+    assert held("2026-02-28") == [("QZM", 6, 900, 600)]
+    assert held("2026-03-31") == []
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-03-31")["income"]
+    assert lines_of(income) == [("Income - Realized Capital Gains", "SGD", 80, 80)]
+
+    # A list that is dated after a sale shows it already.
+    upload(app, "february.csv", listed("2026-02-28", 6, "900.00"))
+    read_files(app)
+    booked(app)
+    assert net_worth() == [5500, 5500, 5080]
+    assert held("2026-02-28") == [("QZM", 6, 900, 600)]
+
+
+@pytest.mark.uc("UC-33")
+def test_what_was_paid_in_another_currency_is_said_at_the_rate_of_each_day_it_was_paid(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    for day, rate in (("2026-01-05", "2"), ("2026-02-05", "3")):
+        assert app.put("/exchange-rates", json={"currency": "USD", "day": day, "rate": rate}).status_code == 204
+    upload(
+        app,
+        "dollars.csv",
+        b"Holdings of,555-000-8888,As of,2026-03-31\n"
+        b"Symbol,Name,Units,Price,Market Value,Currency\n"
+        b"QZN,Quartz Ridge Fund,20,30.00,600.00,USD\n",
+    )
+    read_files(app)
+    booked(app)
+    trade(app, "QZN", "BUY", "2026-01-05", "10", "10", currency="USD")  # 100 dollars at 2
+    trade(app, "QZN", "BUY", "2026-02-05", "10", "20", currency="USD")  # 200 dollars at 3
+
+    [held] = report(app, "holdings", as_of_date="2026-03-31")["holdings"]
+    assert [Decimal(held[name]) for name in ("units", "value", "amount", "cost", "cost_amount")] == [
+        20,
+        600,
+        1800,
+        300,
+        800,
+    ]
+
+
+def of_account(number: str, day: str, *lines: str) -> bytes:
+    header = f"Holdings of,555-000-{number},As of,{day}\nSymbol,Name,Units,Price,Market Value,Currency\n"
+    return (header + "".join(f"{line}\n" for line in lines)).encode()
+
+
+def account_of(app, number: str) -> str:
+    """The account that lists what is held under a number, as a trade names it."""
+    return next(of["id"] for of in app.get("/trades").json()["accounts"] if number in of["name"])
+
+
+def broker_books(start, sign_in, work, model, rows: bytes):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv", b"Everyday account of,555-000-333\n" + rows)
+    return app
+
+
+def units_on(app, day: str) -> dict[str, Decimal]:
+    units: dict[str, Decimal] = {}
+    for of in report(app, "holdings", as_of_date=day)["holdings"]:
+        units[of["symbol"]] = units.get(of["symbol"], 0) + Decimal(of["units"])
+    return units
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_that_says_its_account_takes_its_units_from_no_other(start, sign_in, work, model, read_files):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+        b"2026-01-06,HARBOUR BROKERS BUY QZM SECOND,-1000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    # Two accounts of one broker hold ten units each. The first sells all of its, and lists that it has.
+    ten = "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"
+    upload(app, "first.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "second.csv", of_account("2222", "2026-01-31", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "BUY", "2026-01-06", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
+    upload(app, "later.csv", of_account("1111", "2026-02-28", "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    read_files(app)
+    booked(app)
+
+    for day in ("2026-02-28", "2026-03-31"):
+        sheet = report(app, "balance-sheet", as_of_date=day)
+        assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+        # 4500 of money, the ten units of the second account at 150, and the 100 that the first still lists.
+        assert Decimal(sheet["net_assets"]) == 6100
+        assert units_on(app, day) == {"QZM": 10, "QZQ": 1}
+    nobody = {"symbol": "QZM", "side": "SELL", "day": "2026-02-10", "units": "1", "price": "1", "currency": "SGD"}
+    assert app.post("/trades", json=nobody | {"account_id": str(uuid.uuid4())}).status_code == 422
+
+
+@pytest.mark.uc("UC-33")
+def test_units_that_moved_between_accounts_are_not_held_twice_after_a_sale(start, sign_in, work, model, read_files):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    ten = "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"
+    upload(app, "a.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "b.csv", of_account("2222", "2026-01-31", ten))
+    # The second account moves its units to a third. The first sells its own, and has only its old list.
+    upload(app, "b-later.csv", of_account("2222", "2026-02-28", "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    upload(app, "c.csv", of_account("3333", "2026-02-28", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
+
+    assert units_on(app, "2026-02-28") == {"QZM": 10, "QZQ": 1}
+    # 4500 of money, the units of the third account, and the 100 of the second.
+    assert Decimal(report(app, "balance-sheet", as_of_date="2026-02-28")["net_assets"]) == 6100
+
+
+@pytest.mark.uc("UC-33")
+def test_units_bought_and_sold_between_two_lists_are_taken_from_no_other_account(
+    start, sign_in, work, model, read_files
+):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        # The later purchase does not name the broker: the books have it beside the lists.
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,3100.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-05,BUY UNITS,-500.00\n"
+        b"2026-02-20,SALE OF UNITS,600.00\n",
+    )
+    ten = "QZM,Quartz Meadow Fund,10,100.00,1000.00,SGD"
+    upload(app, "a.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "b.csv", of_account("2222", "2026-01-31", ten))
+    # The first account's list of the day of the sale still shows the units that the sale takes.
+    upload(app, "a-later.csv", of_account("1111", "2026-02-20", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "BUY", "2026-02-05", "5", "100")
+    trade(app, "QZM", "SELL", "2026-02-20", "5", "120", account_id=account_of(app, "1111"))
+
+    # The oldest units are sold, which the second account's list knows too: it keeps them all the same.
+    for day in ("2026-02-20", "2026-02-28"):
+        assert units_on(app, day) == {"QZM": 20}
+
+
+@pytest.mark.uc("UC-33")
+@pytest.mark.parametrize("listed", ["2026-01-31", "2026-02-28"], ids=["before-the-sale", "after-the-sale"])
+def test_a_sale_of_an_account_that_never_listed_the_units_takes_them_from_no_other(
+    start, sign_in, work, model, read_files, listed
+):
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        # Bought and sold by the first account between its lists.
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,5500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-02-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    upload(app, "a.csv", of_account("1111", listed, "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    upload(app, "b.csv", of_account("2222", "2026-02-08", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-02-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=account_of(app, "1111"))
+
+    assert units_on(app, "2026-02-28") == {"QZM": 10, "QZQ": 1}
+    # 5500 of money, the ten units of the second account and, from the day of its list, the unit of the first.
+    for day, net in (("2026-02-10", 7100 if listed < "2026-02-10" else 7000), ("2026-02-28", 7100)):
+        assert Decimal(report(app, "balance-sheet", as_of_date=day)["net_assets"]) == net, day
+
+
+# A list that prints no number of an account.
+UNNUMBERED = (
+    b"Positions on,2026-01-31\nSymbol,Name,Units,Price,Market Value\nQZM,Quartz Meadow Fund,10,150.00,1500.00\n"
+)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_keeps_its_account_when_a_list_without_a_number_is_read_again(start, sign_in, work, model, read_files):
+    model.says("Positions on", UNNAMED)
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    file_id = upload(app, "positions.csv", UNNUMBERED)
+    upload(app, "b.csv", of_account("2222", "2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"))
+    read_files(app)
+    booked(app)
+
+    def said() -> str:
+        return next(of["id"] for of in app.get("/trades").json()["accounts"] if "2222" not in of["name"])
+
+    def units() -> list[str]:
+        found = report(app, "holdings", as_of_date="2026-02-28")["holdings"]
+        return ["2222" if "2222" in of["account"] else "positions" for of in found if Decimal(of["units"]) == 10]
+
+    before = said()
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=before)
+    assert units() == ["2222"]
+
+    assert app.post(f"/files/{file_id}/reading").status_code == 202
+    read_files(app)
+    booked(app)
+    assert said() != before  # the account of the list has another id now
+    assert units() == ["2222"]  # and it is still the one that sold

@@ -2,25 +2,24 @@
 
 The books carry what the rows of a broker paid for securities. A list of holdings says what they are worth, so on the
 balance sheet the list takes the place of what was paid up to its day, and what was paid since stands beside it, at
-cost. So everything that is held is there once.
+cost. A typed sale of listed units after the list takes them out of it, and the cost that the books credit for them
+goes with what the list replaces. So everything that is held is there once.
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger, portfolio, pricing
+from wealth_book import ledger, portfolio
 from wealth_book.ledger import AccountType, Nature
-from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates
+from wealth_book.money import Ratio
+from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates, rated
 
 # The category of a row that bought or sold securities.
 _TRADE = "INVESTMENT_TRADE"
-
-
-def _rated(books: Books, currency: str, day: date) -> bool:
-    return currency == books.base or pricing.rate_of(books.rates.get(currency), day) is not None
 
 
 def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, str], Sum]:
@@ -61,8 +60,8 @@ def valuation(books: Books, day: date) -> Valuation:
     for (_, currency), of in of_account.items():
         holder = of[0].holder
         native = sum((position.value or ZERO for position in of), ZERO)
-        rated = _rated(books, currency, day)
-        if not rated:
+        known = rated(books, currency, day)
+        if not known:
             missing.add(currency)
         account_id = holder.account_ids.get(currency, next(iter(holder.account_ids.values())))
         account = books.accounts.get(account_id)
@@ -74,7 +73,7 @@ def valuation(books: Books, day: date) -> Valuation:
                 "type": AccountType.ASSET,
                 "nature": Nature.INVESTMENT,
                 "confirmed": all(position.confirmed for position in of),
-                "amount": closing(books, native, currency, day) if rated else ZERO,
+                "amount": closing(books, native, currency, day) if known else ZERO,
                 "source_currency": currency,
                 "native_amount": native,
                 "holdings": True,  # an account can have a line of its money and one of what it holds
@@ -83,20 +82,66 @@ def valuation(books: Books, day: date) -> Valuation:
             }
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.
-    return Valuation(lines, _paid(books, portfolio.latest(books.holdings, day)), missing)
+    replaced = _paid(books, portfolio.latest(books.holdings, day))
+    for of in portfolio.sold_since(books.holdings, day, books.base):
+        line, entry = of.booked.line, of.booked.entry
+        if of.replaced:
+            into = replaced[line.account_id, line.currency]
+            into.native -= of.replaced
+            into.booked -= ledger.base_amount(replace(line, amount=of.replaced), books.base) or ZERO
+            into.entries.append((entry, -of.replaced))
+    return Valuation(lines, replaced, missing)
+
+
+def _percent(gain: Decimal, cost: Decimal) -> Decimal | None:
+    return Ratio.fraction(gain, cost).to_percent() if cost else None
+
+
+def _shares(items: Sequence[dict], by: str) -> list[dict]:
+    """What the holdings are worth by their sector or by their country or region, the largest first, each with its
+    part of the whole. A holding that no list says it of is under no name; one without a value in the base currency is
+    in no share."""
+    found: dict[str, list[dict]] = defaultdict(list)
+    for of in items:
+        if of["amount"] is not None:
+            found[(of[by] or "").casefold()].append(of)  # one name in capitals and not is one name
+    amounts = {key: sum((of["amount"] for of in same), ZERO) for key, same in found.items()}
+    total = sum(amounts.values(), ZERO)
+    return [
+        {
+            "name": found[key][0][by],
+            "amount": amount,
+            "percent": _percent(amount, total),
+            "count": len(found[key]),
+        }
+        for key, amount in sorted(amounts.items(), key=lambda item: (-item[1], item[0]))
+    ]
 
 
 def holdings(books: Books, day: date) -> dict:
-    """The holdings report of a day."""
+    """The holdings report of a day.
+
+    The unrealized gain of a holding is its value at the rate of the day less what was paid for it, each part at the
+    rate of its day: of the list, or of the purchases whose lots are open. Without a recorded cost there is none, and
+    then there is none of the total either.
+    """
     held = portfolio.positions(books.holdings, day, books.base)
     items, missing, total = [], set(), ZERO
     for of in held:
-        amount = None
-        if not _rated(books, of.currency, day):
+        amount = cost = gain = percent = None
+        if not rated(books, of.currency, day):
             missing.add(of.currency)
         elif of.value is not None:
             amount = closing(books, of.value, of.currency, day)
             total += amount
+        if of.paid is not None:
+            if not all(rated(books, of.cost_currency, day) for day, _ in of.paid):
+                missing.add(of.cost_currency)
+            else:
+                cost = sum((closing(books, part, of.cost_currency, day) for day, part in of.paid), ZERO)
+        if amount is not None and cost is not None:
+            gain = amount - cost
+            percent = _percent(gain, cost)
         items.append(
             {
                 "account_id": of.holder.account_ids.get(of.currency, next(iter(of.holder.account_ids.values()))),
@@ -109,16 +154,33 @@ def holdings(books: Books, day: date) -> dict:
                 "currency": of.currency,
                 "value": of.value,
                 "amount": amount,
-                "cost": of.cost,
+                "cost": None if of.paid is None else sum((part for _, part in of.paid), ZERO),
+                "cost_amount": cost,
+                "gain": gain,
+                "gain_percent": percent,
                 "statement_date": of.listed_on,
                 "file_id": of.file_id,
                 "confirmed": of.confirmed,
+                "sector": of.sector,
+                "geography": of.geography,
             }
         )
+    without_cost = sum(1 for of in items if of["gain"] is None)
+    paid = gained = percent = None
+    if not without_cost:
+        paid = sum((of["cost_amount"] for of in items), ZERO)
+        gained = sum((of["gain"] for of in items), ZERO)
+        percent = _percent(gained, paid)
     return {
         "as_of_date": day,
         "currency": books.base,
+        "total_cost": paid,
+        "total_gain": gained,
+        "total_gain_percent": percent,
+        "without_cost": without_cost,
         "holdings": sorted(items, key=lambda of: (of["account"].lower(), (of["symbol"] or of["name"]).upper())),
         "total": total,
+        "by_sector": _shares(items, "sector"),
+        "by_geography": _shares(items, "geography"),
         "fx_warnings": missing_rates(books, missing),
     }

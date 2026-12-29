@@ -17,12 +17,23 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert owner.patch("/settings", json={"base_currency": "USD"}).status_code == 200
     package_id = owner.post("/reports/packages", json={}).json()["id"]
     session_id = answered(ask(owner, "Hello?"))
+    flat = {"kind": "property_value", "name": "Harbour flat", "day": "2026-01-15", "currency": "SGD", "value": "1"}
+    assert owner.put("/valuations", json=flat).status_code == 204
+    typed_id = owner.get("/valuations").json()["items"][0]["id"]
+    tax = {"day": "2026-01-20", "currency": "SGD", "net": "7", "tax": "3"}
+    assert owner.put("/dividends", json=tax).status_code == 204
+    withheld_id = owner.get("/dividends").json()["items"][0]["id"]
+    trade = {"day": "2026-01-05", "side": "BUY", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
+    trade_id = owner.post("/trades", json=trade).json()["id"]
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
     assert other.get("/settings").json()["base_currency"] == "SGD"
     assert other.get("/reports/packages").json() == {"items": []}
     assert other.get("/chat/sessions").json() == {"items": []}
+    assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
+    assert other.get("/trades").json() == {"items": [], "open": [], "accounts": []}
+    assert other.get("/reports/balance-sheet", params={"as_of_date": "2026-01-31"}).json()["assets"] == []
 
     # Every route that takes an id. A new one fails here until it is checked too.
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
@@ -30,8 +41,17 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}", "/accounts/{account_id}/opening-balance"}
     of_chat = {"/chat/sessions/{session_id}"}
-    assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
-    # What changes a thing answers a stranger as it answers for one that nobody has.
+    taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
+    taken_back["/trades/{trade_id}"] = trade_id
+    of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
+    assert by_id == of_every | taken_back.keys()
+    for path, record in taken_back.items():
+        theirs, nobodys = (other.delete(path.rsplit("/", 1)[0] + f"/{of}") for of in (record, uuid.uuid4()))
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
+    assert len(owner.get("/trades").json()["items"]) == 1
+    # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
         ("POST", "/files/{file_id}/reading", None),
@@ -60,10 +80,13 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/accounts").json() == other.get("/journal-entries").json() == {"items": []}
     # An account of theirs cannot hold one of the first user's, and no line of theirs is on one.
     assert other.post("/accounts", json=mine | {"name": "Box", "parent_id": first}).status_code == 404
+    # Nor can a trade be said to be of it.
+    theirs = {"day": "2026-01-05", "side": "SELL", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
+    assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
     assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
     assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]
-    for path in by_id - only_changes - typed:
+    for path in by_id - only_changes - typed - taken_back.keys():
         owned = path.format(file_id=file_id, package_id=package_id, session_id=session_id)
         assert owner.get(owned).status_code == 200
         theirs = other.get(owned)

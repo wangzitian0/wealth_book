@@ -1,4 +1,4 @@
-"""The rate provider of the old application: Yahoo Finance's daily chart of a currency pair."""
+"""The provider of the old application: Yahoo Finance's daily chart, of a currency pair or of a security."""
 
 import logging
 from datetime import UTC, date, datetime, time, timedelta
@@ -19,25 +19,40 @@ def _epoch(day: date) -> int:
 
 
 async def daily_closes(url: str, currency: str, quote: str, start: date, end: date) -> dict[date, Decimal]:
-    """What one unit of `currency` closed at in `quote` on each day of the range. Nothing when no answer comes, or one
-    that is no chart, such as a web page that says to ask later: the books must not wait for the provider."""
+    """What one unit of `currency` closed at in `quote` on each day of the range."""
+    _, closes = await _chart(url, f"{currency}{quote}=X", start, end)
+    return closes
+
+
+async def last_close(url: str, ticker: str, start: date, end: date) -> tuple[date, str, Decimal] | None:
+    """The day, currency and price of the last close of a security in the range. None: the provider has none."""
+    currency, closes = await _chart(url, ticker, start, end)
+    if currency is None or not closes:
+        return None
+    day = max(closes)
+    return day, currency, closes[day]
+
+
+async def _chart(url: str, ticker: str, start: date, end: date) -> tuple[str | None, dict[date, Decimal]]:
+    """The currency and the closes of the daily chart. Nothing when no answer comes, or one that is no chart, such as
+    a web page that says to ask later: the books must not wait for the provider."""
     params = {"period1": str(_epoch(start)), "period2": str(_epoch(end + timedelta(days=1))), "interval": "1d"}
     try:
         async with create_async_http_client(timeout=_TIMEOUT, user_agent="wealth-book") as client:
-            response = await client.get(f"{url}/{url_part(currency + quote, safe='')}=X", params=params)
+            response = await client.get(f"{url}/{url_part(ticker, safe='=.')}", params=params)
             response.raise_for_status()
-        return _rates(response.json(parse_float=Decimal), start, end)
+        return _read(response.json(parse_float=Decimal), start, end)
     except (httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, ArithmeticError) as error:
-        logger.warning("no exchange rate: pair=%s%s error=%s", currency, quote, type(error).__name__)
-        return {}
+        logger.warning("no close: ticker=%s error=%s", ticker, type(error).__name__)
+        return None, {}
 
 
-def _rates(answer: dict, start: date, end: date) -> dict[date, Decimal]:
+def _read(answer: dict, start: date, end: date) -> tuple[str | None, dict[date, Decimal]]:
     found = (answer.get("chart") or {}).get("result") or [{}]
     closes = ((found[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    rates = {}
+    days = {}
     for stamp, close in zip(found[0].get("timestamp") or [], closes, strict=False):
         day = datetime.fromtimestamp(int(stamp), UTC).date()
         if close and start <= day <= end:  # a day without trade has no close
-            rates[day] = Decimal(close).quantize(_PLACES)
-    return rates
+            days[day] = Decimal(close).quantize(_PLACES)
+    return (found[0].get("meta") or {}).get("currency"), days

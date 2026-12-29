@@ -38,13 +38,15 @@ def _page(items: Sequence, limit: int, offset: int) -> Sequence:
 
 
 def _line(line: dict, name: str = "name") -> dict:
-    return {
+    shown = {
         "name": _clean(line[name]),
         "amount": line["amount"],
         "currency_of_the_account": line["source_currency"],
         "amount_in_it": line["native_amount"],
         "to_confirm": not line["confirmed"],
     }
+    # Of a thing whose value the user typed: whether it can be turned into money.
+    return shown | ({"liquidity": line["liquidity"]} if line.get("liquidity") else {})
 
 
 def _lines(lines: list[dict], name: str = "name") -> list[dict]:
@@ -56,7 +58,8 @@ def _warnings(report: dict) -> list[str]:
 
 
 async def get_balance_sheet(context: Context, as_of_date: date | None = None) -> str:
-    """The balance sheet at the end of a day: what is owned and owed, with one line for each account.
+    """The balance sheet at the end of a day: what is owned and owed, with one line for each account and for each thing
+    that the user typed a value for.
 
     Args:
         as_of_date: the day; left out, today.
@@ -127,7 +130,7 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
 
 
 async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
-    """The securities held at the end of a day: units, price, value and cost of each.
+    """The securities held at the end of a day: units, price, value, cost, sector and country or region of each.
 
     Args:
         as_of_date: the day; left out, today.
@@ -135,6 +138,7 @@ async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
     day = as_of_date or date.today()
     found = reporting.holdings(await reporting.books_for(context.deps, day), day)
     fields = ("symbol", "units", "price", "price_date", "currency", "value", "amount", "cost", "statement_date")
+    fields += ("sector", "geography")
     return _json(
         {
             "as_of_date": day,
@@ -296,6 +300,38 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
     return found
 
 
+async def _added_by_the_reports(user_id: UUID) -> list[dict]:
+    """The income and spending that the reports count and that no row and no typed entry says: what a sale gained or
+    lost against the cost of what was sold, and the tax that was withheld from a dividend. Both come from what the user
+    typed of the trade or the dividend. Each is on the side where the income statement counts it: a loss is less
+    income, so it is money "in" below zero and no spending."""
+    books = await reporting.load(user_id, date.max)
+    _, entries = await ledger.journal(user_id, until=date.max)
+    booked = {(entry.id, line) for entry in entries for line in entry.lines}
+    return [
+        {
+            "date": entry.day,
+            "direction": "in" if books.accounts[line.account_id].type is ledger.AccountType.INCOME else "out",
+            # What takes away from its side is below zero there.
+            "amount": line.amount
+            if (line.direction is ledger.Direction.CREDIT)
+            == (books.accounts[line.account_id].type is ledger.AccountType.INCOME)
+            else -line.amount,
+            "currency": line.currency,
+            "text": entry.memo,
+            "payer": entry.memo,
+            "category": line.category,
+            "account": books.accounts[line.account_id].name,
+            "through": [],
+            "between_own_accounts": False,
+            "worked_out_by_the_app": True,
+        }
+        for entry in books.entries
+        for line in entry.lines
+        if _is_what_for(books.accounts[line.account_id]) and (entry.id, line) not in booked
+    ]
+
+
 async def _movements(user_id: UUID) -> list[dict]:
     """Each movement of money of the books once, however many files list it, with its payer and category. A row that
     a typed entry stands for is not listed beside that entry."""
@@ -309,24 +345,28 @@ async def _movements(user_id: UUID) -> list[dict]:
     listed_in: defaultdict[UUID, set[str]] = defaultdict(set)  # the own accounts whose files list each event
     for of in resolved:
         listed_in[of.event_id].add(accounts[of.account_id].name)
-    return await _typed_movements(user_id) + [
-        {
-            "date": of.day,
-            "direction": "in" if point.money_in else "out",
-            "amount": of.amount,
-            "currency": point.currency,
-            "text": of.text,
-            "payer": point.name,
-            "category": point.category,
-            "account_named_by_the_user": point.account,
-            "through": sorted(listed_in[event_of[of.row_id]]),
-            # An exchange between own accounts has its difference on an account of spending or income.
-            "between_own_accounts": point.transfer or event_of[of.row_id] not in counted,
-            "file": names.get(of.file_id),
-        }
-        for point in await book.payer_list(user_id)
-        for of in point.movements
-    ]
+    return (
+        await _typed_movements(user_id)
+        + await _added_by_the_reports(user_id)
+        + [
+            {
+                "date": of.day,
+                "direction": "in" if point.money_in else "out",
+                "amount": of.amount,
+                "currency": point.currency,
+                "text": of.text,
+                "payer": point.name,
+                "category": point.category,
+                "account_named_by_the_user": point.account,
+                "through": sorted(listed_in[event_of[of.row_id]]),
+                # An exchange between own accounts has its difference on an account of spending or income.
+                "between_own_accounts": point.transfer or event_of[of.row_id] not in counted,
+                "file": names.get(of.file_id),
+            }
+            for point in await book.payer_list(user_id)
+            for of in point.movements
+        ]
+    )
 
 
 # The fields of a movement that hold text of a file or of the user.
@@ -381,7 +421,9 @@ async def search_transactions(
     movements, and `typed_entries` what the user typed: one entry, like a transfer, can be several movements with the
     same `typed_entry`. `between_own_accounts` is money that only moved between what the user owns or owes, like a
     transfer, a loan repaid or an investment bought: it is neither income nor spending, and its totals are apart. Leave
-    out what does not narrow the search.
+    out what does not narrow the search. A row `worked_out_by_the_app` is what a sale gained or lost, or the tax
+    withheld from a dividend: income or spending that the reports count, of which no money moved on its own. A sale
+    that lost is income below zero, not spending.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.
@@ -439,7 +481,9 @@ async def get_payer_history(
     offset: int = 0,
 ) -> str:
     """Each payer with every one of its payments by day, the payer with the most money first: for what shows only over
-    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow.
+    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
+    `worked_out_by_the_app` is no payment and no bill: it is what a sale gained or lost, or the tax withheld from a
+    dividend before it arrived.
 
     Args:
         direction: money "in" or "out".
@@ -453,7 +497,8 @@ async def get_payer_history(
     by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
     for of in sorted(_narrowed(movements, text, direction, start_date, end_date), key=lambda of: of["date"]):
         # What only moved between own accounts is never added to what was paid or got.
-        by_payer[book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"]].append(of)
+        key = (book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"])
+        by_payer[*key, "worked_out_by_the_app" in of].append(of)
     payers = sorted(by_payer.items(), key=lambda item: (-sum(of["amount"] for of in item[1]), item[0]))
     return _json(
         {
@@ -467,12 +512,13 @@ async def get_payer_history(
                     "currency": currency,
                     "categories": sorted({each["category"] for each in of if each["category"]}),
                     "between_own_accounts": own,
+                    "worked_out_by_the_app": worked_out,
                     "payments": len(of),
                     "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
                     "total": sum((each["amount"] for each in of), Decimal(0)),
                     "by_day": [[each["date"], each["amount"]] for each in of],
                 }
-                for (_, way, currency, own), of in _page(payers, limit, offset)
+                for (_, way, currency, own, worked_out), of in _page(payers, limit, offset)
             ],
         }
     )
@@ -503,12 +549,14 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
     """
     user_id = context.deps
     day = as_of_date or date.today()
-    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    books = await reporting.load(user_id, day)  # as the reports: a sale takes its cost out, not what it brought
+    accounts = books.accounts
     made = await book.made_accounts(user_id)
     openings = await _opening_balances(user_id, accounts)
     balances: defaultdict[UUID, list] = defaultdict(list)
-    for of in await ledger.balances(user_id, as_of=day):
-        balances[of.account_id].append({"amount": of.amount, "currency": of.currency})
+    for (account_id, currency), of in sorted(reporting.sums(books, books.entries).items(), key=lambda item: item[0]):
+        balances[account_id].append({"amount": of.native, "currency": currency})
+    listed = sorted(accounts.values(), key=lambda of: (of.type, of.name, of.currency))
     return _json(
         {
             "as_of_date": day,
@@ -525,7 +573,7 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
                     "opening_balance_typed": openings.get(of.id),
                     "to_confirm": not of.confirmed,
                 }
-                for of in _page(list(accounts.values()), limit, offset)
+                for of in _page(listed, limit, offset)
             ],
         }
     )

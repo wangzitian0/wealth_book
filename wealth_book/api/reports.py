@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
-from wealth_book import ledger, reporting
+from wealth_book import ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser
 from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
@@ -29,6 +29,7 @@ class ReportLine(BaseModel):
     source_currency: str
     native_amount: Decimal
     holdings: bool = False  # True: the line of what an account holds, beside that of its money
+    liquidity: pricing.Liquidity | None = None  # of a thing whose value a person typed
 
 
 class IncomeLine(ReportLine):
@@ -45,10 +46,13 @@ class BalanceSheet(BaseModel):
     total_liabilities: Decimal
     total_equity: Decimal
     net_assets: Decimal
+    restricted_assets: Decimal  # of the total assets: what is restricted or illiquid, so cannot be had
+    net_assets_without_restricted: Decimal  # net assets without those, and without what is owed on them
     net_income: Decimal
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal
     investment_gain_loss: Decimal
+    valuation_adjustment: Decimal  # what the typed values add to net assets
     fx_warnings: list[dict[str, str]]
     equation_delta: Decimal
     is_balanced: bool
@@ -138,10 +142,22 @@ class Holding(BaseModel):
     currency: str
     value: Decimal | None
     amount: Decimal | None  # in the base currency; None without a value or a rate
-    cost: Decimal | None
+    cost: Decimal | None  # what was paid, in the currency of the list
+    cost_amount: Decimal | None  # in the base currency at the rate of the day of the list
+    gain: Decimal | None  # unrealized: `amount` less `cost_amount`
+    gain_percent: Decimal | None  # of the cost; None where it cost nothing
     statement_date: date
     file_id: UUID
     confirmed: bool
+    sector: str | None = None  # as the list says it
+    geography: str | None = None
+
+
+class Share(BaseModel):
+    name: str | None  # None: no list says it
+    amount: Decimal  # in the base currency
+    percent: Decimal | None  # of all of them; None where they add up to nothing
+    count: int  # holdings
 
 
 class Holdings(BaseModel):
@@ -149,7 +165,53 @@ class Holdings(BaseModel):
     currency: str
     holdings: list[Holding]
     total: Decimal
+    by_sector: list[Share] = []
+    by_geography: list[Share] = []
+    total_cost: Decimal | None  # None where the cost or the value of one holding is not known
+    total_gain: Decimal | None
+    total_gain_percent: Decimal | None
+    without_cost: int  # holdings that have no gain to show
     fx_warnings: list[dict[str, str]]
+
+
+class AllocationLine(BaseModel):
+    name: str
+    value: Decimal  # below zero: owed
+
+
+class AllocationRow(BaseModel):
+    asset_class: str
+    liquidity: pricing.Liquidity
+    source_currency: str
+    value: Decimal  # in the base currency, below zero for what is owed
+    percent: Decimal | None  # of net worth; None where net worth is zero
+    lines: list[AllocationLine]
+
+
+class Allocation(BaseModel):
+    as_of_date: date
+    currency: str
+    include_restricted: bool
+    total_assets: Decimal
+    total_liabilities: Decimal
+    net_worth: Decimal
+    rows: list[AllocationRow]
+    fx_warnings: list[dict[str, str]]
+
+
+class Performance(BaseModel):
+    start_date: date
+    end_date: date
+    currency: str
+    value_at_start: Decimal | None  # of the holdings, at the end of start_date
+    value: Decimal | None  # at the end of end_date
+    bought: Decimal | None  # after start_date
+    sold: Decimal | None
+    dividends: Decimal | None
+    xirr: Decimal | None  # a year, in percent, of every trade and dividend up to end_date
+    time_weighted_return: Decimal | None  # from start_date to end_date, in percent
+    dividend_yield: Decimal | None  # the dividends of the 365 days up to end_date of the value then, in percent
+    notes: list[str]  # why a figure is not there
 
 
 class Overview(BaseModel):
@@ -242,6 +304,19 @@ async def quality(user_id: CurrentUser, as_of_date: date | None = None):
 async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
     return reporting.balance_sheet(await reporting.books_for(user_id, day), day)
+
+
+@router.get("/allocation", response_model=Allocation)
+async def allocation(user_id: CurrentUser, as_of_date: date | None = None, include_restricted: bool = True):
+    """Without the restricted: without what is restricted or illiquid, and what is owed on it."""
+    day = as_of_date or date.today()
+    return reporting.allocation(await reporting.books_for(user_id, day), day, include_restricted)
+
+
+@router.get("/performance", response_model=Performance)
+async def performance(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+    start, end = reporting.period_of(start_date, end_date)
+    return await reporting.performance(user_id, await reporting.books_for(user_id, end, start), start, end)
 
 
 @router.get("/holdings", response_model=Holdings)

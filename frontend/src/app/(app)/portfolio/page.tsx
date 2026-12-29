@@ -1,0 +1,119 @@
+"use client";
+
+import { useState } from "react";
+
+import { Allocation } from "@/components/portfolio/Allocation";
+import { Dividends } from "@/components/portfolio/Dividends";
+import { Gains } from "@/components/portfolio/Gains";
+import { Performance } from "@/components/portfolio/Performance";
+import { Shares } from "@/components/portfolio/Shares";
+import { Trades } from "@/components/portfolio/Trades";
+import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
+import {
+  useAllocation,
+  useDeleteTrade,
+  useDeleteWithheld,
+  useDividends,
+  useHoldings,
+  usePerformance,
+  useSavePrice,
+  useSaveTrade,
+  useSaveWithheld,
+  useTrades,
+} from "@/lib/api/queries";
+import { iso } from "@/lib/period";
+
+export default function PortfolioPage() {
+  const [include, setInclude] = useState(true);
+  const today = iso(new Date());
+  const allocation = useAllocation(today, include);
+  const holdings = useHoldings(today);
+  const performance = usePerformance(today);
+  const price = useSavePrice();
+  const trades = useTrades();
+  const addTrade = useSaveTrade();
+  const removeTrade = useDeleteTrade();
+  const dividends = useDividends();
+  const save = useSaveWithheld();
+  const remove = useDeleteWithheld();
+  const error =
+    allocation.error ??
+    holdings.error ??
+    performance.error ??
+    trades.error ??
+    dividends.error ??
+    price.error ??
+    addTrade.error ??
+    removeTrade.error ??
+    save.error ??
+    remove.error;
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
+      {error && <ErrorAlert message={error.message} />}
+      {allocation.data ? (
+        <Allocation report={allocation.data} include={include} onInclude={setInclude} />
+      ) : (
+        !error && <Loading label="Loading the allocation" />
+      )}
+      {holdings.data ? (
+        <Gains
+          report={holdings.data}
+          disabled={price.isPending}
+          onPrice={(said, saved) => price.mutate(said, { onSuccess: saved })}
+        />
+      ) : (
+        !error && <Loading label="Loading the holdings" />
+      )}
+      {holdings.data && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Shares
+            title="Holdings by sector"
+            unnamed="Unclassified sector"
+            shares={holdings.data.by_sector}
+            currency={holdings.data.currency}
+          />
+          <Shares
+            title="Holdings by geography"
+            unnamed="Unclassified geography"
+            shares={holdings.data.by_geography}
+            currency={holdings.data.currency}
+          />
+        </div>
+      )}
+      {performance.data ? (
+        <Performance report={performance.data} />
+      ) : (
+        !error && <Loading label="Loading the performance" />
+      )}
+      {trades.data ? (
+        <Trades
+          trades={trades.data}
+          disabled={addTrade.isPending || removeTrade.isPending}
+          onSave={(trade, saved) => addTrade.mutate(trade, { onSuccess: saved })}
+          onDelete={(id) => removeTrade.mutate(id)}
+        />
+      ) : (
+        !error && <Loading label="Loading the trades" />
+      )}
+      {dividends.data ? (
+        <Dividends
+          items={dividends.data}
+          securities={[
+            ...new Set([
+              ...(holdings.data?.holdings.map((of) => of.symbol || of.name) ?? []),
+              ...(trades.data?.items.map((of) => of.symbol) ?? []),
+            ]),
+          ]
+            .filter((of) => of !== null)
+            .sort()}
+          disabled={save.isPending || remove.isPending}
+          onSave={(withheld) => save.mutate(withheld)}
+          onDelete={(id) => remove.mutate(id)}
+        />
+      ) : (
+        !error && <Loading label="Loading the dividends" />
+      )}
+    </div>
+  );
+}

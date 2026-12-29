@@ -70,6 +70,11 @@ async def get_user(db: AsyncSession, user_id: UUID) -> User:
     return user
 
 
+async def every_id(db: AsyncSession) -> list[UUID]:
+    """Who the app has: for what it does for each of them without being asked."""
+    return list(await db.scalars(select(User.id)))
+
+
 async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
     user = await get_user(db, user_id)
     return UserSettings(

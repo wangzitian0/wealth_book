@@ -1,7 +1,7 @@
 """What a report reads: the accounts, the entries and the rates. And the sums that all three reports take."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -22,6 +22,7 @@ class Books:
     entries: Sequence[ledger.Entry]  # in the order of their days
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
     holdings: portfolio.Holdings = portfolio.Holdings()
+    valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
 
 
 @dataclass
@@ -38,10 +39,13 @@ async def load(user_id: UUID, until: date) -> Books:
     async with session() as db:
         chosen = await users.settings_of(db, user_id)
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
+        typed = await pricing.stated_valuations(db, user_id)
     accounts, entries = await ledger.journal(user_id, until=until)
-    return Books(
-        chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, await portfolio.load(user_id)
-    )
+    held = await portfolio.load(user_id)
+    accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
+    accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
+    held = replace(held, booked=booked)
+    return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:
@@ -52,7 +56,7 @@ def period_of(start_date: date | None, end_date: date | None) -> tuple[date, dat
 
 async def books_for(user_id: UUID, until: date, *days: date) -> Books:
     """The books of a report up to `until`, with the exchange rates of its days fetched first."""
-    await book.refresh_rates(user_id, until, *days)
+    await book.refresh_rates(user_id, until, *days, also=await portfolio.trade_days(user_id))
     return await load(user_id, until)
 
 
@@ -71,6 +75,11 @@ def sums(books: Books, entries: Iterable[ledger.Entry]) -> dict[tuple[UUID, str]
             of.entries.append((entry, side * line.amount))
             of.booked += side * (ledger.base_amount(line, books.base) or ZERO)
     return found
+
+
+def rated(books: Books, currency: str, day: date) -> bool:
+    """Whether an amount of a currency can be said in the base currency on a day."""
+    return currency == books.base or pricing.rate_of(books.rates.get(currency), day) is not None
 
 
 def closing(books: Books, amount: Decimal, currency: str, day: date) -> Decimal:

@@ -7,10 +7,11 @@ The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS
 with the help of a model - a CSV export, or a statement of a bank, a card or a broker in a PDF or a picture - and
 its rows, printed balances and holdings can be fetched. The rows are then booked as balanced entries without anyone
 pressing anything, and the balance sheet, the income statement, the cash flow statement and the holdings add them up
-in the base currency, with exchange rates that are fetched. A person can type journal entries of their own and void
-them. The web pages show that: sign in, upload, the reports.
+in the base currency, with exchange rates that are fetched. What no statement says - property, a loan,
+restricted stock - a person types, and the balance sheet has it from that day. A person can also type journal entries
+of their own and void them. The web pages show that: sign in, upload, the reports.
 A chat answers questions in plain words about the books, the files and their rows, also what no page shows at once.
-Receipts are not read yet, and no price of a security is asked of a market.
+Receipts are not read yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
 [`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),

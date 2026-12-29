@@ -11,6 +11,8 @@ export interface Row {
   /** No file says what it is worth, so there is no amount. */
   unvalued?: boolean;
   toConfirm?: boolean;
+  /** It is the person's and cannot be had yet. */
+  restricted?: boolean;
   /** Set on a line of the books: the row opens what it is made of. */
   onOpen?: () => void;
   /** How many accounts its account is part of. */
@@ -37,6 +39,7 @@ export function Section({ title, currency, rows, total }: Props) {
               <span className="min-w-0 break-words" style={{ paddingLeft: `${(row.depth ?? 0) * 1.25}rem` }}>
                 {row.label}
                 {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
+                {row.restricted && <span className="badge-muted ml-2">Restricted</span>}
               </span>
               <span className="shrink-0 text-right tabular-nums">
                 {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
@@ -74,7 +77,15 @@ export function Section({ title, currency, rows, total }: Props) {
 
 /** A line of the balance sheet or of the income statement, as a row. */
 export function accountRow(
-  line: { account_id: string; name: string; amount: string; source_currency: string; native_amount: string; confirmed: boolean },
+  line: {
+    account_id: string;
+    name: string;
+    amount: string;
+    source_currency: string;
+    native_amount: string;
+    confirmed: boolean;
+    liquidity?: string | null;
+  },
   base: string,
   warnings: Record<string, string>[],
 ): Row {
@@ -86,6 +97,7 @@ export function accountRow(
     native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
     unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
     toConfirm: !line.confirmed,
+    restricted: line.liquidity === "restricted",
   };
 }
 

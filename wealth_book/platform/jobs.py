@@ -40,8 +40,13 @@ async def enqueue(kind: str, payload: dict[str, str]) -> None:
         raise Unavailable("The job queue is not available") from error
 
 
-def run(handlers: Mapping[str, Handler], at_start: Callable[[], Awaitable[None]]) -> None:
+def run(
+    handlers: Mapping[str, Handler],
+    at_start: Callable[[], Awaitable[None]],
+    beside: Callable[[], Awaitable[None]],
+) -> None:
     """Be a worker: do `at_start`, then each job as `handlers[kind](payload)`, until the process is told to stop.
+    `beside` runs next to the jobs, from the start on.
 
     Prefect does not run a job again that a stopped or killed worker left: `at_start` queues what is still to do.
     """
@@ -53,6 +58,10 @@ def run(handlers: Mapping[str, Handler], at_start: Callable[[], Awaitable[None]]
         runner = Runner(query_seconds=1, pause_on_shutdown=False)
         await runner.aadd_flow(flow(job, name=_FLOW), name=config().jobs_queue)
         await at_start()
-        await runner.start()
+        other = asyncio.create_task(beside())
+        try:
+            await runner.start()
+        finally:
+            other.cancel()
 
     asyncio.run(serve())

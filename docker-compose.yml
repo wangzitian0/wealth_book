@@ -30,7 +30,7 @@ x-app: &app
   LLM_SMALL_MODEL: ${LLM_SMALL_MODEL:-}
   LLM_LARGE_MODEL: ${LLM_LARGE_MODEL:-}
   LLM_MULTIMODAL_MODEL: ${LLM_MULTIMODAL_MODEL:-}
-  FX_URL: ${FX_URL:-}  # unset: the real rate provider
+  FX_URL: ${FX_URL:-}  # unset: the real provider of rates and prices
 
 services:
   # Does the jobs that the server of `make run` queues, on the database and the bucket of that server.

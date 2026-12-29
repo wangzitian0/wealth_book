@@ -3,7 +3,13 @@
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import book, extraction, ledger, portfolio
+from wealth_book import book, extraction, ledger, portfolio, pricing
+
+
+def _typed(of: pricing.Valuation) -> dict:
+    basis = "" if of.basis is None else f", {of.basis.replace('_', ' ')}"
+    said = {"entry_id": None, "typed": True, "day": of.day, "amount": of.value, "sources": []}
+    return said | {"memo": f"{of.name}, typed{basis}"}
 
 
 def _holding(position: portfolio.Position) -> str:
@@ -16,9 +22,12 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     """The entries of a line, day by day, each with what it adds to the line in the line's own currency.
 
     An entry of a movement is from its source row, and from each other file that lists the same movement. A typed one
-    is from the rows that it stands for, if any. One of a printed balance is from the file that prints it. A line of holdings has no entries: each of its securities is from
-    the file that lists it.
+    is from the rows that it stands for, if any. One of a printed balance is from the file that prints it. A line of
+    holdings has no entries: each of its securities is from the file that lists it. A typed value has none either, and
+    no file: it is what was typed.
     """
+    if "typed" in line:
+        return [_typed(line["typed"])]
     held: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
     for entry, amount in line["entries"]:
         held[entry.id] = entry, amount + held.get(entry.id, (entry, Decimal(0)))[1]

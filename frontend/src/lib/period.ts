@@ -19,7 +19,7 @@ export interface Period {
 }
 
 /** A day of this browser's calendar, as the server writes days: `2026-03-31`. */
-function iso(date: Date): string {
+export function iso(date: Date): string {
   const two = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }

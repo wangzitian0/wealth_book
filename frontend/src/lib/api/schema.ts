@@ -532,6 +532,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Allocation
+         * @description Without the restricted: without what is restricted or illiquid, and what is owed on it.
+         */
+        get: operations["allocation_reports_allocation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Performance */
+        get: operations["performance_reports_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/holdings": {
         parameters: {
             query?: never;
@@ -759,6 +796,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/valuations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Valuations */
+        get: operations["valuations_valuations_get"];
+        /** Put Valuation */
+        put: operations["put_valuation_valuations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/valuations/{valuation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Valuation */
+        delete: operations["delete_valuation_valuations__valuation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dividends */
+        get: operations["dividends_dividends_get"];
+        /** Put Withheld */
+        put: operations["put_withheld_dividends_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dividends/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Withheld */
+        delete: operations["delete_withheld_dividends__record_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trades */
+        get: operations["trades_trades_get"];
+        put?: never;
+        /** Add Trade */
+        post: operations["add_trade_trades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{trade_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Trade */
+        delete: operations["delete_trade_trades__trade_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prices/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch Prices */
+        post: operations["fetch_prices_prices_fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -819,6 +978,51 @@ export interface components {
              */
             id: string;
         };
+        /** Allocation */
+        Allocation: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Currency */
+            currency: string;
+            /** Include Restricted */
+            include_restricted: boolean;
+            /** Total Assets */
+            total_assets: string;
+            /** Total Liabilities */
+            total_liabilities: string;
+            /** Net Worth */
+            net_worth: string;
+            /** Rows */
+            rows: components["schemas"]["AllocationRow"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** AllocationLine */
+        AllocationLine: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /** AllocationRow */
+        AllocationRow: {
+            /** Asset Class */
+            asset_class: string;
+            liquidity: components["schemas"]["Liquidity"];
+            /** Source Currency */
+            source_currency: string;
+            /** Value */
+            value: string;
+            /** Percent */
+            percent: string | null;
+            /** Lines */
+            lines: components["schemas"]["AllocationLine"][];
+        };
         /** BalanceSheet */
         BalanceSheet: {
             /**
@@ -842,6 +1046,10 @@ export interface components {
             total_equity: string;
             /** Net Assets */
             net_assets: string;
+            /** Restricted Assets */
+            restricted_assets: string;
+            /** Net Assets Without Restricted */
+            net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */
@@ -850,6 +1058,8 @@ export interface components {
             cta_adjustment: string;
             /** Investment Gain Loss */
             investment_gain_loss: string;
+            /** Valuation Adjustment */
+            valuation_adjustment: string;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -859,6 +1069,12 @@ export interface components {
             /** Is Balanced */
             is_balanced: boolean;
         };
+        /**
+         * Basis
+         * @description What the person worked the value out from.
+         * @enum {string}
+         */
+        Basis: "market_appraisal" | "broker_statement" | "employer_grant_document" | "bank_statement" | "government_statement" | "insurer_statement" | "self_estimate";
         /** Behind */
         Behind: {
             /** Currency */
@@ -1100,6 +1316,33 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** DividendList */
+        DividendList: {
+            /** Items */
+            items: components["schemas"]["DividendOut"][];
+        };
+        /** DividendOut */
+        DividendOut: {
+            /** Id */
+            id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Net */
+            net: string;
+            /** Tax */
+            tax: string;
+            /** Gross */
+            gross: string;
+            /** Security */
+            security: string;
+            /** Memo */
+            memo: string | null;
+        };
         /** Document */
         Document: {
             /** Reporting Standard */
@@ -1166,6 +1409,27 @@ export interface components {
             void_reason: string | null;
             /** Files */
             files: components["schemas"]["FileRef"][];
+        };
+        /** FetchedPrice */
+        FetchedPrice: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: string;
+        };
+        /** FetchedPrices */
+        FetchedPrices: {
+            /** Items */
+            items: components["schemas"]["FetchedPrice"][];
+            /** Not Found */
+            not_found: string[];
         };
         /** FileHeaderList */
         FileHeaderList: {
@@ -1265,6 +1529,10 @@ export interface components {
             total_equity: string;
             /** Net Assets */
             net_assets: string;
+            /** Restricted Assets */
+            restricted_assets: string;
+            /** Net Assets Without Restricted */
+            net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */
@@ -1273,6 +1541,8 @@ export interface components {
             cta_adjustment: string;
             /** Investment Gain Loss */
             investment_gain_loss: string;
+            /** Valuation Adjustment */
+            valuation_adjustment: string;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1371,6 +1641,12 @@ export interface components {
             amount: string | null;
             /** Cost */
             cost: string | null;
+            /** Cost Amount */
+            cost_amount: string | null;
+            /** Gain */
+            gain: string | null;
+            /** Gain Percent */
+            gain_percent: string | null;
             /**
              * Statement Date
              * Format: date
@@ -1383,6 +1659,10 @@ export interface components {
             file_id: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Sector */
+            sector?: string | null;
+            /** Geography */
+            geography?: string | null;
             /** Files */
             files: string[];
         };
@@ -1399,6 +1679,24 @@ export interface components {
             holdings: components["schemas"]["FrozenHolding"][];
             /** Total */
             total: string;
+            /**
+             * By Sector
+             * @default []
+             */
+            by_sector: components["schemas"]["Share"][];
+            /**
+             * By Geography
+             * @default []
+             */
+            by_geography: components["schemas"]["Share"][];
+            /** Total Cost */
+            total_cost: string | null;
+            /** Total Gain */
+            total_gain: string | null;
+            /** Total Gain Percent */
+            total_gain_percent: string | null;
+            /** Without Cost */
+            without_cost: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1430,6 +1728,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Category */
             category: string | null;
             /** Files */
@@ -1492,6 +1791,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Files */
             files: string[];
         };
@@ -1551,6 +1851,12 @@ export interface components {
             amount: string | null;
             /** Cost */
             cost: string | null;
+            /** Cost Amount */
+            cost_amount: string | null;
+            /** Gain */
+            gain: string | null;
+            /** Gain Percent */
+            gain_percent: string | null;
             /**
              * Statement Date
              * Format: date
@@ -1563,6 +1869,10 @@ export interface components {
             file_id: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Sector */
+            sector?: string | null;
+            /** Geography */
+            geography?: string | null;
         };
         /** HoldingListOut */
         HoldingListOut: {
@@ -1603,6 +1913,24 @@ export interface components {
             holdings: components["schemas"]["Holding"][];
             /** Total */
             total: string;
+            /**
+             * By Sector
+             * @default []
+             */
+            by_sector: components["schemas"]["Share"][];
+            /**
+             * By Geography
+             * @default []
+             */
+            by_geography: components["schemas"]["Share"][];
+            /** Total Cost */
+            total_cost: string | null;
+            /** Total Gain */
+            total_gain: string | null;
+            /** Total Gain Percent */
+            total_gain_percent: string | null;
+            /** Without Cost */
+            without_cost: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1634,6 +1962,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Category */
             category: string | null;
         };
@@ -1668,6 +1997,18 @@ export interface components {
             /** Trends */
             trends: components["schemas"]["Trend"][];
         };
+        /**
+         * Kind
+         * @enum {string}
+         */
+        Kind: "property_value" | "mortgage_balance" | "cpf_balance" | "retirement_account" | "social_security_personal_account" | "long_term_benefit_asset" | "long_term_savings" | "insurance_cash_value" | "esop" | "rsu" | "stock_options" | "tax_refund" | "tax_payable" | "other_asset" | "other_liability";
+        /** KindOut */
+        KindOut: {
+            kind: components["schemas"]["Kind"];
+            /** Label */
+            label: string;
+            liquidity: components["schemas"]["Liquidity"];
+        };
         /** LineOut */
         LineOut: {
             /**
@@ -1686,6 +2027,23 @@ export interface components {
             base_amount: string | null;
             /** Category */
             category: string | null;
+        };
+        /**
+         * Liquidity
+         * @enum {string}
+         */
+        Liquidity: "liquid" | "restricted" | "illiquid" | "liability";
+        /** ListingAccount */
+        ListingAccount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Symbols */
+            symbols: string[];
         };
         /** MessageOut */
         MessageOut: {
@@ -1707,6 +2065,12 @@ export interface components {
             /** Items */
             items: components["schemas"]["MessageOut"][];
         };
+        /**
+         * Method
+         * @description Which units a sale takes.
+         * @enum {string}
+         */
+        Method: "FIFO" | "LIFO" | "AvgCost";
         /** MovementOut */
         MovementOut: {
             /**
@@ -1748,6 +2112,22 @@ export interface components {
             kind?: ("bank" | "investment" | "card" | "loan") | null;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /** OpenLots */
+        OpenLots: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
         };
         /** OpeningBalance */
         OpeningBalance: {
@@ -1834,6 +2214,39 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** Performance */
+        Performance: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Value At Start */
+            value_at_start: string | null;
+            /** Value */
+            value: string | null;
+            /** Bought */
+            bought: string | null;
+            /** Sold */
+            sold: string | null;
+            /** Dividends */
+            dividends: string | null;
+            /** Xirr */
+            xirr: string | null;
+            /** Time Weighted Return */
+            time_weighted_return: string | null;
+            /** Dividend Yield */
+            dividend_yield: string | null;
+            /** Notes */
+            notes: string[];
         };
         /** Period */
         Period: {
@@ -1989,6 +2402,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -2049,6 +2463,22 @@ export interface components {
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
         };
+        /** Share */
+        Share: {
+            /** Name */
+            name: string | null;
+            /** Amount */
+            amount: string;
+            /** Percent */
+            percent: string | null;
+            /** Count */
+            count: number;
+        };
+        /**
+         * Side
+         * @enum {string}
+         */
+        Side: "BUY" | "SELL";
         /** Source */
         Source: {
             /**
@@ -2127,6 +2557,88 @@ export interface components {
              */
             token_type: string;
         };
+        /** TradeId */
+        TradeId: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** TradeIn */
+        TradeIn: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            side: components["schemas"]["Side"];
+            /** Symbol */
+            symbol: string;
+            /** Units */
+            units: number | string;
+            /** Price */
+            price: number | string;
+            /** Currency */
+            currency: string;
+            /**
+             * Fees
+             * @default 0
+             */
+            fees: number | string;
+            /** @default FIFO */
+            method: components["schemas"]["Method"];
+            /** Account Id */
+            account_id?: string | null;
+        };
+        /** TradeList */
+        TradeList: {
+            /** Items */
+            items: components["schemas"]["TradeOut"][];
+            /** Open */
+            open: components["schemas"]["OpenLots"][];
+            /** Accounts */
+            accounts: components["schemas"]["ListingAccount"][];
+        };
+        /** TradeOut */
+        TradeOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            side: components["schemas"]["Side"];
+            /** Symbol */
+            symbol: string;
+            /** Units */
+            units: string;
+            /** Price */
+            price: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Fees
+             * @default 0
+             */
+            fees: string;
+            /** @default FIFO */
+            method: components["schemas"]["Method"];
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Amount */
+            amount: string;
+            /** Cost */
+            cost: string | null;
+            /** Gain */
+            gain: string | null;
+            /** In Reports */
+            in_reports: boolean;
+        };
         /** Trend */
         Trend: {
             /**
@@ -2171,6 +2683,24 @@ export interface components {
             /** Rate */
             rate?: number | string | null;
         };
+        /** TypedValue */
+        TypedValue: {
+            kind: components["schemas"]["Kind"];
+            /** Name */
+            name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: number | string;
+            basis?: components["schemas"]["Basis"] | null;
+            /** Note */
+            note?: string | null;
+        };
         /** UnconvertedCash */
         UnconvertedCash: {
             /** Currency */
@@ -2210,10 +2740,59 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** ValuationList */
+        ValuationList: {
+            /** Items */
+            items: components["schemas"]["ValuationOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["KindOut"][];
+        };
+        /** ValuationOut */
+        ValuationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["Kind"];
+            /** Name */
+            name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string;
+            basis: components["schemas"]["Basis"] | null;
+            /** Note */
+            note: string | null;
+        };
         /** Voiding */
         Voiding: {
             /** Reason */
             reason: string;
+        };
+        /** Withheld */
+        Withheld: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Net */
+            net: number | string;
+            /** Tax */
+            tax?: number | string | null;
+            /**
+             * Security
+             * @default
+             */
+            security: string;
         };
         /** Word */
         Word: {
@@ -3336,6 +3915,70 @@ export interface operations {
             };
         };
     };
+    allocation_reports_allocation_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+                include_restricted?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allocation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    performance_reports_performance_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Performance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     holdings_reports_holdings_get: {
         parameters: {
             query?: {
@@ -3815,6 +4458,268 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    valuations_valuations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationList"];
+                };
+            };
+        };
+    };
+    put_valuation_valuations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TypedValue"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_valuation_valuations__valuation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                valuation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dividends_dividends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DividendList"];
+                };
+            };
+        };
+    };
+    put_withheld_dividends_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withheld"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_withheld_dividends__record_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trades_trades_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeList"];
+                };
+            };
+        };
+    };
+    add_trade_trades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeId"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trade_trades__trade_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trade_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fetch_prices_prices_fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchedPrices"];
                 };
             };
         };

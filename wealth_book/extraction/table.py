@@ -54,6 +54,8 @@ class Holding:
     value: Decimal | None  # of all units
     cost: Decimal | None  # what was paid for them
     currency: str | None
+    sector: str | None = None  # of the security, where the list says it
+    geography: str | None = None  # its country or region, where the list says it
 
 
 @dataclass(frozen=True)
