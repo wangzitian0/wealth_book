@@ -1,4 +1,5 @@
-"""A photo of a receipt: the payment is booked, and counted once when the statement of the account that paid lists it.
+"""A photo of a receipt: the payment is booked, and counted once when the statement of the account that paid lists it,
+on its day or a few days after.
 
 The pictures are blank; the stand-in model tells them apart by their width and answers what each one shows.
 """
@@ -16,7 +17,7 @@ BANK = (
     b"From,2026-01-01,To,2026-01-31,Opening,500.00,Closing,3437.00\n"
     b"Date,Details,Amount\n"
     b"2026-01-02,SALARY NOVA,3000.00\n"
-    b"2026-01-19,CARD LANTERN NOODLE HSE SG,-19.00\n"
+    b"2026-01-21,CARD LANTERN NOODLE HSE SG,-19.00\n"
     b"2026-01-28,RENT,-44.00\n"
 )
 SAID = {
@@ -52,12 +53,11 @@ def a_model_of_the_photos(model, photos: dict[int, dict]) -> None:
 
 @pytest.mark.uc("UC-12")
 def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in, work, model, read_files):
-    # One receipt that the bank paid; two of cash, of one day and amount; one of the two photographed again.
+    # Two dinners at one shop, of one day and amount, and the bank paid one of them; and a receipt of cash.
     photos = {
         300: receipt("LANTERN NOODLE HOUSE", "2026-01-19", "19.00"),
-        310: receipt("CORNER KIOSK", "2026-01-21", "6.50"),
-        320: receipt("HILL BAKERY", "2026-01-21", "6.50"),
-        330: receipt("CORNER KIOSK", "2026-01-21", "6.50"),
+        310: receipt("LANTERN NOODLE HOUSE", "2026-01-19", "19.00"),
+        320: receipt("CORNER KIOSK", "2026-01-09", "6.50"),
     }
     a_model_of_the_photos(model, photos)
     app = sign_in(start())
@@ -75,8 +75,8 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
 
     # Alone they are booked, and the account that paid is not known.
     assert books() == (
-        {"Receipts": "-32.0000"},
-        [("Expense - Dining", "SGD", 25.5, 25.5), ("Expense - Groceries", "SGD", 6.5, 6.5)],
+        {"Receipts": "-44.5000"},
+        [("Expense - Dining", "SGD", 38, 38), ("Expense - Groceries", "SGD", 6.5, 6.5)],
     )
     assert not next(of for of in sheet_of(app)["assets"] if of["name"] == "Receipts")["confirmed"]
 
@@ -84,19 +84,20 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     read_files(app)
     booked(app)
 
-    # The dinner is the bank's row now: spent once, and the bank still ends at the balance that it prints.
+    # The bank lists one dinner two days later: it takes one receipt, the other stays a payment of its own, and the
+    # bank still ends at the balance that it prints.
     assert books() == (
-        {"0111": "3437.0000", "Receipts": "-13.0000"},
+        {"0111": "3437.0000", "Receipts": "-25.5000"},
         [
-            ("Expense - Dining", "SGD", 25.5, 25.5),
+            ("Expense - Dining", "SGD", 38, 38),
             ("Expense - Groceries", "SGD", 6.5, 6.5),
             ("Expense - Housing", "SGD", 44, 44),
         ],
     )
-    assert figures(sheet_of(app), "total_assets", "net_income") == [3424, 2924]
+    assert figures(sheet_of(app), "total_assets", "net_income") == [3411.5, 2911.5]
     headers = app.get("/file-headers").json()["items"]
     assert sorted((of["account"] or "", of["institution"] or "") for of in headers) == [
-        *[("", "")] * 4,
+        *[("", "")] * 3,
         ("0111", ""),
     ]
 
@@ -108,4 +109,4 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     read_files(app)
     booked(app)
     february = report(app, "balance-sheet", as_of_date="2026-02-28")
-    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-13.0000"}
+    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-25.5000"}

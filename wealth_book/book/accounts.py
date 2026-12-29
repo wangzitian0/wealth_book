@@ -266,25 +266,14 @@ def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:
     return [account for account in accounts if account.listings]
 
 
-def _with_receipts(accounts: list[OwnAccount], receipts: Sequence[Listing]) -> list[OwnAccount]:
-    """A receipt is of the one account that lists its payment, which then counts once. No statement of another account
-    takes it: its balances would be off. The others are kept apart, one account for each currency, to confirm."""
+def _of_receipts(receipts: Sequence[Listing]) -> list[OwnAccount]:
+    """A receipt names no account: it is in `Receipts` of its currency, to confirm, unless a person says which account
+    paid or a statement lists its payment (`resolution.events_of`)."""
     apart: dict[str, OwnAccount] = {}
     for receipt in receipts:
-        paid = [
-            account
-            for account in accounts
-            if account.currency == receipt.currency
-            and not Counter(receipt.rows) - Counter(row for of in account.listings if not of.receipt for row in of.rows)
-        ]
-        if len(paid) == 1:
-            paid[0].listings.append(receipt)
-        else:
-            key = f"receipts:{receipt.currency}"
-            apart.setdefault(receipt.currency, OwnAccount(key, key, how="unsure", confirmed=False)).listings.append(
-                receipt
-            )
-    return [*accounts, *apart.values()]
+        key = f"receipts:{receipt.currency}"
+        apart.setdefault(receipt.currency, OwnAccount(key, key, how="unsure", confirmed=False)).listings.append(receipt)
+    return list(apart.values())
 
 
 def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
@@ -317,7 +306,7 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             accounts.append(made)
             if not possible:  # an account that nothing says more of does not draw later files to itself
                 known.append(made)
-    accounts = _as_told(_with_receipts(accounts, receipts))  # what a person said holds for a receipt too
+    accounts = _as_told([*accounts, *_of_receipts(receipts)])  # what a person said holds for a receipt too
     for account in accounts:
         # A receipt that names no currency leaves no doubt about the account that lists its payment.
         account.confirmed &= all(of.currency_said or of.receipt for of in account.listings)

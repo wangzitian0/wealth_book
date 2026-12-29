@@ -7,10 +7,11 @@ transfer: nothing later looks for one again.
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Protocol
 from uuid import UUID, uuid5
 
 from wealth_book.book.categories import OWN_MOVE, Category
@@ -68,6 +69,10 @@ class Word:
     account: str | None = None  # of the category, as a person named it
 
 
+# A record beside the statements may say another day than the statement: a card books late.
+NEAR = timedelta(days=3)
+
+
 def payer(text: str) -> str:
     """Who is on the other side, as far as the text says it: the text without dates, references and numbers."""
     plain = _BRACKETS.sub(lambda found: " " if found[0].endswith(")") else found[0], text.upper())
@@ -96,13 +101,59 @@ def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word
     return payers.get((payer(row.text), row.money_in))
 
 
-def events_of(rows: Iterable[Row], apart: Container[UUID] = ()) -> list[Event]:
-    """Rows of two files that say the same of one account and day are one event. Two in one file are two. In the
-    accounts `apart`, where each file is a receipt of one payment, two are one only with the same wording."""
+class Record(Protocol):
+    """What a record beside the statements says of one movement: a receipt, a line that a person typed."""
+
+    on: date
+    account_id: UUID | None  # None: it names none
+    money_in: bool
+    amount: Decimal
+    currency: str
+
+
+def stood_for[Of: Record](events: Iterable[Event], records: Sequence[Of]) -> list[tuple[Event, Of]]:
+    """The movements that records beside the statements stand for, so that each is counted once: the same account
+    where the record names one, the same currency, way and amount, and days within `NEAR`, as a card books late. The
+    nearest day first, and one record for one movement at most."""
+    alike: defaultdict[tuple, list[Event]] = defaultdict(list)
+    for event in events:
+        alike[(event.first.currency, event.first.money_in, event.first.amount)].append(event)
+    near = [
+        ((abs(event.first.on - record.on), event.first.on, str(event.id), place), event, place)
+        for place, record in enumerate(records)
+        for event in alike.get((record.currency, record.money_in, record.amount), ())
+        if record.account_id in (None, event.first.account_id) and abs(event.first.on - record.on) <= NEAR
+    ]
+    free, taken, found = dict(enumerate(records)), set(), []
+    for _, event, place in sorted(near, key=lambda each: each[0]):
+        if event.id not in taken and place in free:
+            taken.add(event.id)
+            found.append((event, free.pop(place)))
+    return found
+
+
+def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None = None) -> list[Event]:
+    """Rows of two files that say the same of one account and day are one event. Two in one file are two.
+
+    ``receipts``: the rows that are of a receipt, each with the account that a person said paid it. A receipt stands
+    for a movement that a statement lists (`stood_for`), and its row is one more of that event; else it is an event of
+    its own.
+    """
+    receipts = receipts or {}
+    rows = sorted(rows, key=lambda row: (row.on, str(row.file_id), row.position))
     alike: dict[tuple, dict[UUID, list[Row]]] = defaultdict(lambda: defaultdict(list))
-    for row in sorted(rows, key=lambda row: (row.on, str(row.file_id), row.position)):
-        alike[(row.account_id, row.currency, row.on, row.money_in, row.amount)][row.file_id].append(row)
+    for row in rows:
+        if row.id not in receipts:
+            alike[_alike(row)][row.file_id].append(row)
     events: list[Event] = []
+    seen: Counter[tuple] = Counter()
+
+    def add(key: tuple, group: list[Row]) -> None:
+        group.sort(key=lambda row: (row.text, str(row.file_id)))  # the same wording speaks in any order of upload
+        name = min(payer(row.text) for row in group)
+        events.append(Event(uuid5(NAMESPACE, repr((*map(str, key), name, seen[(key, name)]))), group))
+        seen[(key, name)] += 1
+
     for key, by_file in alike.items():
         found: list[list[Row]] = []
         for listed in by_file.values():
@@ -115,17 +166,27 @@ def events_of(rows: Iterable[Row], apart: Container[UUID] = ()) -> list[Event]:
                     same.append(row)
                     free = [group for group in free if group is not same]
             for row in late:
-                if free and row.account_id not in apart:
+                if free:
                     free.pop(0).append(row)
                 else:
                     found.append([row])
-        seen: Counter[str] = Counter()
         for group in found:
-            group.sort(key=lambda row: (row.text, str(row.file_id)))  # the same wording speaks in any order of upload
-            name = min(payer(row.text) for row in group)
-            events.append(Event(uuid5(NAMESPACE, repr((*map(str, key), name, seen[name]))), group))
-            seen[name] += 1
+            add(key, group)
+
+    beside = sorted((row for row in rows if row.id in receipts), key=lambda row: (row.on, row.text, str(row.file_id)))
+    paid = stood_for(events, [replace(row, account_id=receipts[row.id]) for row in beside])
+    for event, row in paid:
+        event.rows.append(replace(row, account_id=event.first.account_id))
+    stands = {row.id for _, row in paid}
+    for row in beside:
+        if row.id not in stands:
+            add(_alike(row), [row])
     return events
+
+
+def _alike(row: Row) -> tuple:
+    """What two files say the same of."""
+    return row.account_id, row.currency, row.on, row.money_in, row.amount
 
 
 def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said: Mapping[UUID, Word]) -> None:

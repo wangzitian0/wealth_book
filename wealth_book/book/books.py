@@ -360,6 +360,19 @@ class Books:
     entries: list[ledger.Entry]
 
 
+def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
+    """`Receipts` holds what no statement lists, and is not there when nothing is left in it. A receipt that stands for
+    a listed movement is a row of its event, and no file of an account beside which a person could put another."""
+    kept = {
+        (row.reading_account_id, row.currency) for event in events for row in event.rows if own[row.account_id].receipts
+    }
+    for key, account in list(own.items()):
+        if account.receipts:
+            account.listings = [of for of in account.listings if (of.reading_account_id, of.currency) in kept]
+            if not account.listings:
+                del own[key]
+
+
 def books_of(
     user_id: UUID,
     base: str,
@@ -369,21 +382,30 @@ def books_of(
     rates: Mapping[str, Mapping[date, Decimal]],
 ) -> Books:
     """The books that follow from all rows, what the payers are and what a person said of single rows."""
-    own: dict[UUID, OwnAccount] = {}
+    own = {_ledger_id(user_id, account.key): account for account in own_accounts(read.listings)}
+    of_listing = {
+        (listing.reading_account_id, listing.currency): key
+        for key, account in own.items()
+        for listing in account.listings
+    }
+    rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
+
+    of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
+    events = events_of(
+        rows,
+        {
+            row.id: None if own[row.account_id].receipts else row.account_id  # `Receipts` is no account that paid
+            for row in rows
+            if row.reading_account_id in of_receipt
+        },
+    )
+    _drop_listed_receipts(own, events)
     of_ledger: dict[UUID, ledger.Account] = {}
-    of_listing: dict[tuple[UUID, str], UUID] = {}
-    for account in own_accounts(read.listings):
-        key = _ledger_id(user_id, account.key)
+    for key, account in own.items():
         kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
         if all(of.holds and not of.rows and not of.printed for of in account.listings):
             nature = Nature.INVESTMENT  # no file shows money on it
         of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
-        own[key] = account
-        for listing in account.listings:
-            of_listing[(listing.reading_account_id, listing.currency)] = key
-    rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
-
-    events = events_of(rows, apart={key for key, account in own.items() if account.receipts})
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.

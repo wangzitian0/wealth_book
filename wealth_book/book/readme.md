@@ -17,10 +17,9 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 - A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
   money, went to it or came from it. Not when an account with money has the same institution, and not when a person
   named an account of their own for it.
-- A receipt names no account. It goes to the one account that lists its payment on that day, and counts once there.
-  Else it is kept in an account `Receipts` of its currency, to confirm: no statement of another account takes it, as
-  that account would no longer end at the balance that its statement prints. A person may say which account paid, as
-  for any file.
+- A receipt names no account. Unless a statement lists its payment, it is kept in an account `Receipts` of its
+  currency, to confirm: no statement of another account takes it, as that account would no longer end at the balance
+  that its statement prints. A person may say which account paid, as for any file.
 
 ## Balances of a file
 
@@ -34,7 +33,10 @@ one printed balance to the next add up.
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
-  Two receipts in `Receipts` are one only with the same wording: two shops may take the same amount on one day.
+- A record beside the statements, as a receipt, stands for a listed movement of its currency, direction and amount,
+  of its account where it names one, at most 3 days away, as a card books late. The nearest day first, and one record
+  for one movement at most, which counts once. A record that stands for none is a movement of its own, so a second
+  receipt of one day and amount is a second payment.
 - A transfer joins what left one own account with what reached another, 3 days before to 7 days after. One side says
   that it is one, or neither says anything else. Across currencies the two values differ by at most 3%.
 - A side that is not read yet waits in transit for up to 45 days. Else the other side is an own account outside these
