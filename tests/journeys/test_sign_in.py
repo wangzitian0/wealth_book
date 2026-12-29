@@ -3,11 +3,13 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
+import pytest
 from conftest import PASSWORD
 
 OWNER = {"email": "owner@example.com", "password": PASSWORD}
 
 
+@pytest.mark.uc("UC-01")
 def test_register_log_in_read_me_log_out(start):
     app = start()
     registered = app.post("/auth/register", json={"email": "Owner@Example.com", "password": PASSWORD, "name": "Home"})

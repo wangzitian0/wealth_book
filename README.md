@@ -36,6 +36,10 @@ The server reads no file itself: the `worker` of the stack does. It takes the mo
 variables of the shell that runs `make up` ([`llm`](wealth_book/llm/readme.md)); run `make up` again after a change
 of the code or of those variables.
 
+The product has to meet the user cases of
+[`user_cases.yaml`](common/testing/data/user_cases.yaml). A journey that proves one is marked
+`@pytest.mark.uc("UC-NN")`, and the job summary of CI says how many cases the HTTP journeys proved.
+
 After a change of a prompt, run `uv run --locked python -m common.testing.measure_books` with the `LLM_*` variables
 set. It puts the invented household through the real reader and booking, without a stack, and prints how far the books
 and the three reports are from its ledger.

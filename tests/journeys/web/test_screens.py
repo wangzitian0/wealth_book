@@ -99,6 +99,7 @@ def assert_no_sideways_scroll(page: Page) -> None:
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
 
 
+@pytest.mark.uc("UC-05", "UC-13")
 def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work, model, rates):
     model.sees = reader(reading_of)
     books.a_model_of_the_books(model)

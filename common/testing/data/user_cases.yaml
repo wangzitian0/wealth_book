@@ -1,0 +1,52 @@
+# The 50 user cases the product has to meet. A journey that proves one carries `@pytest.mark.uc("UC-NN")`.
+# `python -m common.testing.user_cases` counts which of them a run of the journeys proved.
+- {id: UC-01, area: access, title: "Sign up, sign in and keep each user's data apart"}
+- {id: UC-02, area: access, title: "Choose the base currency of the reports"}
+- {id: UC-03, area: ledger, title: "Manage accounts and their hierarchy"}
+- {id: UC-04, area: ledger, title: "Set opening balances"}
+- {id: UC-05, area: reading, title: "Upload a statement and get it read"}
+- {id: UC-06, area: reading, title: "Upload many months at once and see the gaps"}
+- {id: UC-07, area: reading, title: "Read a CSV export with unknown columns"}
+- {id: UC-08, area: reading, title: "Read a statement with several currencies"}
+- {id: UC-09, area: reading, title: "Upload the same file twice without doubling"}
+- {id: UC-10, area: reading, title: "Read a file again with a hint"}
+- {id: UC-11, area: book, title: "See the state of each file and what is open"}
+- {id: UC-12, area: reading, title: "Photograph a receipt or a screen with a phone"}
+- {id: UC-13, area: reading, title: "Get an upload into the reports without an approval"}
+- {id: UC-14, area: reading, title: "Book a file that does not add up and say what is open"}
+- {id: UC-15, area: book, title: "Count overlapping statements once"}
+- {id: UC-16, area: reading, title: "Recover a file that cannot be read"}
+- {id: UC-17, area: assistant, title: "Ask the assistant about the item on the page"}
+- {id: UC-18, area: book, title: "Correct a category and have it kept"}
+- {id: UC-19, area: book, title: "Need no action for a clean file"}
+- {id: UC-20, area: book, title: "Reuse an answer for later files"}
+- {id: UC-21, area: book, title: "Say what money was for"}
+- {id: UC-22, area: ledger, title: "Create a counter account while answering"}
+- {id: UC-23, area: book, title: "Settle all rows of a payer with one answer"}
+- {id: UC-24, area: ledger, title: "Split pay into gross, tax and deductions"}
+- {id: UC-25, area: ledger, title: "Split a loan instalment into principal and interest"}
+- {id: UC-26, area: ledger, title: "List, post and void journal entries"}
+- {id: UC-27, area: book, title: "Pair transfers between own accounts"}
+- {id: UC-28, area: book, title: "Show money on its way at the end of a period"}
+- {id: UC-29, area: book, title: "Clear card repayments and refunds"}
+- {id: UC-30, area: book, title: "Show the exchange gain or loss of a transfer"}
+- {id: UC-31, area: ledger, title: "Write off a tiny difference"}
+- {id: UC-32, area: portfolio, title: "Take holdings from a broker statement"}
+- {id: UC-33, area: portfolio, title: "Keep trade lots and cost basis"}
+- {id: UC-34, area: portfolio, title: "Split a dividend into gross and tax withheld"}
+- {id: UC-35, area: pricing, title: "Refresh market prices and show unrealized gain"}
+- {id: UC-36, area: pricing, title: "Value other assets by appraisal"}
+- {id: UC-37, area: pricing, title: "Value restricted stock compensation"}
+- {id: UC-38, area: portfolio, title: "Break down how assets are allocated"}
+- {id: UC-39, area: portfolio, title: "Report investment performance"}
+- {id: UC-40, area: reports, title: "See the three statements together and change the period"}
+- {id: UC-41, area: reports, title: "Score the quality of the data"}
+- {id: UC-42, area: reports, title: "Balance the balance sheet equation"}
+- {id: UC-43, area: reports, title: "Find the cause of an equation that is off"}
+- {id: UC-44, area: reports, title: "Compare income and spending by month"}
+- {id: UC-45, area: reports, title: "Reconcile cash flow over all activities"}
+- {id: UC-46, area: reports, title: "Freeze a report package and export it"}
+- {id: UC-47, area: reports, title: "Export a yearly package as an archive"}
+- {id: UC-48, area: reports, title: "Trace a report figure to its source document"}
+- {id: UC-49, area: book, title: "Flag recurring payments and unusual ones"}
+- {id: UC-50, area: assistant, title: "Ask questions of the books in plain language"}

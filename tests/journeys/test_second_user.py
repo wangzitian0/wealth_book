@@ -2,7 +2,10 @@
 
 import uuid
 
+import pytest
 
+
+@pytest.mark.uc("UC-01")
 def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
     owner = sign_in(start(REGISTRATION_OPEN="true"))
     file_id = owner.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).json()["id"]

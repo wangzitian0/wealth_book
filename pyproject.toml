@@ -39,6 +39,7 @@ package = false
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = ["uc(*cases): the user cases that a journey proves, such as UC-11"]
 
 [tool.ruff]
 line-length = 120
