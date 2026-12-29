@@ -1,0 +1,47 @@
+"""The one error body: `{error_id, detail, request_id}`."""
+
+from http import HTTPStatus
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from infra2_sdk.telemetry import current_request_id
+from starlette.exceptions import HTTPException
+
+from wealth_book.platform import errors
+
+_STATUS = {
+    errors.NotFound: (404, "not_found"),
+    errors.Conflict: (409, "conflict"),
+    errors.Invalid: (422, "unprocessable_entity"),
+    errors.TooLarge: (413, "content_too_large"),
+    errors.Unauthorized: (401, "unauthorized"),
+    errors.Unavailable: (503, "service_unavailable"),
+}
+
+
+def _body(status: int, error_id: str, detail: Any, headers: dict[str, str] | None = None) -> JSONResponse:
+    content = {"error_id": error_id, "detail": detail, "request_id": current_request_id()}
+    return JSONResponse(content, status_code=status, headers=headers)
+
+
+def install(app: FastAPI) -> None:
+    @app.exception_handler(errors.AppError)
+    async def app_error(request: Request, error: errors.AppError) -> JSONResponse:
+        status, error_id = _STATUS[type(error)]
+        return _body(status, error_id, str(error), {"WWW-Authenticate": "Bearer"} if status == 401 else None)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, error: HTTPException) -> JSONResponse:
+        return _body(error.status_code, HTTPStatus(error.status_code).name.lower(), error.detail, error.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+        # `input` and `ctx` echo the request: only where it is wrong, and why, goes back.
+        detail = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
+        return _body(422, "unprocessable_entity", detail)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
+        return _body(500, "internal_error", "An internal server error occurred.")

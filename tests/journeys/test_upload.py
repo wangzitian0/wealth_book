@@ -1,0 +1,80 @@
+"""A statement of the invented household goes in, is listed, and comes back byte for byte."""
+
+import uuid
+from datetime import datetime
+
+import pytest
+
+from common.testing.household_ledger import PDF, load_ledger, render_statement
+from common.testing.household_pdf import document, render
+
+TEN_MB = 10_485_760
+
+
+@pytest.fixture(scope="module")
+def statements() -> dict[str, bytes]:
+    """One PDF and one CSV statement, as `make statements` renders them."""
+    ledger = load_ledger()
+    pdf = next(statement for statement in ledger.statements if statement.format == PDF)
+    csv = next(statement for statement in ledger.statements if statement.format != PDF)
+    return {pdf.filename: render(document(ledger, pdf)), csv.filename: render_statement(ledger, csv)}
+
+
+def upload(app, name, content):
+    return app.post("/files", files={"file": (name, content)})
+
+
+def test_an_upload_is_listed_and_comes_back_as_it_was_sent(start, sign_in, statements):
+    app = sign_in(start())
+    assert app.get("/files").json() == {"items": []}
+
+    added = {}
+    for name, content in statements.items():
+        response = upload(app, name, content)
+        assert response.status_code == 201, response.text
+        added[name] = response.json()["id"]
+
+    listed = app.get("/files").json()["items"]
+    assert [(item["id"], item["name"], item["stage"]) for item in listed] == [
+        (added[name], name, "uploaded") for name in reversed(statements)
+    ]
+    for item in listed:
+        assert datetime.fromisoformat(item["stage_at"]).utcoffset() is not None
+        assert app.get(f"/files/{item['id']}").json() == item
+
+    types = {".pdf": "application/pdf", ".csv": "text/csv"}
+    for name, content in statements.items():
+        back = app.get(f"/files/{added[name]}/content")
+        assert back.content == content
+        assert back.headers["content-type"] == types[name[-4:]]
+        assert back.headers["x-content-type-options"] == "nosniff"
+
+    assert app.get("/files", params={"limit": 1}).json()["items"] == listed[:1]
+    assert app.get("/files", params={"offset": 1}).json()["items"] == listed[1:]
+    assert app.get("/files", params={"limit": 501}).status_code == 422
+    assert app.get(f"/files/{uuid.uuid4()}").status_code == 404
+
+
+def test_the_same_bytes_twice_are_a_conflict(start, sign_in, statements):
+    app = sign_in(start())
+    name, content = next(iter(statements.items()))
+    assert upload(app, name, content).status_code == 201
+    for again in (name, "another-name.pdf"):
+        refused = upload(app, again, content)
+        assert (refused.status_code, refused.json()["error_id"]) == (409, "conflict")
+    assert [item["name"] for item in app.get("/files").json()["items"]] == [name]
+
+
+def test_the_type_and_the_size_are_bounded(start, sign_in):
+    app = sign_in(start())
+    for name in ("notes.txt", "statement", "statement.pdf.exe"):
+        refused = upload(app, name, b"text")
+        assert (refused.status_code, refused.json()["error_id"]) == (422, "unprocessable_entity"), name
+    too_large = upload(app, "large.pdf", b"x" * (TEN_MB + 1))
+    assert (too_large.status_code, too_large.json()["error_id"]) == (413, "content_too_large")
+    assert app.get("/files").json() == {"items": []}
+
+    for name in ("full.PDF", "photo.png", "photo.jpg", "scan.jpeg"):
+        content = name.encode().ljust(TEN_MB if name == "full.PDF" else 100, b"x")
+        assert upload(app, name, content).status_code == 201, name
+    assert len(app.get("/files").json()["items"]) == 4

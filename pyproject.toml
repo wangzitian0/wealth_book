@@ -4,14 +4,21 @@ version = "0.0.0"
 description = "Upload statement files, get right reports"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-# The harness. Every dependency carries a permissive licence.
+# Every dependency carries a permissive licence.
 dependencies = [
-    # The stand-ins of docker-compose.yml.
-    "infra2-sdk @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.18.10/infra2_sdk-4.18.10-py3-none-any.whl",
+    "alembic>=1.16",
+    "asyncpg>=0.30",
+    "bcrypt>=4",
+    # Health, request ids, logs, the S3 client, the config check and the stand-ins of docker-compose.yml.
+    "infra2-sdk[fastapi,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.18.10/infra2_sdk-4.18.10-py3-none-any.whl",
     "pillow>=10",
+    "pydantic-settings>=2.7",
+    "pyjwt>=2.10",
     "pypdfium2>=4",
+    "python-multipart>=0.0.20",
     "pyyaml>=6",
     "reportlab>=4",
+    "sqlalchemy[asyncio]>=2.0",
 ]
 
 [dependency-groups]
@@ -34,3 +41,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "BLE"]
 # Line length is the formatter's job.
 ignore = ["E501"]
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
