@@ -1,16 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Composer } from "@/components/chat/Composer";
 import { Messages } from "@/components/chat/Messages";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/lib/api/queries";
+import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 
 export default function ChatPage() {
   // Not chosen yet: the newest conversation is open. `null`: a new one.
   const [chosen, setChosen] = useState<string | null>();
-  const [draft, setDraft] = useState("");
+  // A question that another page wrote waits here. This page is built in the browser only, after the sign-in.
+  const [draft, setDraft] = useState(waitingQuestion);
+  useEffect(forgetQuestion, []);
   const conversations = useConversations();
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
   const kept = useConversation(open);
@@ -33,7 +36,9 @@ export default function ChatPage() {
   }
 
   function send() {
-    asking.mutate({ message: draft.trim(), session: open });
+    const message = draft.trim();
+    // A question that got no answer comes back to where it was written, unless the next one is being written there.
+    asking.mutate({ message, session: open }, { onError: () => setDraft((written) => written || message) });
     setDraft("");
   }
 

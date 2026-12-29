@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 from chat_client import answered, ask, said, tool_results
+from conftest import Breaks
 from household_books import (
     CSV_FILES,
     CSV_STATEMENTS,
@@ -183,3 +184,55 @@ def test_the_model_is_told_of_an_argument_that_does_not_fit_and_asks_again(start
     refused = model.chats[1]["messages"][-1]
     assert refused["role"] == "tool" and "start_date" in refused["content"]
     assert tool_results({"messages": model.chats[2]["messages"][-2:]})["search_transactions"]["matches"] == 0
+
+
+@pytest.mark.uc("UC-17")
+def test_a_question_about_an_item_of_a_page_survives_a_reply_that_breaks_off(start, sign_in, work, model, read_files):
+    a_model_of_the_books(model)
+    owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings))
+    work(**model.settings)
+    for name, content in CSV_FILES.items():
+        upload(owner, name, content)
+    read_files(owner)
+    booked(owner)
+    # The question is about one item that the page lists, with what the page shows of it.
+    point = next(of for of in owner.get("/to-confirm").json()["items"] if of["name"] == "PAYNOW TO NUR FARAH")
+    [movement] = point["movements"]
+    text, day, amount = movement["text"], movement["day"], movement["amount"]
+    question = f'What was "{text}", {amount} {point["currency"]} paid on {day}?'
+    search = [("search_transactions", {"text": text, "start_date": day, "end_date": day})]
+
+    model.turns = [search, Breaks("It was a ")]
+    events = ask(owner, question)
+
+    assert said(events) == "It was a "  # what came is shown, and then why there is no more
+    name, data = events[-1]
+    assert name == "error" and "ask it again" in data["detail"]
+    assert "stand-in" not in data["detail"]  # what the provider said is not passed on
+    assert owner.get("/chat/sessions").json() == {"items": []}
+
+    # Asked again, it is answered, and kept once.
+    model.chats.clear()
+    model.turns = [search, "It was a payment to a person."]
+    session = answered(ask(owner, question))
+    [found] = tool_results(model.chats[-1])["search_transactions"]["rows"]
+    assert (found["date"], found["text"], found["amount"], found["file"]) == (
+        day,
+        text,
+        amount,
+        "sc-paynow-2026-01.csv",
+    )
+    assert [of["role"] for of in model.chats[0]["messages"]] == ["system", "user"]  # nothing of the broken try
+    kept = owner.get(f"/chat/sessions/{session}").json()["items"]
+    assert [of["content"] for of in kept] == [question, f"It was a payment to a person.\n\n{DISCLAIMER}"]
+
+    # A follow-up that breaks off leaves the conversation as it was.
+    model.turns = [Breaks("Also ")]
+    assert ask(owner, "And the rest?", session)[-1][0] == "error"
+    assert owner.get(f"/chat/sessions/{session}").json()["items"] == kept
+
+    # Without a model the app says so.
+    bare = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    [(name, data)] = ask(bare, question)
+    assert name == "error" and data["detail"].startswith("No AI model is set up")
+    assert bare.get("/chat/sessions").json() == {"items": []}

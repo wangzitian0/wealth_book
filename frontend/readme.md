@@ -14,8 +14,11 @@ the server says and do no money arithmetic.
 | `/journal` | every entry, newest first; a new entry is typed with its lines, and a typed one is voided with why; the voided ones are listed apart |
 | `/accounts` | the accounts by type, each under the one that it is part of; one is added, named, said what it is and put under another, and one that a person added is deleted; what an asset held or a liability owed before its files is typed |
 | `/` | home: the three statements of a period side by side with their largest lines, and a tab for each and for the holdings, in the base currency. A period is 1M, 1Q, 1Y, YTD, 3Y, all of the books, or two days of one's own; a line opens its entries, their source rows and the files as they were sent. A balance sheet that is off opens the entries that do not add up. A tab scores the quality of the data and leads to what takes points away. A tab freezes the reports of the chosen period as a package, shows the frozen ones and downloads them. The tab and the period stand in the URL |
-| `/chat` | a question in plain words about the books, and the answer as it is written; the conversations are kept, and can be opened again and deleted |
+| `/chat` | a question in plain words about the books, and the answer as it is written; the conversations are kept, and can be opened again and deleted. A question that gets no answer comes back to where it was written |
 | `/settings` | the base currency of the reports |
+
+A payer, a payment, something that is open and the entries behind a figure of a report each have an `Ask`: it opens
+the chat with a question about that thing written, to send or to change.
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`
 (`http://localhost:8000` when unset). Its headers let a page load from that origin only and let no other page frame it.
