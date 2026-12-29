@@ -80,7 +80,7 @@ jobs:
       - name: Journeys over HTTP
         run: make journeys
         env:
-          JOURNEYS_SHARD: ${{ matrix.shard }}/2
+          JOURNEYS_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }} # as many shares as there are jobs
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
