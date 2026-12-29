@@ -56,6 +56,9 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     wide = page.viewport_size
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
+    # On a phone the name of an account keeps its width: the balance and the buttons go below it.
+    name = jar.get_by_text("Rainy day jar")
+    assert name.bounding_box()["width"] > 0.8 * jar.bounding_box()["width"], name.bounding_box()
     page.set_viewport_size(wide)
 
     # One that holds nothing but what was typed is deleted once that is voided.

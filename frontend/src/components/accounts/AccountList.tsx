@@ -64,7 +64,8 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                     />
                   ) : (
                     <>
-                      <span className="min-w-0 flex-1 break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+                      {/* Where the line is narrow, what is beside the name goes below it: the name is not squeezed. */}
+                      <span className="min-w-0 flex-[1_1_12rem] break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
                         {account.name}
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
                         {!account.active && <span className="badge-muted ml-2">Inactive</span>}
@@ -73,29 +74,31 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                           <span className="block text-xs text-content-muted">{account.description}</span>
                         )}
                       </span>
-                      <span className="text-right tabular-nums">
-                        {account.balances.length === 0
-                          ? money("0", account.currency)
-                          : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-secondary py-1 text-xs"
-                        aria-label={`Edit ${account.name}`}
-                        onClick={() => setEditing(account.id)}
-                      >
-                        Edit
-                      </button>
-                      {account.made && (
+                      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+                        <span className="text-right tabular-nums">
+                          {account.balances.length === 0
+                            ? money("0", account.currency)
+                            : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
+                        </span>
                         <button
                           type="button"
                           className="btn-secondary py-1 text-xs"
-                          aria-label={`Delete ${account.name}`}
-                          onClick={() => onDelete(account)}
+                          aria-label={`Edit ${account.name}`}
+                          onClick={() => setEditing(account.id)}
                         >
-                          Delete
+                          Edit
                         </button>
-                      )}
+                        {account.made && (
+                          <button
+                            type="button"
+                            className="btn-secondary py-1 text-xs"
+                            aria-label={`Delete ${account.name}`}
+                            onClick={() => onDelete(account)}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </span>
                     </>
                   )}
                 </li>
