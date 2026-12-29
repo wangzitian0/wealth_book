@@ -19,9 +19,10 @@ last 20 messages of the conversation, the question and these tools:
 | `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
 | `read_skill` | the instructions of a skill |
 
-Each movement names the own accounts that it went through, by the names that the person gave them. What a person typed
-is part of the books, so the tools show it. A typed entry is a movement for each thing that its
-money was for, with the accounts that it went through, and, where money moved between own accounts, a movement for what
+Each movement names the own accounts that it went through, by the names that the person gave them. Spending and income are what the income statement counts; money that only moved between what the person owns or owes, a
+loan repaid or an investment bought among it, is apart. What a person typed
+is part of the books, so the tools show it. A typed entry is a movement for each income and
+spending of it, with the accounts that it went through, and, where money moved between own accounts, a movement for what
 each of those gave or got; a row of a file that the entry stands for is not listed beside
 it, and its words still find the entry. A voided entry is not shown.
 

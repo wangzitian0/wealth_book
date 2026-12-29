@@ -235,14 +235,14 @@ def _is_opening(entry: ledger.Entry, accounts: dict[UUID, ledger.Account]) -> bo
 
 
 def _is_what_for(account: ledger.Account) -> bool:
-    """Whether the account says what money was for, and is not one that money is kept in or owed on."""
-    kept = account.type in (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
-    return not kept or account.category is not None or account.nature in (ledger.Nature.LOAN, ledger.Nature.INVESTMENT)
+    """Whether what is on the account is income or spending, as the income statement counts it. Any other account is
+    one that money is kept in or owed on: an investment and a loan too."""
+    return account.type in (ledger.AccountType.INCOME, ledger.AccountType.EXPENSE)
 
 
 async def _typed_movements(user_id: UUID) -> list[dict]:
-    """What the user typed, as movements: a line for each thing that the money of an entry was for, and, where money
-    moved between own accounts, a line for what each of those gave or got. An opening balance moves nothing."""
+    """What the user typed, as movements: a line for each income and spending of an entry, and, where money moved
+    between own accounts, a line for what each of those gave or got. An opening balance moves nothing."""
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     entries = [of for of in await _typed_entries(user_id) if not _is_opening(of, accounts)]
     stands = await book.rows_of_events(user_id, [of.id for of in entries])
@@ -282,12 +282,15 @@ async def _movements(user_id: UUID) -> list[dict]:
     """Each movement of money of the books once, however many files list it, with its payer and category. A row that
     a typed entry stands for is not listed beside that entry."""
     names = {of.id: of.name for of in await extraction.list_files(user_id, limit=sys.maxsize, offset=0)}
-    accounts = {of.id: of.name for of in await ledger.accounts(user_id)}
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    entries = await ledger.entries(user_id, limit=sys.maxsize, offset=0, typed=False)
+    # The events that the books count as income or spending.
+    counted = {of.id for of in entries if any(_is_what_for(accounts[line.account_id]) for line in of.lines)}
     resolved = await book.resolutions(user_id, limit=sys.maxsize, offset=0)
     event_of = {of.row_id: of.event_id for of in resolved}
     listed_in: defaultdict[UUID, set[str]] = defaultdict(set)  # the own accounts whose files list each event
     for of in resolved:
-        listed_in[of.event_id].add(accounts[of.account_id])
+        listed_in[of.event_id].add(accounts[of.account_id].name)
     return await _typed_movements(user_id) + [
         {
             "date": of.day,
@@ -299,7 +302,8 @@ async def _movements(user_id: UUID) -> list[dict]:
             "category": point.category,
             "account_named_by_the_user": point.account,
             "through": sorted(listed_in[event_of[of.row_id]]),
-            "between_own_accounts": point.transfer or point.category is book.Category.TRANSFER,
+            # An exchange between own accounts has its difference on an account of spending or income.
+            "between_own_accounts": point.transfer or event_of[of.row_id] not in counted,
             "file": names.get(of.file_id),
         }
         for point in await book.payer_list(user_id)
@@ -357,7 +361,9 @@ async def search_transactions(
     also when two files list it or a typed entry stands for a row. The answer counts and adds up everything that
     matches, and lists a part of it. `through` names the own accounts that the money went through. `matches` counts
     movements, and `typed_entries` what the user typed: one entry, like a transfer, can be several movements with the
-    same `typed_entry`. Leave out what does not narrow the search.
+    same `typed_entry`. `between_own_accounts` is money that only moved between what the user owns or owes, like a
+    transfer, a loan repaid or an investment bought: it is neither income nor spending, and its totals are apart. Leave
+    out what does not narrow the search.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.

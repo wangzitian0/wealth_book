@@ -19,6 +19,7 @@ from household_books import (
     report,
 )
 from test_csv import upload
+from test_holdings import EXPORT, MARCH_FIRST, MARCH_SECOND, state
 
 PERIOD = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
 AS_OF = {"as_of_date": "2026-03-31"}
@@ -242,3 +243,70 @@ def test_a_question_about_an_item_of_a_page_survives_a_reply_that_breaks_off(sta
     [(name, data)] = ask(bare, question)
     assert name == "error" and data["detail"].startswith("No AI model is set up")
     assert bare.get("/chat/sessions").json() == {"items": []}
+
+
+# The list of a third account of the broker, in another currency than the reports.
+DOLLAR_LIST = (
+    b"Holdings of,555-000-3333,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZU,Quartz Dollar Fund,3,20.00,60.00,USD\n"
+)
+NUMBERS = ("units", "price", "value", "amount", "cost")
+TEXTS = ("account", "symbol", "name", "currency", "price_date", "statement_date")
+
+
+@pytest.mark.uc("UC-50")
+def test_the_chat_reads_what_is_held_and_only_of_who_asks(start, sign_in, work, model, rates, read_files):
+    model.says("Holdings of", EXPORT)
+    rates.closes["USDSGD"] = "1.35"
+    owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings, **rates.settings))
+    work(**model.settings, **rates.settings)
+    for name, content in (("march-1.csv", MARCH_FIRST), ("march-2.csv", MARCH_SECOND), ("dollars.csv", DOLLAR_LIST)):
+        upload(owner, name, content)
+        read_files(owner)
+    booked(owner)
+    state(owner, "600.00", "QZX", "2026-04-15")  # a price that a person states, newer than the lists
+
+    model.turns = [[("get_holdings", {"as_of_date": "2026-04-20"})], "You hold six things."]
+    answered(ask(owner, "What do I hold?"))
+    got = tool_results(model.chats[-1])["get_holdings"]
+
+    def read(of: dict) -> tuple:
+        amounts = [None if of[key] is None else Decimal(of[key]) for key in NUMBERS]
+        return (*(of[key] for key in TEXTS), *amounts)
+
+    first, second, third = (f"Harbour Brokers {number}" for number in ("1111", "2222", "3333"))
+    listed, stated = "2026-03-31", "2026-04-15"
+    fund, money_fund = "Quartz Index Fund", "Harbour Money Fund"
+    assert sorted(map(read, got["holdings"]), key=str) == sorted(
+        [
+            (first, "QZW", "Quartz Warrant", "SGD", listed, listed, 7, None, None, None, None),
+            (first, "QZX", fund, "SGD", stated, listed, 10, 600, 6000, 6000, None),
+            (first, "QZY", "Quartz Bond Fund", "SGD", listed, listed, 40, 25, 1000, 1000, None),
+            (
+                second,
+                None,
+                money_fund,
+                "SGD",
+                listed,
+                listed,
+                Decimal("1000.5"),
+                1,
+                Decimal("1000.5"),
+                Decimal("1000.5"),
+                None,
+            ),
+            (second, "QZX", fund, "SGD", stated, listed, 4, 600, 2400, 2400, None),
+            (third, "QZU", "Quartz Dollar Fund", "USD", listed, listed, 3, 20, 60, 81, None),
+        ],
+        key=str,
+    )
+    assert (got["currency"], Decimal(got["total"]), got["as_of_date"]) == ("SGD", Decimal("10481.5"), "2026-04-20")
+
+    other = sign_in(start(REGISTRATION_OPEN="true", **model.settings, **rates.settings), "other@example.com")
+    model.chats.clear()
+    model.turns = [[("get_holdings", {"as_of_date": "2026-04-20"})], "Nothing."]
+    answered(ask(other, "What do I hold?"))
+    theirs = tool_results(model.chats[-1])["get_holdings"]
+    assert (theirs["holdings"], Decimal(theirs["total"])) == ([], 0)
+    assert "Harbour" not in json.dumps(model.chats) and "Quartz" not in json.dumps(model.chats)
