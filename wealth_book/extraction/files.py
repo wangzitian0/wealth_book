@@ -113,8 +113,8 @@ async def discard(user_id: UUID, file_id: UUID) -> None:
         await db.execute(delete(File).where(File.id == file_id, File.user_id == user_id))
 
 
-async def _of_user(db: AsyncSession, file_id: UUID, user_id: UUID) -> File:
-    row = await owned(db, File, file_id, user_id)
+async def _of_user(db: AsyncSession, file_id: UUID, user_id: UUID, *, for_update: bool = False) -> File:
+    row = await owned(db, File, file_id, user_id, for_update=for_update)
     if row.deleted_at is not None:
         raise NotFound("File not found")
     return row
@@ -124,6 +124,23 @@ async def delete_file(user_id: UUID, file_id: UUID) -> None:
     """Take a file away: it is listed, read and counted no more. The books follow when they are worked out again."""
     async with session() as db:
         (await _of_user(db, file_id, user_id)).deleted_at = now()
+
+
+async def queue_again(user_id: UUID, file_id: UUID) -> FileState:
+    """Have a file that was read, or could not be, wait to be read once more. It gives how the file stood."""
+    async with session() as db:
+        row = await _of_user(db, file_id, user_id, for_update=True)  # of two who ask at once, one is told
+        before = _state(row)
+        if before.stage in (Stage.UPLOADED, Stage.READING):
+            raise Conflict("This file is already waiting to be read")
+        row.stage, row.stage_at, row.reason = Stage.UPLOADED, now(), None
+    return before
+
+
+async def put_back(before: FileState) -> None:
+    """Take back a `queue_again` whose job could not be queued."""
+    async with session() as db:
+        await set_stage(db, before.id, before.stage, before.reason)
 
 
 async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str | None = None) -> File:

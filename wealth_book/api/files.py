@@ -1,4 +1,4 @@
-"""`/files`: upload, list, get, the bytes, and delete."""
+"""`/files`: upload, list, get, the bytes, delete, and read again."""
 
 from datetime import datetime
 from typing import Annotated
@@ -14,7 +14,7 @@ from wealth_book.platform.errors import Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
 
-READ_JOB = "extraction.read"  # the job that an upload queues
+READ_JOB = "extraction.read"  # the job that reads a file
 
 
 class Added(BaseModel):
@@ -67,6 +67,17 @@ async def list_files(
 async def get_file(file_id: UUID, user_id: CurrentUser):
     state = await extraction.get_file(user_id, file_id)
     return _out(state, await book.booked_files(user_id))
+
+
+@router.post("/{file_id}/reading", status_code=202)
+async def read_again(file_id: UUID, user_id: CurrentUser) -> None:
+    before = await extraction.queue_again(user_id, file_id)
+    try:
+        await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
+    except Unavailable:
+        await extraction.put_back(before)
+        raise
+    await book.reading_anew(user_id, file_id)
 
 
 @router.delete("/{file_id}", status_code=204)

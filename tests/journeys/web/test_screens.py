@@ -176,6 +176,11 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
+    # Read again, it waits, is read and is in the books once more.
+    listed.get_by_role("button", name=f"Read {name} again").click()
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(listed.get_by_role("listitem")).to_have_count(1)
+
     # A file is deleted only when the person confirms it.
     page.once("dialog", lambda dialog: dialog.dismiss())
     listed.get_by_role("button", name=f"Delete {name}").click()

@@ -13,6 +13,8 @@ from wealth_book.extraction.files import (
     list_files,
     original,
     owner_of,
+    put_back,
+    queue_again,
 )
 from wealth_book.extraction.readings import (
     BalanceState,
@@ -44,6 +46,8 @@ __all__ = [
     "list_files",
     "original",
     "owner_of",
+    "put_back",
+    "queue_again",
     "read",
     "rows",
 ]

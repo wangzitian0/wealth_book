@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { get, post, removeFile, upload } from "./client";
+import { get, post, readFileAgain, removeFile, upload } from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -64,15 +64,24 @@ export function useRefreshReportsWhenFilesFinish() {
   }, [data, client]);
 }
 
-export function useDeleteFile() {
+/** What a person does with a file: the list and the reports are asked anew afterwards. */
+function useFileAction(action: (id: string) => Promise<undefined>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (file: FileState) => removeFile(file.id),
+    mutationFn: (file: FileState) => action(file.id),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["files"] });
       void client.invalidateQueries({ queryKey: ["reports"] });
     },
   });
+}
+
+export function useDeleteFile() {
+  return useFileAction(removeFile);
+}
+
+export function useReadFileAgain() {
+  return useFileAction(readFileAgain);
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;

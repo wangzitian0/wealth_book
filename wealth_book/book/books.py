@@ -518,6 +518,12 @@ async def files_of_accounts(user_id: UUID) -> dict[UUID, list[UUID]]:
     return found
 
 
+async def reading_anew(user_id: UUID, file_id: UUID) -> None:
+    """The file is to be read again: the books hold its old reading until the new one is in, and say not yet."""
+    async with session() as db:
+        await db.execute(delete(BookedFile).where(BookedFile.user_id == user_id, BookedFile.file_id == file_id))
+
+
 async def booked_files(user_id: UUID) -> set[UUID]:
     async with session() as db:
         return set(await db.scalars(select(BookedFile.file_id).where(BookedFile.user_id == user_id)))

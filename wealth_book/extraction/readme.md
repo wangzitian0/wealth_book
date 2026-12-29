@@ -11,6 +11,9 @@ bank or card statement in a PDF or a picture.
 - The same bytes uploaded again by the same user are a conflict, under any name, also when the file failed.
 - A file that its user deletes is listed, shown, given back and counted no more, and its bytes can be uploaded again.
   What was read from it is kept, as nothing read is removed.
+- A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
+  the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
+  is `failed`. Asking while the file waits to be read or is being read is a conflict.
 - The bytes go to the file store under a key of their own; no database transaction is open meanwhile.
 - A file is `uploaded`, `reading`, `read` or `failed`, with the time of that stage. A failed file gives a reason
   that a person can read.
@@ -86,6 +89,6 @@ file with a difference is read all the same.
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
 
-Import from `wealth_book.extraction`: `add_file`, `delete_file`, `discard`, `list_files`, `get_file`, `original`,
+Import from `wealth_book.extraction`: `add_file`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`, `get_file`, `original`,
 `read`, `rows`, `headers`, `is_reading`, `owner_of`, `accounts_in`. `read` and `owner_of` take the file and run in a
 worker; `accounts_in` takes the bytes of one file; the others take the user.

@@ -103,6 +103,74 @@ def test_a_deleted_file_leaves_the_books_and_the_same_bytes_come_back(start, sig
     assert expenses(app) == said
 
 
+def read_again(app, file_id: str) -> dict:
+    """Ask for a new reading and wait until the file is read, or could not be."""
+    assert app.post(f"/files/{file_id}/reading").status_code == 202
+    deadline = time.monotonic() + 90
+    while True:
+        item = app.get(f"/files/{file_id}").json()
+        if item["stage"] == "failed" or (item["stage"] == "read" and item["booked"]):
+            return item
+        assert time.monotonic() < deadline, item
+        time.sleep(0.2)
+
+
+@pytest.mark.uc("UC-16")
+def test_a_file_that_failed_or_was_read_wrongly_is_read_again(start, sign_in, work, model, read_files):
+    model.judges = judges
+    worker = work()  # no model is set up: the file cannot be read
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    file_id = upload(app, "savings.csv", SAVINGS)
+    needs_a_model = "This file needs an AI model to be read, and none is set up."
+    assert read_files(app)["savings.csv"]["reason"] == needs_a_model
+
+    # The same bytes again are still a conflict: the file is there, and is read again instead.
+    assert app.post("/files", files={"file": ("savings.csv", SAVINGS)}).status_code == 409
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.post(f"/files/{file_id}/reading").status_code == 404
+    # Without the job queue nothing changes.
+    cut_off = start(PREFECT_API_URL="http://127.0.0.1:1/api")
+    cut_off.headers["Authorization"] = app.headers["Authorization"]
+    before = app.get(f"/files/{file_id}").json()
+    assert cut_off.post(f"/files/{file_id}/reading").status_code == 503
+    assert app.get(f"/files/{file_id}").json()["reason"] == before["reason"]
+    assert app.get(f"/files/{file_id}").json()["stage"] == "failed"
+
+    # A model that says the wrong way round what a positive amount is: the file is read, and read wrongly.
+    work.stop(worker)
+    model.says("Savings account of", LAYOUT | {"positive_is": "out", "balances": []})
+    work(**model.settings)
+    item = read_again(app, file_id)
+    assert (item["stage"], item["reason"]) == ("read", None)
+    assert money(app)[:2] == (50, 500)  # money in and out the wrong way round
+
+    model.replies.clear()
+    model.says("Savings account of", LAYOUT)
+    assert read_again(app, file_id)["reason"] is None
+    assert money(app) == (500, 50, 1450)
+    assert len(app.get("/source-rows").json()["items"]) == 2  # the new reading takes the place of the old one
+
+    # A second reading that fails leaves what was read in the books, and says so.
+    model.replies.clear()
+    item = read_again(app, file_id)
+    assert (item["stage"], item["reason"]) == (
+        "read",
+        "Reading this file again failed, and what was read before stays in the books. "
+        "The AI model gave an answer that cannot be used.",
+    )
+    assert money(app) == (500, 50, 1450)
+    assert [of["name"] for of in app.get("/files").json()["items"]] == ["savings.csv"]
+
+
+def test_a_file_that_waits_to_be_read_is_not_queued_twice(start, sign_in):
+    app = sign_in(start())  # no worker runs
+    file_id = upload(app, "savings.csv", SAVINGS)
+    refused = app.post(f"/files/{file_id}/reading")
+    assert (refused.status_code, refused.json()["error_id"]) == (409, "conflict")
+    assert app.delete(f"/files/{file_id}").status_code == 204
+    assert app.post(f"/files/{file_id}/reading").status_code == 404
+
+
 def test_deleting_one_of_two_files_keeps_the_other(start, sign_in, work, reader):
     work(**reader.settings)
     app = sign_in(start())

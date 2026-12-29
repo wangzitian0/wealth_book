@@ -62,9 +62,11 @@ async def session() -> AsyncIterator[AsyncSession]:
         yield db
 
 
-async def owned[Row: OwnedMixin](db: AsyncSession, model: type[Row], id: UUID, user_id: UUID) -> Row:
+async def owned[Row: OwnedMixin](
+    db: AsyncSession, model: type[Row], id: UUID, user_id: UUID, *, for_update: bool = False
+) -> Row:
     """The row of this user with this id. Another user's row is not found."""
-    row = await db.get(model, id)
+    row = await db.get(model, id, with_for_update=for_update)
     if row is None or row.user_id != user_id:
         raise NotFound(f"{model.__name__} not found")
     return row
