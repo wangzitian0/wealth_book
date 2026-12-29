@@ -25,5 +25,9 @@ class Unauthorized(AppError):
     """Nobody is signed in."""
 
 
+class Forbidden(AppError):
+    """Who is asking is known, and may not ask this from where they ask."""
+
+
 class Unavailable(AppError):
     """A service that the app needs does not answer."""

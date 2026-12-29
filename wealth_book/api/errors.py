@@ -17,6 +17,7 @@ _STATUS = {
     errors.Invalid: (422, "unprocessable_entity"),
     errors.TooLarge: (413, "content_too_large"),
     errors.Unauthorized: (401, "unauthorized"),
+    errors.Forbidden: (403, "forbidden"),
     errors.Unavailable: (503, "service_unavailable"),
 }
 

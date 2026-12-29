@@ -7,23 +7,28 @@ The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS
 with the help of a model - a CSV export, or a bank or card statement in a PDF or a picture - and its rows and
 printed balances can be fetched. The rows of bank and card statements are then booked as balanced entries without
 anyone pressing anything, and the balance sheet, the income statement and the cash flow statement add them up in the
-base currency, with exchange rates that are fetched. Broker holdings, locked PDFs and receipts are not read yet.
+base currency, with exchange rates that are fetched. The web pages show that: sign in, upload, three reports. Broker
+holdings, locked PDFs and receipts are not read yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
 [`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),
 [`pricing`](wealth_book/pricing/readme.md), [`reporting`](wealth_book/reporting/readme.md) and
-[`api`](wealth_book/api/readme.md).
+[`api`](wealth_book/api/readme.md). The web pages are in [`frontend`](frontend/readme.md).
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/) and, for the stack, Docker with Compose.
+Needs [uv](https://docs.astral.sh/uv/) and, for the stack, Docker with Compose; for the web pages also Node 22.
 
 ```bash
-make up          # start PostgreSQL, the object store, the Prefect server and a worker built from this tree
-make run         # migrate the database and serve the app on port 8000 (API list at /docs)
+make up          # the whole app on http://localhost:3000, built from this tree
+make stack       # only PostgreSQL, the object store, the Prefect server and the worker
+make run         # migrate the database of the stack and serve the API on port 8000 (API list at /docs)
+make web         # serve the web pages on port 3000 as they are edited, with the API of `make run`
 make statements  # render the invented household's statements to tmp/statements
 make journeys    # the HTTP journeys, against the stack
 make check       # lint, format check, the tests that need no stack
+make web-check   # the web pages: types against the API, lint, type check, build
+make web-journey # the browser journey, after `make web-check` and `uv run --group web playwright install chromium`
 make down        # remove the stack and its data
 ```
 

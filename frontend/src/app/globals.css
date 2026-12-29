@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #fafafa;
+  --background-card: #ffffff;
+  --background-muted: #f4f4f5;
+  --foreground: #09090b;
+  --foreground-muted: #52525b;
+  --foreground-inverse: #ffffff;
+  --border: #e4e4e7;
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-muted: rgba(124, 58, 237, 0.1);
+  --success: #15803d;
+  --success-muted: rgba(22, 163, 74, 0.1);
+  --warning: #b45309;
+  --warning-muted: rgba(217, 119, 6, 0.1);
+  --error: #dc2626;
+  --error-muted: rgba(220, 38, 38, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #09090b;
+    --background-card: #18181b;
+    --background-muted: #27272a;
+    --foreground: #fafafa;
+    --foreground-muted: #a1a1aa;
+    --border: #27272a;
+    --accent: #8b5cf6;
+    --accent-hover: #a78bfa;
+    --accent-muted: rgba(139, 92, 246, 0.15);
+    --success: #22c55e;
+    --success-muted: rgba(34, 197, 94, 0.15);
+    --warning: #f59e0b;
+    --warning-muted: rgba(245, 158, 11, 0.15);
+    --error: #ef4444;
+    --error-muted: rgba(239, 68, 68, 0.15);
+  }
+}
+
+* {
+  border-color: var(--border);
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* iOS Safari zooms the page when a focused control is under 16px. */
+@media (max-width: 640px) {
+  input {
+    font-size: 16px;
+  }
+}
+
+:where(a, button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .card {
+    @apply rounded-lg border bg-surface-card shadow-sm;
+  }
+
+  .btn-primary {
+    @apply rounded-md bg-accent px-4 py-2 font-medium text-content-inverse transition-colors hover:bg-accent-hover disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply rounded-md border px-4 py-2 text-content-muted transition-colors hover:bg-surface-muted hover:text-content;
+  }
+
+  .input {
+    @apply rounded-md border bg-surface px-3 py-2 text-content;
+  }
+
+  .badge {
+    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium;
+  }
+
+  .badge-muted {
+    @apply badge bg-surface-muted text-content-muted;
+  }
+
+  .badge-success {
+    @apply badge bg-status-success-muted text-status-success;
+  }
+
+  .badge-warning {
+    @apply badge bg-status-warning-muted text-status-warning;
+  }
+
+  .badge-error {
+    @apply badge bg-status-error-muted text-status-error;
+  }
+
+  .alert-error {
+    @apply rounded-md bg-status-error-muted p-3 text-sm text-status-error;
+  }
+
+  .alert-warning {
+    @apply rounded-md bg-status-warning-muted p-3 text-sm text-status-warning;
+  }
+}

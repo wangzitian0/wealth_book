@@ -22,10 +22,11 @@ from wealth_book.platform.config import config, manifest
 
 
 def create_app() -> FastAPI:
-    config()  # a missing variable stops the start here, and is named
+    # A missing variable stops the start here, and is named. A deployed app shows nobody its API docs.
+    docs = {} if config().local else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     # The largest body is an upload: the file, and the boundaries and part headers of its multipart body around it.
     # The bound holds before the body is parsed, so also before anybody is asked who they are.
-    app = FastAPI(title="wealth_book", max_body_size=extraction.MAX_FILE_BYTES + 64 * 1024)
+    app = FastAPI(title="wealth_book", max_body_size=extraction.MAX_FILE_BYTES + 64 * 1024, **docs)
     init_service(
         app,
         "wealth-book",
@@ -64,4 +65,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["worker"]:
         run_worker()
     else:
-        serve(create_app())
+        # A client can set `X-Forwarded-For` to anything: the address is that of who connected.
+        serve(create_app(), proxy_headers=False)

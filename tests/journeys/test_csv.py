@@ -1,5 +1,6 @@
 """CSV exports go in, a worker reads them, and their rows come back. Every name and number is invented."""
 
+import io
 import json
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import uuid
 import httpx
 from conftest import PASSWORD, ROOT
 from infra2_sdk.storage import S3
+from PIL import Image
 
 # A Chinese bank: GB18030, lines above the table, Chinese column names, the currency in words, a total line.
 BANK = (
@@ -330,7 +332,9 @@ def test_without_a_model_a_file_says_so(start, sign_in, work, read_files):
     app = sign_in(start())
     work()
     upload(app, "bank.csv", BANK)
-    upload(app, "photo.png", b"invented picture")
+    picture = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(picture, "PNG")
+    upload(app, "photo.png", picture.getvalue())
 
     files = read_files(app)
     reason = "This file needs an AI model to be read, and none is set up."

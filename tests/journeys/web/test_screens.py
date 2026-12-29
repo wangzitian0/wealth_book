@@ -1,0 +1,164 @@
+"""The web pages in a browser: the household signs in, drops its statements and reads its three reports.
+
+The app, the worker and the stand-ins are those of the HTTP journeys. The pages are the ones that `next build` wrote
+(`make web-check`), served as their image serves them. `CHROMIUM_PATH` names a browser other than the one that
+`playwright install chromium` puts down.
+"""
+
+import os
+import socket
+import subprocess
+import time
+from decimal import Decimal
+
+import household_books as books
+import httpx
+import pytest
+from conftest import PASSWORD, ROOT
+from playwright.sync_api import Page, expect, sync_playwright
+from test_statements import FILES, reader, reading_of
+
+from common.testing.household_ledger import CASH_FLOW, INCOME_STATEMENT, balance_sheet_key, expected_reports
+
+LEDGER = books.LEDGER
+STATEMENTS = {f"{name}.pdf": content for name, content in FILES.items()} | books.CSV_FILES
+PHONE = {"width": 390, "height": 844}
+
+
+@pytest.fixture
+def web(start, rates, tmp_path):
+    """The web server in front of an app of its own. It gives the address of the pages."""
+    server = ROOT / "frontend" / ".next" / "standalone" / "server.js"
+    assert server.exists(), "the pages are not built: `make web-check`"
+    api = start(**rates.settings)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    log = tmp_path / "web.log"
+    env = {**os.environ, "API_URL": str(api.base_url), "HOSTNAME": "127.0.0.1", "PORT": str(port)}
+    with log.open("wb") as output:
+        process = subprocess.Popen(["node", str(server)], env=env, stdout=output, stderr=subprocess.STDOUT)
+    address = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            httpx.get(f"{address}/login", trust_env=False)
+            break
+        except httpx.TransportError:
+            assert process.poll() is None and time.monotonic() < deadline, f"no web server:\n{log.read_text()}"
+            time.sleep(0.1)
+    yield address
+    process.terminate()
+    process.wait(timeout=10)
+
+
+@pytest.fixture
+def page(web):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        context = browser.new_context(base_url=web, locale="en-US")
+        yield context.new_page()
+        browser.close()
+
+
+def money(value: Decimal) -> str:
+    """An amount of the base currency, as a page writes it."""
+    return f"{'-' if value < 0 else ''}SGD {abs(value):,.2f}"
+
+
+def sign_up(page: Page) -> None:
+    served = page.goto("/").all_headers()
+    assert "frame-ancestors 'none'" in served["content-security-policy"] and "x-powered-by" not in served
+    assert (served["x-frame-options"], served["x-content-type-options"]) == ("DENY", "nosniff")
+    assert served["referrer-policy"] == "same-origin"
+    expect(page).to_have_url("/login")  # a visitor is sent to sign in
+    page.get_by_role("button", name="I am new here").click()
+    page.get_by_label("Email").fill("owner@example.com")
+    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Create account").click()
+    expect(page).to_have_url("/files")
+
+
+def drop(page: Page, files: dict[str, bytes]) -> None:
+    chosen = [{"name": name, "mimeType": "application/octet-stream", "buffer": data} for name, data in files.items()]
+    page.get_by_label("Statement files").set_input_files(chosen)
+
+
+def show(page: Page, **days: str) -> None:
+    for label, value in days.items():
+        page.get_by_label(label.replace("_", " "), exact=True).fill(value)
+    page.get_by_role("button", name="Show").click()
+
+
+def total(page: Page, label: str):
+    """The amount of the line of a report that starts with these words: all of it, so that no sign goes unseen."""
+    return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
+
+
+def assert_no_sideways_scroll(page: Page) -> None:
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
+
+
+def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work, model, rates):
+    model.sees = reader(reading_of)
+    books.a_model_of_the_books(model)
+    rates.closes["USDSGD"] = str(LEDGER.rates["USD"])
+    work(**model.settings, **rates.settings)
+
+    sign_up(page)
+    expect(page.get_by_text("No files yet.")).to_be_visible()
+
+    # Many files at once. One has a wrong type and one is there twice: each is named, and the others go through.
+    name, content = next(iter(books.CSV_FILES.items()))
+    drop(page, STATEMENTS | {"notes.txt": b"not a statement", "again.csv": content})
+    sending = page.get_by_role("list", name="Files being sent")
+    refused = sending.get_by_role("listitem")
+    expect(refused).to_have_count(2, timeout=60_000)
+    expect(refused.filter(has_text="notes.txt")).to_contain_text("Upload a PDF, CSV, PNG or JPEG file")
+    expect(refused.filter(has_text="again.csv")).to_contain_text("This file is already uploaded")
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_role("listitem")).to_have_count(len(STATEMENTS))
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(STATEMENTS), timeout=240_000)
+
+    truth, last = expected_reports(LEDGER), LEDGER.end.isoformat()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    show(page, As_of=last)
+    sheet = balance_sheet_key(LEDGER.end)
+    expect(total(page, "Total assets")).to_have_text(money(truth[sheet, "total assets"]))
+    expect(total(page, "Total liabilities")).to_have_text(money(truth[sheet, "total liabilities"]))
+    expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
+    expect(page.get_by_role("region", name="Assets")).to_contain_text("To confirm")  # what no file says is marked
+
+    page.get_by_role("link", name="Income statement").click()
+    show(page, From=LEDGER.start.isoformat(), To=last)
+    expect(total(page, "Total income")).to_have_text(money(truth[INCOME_STATEMENT, "total income"]))
+    expect(total(page, "Total expenses")).to_have_text(money(truth[INCOME_STATEMENT, "total expenses"]))
+    expect(total(page, "Net income")).to_have_text(money(truth[INCOME_STATEMENT, "net income"]))
+
+    page.get_by_role("link", name="Cash flow").click()
+    expect(total(page, "Cash at the start")).to_have_text(money(truth[CASH_FLOW, "beginning cash"]))
+    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
+    page.reload()  # the report and its days stand in the URL
+    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
+
+    page.set_viewport_size(PHONE)
+    for address in ("/files", "/", "/?report=income-statement", "/?report=cash-flow"):
+        page.goto(address)
+        expect(page.get_by_role("status")).to_have_count(0)
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+        assert_no_sideways_scroll(page)
+
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url("/login")
+    page.goto("/files")
+    expect(page).to_have_url("/login")
+
+    # Back again with the same account: a wrong password is said, the right one finds the books as they were.
+    page.get_by_label("Email").fill("owner@example.com")
+    page.get_by_label("Password").fill("not the password")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("alert").filter(has_text="Invalid email or password")).to_be_visible()
+    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url("/files")
+    expect(listed.get_by_role("listitem")).to_have_count(len(STATEMENTS))

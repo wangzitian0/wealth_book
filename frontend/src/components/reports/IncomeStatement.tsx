@@ -1,0 +1,58 @@
+import type { IncomeStatement as Report } from "@/lib/api/queries";
+import { day, figure, money, month } from "@/lib/format";
+
+import { accountRow, Section, Warnings } from "./Section";
+
+export function IncomeStatement({ report }: { report: Report }) {
+  const { currency, fx_warnings } = report;
+  const rows = (lines: Report["income"]) => lines.map((line) => accountRow(line, currency, fx_warnings));
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-content-muted">
+        {day(report.start_date)} to {day(report.end_date)}, in {currency}
+      </p>
+      <Warnings messages={fx_warnings.map((each) => each.message)} />
+      <Section
+        title="Income"
+        currency={currency}
+        rows={rows(report.income)}
+        total={{ label: "Total income", amount: report.total_income }}
+      />
+      <Section
+        title="Expenses"
+        currency={currency}
+        rows={rows(report.expenses)}
+        total={{ label: "Total expenses", amount: report.total_expenses }}
+      />
+      <p className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+        <span>Net income</span>
+        <span className="tabular-nums">{money(report.net_income, currency)}</span>
+      </p>
+      {report.trends.length > 0 && (
+        <section aria-label="Month by month" className="card overflow-x-auto">
+          <h2 className="border-b px-4 py-2 text-sm font-semibold">Month by month</h2>
+          <table className="w-full text-right text-xs tabular-nums sm:text-sm">
+            <thead className="text-content-muted">
+              <tr>
+                <th className="px-2 py-2 text-left font-medium sm:px-4">Month</th>
+                <th className="px-2 py-2 font-medium sm:px-4">Income</th>
+                <th className="px-2 py-2 font-medium sm:px-4">Expenses</th>
+                <th className="px-2 py-2 font-medium sm:px-4">Net</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.trends.map((each) => (
+                <tr key={each.period_start} className="border-t">
+                  <th className="whitespace-nowrap px-2 py-2 text-left font-normal sm:px-4">{month(each.period_start)}</th>
+                  <td className="px-2 py-2 sm:px-4">{figure(each.total_income, currency)}</td>
+                  <td className="px-2 py-2 sm:px-4">{figure(each.total_expenses, currency)}</td>
+                  <td className="px-2 py-2 sm:px-4">{figure(each.net_income, currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </div>
+  );
+}

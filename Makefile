@@ -1,4 +1,4 @@
-.PHONY: up down run check journeys statements
+.PHONY: up stack down run check journeys statements web web-types web-check web-journey
 
 RUNTIME ?= docker
 # docker-compose.yml includes the stand-ins file of the installed infra2-sdk. Its Prefect server is in a profile.
@@ -8,13 +8,16 @@ STACK_ENV = ENVIRONMENT=local_dev DATABASE_URL=postgresql://testkit:testkit-post
 	S3_ENDPOINT=http://127.0.0.1:29000 S3_BUCKET=wealth-book S3_ACCESS_KEY=testkit-s3 S3_SECRET_KEY=testkit-s3-secret \
 	SECRET_KEY=local-runs-only-local-runs-only-local-runs-only PREFECT_API_URL=http://127.0.0.1:24200/api
 
-up:  ## Start PostgreSQL, the object store, the Prefect server and a worker built from this tree
+up:  ## The app on http://localhost:3000: the stack, the server and the web pages, built from this tree
+	$(COMPOSE) up --detach --build --wait postgres s3 prefect worker server web
+
+stack:  ## Start PostgreSQL, the object store, the Prefect server and a worker built from this tree
 	$(COMPOSE) up --detach --build --wait postgres s3 prefect worker
 
 down:  ## Remove the stack and its data
 	$(COMPOSE) down --volumes --remove-orphans
 
-run:  ## Migrate the database of the stack and serve the app on port 8000
+run:  ## Migrate the database of the stack and serve the API on port 8000
 	$(STACK_ENV) uv run --locked alembic upgrade head
 	$(STACK_ENV) uv run --locked python -c 'from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()'
 	$(STACK_ENV) uv run --locked python -m wealth_book.app
@@ -26,8 +29,24 @@ check:  ## Lint, format check, tests that need no stack. A stale uv.lock fails h
 
 # Four side by side. Each journey is named when it starts, and again with its time when it ends; the slowest are
 # listed last. One that runs for 240 s has its stacks printed: it says where it hangs.
-journeys:  ## The HTTP journeys, against the stack of `make up`
-	uv run --locked pytest -v tests/journeys -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240
+journeys:  ## The HTTP journeys, against the stack of `make up` or `make stack`
+	uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240
 
 statements:  ## Render the invented household's statements to tmp/statements
 	uv run --locked python -m common.testing.render_household tmp/statements
+
+web:  ## Serve the web pages on port 3000 as they are edited, with the API of `make run`
+	cd frontend && npm ci && npm run dev
+
+web-types:  ## Write the types of the web pages from the OpenAPI schema of the server
+	mkdir -p tmp
+	$(STACK_ENV) uv run --locked python -c 'import json; from wealth_book.app import create_app; print(json.dumps(create_app().openapi()), file=open("tmp/openapi.json", "w"))'
+	cd frontend && npm ci && npx openapi-typescript ../tmp/openapi.json -o src/lib/api/schema.ts
+
+# The committed types must be what the server says today: else the type check holds the pages against an old API.
+web-check: web-types  ## The types, lint, type check and build of the web pages
+	git diff --exit-code -- frontend/src/lib/api/schema.ts
+	cd frontend && npm run lint && npm run typecheck && npm run build
+
+web-journey:  ## The browser journey, against the stack, on the pages that `make web-check` built
+	uv run --locked --group web pytest -v tests/journeys/web -o faulthandler_timeout=240

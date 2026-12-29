@@ -72,6 +72,8 @@ def _state(row: File) -> FileState:
 async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
     """Store the bytes and record the file. The same bytes twice, under any name, are a conflict."""
     name = PurePath(name).name
+    if "\0" in name:
+        raise Invalid("A file name has no zero byte")
     if (content_type := content_type_of(name)) is None:
         raise Invalid("Upload a PDF, CSV, PNG or JPEG file")
     if len(content) > MAX_FILE_BYTES:

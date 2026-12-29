@@ -7,6 +7,7 @@ bank or card statement in a PDF or a picture.
 ## Files
 
 - A file is a PDF, CSV, PNG or JPEG, told by its name, of at most 10 MB.
+- A file whose reading takes longer than `READ_TIME_LIMIT_SECONDS` (900) fails and says so.
 - The same bytes uploaded again by the same user are a conflict.
 - The bytes go to the file store under a key of their own; no database transaction is open meanwhile.
 - A file is `uploaded`, `reading`, `read` or `failed`, with the time of that stage. A failed file gives a reason
@@ -22,7 +23,9 @@ bank or card statement in a PDF or a picture.
   the file has it (`cells`), with the account numbers of the file cut to their last four, and what the line does not
   say is empty: date, direction, amount, currency.
 - A column of account numbers that shows several gives several accounts, and each row is of the one on its line.
-- A date is read in the format that the model names, else in the common ones, day before month.
+- A date is read in the format that the model names, else in the common ones, day before month. A day before 1970
+  or after next year is no date: the row keeps the line and has none.
+- A file of more than 50000 lines is not read.
 - A read adds a reading with its rows and printed balances. Nothing read is edited. The newest reading of a file
   is the one that is shown.
 - A file fails when it is not text, has no rows, has no column of dates or of amounts, has no line with both, or
@@ -43,6 +46,22 @@ bank or card statement in a PDF or a picture.
   read are put together by the number, or by the running balance when a call misread it. The rows of a
   supplementary card are of the card that has the balances.
 - A file fails when it cannot be opened, shows no transaction and no balance, or when the model cannot be used.
+
+## What leaves the machine
+
+Only what goes to the model provider of `LLM_*`, and only to read a file or to say what a payer is.
+
+- Of a CSV file: the first 40 and the last 5 lines, of each at most 64 columns, 80 characters of a cell and 2000 of a
+  line, and the short words that repeat in a column. A run of seven digits or more is sent with all but its last four
+  as `x`, whether it is the number of an account, of a card or of something else; dates and amounts with a fraction
+  stay. E-mail addresses are taken out. Names, descriptions, amounts and balances are sent as the file has them.
+- Of a statement: the drawn pages of a PDF, or the picture. They show all that the pages show, whole account numbers,
+  names and addresses too: nothing on a picture is masked.
+- A photo is turned as the camera says and sent without what the camera wrote beside it, such as the place.
+- Of the books (`book`): the text of one movement of each payer, how often, the total, and the institution and last
+  four of its account, with numbers masked as above.
+
+The uploaded files are kept as they are in the file store.
 
 ## Accounts
 

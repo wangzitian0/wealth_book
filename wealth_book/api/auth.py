@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, Text
 from wealth_book.platform import auth, users
 from wealth_book.platform.config import config
 from wealth_book.platform.database import session
@@ -22,18 +22,18 @@ def _fits_bcrypt(password: str) -> str:
     return password
 
 
-Email = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")]
+Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=320, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$")]
 Password = Annotated[str, AfterValidator(_fits_bcrypt)]
 
 
 class Registration(BaseModel):
     email: Email
     password: Annotated[Password, Field(min_length=8)]
-    name: str | None = None
+    name: Text | None = None
 
 
 class Credentials(BaseModel):
-    email: str
+    email: Annotated[Text, StringConstraints(max_length=320)]
     password: Password
 
 
@@ -55,16 +55,21 @@ def _cookie_flags() -> dict:
     return {"path": "/", "httponly": True, "samesite": "lax", "secure": not config().local}
 
 
+def _refuse_for(seconds: float, of: str) -> None:
+    if seconds:
+        raise HTTPException(429, f"Too many {of} attempts", headers={"Retry-After": str(ceil(seconds))})
+
+
 @router.post("/register", status_code=201, response_model=UserOut)
-async def register(body: Registration):
+async def register(body: Registration, request: Request):
+    _refuse_for(auth.registration_wait(request), "registration")
     async with session() as db:
         return await users.register(db, body.email, body.password, body.name)
 
 
 @router.post("/login")
 async def login(body: Credentials, request: Request, response: Response) -> Token:
-    if wait := auth.login_wait(request):
-        raise HTTPException(429, "Too many login attempts", headers={"Retry-After": str(ceil(wait))})
+    _refuse_for(auth.login_wait(request, body.email), "login")
     async with session() as db:
         token = await auth.login(db, body.email, body.password)
     response.set_cookie(auth.COOKIE, token, max_age=int(auth.TOKEN_LIFETIME.total_seconds()), **_cookie_flags())
