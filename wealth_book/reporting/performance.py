@@ -9,7 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import ledger, portfolio
-from wealth_book.money import Ratio
+from wealth_book.money import Ratio, to_money
 from wealth_book.reporting.books import ZERO, Books, closing, rated
 from wealth_book.reporting.holdings import holdings
 
@@ -66,6 +66,62 @@ def _unmatched(books: Books, day: date) -> str | None:
     return f"On {day} the holdings lists and the typed trades do not have the same units of {', '.join(sorted(other))}."
 
 
+def _price(books: Books, symbol: str, day: date) -> tuple[Decimal, str] | None:
+    """What one unit was worth on a day, as far as the day itself says: the price that a person states for it, else
+    that of a list of that day, else that of a trade of that day."""
+    for of in books.holdings.prices:
+        if (of.symbol, of.day) == (symbol, day):
+            return of.price, of.currency
+    for listed in books.holdings.lists:
+        for of in listed.holdings if listed.on == day else ():
+            price = of.price or (of.value / of.units if of.value and of.units else None)
+            if price and (of.symbol or of.name).upper() == symbol:
+                return price, of.currency or books.base
+    traded = [of for of in books.holdings.trades if (of.symbol, of.day) == (symbol, day)]
+    return (traded[-1].price, traded[-1].currency) if traded else None
+
+
+def _value_of_lots(books: Books, day: date) -> tuple[Decimal, str | None]:
+    """What the units that are held at the end of a day are worth, at the prices of that day; or why not."""
+    total = ZERO
+    for (symbol, _), lots in portfolio.lots_of(books.holdings.trades, day).open.items():
+        units = sum((lot.units for lot in lots), ZERO)
+        if not units:
+            continue
+        found = _price(books, symbol, day)
+        if found is None or not rated(books, found[1], day):
+            return ZERO, f"The return of the period needs the price of {symbol} on {day}, when money went in or out."
+        total += closing(books, to_money(units * found[0]), found[1], day)
+    return total, None
+
+
+def _time_weighted(
+    books: Books,
+    period: tuple[date, date],
+    values: tuple[Decimal, Decimal],  # at its two ends
+    traded: Sequence[tuple[date, Decimal]],
+    received: Sequence[tuple[date, Decimal]],
+) -> tuple[Decimal | None, str | None]:
+    """The return of a period, whatever money went in or out of it, as a fraction. It is cut at each day of a purchase
+    or a sale, the parts are worked out from what was there at their start, and their growths are multiplied. A part
+    gains what is there at its end, and its dividends, over what was there and what was put in."""
+    start, end = period
+    since, before, growth = start, values[0], Decimal(1)
+    for day in sorted({end, *(day for day, _ in traded if start < day <= end)}):
+        after, why = (values[1], None) if day == end else _value_of_lots(books, day)
+        if why:
+            return None, why
+        put_in = -sum((amount for on, amount in traded if on == day), ZERO)
+        gained = after + sum((amount for on, amount in received if since < on <= day), ZERO) - put_in - before
+        base = before or put_in  # nothing was there: the return is on what was put in that day
+        if base > 0:
+            growth *= 1 + gained / base
+        elif gained:
+            return None, f"The return of the period cannot be told: nothing was invested from {since} to {day}."
+        since, before = day, after
+    return growth - 1, None
+
+
 async def performance(user_id: UUID, books: Books, start: date, end: date) -> dict:
     """The return of all that was invested up to `end`, the return from `start` to `end`, and what the dividends of
     the year up to `end` are of what is held then. A figure that cannot be told is None, and a note says why."""
@@ -102,8 +158,9 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
             elif unmatched_at_start:
                 notes.append(unmatched_at_start)
             else:
-                put_in = -sum((amount for day, amount in flows if day > start), ZERO)
-                weighted = Ratio.fraction(value - value_at_start - put_in, value_at_start).to_percent()
+                grown, why_not = _time_weighted(books, (start, end), (value_at_start, value), traded, received)
+                weighted = None if grown is None else Ratio(grown).to_percent()
+                notes.append(why_not)
     if value and not unrated:
         year = sum((amount for day, amount in received if day > end - timedelta(days=365)), ZERO)
         dividend_yield = Ratio.fraction(year, value).to_percent()

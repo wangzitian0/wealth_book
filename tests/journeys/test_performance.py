@@ -4,7 +4,8 @@ Every name, symbol and number is invented. The expected figures are the arithmet
 - 10 units bought for 1000 on 2025-01-01 and 10 more for 1100 on 2025-10-01; a dividend of 30 on 2025-09-01.
 - 10 units worth 1050 on 2025-04-01, and 20 worth 2400 on 2026-01-01.
 - XIRR: -1000 +30 -1100 +2400 are worth nothing together at 26.53% a year.
-- From 2025-04-01: (2400 - 1050 - (1100 - 30)) / 1050 = 26.67%.
+- From 2025-04-01, cut at the purchase: 10 units are worth 1100 there, at its price, so 20 are worth 2200 after it.
+  (2200 + 30 - 1100 - 1050) / 1050, then (2400 - 2200) / 2200: together 17.40%.
 - Dividend yield: 30 / 2400 = 1.25%.
 """
 
@@ -67,7 +68,7 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
 
     second = trade(app, "QZK", "BUY", "2025-10-01", "10", "110")
     figures, notes = performance(app)
-    assert (figures, notes) == ([Decimal("26.53"), Decimal("26.67"), Decimal("1.25")], [])
+    assert (figures, notes) == ([Decimal("26.53"), Decimal("17.40"), Decimal("1.25")], [])
     found = report(app, "performance", start_date="2025-04-01", end_date="2026-01-01")
     assert [Decimal(found[name]) for name in ("value_at_start", "value", "bought", "sold", "dividends")] == [
         1050,
@@ -84,3 +85,48 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
 
     assert app.delete(f"/trades/{second}").status_code == 204
     assert performance(app)[0] == [None, None, Decimal("1.25")]
+
+
+@pytest.mark.uc("UC-39")
+def test_the_return_of_a_period_is_that_of_the_money_that_was_in_at_each_time(start, sign_in, work, model, read_files):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    for name, content in (
+        ("start.csv", held("2025-04-01", 10, "10.00", "100.00")),
+        ("end.csv", held("2026-01-01", 1010, "11.00", "11110.00")),
+    ):
+        upload(app, name, content)
+        read_files(app)
+    booked(app)
+    trade(app, "QZK", "BUY", "2025-01-01", "10", "10")
+    # A hundred times as much is put in, at the same price, and then the price rises by a tenth: that is the return.
+    trade(app, "QZK", "BUY", "2025-10-01", "1000", "10")
+    figures, notes = performance(app)
+    assert (figures[1], notes) == (Decimal("10.00"), [])
+
+    # Of a second security nothing says what it was worth on the day of that purchase: no figure is made up for it.
+    trade(app, "QZL", "BUY", "2025-02-01", "1", "50")
+    second = (
+        b"Holdings of,555-000-5555,As of,2026-01-01\n"
+        b"Symbol,Name,Units,Price,Market Value,Currency\n"
+        b"QZL,Quartz Lantern Fund,1,60.00,60.00,SGD\n"
+    )
+    first = (
+        b"Holdings of,555-000-5555,As of,2025-04-01\n"
+        b"Symbol,Name,Units,Price,Market Value,Currency\n"
+        b"QZL,Quartz Lantern Fund,1,50.00,50.00,SGD\n"
+    )
+    for name, content in (("second.csv", second), ("first.csv", first)):
+        upload(app, name, content)
+        read_files(app)
+    booked(app)
+    figures, notes = performance(app)
+    assert figures[1] is None
+    assert notes == ["The return of the period needs the price of QZL on 2025-10-01, when money went in or out."]
+
+    # A person states it, and the figure is there again.
+    state = {"symbol": "QZL", "day": "2025-10-01", "currency": "SGD", "price": "55"}
+    assert app.put("/prices", json=state).status_code == 204
+    figures, notes = performance(app)
+    assert figures[1] is not None and notes == []

@@ -39,8 +39,10 @@ withheld from a dividend (`portfolio`).
   where the typed trades say the cost. One without a recorded cost has no gain, and then there is no total gain either.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
   worth. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
-  `time_weighted_return` is the gain from `start_date` to `end_date`, less what was put in since, as a share of the
-  value at the start: one period, not chained over the payments inside it. `dividend_yield` is the dividends of the
+  `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
+  gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
+  parts are multiplied. So money that goes in or out changes no return. What is there on such a day takes the price of
+  that day, stated, listed or of a trade; a security without one leaves the figure out. `dividend_yield` is the dividends of the
   365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
   units of each security on the day, and a figure that cannot be told is left out with a note.
 
