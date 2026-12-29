@@ -276,3 +276,87 @@ def test_a_rate_provider_that_answers_something_else_leaves_the_books(
     sheet = sheet_of(app)
     assert figures(sheet, "total_assets", "total_equity", "net_income") == [500, 510, -10]
     assert [of["type"] for of in sheet["fx_warnings"]] == ["missing_fx_rate"]
+
+
+# A year's first month with everything that moves cash: pay and rent, a loan taken out and paid back with its interest,
+# fund units bought, their dividend, and a part of them sold again.
+MONEY_BOOK = (
+    b"Money account of,777-888-999\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,10000.00,Closing,27543.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,SALARY ACME,5000.00\n"
+    b"2026-01-06,LOAN DRAWDOWN CEDAR LENDING,20000.00\n"
+    b"2026-01-08,BUY UNITS QZFUND,-8000.00\n"
+    b"2026-01-10,RENT,-1500.00\n"
+    b"2026-01-15,QZFUND DIVIDEND,120.00\n"
+    b"2026-01-20,LOAN REPAYMENT CEDAR LENDING,-1000.00\n"
+    b"2026-01-20,LOAN INTEREST CEDAR LENDING,-80.00\n"
+    b"2026-01-25,INTEREST CREDIT,3.00\n"
+    b"2026-01-28,SELL UNITS QZFUND,3000.00\n"
+)
+MONEY_SAID = {
+    "SALARY ACME": "SALARY",
+    "LOAN DRAWDOWN CEDAR LENDING": "LOAN_PRINCIPAL",
+    "BUY UNITS QZFUND": "INVESTMENT_TRADE",
+    "RENT": "HOUSING",
+    "QZFUND DIVIDEND": "INVESTMENT_INCOME",
+    "LOAN REPAYMENT CEDAR LENDING": "LOAN_PRINCIPAL",
+    "LOAN INTEREST CEDAR LENDING": "INTEREST_EXPENSE",
+    "INTEREST CREDIT": "INTEREST",
+    "SELL UNITS QZFUND": "INVESTMENT_TRADE",
+}
+
+
+def activities(flow: dict) -> dict[str, list[tuple]]:
+    """The lines of each section as their account and amount."""
+    return {
+        section: sorted((of["subcategory"], Decimal(of["amount"])) for of in flow[section])
+        for section in ("operating", "investing", "financing")
+    }
+
+
+@pytest.mark.uc("UC-42", "UC-45")
+def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": MONEY_SAID[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Money account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "money.csv", MONEY_BOOK)
+    read_files(app)
+    booked(app)
+
+    flow = report(app, "cash-flow", **JANUARY)
+    assert activities(flow) == {
+        "operating": [
+            ("Expense - Housing", -1500),
+            ("Expense - Interest", -80),
+            ("Income - Interest", 3),
+            ("Income - Salary", 5000),
+        ],
+        "investing": [("Income - Investment", 120), ("Investments", -8000), ("Investments", 3000)],
+        "financing": [("Loans Payable", -1000), ("Loans Payable", 20000)],
+    }
+    totals = ("operating_activities", "investing_activities", "financing_activities", "net_cash_flow")
+    assert figures(flow["summary"], *totals) == [3423, -4880, 19000, 17543]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [10000, 27543]
+    bridge = flow["cash_bridge"]
+    assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
+    assert (bridge["reconciles"], flow["proof_state"]) == (True, "proven")
+
+    # A loan and the units are no income and no spending: they stand on the balance sheet.
+    income = report(app, "income-statement", **JANUARY)
+    assert figures(income, "total_income", "total_expenses") == [5123, 1580]
+    sheet = sheet_of(app)
+    assert {of["name"]: Decimal(of["amount"]) for of in sheet["assets"] + sheet["liabilities"]} == {
+        "8999": 27543,  # the export names no institution: the account is its number
+        "Investments": 5000,
+        "Loans Payable": 19000,
+    }
+
+    # Under the other standard the interest earned is investing and the interest paid is financing.
+    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
+    flow = report(app, "cash-flow", **JANUARY)
+    assert figures(flow["summary"], *totals) == [3500, -4877, 18920, 17543]
+    assert flow["cash_bridge"]["reconciles"]
