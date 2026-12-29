@@ -8,6 +8,13 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/lib/api/queries";
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 
+// Ways in for an empty conversation: what no page shows.
+const SUGGESTIONS = [
+  "What did I spend the most on this year?",
+  "Which subscriptions and regular payments do I have?",
+  "Is anything unusual in my payments?",
+];
+
 export default function ChatPage() {
   // Not chosen yet: the newest conversation is open. `null`: a new one.
   const [chosen, setChosen] = useState<string | null>();
@@ -75,6 +82,17 @@ export default function ChatPage() {
       )}
       {!conversations.data && !conversations.error && <Loading label="Loading the conversations" />}
       {messages.length > 0 && <Messages messages={messages} />}
+      {messages.length === 0 && !draft && (
+        <ul aria-label="Questions to start with" className="flex flex-wrap gap-2">
+          {SUGGESTIONS.map((suggestion) => (
+            <li key={suggestion}>
+              <button type="button" className="btn-secondary text-left text-sm" onClick={() => setDraft(suggestion)}>
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <ErrorAlert message={error.message} />}
       <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
     </div>

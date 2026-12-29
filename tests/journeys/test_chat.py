@@ -31,6 +31,7 @@ EVERYTHING = [
     ("get_statements_overview", {}),
     ("get_open_points", {}),
     ("search_transactions", {}),
+    ("get_payer_history", {}),
 ]
 DISCLAIMER = "The above analysis is for reference only."
 # What the exports of the household list: each movement once, however many of them list it.
@@ -66,7 +67,8 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert question == {"role": "user", "content": "What did I spend on groceries?"}
     assert f"Today is {date.today().isoformat()}. The reports are in SGD." in system["content"]
     # It is offered what reads the books, and no more.
-    assert sorted(tool["function"]["name"] for tool in first["tools"]) == sorted(name for name, _ in EVERYTHING)
+    offered = sorted(tool["function"]["name"] for tool in first["tools"])
+    assert offered == sorted([*(name for name, _ in EVERYTHING), "read_skill"])
 
     # What the model got is what the reports and the files say.
     got = tool_results(second)
@@ -153,6 +155,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert theirs["get_holdings"]["holdings"] == theirs["get_statements_overview"]["items"] == []
     assert theirs["get_statements_overview"]["files"] == theirs["get_open_points"]["open_points"] == 0
     assert (theirs["search_transactions"]["matches"], theirs["search_transactions"]["rows"]) == (0, [])
+    assert (theirs["get_payer_history"]["payers"], theirs["get_payer_history"]["items"]) == (0, [])
     everything_sent = json.dumps(model.chats)
     for of_the_first in [*LISTED.values(), *CSV_FILES]:
         assert of_the_first not in everything_sent, of_the_first

@@ -8,12 +8,13 @@ from uuid import UUID, uuid4
 
 from wealth_book import llm
 from wealth_book.assistant import conversations
-from wealth_book.assistant.tools import TOOLS
+from wealth_book.assistant.tools import SKILLS, TOOLS
 from wealth_book.platform import users
 from wealth_book.platform.database import now, session
 
 _DISCLAIMERS = {"en": "The above analysis is for reference only.", "zh": "以上分析仅供参考。"}
 _HISTORY = 20  # the newest messages of the conversation that the model sees
+_SKILL_LIST = "\n".join(f"- {name}: {text.splitlines()[0]}" for name, text in SKILLS.items())
 _INSTRUCTIONS = """You are the assistant of a bookkeeping app. You help the user understand their own money, from the \
 statements that they uploaded.
 
@@ -33,13 +34,17 @@ not stop a report: say so where it changes the answer.
 5. Reply in Chinese if the user's message has Chinese characters, else in English. Write plain text: short paragraphs, \
 lists with "-", no tables and no headings. Write each amount with its currency. End every reply with: "{disclaimer}"
 
+For these kinds of question you have a skill. Before you answer one, call `read_skill` and do what it says:
+{skills}
+
 Today is {today}. The reports are in {base}."""
 
 
 async def _instructions(user_id: UUID, disclaimer: str) -> str:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-    return _INSTRUCTIONS.format(today=date.today().isoformat(), base=base, disclaimer=disclaimer)
+    today = date.today().isoformat()
+    return _INSTRUCTIONS.format(today=today, base=base, disclaimer=disclaimer, skills=_SKILL_LIST)
 
 
 async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[dict]) -> AsyncIterator[str]:

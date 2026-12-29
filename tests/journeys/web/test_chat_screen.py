@@ -20,6 +20,8 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     messages = page.get_by_role("list", name="Messages")
     question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask")
     expect(ask).to_be_disabled()  # there is nothing to ask yet
+    page.get_by_role("button", name="Is anything unusual in my payments?").click()
+    expect(question).to_have_value("Is anything unusual in my payments?")  # to send or to change
 
     question.fill("What did I spend?")
     expect(ask).to_be_enabled()  # the conversations are loaded

@@ -1,5 +1,8 @@
 """What the chat can read of the books of the user who asks, and of nobody else: each tool takes who asks from the run,
-not from the model. Nothing here writes a record. Text of a file goes to the model as `llm.clean_user_text` makes it."""
+not from the model. Nothing here writes a record. Text of a file goes to the model as `llm.clean_user_text` makes it.
+
+A skill is a file of `skills/`: how to look at the books for one kind of question. Its first line says which. The model
+reads it and judges by it: no code here decides what comes back or what is unusual."""
 
 import json
 import sys
@@ -7,6 +10,8 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
@@ -14,6 +19,9 @@ from wealth_book import book, extraction, llm, reporting
 
 Context = llm.RunContext[UUID]
 _ITEMS = 200  # the most that one answer of a tool lists; `offset` gives the rest
+_FILES = sorted(Path(__file__).with_name("skills").glob("*.md"))
+SKILLS = {file.stem: file.read_text(encoding="utf-8") for file in _FILES}
+Skill = StrEnum("Skill", {name: name for name in SKILLS})
 
 
 def _clean(value: str | None) -> str | None:
@@ -238,6 +246,20 @@ async def _movements(user_id: UUID) -> list[dict]:
     ]
 
 
+def _narrowed(
+    movements: list[dict], text: str | None, direction: str | None, start_date: date | None, end_date: date | None
+) -> list[dict]:
+    wanted = (text or "").casefold()
+    return [
+        of
+        for of in movements
+        if (wanted in of["text"].casefold() or wanted in of["payer"].casefold())
+        and direction in (None, of["direction"])
+        and (start_date is None or of["date"] >= start_date)
+        and (end_date is None or of["date"] <= end_date)
+    ]
+
+
 async def search_transactions(
     context: Context,
     text: str | None = None,
@@ -266,15 +288,10 @@ async def search_transactions(
         limit: how many rows to list.
         offset: how many rows to skip.
     """
-    wanted = (text or "").casefold()
     found = [
         of
-        for of in await _movements(context.deps)
-        if (wanted in of["text"].casefold() or wanted in of["payer"].casefold())
-        and direction in (None, of["direction"])
-        and category in (None, of["category"])
-        and (start_date is None or of["date"] >= start_date)
-        and (end_date is None or of["date"] <= end_date)
+        for of in _narrowed(await _movements(context.deps), text, direction, start_date, end_date)
+        if category in (None, of["category"])
         and (min_amount is None or of["amount"] >= min_amount)
         and (max_amount is None or of["amount"] <= max_amount)
     ]
@@ -310,6 +327,62 @@ async def search_transactions(
     )
 
 
+async def get_payer_history(
+    context: Context,
+    direction: Literal["in", "out"] | None = None,
+    text: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> str:
+    """Each payer with every one of its payments by day, the payer with the most money first: for what shows only over
+    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow.
+
+    Args:
+        direction: money "in" or "out".
+        text: words of the payer, in any case.
+        start_date: the first day.
+        end_date: the last day.
+        limit: how many payers to list.
+        offset: how many payers to skip.
+    """
+    movements = await _movements(context.deps)
+    by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
+    for of in sorted(_narrowed(movements, text, direction, start_date, end_date), key=lambda of: of["date"]):
+        by_payer[book.payer(of["payer"]), of["direction"], of["currency"]].append(of)
+    payers = sorted(by_payer.items(), key=lambda item: (-sum(of["amount"] for of in item[1]), item[0]))
+    return _json(
+        {
+            "first_day": min((of["date"] for of in movements), default=None),
+            "last_day": max((of["date"] for of in movements), default=None),
+            "payers": len(payers),
+            "items": [
+                {
+                    "payer": _clean(of[-1]["payer"]),
+                    "direction": way,
+                    "currency": currency,
+                    "categories": sorted({each["category"] for each in of}),
+                    "between_own_accounts": any(each["between_own_accounts"] for each in of),
+                    "payments": len(of),
+                    "total": sum((each["amount"] for each in of), Decimal(0)),
+                    "by_day": [[each["date"], each["amount"]] for each in of],
+                }
+                for (_, way, currency), of in _page(payers, limit, offset)
+            ],
+        }
+    )
+
+
+async def read_skill(name: Skill) -> str:
+    """How to look at the books for one kind of question. Read it before you answer such a question.
+
+    Args:
+        name: the skill.
+    """
+    return SKILLS[name]
+
+
 # `max_retries`: an argument that does not fit, as a day that does not exist, is told back to the model once.
 TOOLS = tuple(
     llm.Tool(tool, max_retries=1)
@@ -321,5 +394,7 @@ TOOLS = tuple(
         get_statements_overview,
         get_open_points,
         search_transactions,
+        get_payer_history,
+        read_skill,
     )
 )

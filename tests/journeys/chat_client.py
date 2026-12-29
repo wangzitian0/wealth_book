@@ -35,5 +35,5 @@ def tool_results(request: dict) -> dict[str, dict]:
     return {
         called[message["tool_call_id"]]: json.loads(message["content"])
         for message in request["messages"]
-        if message["role"] == "tool"
+        if message["role"] == "tool" and called[message["tool_call_id"]] != "read_skill"  # a skill is text
     }

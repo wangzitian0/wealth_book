@@ -15,6 +15,8 @@ last 20 messages of the conversation, the question and these tools:
 | `get_statements_overview` | the uploaded files: read or not and why, and for each account of a file its balances and whether its rows reach them |
 | `get_open_points` | what is still to confirm |
 | `search_transactions` | the rows, by words, direction, category, days and amounts; how many match and their totals, and a part of them |
+| `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
+| `read_skill` | the instructions of a skill |
 
 The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the
 code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
@@ -25,5 +27,18 @@ for reference only." or "以上分析仅供参考。".
 
 A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.
 `/chat/sessions` lists the conversations, reads one and deletes one.
+
+## Skills
+
+A skill is a file of `skills/`: how to look at the books for one kind of question. The instructions name each with its
+first line, and the model reads it before it answers such a question.
+
+| Skill | Answers |
+|---|---|
+| `recurring_payments` | which subscriptions and other payments come back, what they cost, what changed |
+| `unusual_payments` | what stands out, was charged twice or may be wrong |
+
+The model judges this from the payer history: the code has no rule for what comes back or what is unusual. So a skill
+says what a guess is, and the app flags nothing by itself. A new skill is a new file.
 
 Import from `wealth_book.assistant`: `ask`, `conversations`, `turns`, `delete`, `Conversation`, `Turn`.
