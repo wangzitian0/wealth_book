@@ -273,3 +273,49 @@ def test_what_was_paid_in_another_currency_is_said_at_the_rate_of_each_day_it_wa
         300,
         800,
     ]
+
+
+def of_account(number: str, day: str, *lines: str) -> bytes:
+    header = f"Holdings of,555-000-{number},As of,{day}\nSymbol,Name,Units,Price,Market Value,Currency\n"
+    return (header + "".join(f"{line}\n" for line in lines)).encode()
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_that_one_account_lists_as_gone_takes_nothing_from_another(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(
+        app,
+        "bank.csv",
+        b"Everyday account of,555-000-333\n"
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+        b"2026-01-06,HARBOUR BROKERS BUY QZM SECOND,-1000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    # Two accounts of one broker hold ten units each. The first sells all of its, and lists that it has.
+    ten = "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"
+    upload(app, "first.csv", of_account("1111", "2026-01-31", ten))
+    upload(app, "second.csv", of_account("2222", "2026-01-31", ten))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "BUY", "2026-01-06", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150")
+    upload(app, "later.csv", of_account("1111", "2026-02-28", "QZQ,Quartz Quay Fund,1,100.00,100.00,SGD"))
+    read_files(app)
+    booked(app)
+
+    for day in ("2026-02-28", "2026-03-31"):
+        sheet = report(app, "balance-sheet", as_of_date=day)
+        assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+        # 4500 of money, the ten units of the second account at 150, and the 100 that the first still lists.
+        assert Decimal(sheet["net_assets"]) == 6100
+        found = report(app, "holdings", as_of_date=day)["holdings"]
+        assert sorted((of["symbol"], Decimal(of["units"])) for of in found) == [("QZM", 10), ("QZQ", 1)]
