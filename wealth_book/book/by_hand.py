@@ -10,7 +10,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
-from wealth_book.book import books, typed
+from wealth_book.book import books, kinds, typed
 from wealth_book.platform import users
 from wealth_book.platform.database import session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound
@@ -72,60 +72,67 @@ async def _speak_of(
 
 async def _keep(
     user_id: UUID,
-    entry: ledger.Entry,
+    entries: Sequence[ledger.Entry],
     accounts: Mapping[UUID, ledger.Account],
     replaced: Collection[UUID] = (),
-) -> UUID:
-    """Keep a typed entry and what its accounts are, and book anew. `replaced` are typed entries that it voids."""
+) -> None:
+    """Keep typed entries and what their accounts are, and book anew. `replaced` are typed entries that they void."""
     files = await books.files_of_accounts(user_id)
     async with session() as db:
-        for account_id in {line.account_id for line in entry.lines}:
+        for account_id in {line.account_id for entry in entries for line in entry.lines}:
             await _speak_of(db, user_id, accounts[account_id], files.get(account_id, ()))
         if replaced:
             earlier = update(typed.TypedEntry).where(
                 typed.TypedEntry.user_id == user_id, typed.TypedEntry.id.in_(replaced)
             )
             await db.execute(earlier.values(void_reason="A later opening balance replaced it"))
-        db.add(
-            typed.TypedEntry(
-                id=entry.id, user_id=user_id, day=entry.day, memo=entry.memo, base_currency=entry.base_currency
-            )
-        )
-        await db.flush()
-        for position, line in enumerate(entry.lines, start=1):
+        for entry in entries:
             db.add(
-                typed.TypedLine(
-                    entry_id=entry.id,
-                    position=position,
-                    account_id=line.account_id,
-                    direction=line.direction.value,
-                    amount=line.amount,
-                    currency=line.currency,
-                    rate=line.rate,
+                typed.TypedEntry(
+                    id=entry.id, user_id=user_id, day=entry.day, memo=entry.memo, base_currency=entry.base_currency
                 )
             )
+            await db.flush()
+            for position, line in enumerate(entry.lines, start=1):
+                db.add(
+                    typed.TypedLine(
+                        entry_id=entry.id,
+                        position=position,
+                        account_id=line.account_id,
+                        direction=line.direction.value,
+                        amount=line.amount,
+                        currency=line.currency,
+                        rate=line.rate,
+                    )
+                )
     await books.rebuild(user_id)
-    return entry.id
 
 
-async def set_opening_balance(user_id: UUID, account_id: UUID, day: date, amount: Decimal) -> UUID:
-    """What the account held, or what was owed on it, at the start of a day. It replaces the one typed before."""
-    account = (await _accounts(user_id, account_id))[account_id]
+async def set_opening_balances(user_id: UUID, day: date, amounts: Mapping[UUID, Decimal], memo: str) -> None:
+    """What each account held, or what was owed on it, at the start of a day. Each is an entry of its own, which
+    replaces the one typed for that account before. All are kept, or none, and the books are worked out once."""
+    accounts = await _accounts(user_id, *amounts)
     base = await _base_of(user_id)
-    other = books.opening_account(user_id, base, account.currency)
-    rate = await _rate_of(user_id, base, account.currency, day)
+    _, before = await ledger.journal(user_id, until=date.max)
     grows = (ledger.AccountType.ASSET, ledger.AccountType.EXPENSE)
-    way = ledger.Direction.DEBIT if account.type in grows else ledger.Direction.CREDIT
-    back = ledger.Direction.CREDIT if way is ledger.Direction.DEBIT else ledger.Direction.DEBIT
-    entry_id = uuid4()
-    lines = tuple(
-        ledger.Line(of, direction, amount, account.currency, rate)
-        for of, direction in ((account.id, way), (other.id, back))
-    )
-    _, entries = await ledger.journal(user_id, until=date.max)
-    earlier = [of.id for of in entries if of.typed and {line.account_id for line in of.lines} == {account.id, other.id}]
-    entry = ledger.Entry(entry_id, day, "Opening balance", entry_id, base, lines, typed=True)
-    return await _keep(user_id, entry, {account.id: account, other.id: other}, earlier)
+    entries, replaced, spoken = [], [], {}
+    for account_id, amount in amounts.items():
+        account = accounts[account_id]
+        other = books.opening_account(user_id, base, account.currency)
+        rate = await _rate_of(user_id, base, account.currency, day)
+        way = ledger.Direction.DEBIT if account.type in grows else ledger.Direction.CREDIT
+        back = ledger.Direction.CREDIT if way is ledger.Direction.DEBIT else ledger.Direction.DEBIT
+        entry_id = uuid4()
+        lines = tuple(
+            ledger.Line(of, direction, amount, account.currency, rate)
+            for of, direction in ((account.id, way), (other.id, back))
+        )
+        entries.append(ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True))
+        replaced += [
+            of.id for of in before if of.typed and {at.account_id for at in of.lines} == {account.id, other.id}
+        ]
+        spoken |= {account.id: account, other.id: other}
+    await _keep(user_id, entries, spoken, replaced)
 
 
 async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine]) -> UUID:
@@ -143,7 +150,8 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {day} differ")
-    return await _keep(user_id, entry, accounts)
+    await _keep(user_id, [entry], accounts)
+    return entry_id
 
 
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
@@ -205,6 +213,8 @@ async def create_account(
     currency: str,
     kind: ledger.Nature | None,
     parent_id: UUID | None,
+    code: str | None = None,
+    description: str | None = None,
 ) -> UUID:
     await _accounts(user_id, parent_id)
     _fits(kind, type_)
@@ -220,6 +230,8 @@ async def create_account(
                 known_as=name,
                 kind=None if kind is None else kind.value,
                 parent_id=parent_id,
+                code=code,
+                description=description,
             )
         )
     await books.rebuild(user_id)
@@ -227,7 +239,8 @@ async def create_account(
 
 
 async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None:
-    """``changes`` of `name`, `kind` and `parent_id`; None takes back what the person said."""
+    """``changes`` of `name`, `code`, `description`, `kind`, `parent_id` and `active`; None takes back what the person
+    said."""
     accounts = await _accounts(user_id, account_id, changes.get("parent_id"))
     account = accounts[account_id]
     if "kind" in changes:
@@ -244,6 +257,23 @@ async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None
         for name, value in changes.items():
             setattr(word, name, value)
     await books.rebuild(user_id)
+
+
+async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
+    """Ask the model what kind the accounts are that nobody knows the kind of, and keep what it says as a suggestion.
+    How many were asked about, and how many got one. The call holds no transaction."""
+    asked = kinds.unknown(await ledger.accounts(user_id))[: kinds.AT_ONCE]
+    if not asked:
+        return 0, 0
+    said = await kinds.ask(asked)
+    files = await books.files_of_accounts(user_id)
+    async with session() as db:
+        for account in asked:
+            if account.id in said:
+                word = await _speak_of(db, user_id, account, files.get(account.id, ()))
+                word.suggested_kind = said[account.id].value
+    await books.rebuild(user_id)
+    return len(asked), len(said)
 
 
 async def delete_account(user_id: UUID, account_id: UUID) -> None:

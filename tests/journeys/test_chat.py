@@ -36,6 +36,24 @@ EVERYTHING = [
     ("get_payer_history", {}),
 ]
 DISCLAIMER = "The above analysis is for reference only."
+DAYS = "Jan 1, 2026 to Mar 31, 2026"
+# Where an answer that every tool was read for leads: each page once, over the days that were read.
+BEHIND = [
+    ("Balance sheet, Mar 31, 2026", "/?report=balance-sheet&end=2026-03-31"),
+    (f"Income statement, {DAYS}", "/?report=income-statement&start=2026-01-01&end=2026-03-31"),
+    (f"Cash flow, {DAYS}", "/?report=cash-flow&start=2026-01-01&end=2026-03-31"),
+    ("Holdings, Mar 31, 2026", "/?report=holdings&end=2026-03-31"),
+    ("Files", "/files"),
+    ("Accounts", "/accounts"),
+    ("Journal", "/journal"),
+    ("Payers", "/payers"),
+]
+
+
+def links_of_the_last(app, session: str) -> list:
+    return [(of["label"], of["href"]) for of in app.get(f"/chat/sessions/{session}").json()["items"][-1]["links"]]
+
+
 # What the exports of the household list: each movement once, however many of them list it.
 LISTED = {row: text for statement in CSV_STATEMENTS for row, text in LEDGER.listed(statement)}
 
@@ -71,6 +89,11 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     # It is offered what reads the books, and no more.
     offered = sorted(tool["function"]["name"] for tool in first["tools"])
     assert offered == sorted([*(name for name, _ in EVERYTHING), "read_skill"])
+    # Under the answer: the pages that show what it was made from, and how much is open.
+    still_open = len(owner.get("/to-confirm").json()["items"])
+    assert still_open > 1
+    assert links_of_the_last(owner, session) == [*BEHIND, (f"{still_open} open", "/to-confirm")]
+    assert owner.get(f"/chat/sessions/{session}").json()["items"][0]["links"] == []  # none under a question
 
     # What the model got is what the reports and the files say.
     got = tool_results(second)
@@ -149,7 +172,8 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     other = sign_in(start(REGISTRATION_OPEN="true", **model.settings), "other@example.com")
     model.chats.clear()
     model.turns = [EVERYTHING, "You have no records."]
-    answered(ask(other, "What did I spend on groceries?"))
+    theirs_is = answered(ask(other, "What did I spend on groceries?"))
+    assert links_of_the_last(other, theirs_is) == BEHIND  # nothing of theirs is open, whatever is open of another's
     theirs = tool_results(model.chats[-1])
     assert theirs["get_balance_sheet"]["assets"] == theirs["get_balance_sheet"]["liabilities"] == []
     assert Decimal(theirs["get_balance_sheet"]["total_assets"]) == 0

@@ -46,6 +46,8 @@ export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
 export type NewAccount = components["schemas"]["NewAccount"];
 export type AccountChanges = components["schemas"]["AccountChanges"];
+export type KindSuggestions = components["schemas"]["KindSuggestions"];
+export type NewOpeningBalances = Omit<components["schemas"]["OpeningBalances"], "memo">;
 export type Message = components["schemas"]["MessageOut"];
 export type Conversation = components["schemas"]["ConversationOut"];
 export type Valuations = components["schemas"]["ValuationList"];
@@ -218,11 +220,11 @@ export function useUploads() {
   };
 }
 
-/** The accounts that files are of: the ones that a person can say another file is of. */
+/** The accounts in use that files are of: the ones that a person can say another file is of. */
 export function useOwnAccounts() {
   return useQuery({
     queryKey: ["reports", "accounts"],
-    queryFn: async () => (await get("/accounts")).items.filter((account) => account.file_ids.length > 0),
+    queryFn: async () => (await get("/accounts")).items.filter((of) => of.active && of.file_ids.length > 0),
   });
 }
 
@@ -272,10 +274,18 @@ export function useDeleteAccount() {
   return useBooksChange((id: string) => removeAccount(id));
 }
 
-export function useOpeningBalance() {
-  return useBooksChange(({ id, day, amount }: { id: string; day: string; amount: string }) =>
-    put(`/accounts/${id}/opening-balance` as "/accounts/{account_id}/opening-balance", { day, amount }),
+export function useOpeningBalances() {
+  return useBooksChange((balances: NewOpeningBalances) =>
+    put("/accounts/opening-balances", { ...balances, memo: "Opening balance" }),
   );
+}
+
+export function useSuggestKinds() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => post("/accounts/kind-suggestions"),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
 }
 
 export function useTypeEntry() {

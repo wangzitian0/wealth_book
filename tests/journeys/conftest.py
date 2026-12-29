@@ -182,7 +182,10 @@ def work(database, tmp_path):
     def stop(process: subprocess.Popen) -> None:
         process.terminate()
         try:
-            process.wait(timeout=30)
+            process.wait(timeout=60)  # a job in flight is given 30 s by the runner before it is killed
+        except subprocess.TimeoutExpired:
+            said = "".join(log.read_text(errors="replace")[-4000:] for log in sorted(tmp_path.glob("worker-*.log")))
+            raise AssertionError(f"the worker did not stop:\n{said}") from None
         finally:
             try:
                 os.killpg(process.pid, signal.SIGKILL)  # the processes of its jobs

@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ThemeSwitch } from "@/components/ThemeSwitch";
+
 export interface NavItem {
   href: string;
   label: string;
@@ -46,6 +48,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
         </nav>
         <div className="flex min-w-0 items-center gap-2 md:flex-col md:items-stretch">
           <span className="truncate text-xs text-content-muted">{email}</span>
+          <ThemeSwitch />
           <button type="button" onClick={onSignOut} className="btn-secondary shrink-0 py-1 text-sm">
             Sign out
           </button>

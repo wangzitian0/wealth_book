@@ -3,60 +3,41 @@
 @tailwind utilities;
 
 :root {
-  --background: #fafafa;
-  --background-card: #ffffff;
-  --background-muted: #f4f4f5;
-  --foreground: #09090b;
-  --foreground-muted: #52525b;
+  /* Each color of the light theme and of the dark one. The device says which, until the person chooses. */
+  color-scheme: light dark;
+  --background: light-dark(#fafafa, #09090b);
+  --background-card: light-dark(#ffffff, #18181b);
+  --background-muted: light-dark(#f4f4f5, #27272a);
+  --foreground: light-dark(#09090b, #fafafa);
+  --foreground-muted: light-dark(#52525b, #a1a1aa);
   --foreground-inverse: #ffffff;
-  --border: #e4e4e7;
-  --accent: #7c3aed;
-  --accent-hover: #6d28d9;
-  --accent-muted: rgba(124, 58, 237, 0.1);
-  --success: #15803d;
-  --success-muted: rgba(22, 163, 74, 0.1);
-  --warning: #b45309;
-  --warning-muted: rgba(217, 119, 6, 0.1);
-  --error: #dc2626;
-  --error-muted: rgba(220, 38, 38, 0.1);
+  --border: light-dark(#e4e4e7, #27272a);
+  --accent: light-dark(#7c3aed, #8b5cf6);
+  --accent-hover: light-dark(#6d28d9, #a78bfa);
+  --accent-muted: light-dark(rgba(124, 58, 237, 0.1), rgba(139, 92, 246, 0.15));
+  --success: light-dark(#15803d, #22c55e);
+  --success-muted: light-dark(rgba(22, 163, 74, 0.1), rgba(34, 197, 94, 0.15));
+  --warning: light-dark(#b45309, #f59e0b);
+  --warning-muted: light-dark(rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.15));
+  --error: light-dark(#dc2626, #ef4444);
+  --error-muted: light-dark(rgba(220, 38, 38, 0.1), rgba(239, 68, 68, 0.15));
   /* The parts of a chart, in this order: told apart also without full color vision. */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
-  --series-8: #ec4647;
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #09090b;
-    --background-card: #18181b;
-    --background-muted: #27272a;
-    --foreground: #fafafa;
-    --foreground-muted: #a1a1aa;
-    --border: #27272a;
-    --accent: #8b5cf6;
-    --accent-hover: #a78bfa;
-    --accent-muted: rgba(139, 92, 246, 0.15);
-    --success: #22c55e;
-    --success-muted: rgba(34, 197, 94, 0.15);
-    --warning: #f59e0b;
-    --warning-muted: rgba(245, 158, 11, 0.15);
-    --error: #ef4444;
-    --error-muted: rgba(239, 68, 68, 0.15);
-    --series-1: #338ced;
-    --series-2: #e76624;
-    --series-3: #00a888;
-    --series-4: #d28e05;
-    --series-5: #e24d8b;
-    --series-6: #0aac23;
-    --series-7: #9887ef;
-    --series-8: #eb6263;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 * {

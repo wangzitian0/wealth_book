@@ -56,7 +56,11 @@ class AccountWord(IdMixin, OwnedMixin, Base):
     nature: Mapped[str | None]
     category: Mapped[str | None]
     kind: Mapped[str | None]  # what a person said it is
+    suggested_kind: Mapped[str | None]  # what the model says it is: it holds while nobody else says one
     parent_id: Mapped[UUID | None]
+    code: Mapped[str | None]
+    description: Mapped[str | None]
+    active: Mapped[bool | None]  # None: the person said nothing of it
     file_id: Mapped[UUID | None]  # a file of it, by which it is found again when a later file gives it another id
 
 
@@ -96,6 +100,10 @@ class Known:
     name: str | None  # as the person named it
     kind: str | None  # as the person said what it is
     parent_id: UUID | None
+    code: str | None = None
+    description: str | None = None
+    active: bool | None = None
+    suggested_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,6 +142,10 @@ async def known(db: AsyncSession, user_id: UUID) -> list[Known]:
             of.name,
             of.kind,
             of.parent_id,
+            of.code,
+            of.description,
+            of.active,
+            of.suggested_kind,
         )
         for of in await db.scalars(query)
     ]

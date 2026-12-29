@@ -77,8 +77,8 @@ def test_a_loan_instalment_is_split_into_principal_and_interest(start, sign_in, 
     bank = bank_account(app)["id"]
     loan = account(app, "Loans Payable")["id"]
     interest = make(app, "Loan interest", "expense")
-    opened = app.put(f"/accounts/{loan}/opening-balance", json={"day": "2026-05-01", "amount": "300000"})
-    assert opened.status_code == 200, opened.text
+    opened = app.put("/accounts/opening-balances", json={"day": "2026-05-01", "balances": {loan: "300000"}})
+    assert opened.status_code == 204, opened.text
 
     def split(day: str, principal: str, paid: str):
         lines = ((loan, "debit", principal), (interest, "debit", paid), (bank, "credit", "2000"))

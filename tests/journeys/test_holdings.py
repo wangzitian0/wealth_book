@@ -504,8 +504,8 @@ def test_the_open_list_says_which_security_is_in_no_total_and_which_account_is_o
     account("Untouched", None)
     assert open_points() == [("holding", "QZW", None)]  # no money is on any of them yet
     for one in (deposit, savings):
-        opened = app.put(f"/accounts/{one}/opening-balance", json={"day": "2026-03-01", "amount": "800"})
-        assert opened.status_code == 200, opened.text
+        opened = app.put("/accounts/opening-balances", json={"day": "2026-03-01", "balances": {one: "800"}})
+        assert opened.status_code == 204, opened.text
     assert open_points() == [("account", "Flat deposit", "SGD"), ("holding", "QZW", None)]
     assert app.get("/to-confirm").json()["items"][0]["account_id"] == deposit
 

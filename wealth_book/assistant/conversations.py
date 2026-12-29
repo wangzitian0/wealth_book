@@ -7,7 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import DateTime, Text, func, select
 from sqlalchemy import delete as remove
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, session
@@ -22,6 +22,7 @@ class ChatMessage(IdMixin, OwnedMixin, Base):
     session_id: Mapped[UUID] = mapped_column(index=True)  # of one conversation
     role: Mapped[str]  # "user" or "assistant"
     content: Mapped[str] = mapped_column(Text)
+    links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # the pages behind an answer
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -30,6 +31,7 @@ class Turn:
     role: str
     content: str
     created_at: datetime
+    links: list[dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -48,17 +50,19 @@ async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> 
         .limit(last)
     )
     async with session() as db:
-        found = [Turn(of.role, of.content, of.created_at) for of in await db.scalars(query)]
+        found = [Turn(of.role, of.content, of.created_at, of.links) for of in await db.scalars(query)]
     if not found:
         raise NotFound("Conversation not found")
     return found[::-1]
 
 
-async def keep(user_id: UUID, session_id: UUID, question: str, asked_at: datetime, answer: str) -> None:
+async def keep(
+    user_id: UUID, session_id: UUID, question: str, asked_at: datetime, answer: str, links: list[dict[str, str]]
+) -> None:
     said = {"user_id": user_id, "session_id": session_id}
     async with session() as db:
         db.add(ChatMessage(**said, role="user", content=question, created_at=asked_at))
-        db.add(ChatMessage(**said, role="assistant", content=answer, created_at=now()))
+        db.add(ChatMessage(**said, role="assistant", content=answer, links=links, created_at=now()))
 
 
 async def conversations(user_id: UUID, *, limit: int, offset: int) -> list[Conversation]:

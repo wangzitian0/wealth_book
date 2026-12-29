@@ -109,3 +109,89 @@ def test_what_a_person_says_an_account_is_moves_its_money_in_the_cash_flow(start
     assert moved() == (0, -100)
     assert change(app, broker, kind=None).status_code == 204
     assert moved() == (-100, 0)
+
+
+@pytest.mark.uc("UC-03")
+def test_a_person_gives_an_account_a_code_and_a_description_and_deactivates_it(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    bank = bank_account(app)["id"]
+
+    def said(name: str) -> tuple:
+        of = accounts(app)[name]
+        return of["code"], of["description"], of["active"]
+
+    make(app, "Old jar", "asset", code="1010", description="Coins for the parking meter")
+    assert (said("Old jar"), said("2333")) == (("1010", "Coins for the parking meter", True), (None, None, True))
+    jar = accounts(app)["Old jar"]["id"]
+    assert change(app, bank, code="1000", description="Where the salary arrives", active=False).status_code == 204
+    assert said("2333") == ("1000", "Where the salary arrives", False)
+    for too_long in ({"code": "1" * 51}, {"description": "x" * 501}):
+        assert change(app, jar, **too_long).status_code == 422, too_long
+
+    # What was said holds when the books are worked out again, and a file of a deactivated account is still booked.
+    upload_all(app, read_files, {"march.csv": MARCH})
+    assert said("2333") == ("1000", "Where the salary arrives", False)
+    assert len(accounts(app)["2333"]["file_ids"]) == 2
+    assert part_of(app, as_of_date="2026-03-31")["2333"] is None
+
+    # It is taken into use again, and what a person said is taken back.
+    assert change(app, bank, active=True, code=None, description=None).status_code == 204
+    assert said("2333") == (None, None, True)
+    assert change(app, jar, description="Empty now", active=False).status_code == 204
+    assert said("Old jar") == ("1010", "Empty now", False)
+
+
+@pytest.mark.uc("UC-03")
+def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign_in, model):
+    app = sign_in(start(**model.settings))
+    safe = make(app, "Home safe 99887766", "asset")
+    make(app, "Flat", "asset")
+    study = make(app, "Study money", "liability")
+    make(app, "Everyday", "asset", kind="bank")
+    make(app, "Fares", "expense")
+
+    def kinds() -> dict[str, str | None]:
+        return {name.split()[0]: of["nature"] for name, of in accounts(app).items() if of["type"] != "expense"}
+
+    # What the model says of an account counts only where it is a kind of its type.
+    model.says(
+        "Say what each account",
+        [{"index": 0, "kind": None}, {"index": 1, "kind": "bank"}, {"index": 2, "kind": "bank"}],
+    )
+    found = app.post("/accounts/kind-suggestions", timeout=60)
+    assert (found.status_code, found.json()) == (200, {"asked": 3, "suggested": 1}), found.text
+    assert kinds() == {"Home": "bank", "Flat": None, "Study": None, "Everyday": "bank"}
+    asked = model.prompts[-1]
+    # Only what nobody knows is asked about, and no long number of a name goes out.
+    assert "Home safe" in asked and "Flat" in asked and "Study money" in asked
+    assert "Everyday" not in asked and "Fares" not in asked and "99887766" not in asked
+
+    # A person's word goes over the suggestion, and taking it back leaves the suggestion.
+    assert change(app, safe, kind="investment").status_code == 204
+    assert kinds()["Home"] == "investment"
+    assert change(app, safe, kind=None).status_code == 204
+    assert kinds()["Home"] == "bank"
+
+    # What was suggested is not asked again, and the suggestion holds when the books are worked out again.
+    model.replies.clear()
+    model.says("Say what each account", [{"index": 1, "kind": "loan"}])
+    assert app.post("/accounts/kind-suggestions", timeout=60).json() == {"asked": 2, "suggested": 1}
+    assert "Home safe" not in model.prompts[-1]
+    assert (kinds()["Home"], kinds()["Study"], accounts(app)["Study money"]["id"]) == ("bank", "loan", study)
+
+    # A kind that is no word is no suggestion.
+    model.replies.clear()
+    model.says("Say what each account", [{"index": 0, "kind": ["bank"]}])
+    odd = app.post("/accounts/kind-suggestions", timeout=60)
+    assert (odd.status_code, odd.json()) == (200, {"asked": 1, "suggested": 0}), odd.text
+    assert kinds()["Flat"] is None
+
+    # Without a model it is said so, and nothing changes.
+    silent = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    make(silent, "Tin", "asset")
+    refused = silent.post("/accounts/kind-suggestions")
+    assert (refused.status_code, refused.json()["detail"]) == (503, "No AI model is set up, so it cannot be asked.")
+    assert accounts(silent)["Tin"]["nature"] is None
