@@ -18,7 +18,16 @@ from wealth_book.book.books import (
     rows_of_events,
     say,
 )
-from wealth_book.book.by_hand import NewLine, type_entry, void_entry, voided
+from wealth_book.book.by_hand import (
+    NewLine,
+    change_account,
+    create_account,
+    delete_account,
+    made_accounts,
+    type_entry,
+    void_entry,
+    voided,
+)
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
@@ -31,9 +40,13 @@ __all__ = [
     "Point",
     "Resolution",
     "booked_files",
+    "change_account",
+    "create_account",
+    "delete_account",
     "file_was_read",
     "files_of_accounts",
     "holders",
+    "made_accounts",
     "named_accounts",
     "not_booked",
     "payer_list",

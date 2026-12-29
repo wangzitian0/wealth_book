@@ -6,7 +6,8 @@ They write nothing; only a package keeps what they said.
 
 ## The reports
 
-- **Balance sheet** of a day: a line for each account and currency. Assets and liabilities are taken at the rate of
+- **Balance sheet** of a day: a line for each account and currency. A line names with `parent_id` the account that a
+  person put its account under, which is listed too, also with nothing on it. Assets and liabilities are taken at the rate of
   that day, equity at the rate it was booked with, and net income at the mean rate since the books began.
   `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. An account with holdings has a line
   of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of

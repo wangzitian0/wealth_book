@@ -6,14 +6,22 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
 from wealth_book.book import books, typed
 from wealth_book.platform import users
 from wealth_book.platform.database import session
-from wealth_book.platform.errors import Invalid, NotFound
+from wealth_book.platform.errors import Conflict, Invalid, NotFound
+
+# What a person can say an account is, and of which type such an account is.
+KINDS = {
+    ledger.Nature.BANK: ledger.AccountType.ASSET,
+    ledger.Nature.INVESTMENT: ledger.AccountType.ASSET,
+    ledger.Nature.CARD: ledger.AccountType.LIABILITY,
+    ledger.Nature.LOAN: ledger.AccountType.LIABILITY,
+}
 
 
 @dataclass(frozen=True)
@@ -38,25 +46,28 @@ async def _rate_of(user_id: UUID, base: str, currency: str, day: date) -> Decima
     return pricing.rate_of(rates.get(currency), day)
 
 
-async def _speak_of(db: AsyncSession, user_id: UUID, account: ledger.Account, files: Sequence[UUID]) -> None:
+async def _speak_of(
+    db: AsyncSession, user_id: UUID, account: ledger.Account, files: Sequence[UUID]
+) -> typed.AccountWord:
     """Keep what an account is, so that it is there also when no file gives rise to it."""
-    query = select(typed.AccountWord.id).where(
+    query = select(typed.AccountWord).where(
         typed.AccountWord.user_id == user_id, typed.AccountWord.account_id == account.id
     )
-    if await db.scalar(query) is None:
-        db.add(
-            typed.AccountWord(
-                user_id=user_id,
-                account_id=account.id,
-                made=False,
-                type=account.type.value,
-                currency=account.currency,
-                known_as=account.name,
-                nature=None if account.nature is None else account.nature.value,
-                category=account.category,
-                file_id=files[0] if files else None,
-            )
+    word = await db.scalar(query)
+    if word is None:
+        word = typed.AccountWord(
+            user_id=user_id,
+            account_id=account.id,
+            made=False,
+            type=account.type.value,
+            currency=account.currency,
+            known_as=account.name,
+            nature=None if account.nature is None else account.nature.value,
+            category=account.category,
+            file_id=files[0] if files else None,
         )
+        db.add(word)
+    return word
 
 
 async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine]) -> UUID:
@@ -125,3 +136,91 @@ async def voided(user_id: UUID) -> list[tuple[ledger.Entry, str]]:
         )
         for of in reversed(found)
     ]
+
+
+async def _accounts(user_id: UUID, *ids: UUID | None) -> dict[UUID, ledger.Account]:
+    """The accounts of the user. Each id that is given has to be one of them."""
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    if any(of is not None and of not in accounts for of in ids):
+        raise NotFound("There is no such account of yours")
+    return accounts
+
+
+def _fits(kind: ledger.Nature | None, type_: ledger.AccountType) -> None:
+    if kind is not None and KINDS.get(kind) is not type_:
+        raise Invalid(f"An account of the kind {kind.value} is not an account of the type {type_.value}")
+
+
+async def made_accounts(user_id: UUID) -> set[UUID]:
+    """The accounts that a person made."""
+    query = select(typed.AccountWord.account_id).where(typed.AccountWord.user_id == user_id, typed.AccountWord.made)
+    async with session() as db:
+        return set(await db.scalars(query))
+
+
+async def create_account(
+    user_id: UUID,
+    name: str,
+    type_: ledger.AccountType,
+    currency: str,
+    kind: ledger.Nature | None,
+    parent_id: UUID | None,
+) -> UUID:
+    await _accounts(user_id, parent_id)
+    _fits(kind, type_)
+    account_id = uuid4()
+    async with session() as db:
+        db.add(
+            typed.AccountWord(
+                user_id=user_id,
+                account_id=account_id,
+                made=True,
+                type=type_.value,
+                currency=currency,
+                known_as=name,
+                kind=None if kind is None else kind.value,
+                parent_id=parent_id,
+            )
+        )
+    await books.rebuild(user_id)
+    return account_id
+
+
+async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None:
+    """``changes`` of `name`, `kind` and `parent_id`; None takes back what the person said."""
+    accounts = await _accounts(user_id, account_id, changes.get("parent_id"))
+    account = accounts[account_id]
+    if "kind" in changes:
+        _fits(changes["kind"], account.type)
+        changes["kind"] = None if changes["kind"] is None else changes["kind"].value
+    above = changes.get("parent_id")
+    while above is not None:  # it would be part of itself, and no report could list it
+        if above == account_id:
+            raise Invalid(f"The account {account.name} cannot be part of itself")
+        above = accounts[above].parent_id
+    files = await books.files_of_accounts(user_id)
+    async with session() as db:
+        word = await _speak_of(db, user_id, account, files.get(account_id, ()))
+        for name, value in changes.items():
+            setattr(word, name, value)
+    await books.rebuild(user_id)
+
+
+async def delete_account(user_id: UUID, account_id: UUID) -> None:
+    """Take away an account that a person made and that nothing is on. What is part of it moves up."""
+    account = (await _accounts(user_id, account_id))[account_id]
+    if account_id not in await made_accounts(user_id):
+        raise Conflict(f"The account {account.name} comes from your files or your books, and goes when they do")
+    _, entries = await ledger.journal(user_id, until=date.max)
+    if any(line.account_id == account_id for entry in entries for line in entry.lines):
+        raise Conflict(f"The account {account.name} has entries: void them first")
+    async with session() as db:
+        of_user = typed.AccountWord.user_id == user_id
+        above = await db.scalar(
+            select(typed.AccountWord.parent_id).where(of_user, typed.AccountWord.account_id == account_id)
+        )
+        await db.execute(
+            update(typed.AccountWord).where(of_user, typed.AccountWord.parent_id == account_id).values(parent_id=above)
+        )
+        await db.execute(delete(typed.AccountWord).where(of_user, typed.AccountWord.account_id == account_id))
+    await books.rebuild(user_id)

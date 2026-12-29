@@ -73,6 +73,14 @@ Money that was typed and that no file lists moved all the same: it is counted wh
 file prints, so what a person typed can explain a difference. An account that a person typed on stays, also when no file
 gives rise to it now.
 
+## Accounts that a person makes or changes
+
+Files and categories give rise to accounts; a person can make one too, of any type, and it is there with nothing on it.
+Of every account, a person can change the name, say what kind it is (a bank account, investments, a card or a loan) and
+put it under another one, never under itself. What they said is kept apart from the files and holds when the books are
+worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
+that a person made, with nothing on it, is deleted; what was part of it moves to where it was.
+
 ## What the files do not say
 
 Where a person said which account a file is of, that holds over its number and its balances, as long as the file that
@@ -100,8 +108,8 @@ nobody has judged is not listed while a file of the user is still on its way int
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `void_entry`, `voided`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`,
-`booked_files`, `not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`,
-`Point`. The steps
+`type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`, `payer_list`,
+`to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`,
+`holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

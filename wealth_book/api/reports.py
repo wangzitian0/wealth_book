@@ -20,6 +20,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 class ReportLine(BaseModel):
     account_id: UUID
+    parent_id: UUID | None = None  # the account that this one is part of
     name: str
     type: ledger.AccountType
     nature: ledger.Nature | None

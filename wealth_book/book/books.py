@@ -326,6 +326,23 @@ def _spoken_of(of: typed.Known, account_id: UUID) -> ledger.Account:
     return ledger.Account(account_id, of.type, nature, of.known_as, of.currency, True, of.category)
 
 
+def _as_said(
+    accounts: dict[UUID, ledger.Account], known: Sequence[typed.Known], now: Mapping[UUID, UUID]
+) -> list[ledger.Account]:
+    """The accounts with what a person said of them: their name, what they are and what they are part of."""
+    for of in known:
+        account = accounts.get(now[of.account_id])
+        if account:
+            parent = None if of.parent_id is None else now.get(of.parent_id, of.parent_id)
+            accounts[account.id] = replace(
+                account,
+                name=of.name or account.name,
+                nature=Nature(of.kind) if of.kind else account.nature,
+                parent_id=parent if parent in accounts else None,
+            )
+    return list(accounts.values())
+
+
 def typed_entry(
     user_id: UUID,
     base: str,
@@ -512,7 +529,7 @@ def books_of(
         if of.made or of.account_id in by_hand.used:
             accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
     entries += [typed_entry(user_id, base, of, rates, accounts, now) for of in by_hand.entries]
-    return Books(own, events, list(accounts.values()), entries, stands)
+    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands)
 
 
 def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:

@@ -5,7 +5,19 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
 
-import { get, patch, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
+import {
+  changeAccount,
+  get,
+  patch,
+  post,
+  put,
+  readFileAgain,
+  removeAccount,
+  removeFile,
+  type Said,
+  unlockFile,
+  upload,
+} from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -24,6 +36,8 @@ export type Word = components["schemas"]["Word"];
 export type Account = components["schemas"]["AccountOut"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
+export type NewAccount = components["schemas"]["NewAccount"];
+export type AccountChanges = components["schemas"]["AccountChanges"];
 
 // --- who is signed in
 
@@ -190,6 +204,18 @@ function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
     mutationFn: change,
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
+}
+
+export function useCreateAccount() {
+  return useBooksChange((account: NewAccount) => post("/accounts", account));
+}
+
+export function useChangeAccount() {
+  return useBooksChange(({ id, changes }: { id: string; changes: AccountChanges }) => changeAccount(id, changes));
+}
+
+export function useDeleteAccount() {
+  return useBooksChange((id: string) => removeAccount(id));
 }
 
 export function useTypeEntry() {

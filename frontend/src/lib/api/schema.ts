@@ -241,11 +241,30 @@ export interface paths {
         /** Accounts */
         get: operations["accounts_accounts_get"];
         put?: never;
-        post?: never;
+        /** Create Account */
+        post: operations["create_account_accounts_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_accounts__account_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Account */
+        patch: operations["change_account_accounts__account_id__patch"];
         trace?: never;
     };
     "/journal-entries": {
@@ -651,6 +670,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountChanges
+         * @description What is left out stays. None takes back what the person said.
+         */
+        AccountChanges: {
+            /** Name */
+            name?: string | null;
+            /** Kind */
+            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
         /** AccountList */
         AccountList: {
             /** Items */
@@ -671,6 +702,12 @@ export interface components {
             currency: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Category */
+            category: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Made */
+            made: boolean;
             /** File Ids */
             file_ids: string[];
             /** Balances */
@@ -888,6 +925,14 @@ export interface components {
         Coverage: {
             /** First Day */
             first_day: string | null;
+        };
+        /** Created */
+        Created: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** Credentials */
         Credentials: {
@@ -1192,6 +1237,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1252,6 +1299,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1392,6 +1441,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1492,6 +1543,18 @@ export interface components {
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        /** NewAccount */
+        NewAccount: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["AccountType"];
+            /** Currency */
+            currency: string;
+            /** Kind */
+            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
         /** Overview */
         Overview: {
             balance_sheet: components["schemas"]["BalanceSheet"];
@@ -1694,6 +1757,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1854,14 +1919,6 @@ export interface components {
             total_expenses: string;
             /** Net Income */
             net_income: string;
-        };
-        /** Typed */
-        Typed: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
         };
         /** TypedEntry */
         TypedEntry: {
@@ -2469,6 +2526,101 @@ export interface operations {
             };
         };
     };
+    create_account_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccount"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_account_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     journal_entries_journal_entries_get: {
         parameters: {
             query?: {
@@ -2523,7 +2675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Typed"];
+                    "application/json": components["schemas"]["Created"];
                 };
             };
             /** @description Validation Error */

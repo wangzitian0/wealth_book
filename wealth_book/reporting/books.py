@@ -81,6 +81,7 @@ def line(account: ledger.Account, currency: str, amount: Decimal, of: Sum) -> di
     """One line of a report: in the base currency, with what it is in its own and the entries that make it."""
     return {
         "account_id": account.id,
+        "parent_id": account.parent_id,
         "name": account.name,
         "type": account.type,
         "nature": account.nature,

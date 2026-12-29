@@ -32,6 +32,9 @@ class AccountOut(BaseModel):
     name: str
     currency: str
     confirmed: bool
+    category: str | None
+    parent_id: UUID | None  # the account that this one is part of
+    made: bool  # True: a person made it, and can delete it while nothing is on it
     file_ids: list[UUID]
     balances: list[BalanceOut]
 
@@ -84,6 +87,26 @@ class ResolutionList(BaseModel):
 
 # The database holds no zero byte in a text.
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$")]
+
+
+# What a person can say an account is.
+Kind = Literal[ledger.Nature.BANK, ledger.Nature.INVESTMENT, ledger.Nature.CARD, ledger.Nature.LOAN]
+
+
+class NewAccount(BaseModel):
+    name: AccountName
+    type: ledger.AccountType
+    currency: Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+    kind: Kind | None = None
+    parent_id: UUID | None = None
+
+
+class AccountChanges(BaseModel):
+    """What is left out stays. None takes back what the person said."""
+
+    name: AccountName | None = None
+    kind: Kind | None = None
+    parent_id: UUID | None = None
 
 
 class MovementOut(BaseModel):
@@ -141,7 +164,7 @@ class TypedEntry(BaseModel):
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
 
 
-class Typed(BaseModel):
+class Created(BaseModel):
     id: UUID
 
 
@@ -189,6 +212,7 @@ class Price(BaseModel):
 @router.get("/accounts", response_model=AccountList)
 async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
+    made = await book.made_accounts(user_id)
     balances: dict[UUID, list] = {}
     for balance in await ledger.balances(user_id, as_of=as_of):
         balances.setdefault(balance.account_id, []).append(BalanceOut.model_validate(balance))
@@ -201,6 +225,9 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 name=account.name,
                 currency=account.currency,
                 confirmed=account.confirmed,
+                category=account.category,
+                parent_id=account.parent_id,
+                made=account.id in made,
                 file_ids=files.get(account.id, []),
                 balances=balances.get(account.id, []),
             )
@@ -235,6 +262,21 @@ def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
     )
 
 
+@router.post("/accounts", response_model=Created, status_code=201)
+async def create_account(body: NewAccount, user_id: CurrentUser):
+    return {"id": await book.create_account(user_id, body.name, body.type, body.currency, body.kind, body.parent_id)}
+
+
+@router.patch("/accounts/{account_id}", status_code=204)
+async def change_account(account_id: UUID, body: AccountChanges, user_id: CurrentUser) -> None:
+    await book.change_account(user_id, account_id, {name: getattr(body, name) for name in body.model_fields_set})
+
+
+@router.delete("/accounts/{account_id}", status_code=204)
+async def delete_account(account_id: UUID, user_id: CurrentUser) -> None:
+    await book.delete_account(user_id, account_id)
+
+
 @router.get("/journal-entries", response_model=EntryList)
 async def journal_entries(
     user_id: CurrentUser,
@@ -251,7 +293,7 @@ async def journal_entries(
     return {"items": [_entry_out(entry) for entry in found]}
 
 
-@router.post("/journal-entries", response_model=Typed, status_code=201)
+@router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
     lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
     return {"id": await book.type_entry(user_id, body.day, body.memo, lines)}

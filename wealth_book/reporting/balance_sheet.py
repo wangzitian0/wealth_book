@@ -14,7 +14,18 @@ from decimal import Decimal
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
-from wealth_book.reporting.books import ZERO, Books, average, by_name, closing, line, missing_rates, sums, unrated
+from wealth_book.reporting.books import (
+    ZERO,
+    Books,
+    Sum,
+    average,
+    by_name,
+    closing,
+    line,
+    missing_rates,
+    sums,
+    unrated,
+)
 from wealth_book.reporting.holdings import valuation
 
 _OWN = (Nature.BANK, Nature.CARD)
@@ -54,6 +65,14 @@ def balance_sheet(books: Books, day: date) -> dict:
         if account.nature in _OWN or of.native or amount:
             lines[account.type].append(line(account, currency, amount, of))
     lines[AccountType.ASSET] += securities.lines
+    # An account that others are part of is shown with them, also when nothing is on it.
+    shown = {each["account_id"] for of in lines.values() for each in of}
+    for each in [each for of in lines.values() for each in of]:
+        holder = books.accounts.get(each["parent_id"])
+        while holder and holder.id not in shown and holder.type in lines:
+            lines[holder.type].append(line(holder, holder.currency, ZERO, Sum()))
+            shown.add(holder.id)
+            holder = books.accounts.get(holder.parent_id)
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     translation = income_booked - net_income

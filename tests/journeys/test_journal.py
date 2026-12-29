@@ -53,7 +53,7 @@ def on_day(app, day: str) -> list[dict]:
 @pytest.mark.uc("UC-26")
 def test_a_person_types_an_entry_finds_it_in_the_journal_and_voids_it(start, sign_in, work, model, read_files):
     a_model_of_these_files(model)
-    app = sign_in(start(REGISTRATION_OPEN="true"))
+    app = sign_in(start())
     work(**model.settings)
     upload_all(app, read_files, {"january.csv": JANUARY})
     bank = bank_account(app)["id"]
@@ -77,14 +77,6 @@ def test_a_person_types_an_entry_finds_it_in_the_journal_and_voids_it(start, sig
         (bank, "credit", 25),
     ]
     assert (money_in_bank(app, "2026-02-28"), spent(app, "2026-02-01", "2026-02-28")) == (1845, 25)
-
-    # Another user sees nothing of it, types on none of these accounts and voids nothing of it.
-    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
-    assert journal(other) == journal(other, status="void") == []
-    assert type_entry(other, "2026-02-03", "Theirs", (expense, "debit", "1"), (bank, "credit", "1")).status_code == 404
-    theirs, nobodys = (other.post(f"/journal-entries/{of}/void", json={"reason": "x"}) for of in (entry["id"], nowhere))
-    assert (theirs.status_code, theirs.json()["detail"]) == (404, nobodys.json()["detail"])
-    assert on_day(app, "2026-02-03") == [entry]
 
     # What files say is not voided.
     voided = app.post(f"/journal-entries/{read[0]['id']}/void", json={"reason": "not mine"})

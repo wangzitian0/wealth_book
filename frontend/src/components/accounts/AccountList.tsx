@@ -1,0 +1,104 @@
+import { useState } from "react";
+
+import type { Account, AccountChanges } from "@/lib/api/queries";
+import { money } from "@/lib/format";
+import { nested } from "@/lib/nested";
+
+import { EditAccountForm } from "./AccountForm";
+
+const GROUPS = [
+  ["asset", "Assets"],
+  ["liability", "Liabilities"],
+  ["equity", "Equity"],
+  ["income", "Income"],
+  ["expense", "Expenses"],
+] as const;
+
+interface Props {
+  accounts: Account[];
+  saving: boolean;
+  /** True when what was said is in the books. */
+  onChange: (id: string, changes: AccountChanges) => Promise<boolean>;
+  onDelete: (account: Account) => void;
+}
+
+/** The accounts by their type, each under the one that it is part of. */
+export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
+  const [editing, setEditing] = useState<string>();
+  const rows = nested(
+    accounts,
+    (of) => of.id,
+    (of) => of.parent_id,
+  );
+  // What is part of an account of another type is listed with its holder.
+  const groupOf = new Map<string, string>();
+  let group = "";
+  for (const [account, depth] of rows) {
+    if (depth === 0) group = account.type;
+    groupOf.set(account.id, group);
+  }
+  return (
+    <div className="space-y-4">
+      {GROUPS.map(([type, title]) => {
+        const listed = rows.filter(([account]) => groupOf.get(account.id) === type);
+        if (listed.length === 0) return null;
+        return (
+          <section key={type} aria-label={title} className="card">
+            <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
+            <ul>
+              {listed.map(([account, depth]) => (
+                <li
+                  key={account.id}
+                  aria-label={account.name}
+                  className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm"
+                >
+                  {editing === account.id ? (
+                    <EditAccountForm
+                      account={account}
+                      accounts={accounts}
+                      saving={saving}
+                      onCancel={() => setEditing(undefined)}
+                      onSave={(changes) =>
+                        void onChange(account.id, changes).then((done) => done && setEditing(undefined))
+                      }
+                    />
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+                        {account.name}
+                        {!account.confirmed && <span className="badge-warning ml-2">To confirm</span>}
+                      </span>
+                      <span className="text-right tabular-nums">
+                        {account.balances.length === 0
+                          ? money("0", account.currency)
+                          : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary py-1 text-xs"
+                        aria-label={`Edit ${account.name}`}
+                        onClick={() => setEditing(account.id)}
+                      >
+                        Edit
+                      </button>
+                      {account.made && (
+                        <button
+                          type="button"
+                          className="btn-secondary py-1 text-xs"
+                          aria-label={`Delete ${account.name}`}
+                          onClick={() => onDelete(account)}
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

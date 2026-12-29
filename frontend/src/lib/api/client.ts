@@ -69,6 +69,18 @@ export function removeFile(id: string) {
   return send<undefined>(`/files/${id}`, { method: "DELETE" });
 }
 
+export function changeAccount(id: string, changes: components["schemas"]["AccountChanges"]) {
+  return send<undefined>(`/accounts/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+export function removeAccount(id: string) {
+  return send<undefined>(`/accounts/${id}`, { method: "DELETE" });
+}
+
 export function put<Path extends PathWith<"put">>(path: Path, body: Body<paths[Path]["put"]>) {
   return send<Answer<paths[Path]["put"]>>(path, {
     method: "PUT",

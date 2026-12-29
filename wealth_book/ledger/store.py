@@ -246,9 +246,10 @@ async def entries(
 
 
 async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
-    """Every entry of that day or earlier, day by day, and the accounts of their lines.
+    """Every entry of that day or earlier, day by day, and the accounts of the user.
 
-    One statement reads them, so books that are replaced meanwhile are not seen in halves.
+    One statement reads the entries with the accounts of their lines, so books that are replaced meanwhile are not seen
+    in halves. An account that no line of these days is on is listed too: it can hold securities or other accounts.
     """
     query = (
         select(EntryRow, LineRow, AccountRow)
@@ -265,6 +266,8 @@ async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], l
             heads[head.id] = head
             lines[head.id].append(_line(line))
             found[account.id] = _account(account)
+        for row in await db.scalars(select(AccountRow).where(AccountRow.user_id == user_id)):
+            found.setdefault(row.id, _account(row))
     return found, [_entry(head, lines[head.id]) for head in heads.values()]
 
 

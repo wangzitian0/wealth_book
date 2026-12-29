@@ -93,6 +93,9 @@ class Known:
     nature: str | None
     category: str | None
     file_id: UUID | None
+    name: str | None  # as the person named it
+    kind: str | None  # as the person said what it is
+    parent_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,9 @@ async def known(db: AsyncSession, user_id: UUID) -> list[Known]:
             of.nature,
             of.category,
             of.file_id,
+            of.name,
+            of.kind,
+            of.parent_id,
         )
         for of in await db.scalars(query)
     ]
