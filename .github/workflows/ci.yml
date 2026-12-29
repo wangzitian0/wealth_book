@@ -125,7 +125,8 @@ jobs:
       - name: Say which user cases the journeys prove
         continue-on-error: true
         run: |
-          uv run --locked python -m common.testing.user_cases $(find tmp/shards -name journeys.xml) >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t results < <(find tmp/shards -name journeys.xml)
+          uv run --locked python -m common.testing.user_cases "${results[@]}" >> "$GITHUB_STEP_SUMMARY"
 
   web:
     name: Web
