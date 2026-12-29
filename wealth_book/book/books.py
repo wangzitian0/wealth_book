@@ -93,6 +93,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
     """Every row that says a day, a direction and an amount; a currency that a file leaves out is the base currency."""
     # Files are read side by side: rows may be of a reading that the headers do not list yet.
     listed = {header.account_id for header in headers}
+    beside = {of.id: of.balance_after for of in found}
     rows, unsaid = [], set[UUID]()
     for of in found:
         if of.account_id not in listed or of.date is None or of.direction is None or not of.amount:
@@ -138,24 +139,71 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     institution=header.institution,
                     card=header.card,
                     rows=tuple((row.on, row.amount if row.money_in else -row.amount) for row in own),
-                    printed=_printed(ends.get(currency, {}), own),
+                    printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
                 )
             )
     return Read(listings, rows)
 
 
-def _printed(ends: dict, rows: Sequence[Row]) -> Printed | None:
-    """Both balances and the days that they are of; a day that is not printed is that of the first or last row."""
+def _printed(ends: dict, rows: Sequence[Row], worked: tuple[Decimal, Decimal] | None = None) -> Printed | None:
+    """Both balances and the days that they are of; a day that is not printed is that of the first or last row.
+
+    A balance that the file prints is never replaced. `worked` stands for one that it does not print.
+    """
     opening, closing = ends.get("opening"), ends.get("closing")
-    if opening is None or closing is None:
+    if worked is None and (opening is None or closing is None):
         return None
     days = sorted(row.on for row in rows)
-    start = opening.on or (days[0] if days else None)
-    end = closing.on or (days[-1] if days else None)
+    start = opening.on if opening and opening.on else (days[0] if days else None)
+    end = closing.on if closing and closing.on else (days[-1] if days else None)
     if start is None or end is None:
         return None
-    return Printed(start, end, opening.amount, closing.amount)
+    return Printed(start, end, opening.amount if opening else worked[0], closing.amount if closing else worked[1])
+
+
+def _beside(rows: Sequence[Row], after: Mapping[UUID, Decimal | None], card: bool) -> tuple[Decimal, Decimal] | None:
+    """The balance before the first row and after the last one, from the balances that stand beside the rows.
+
+    Many exports print no other balance. A list may have the newest row first, and a card may print what is owed: of
+    these readings, the one under which most steps from one printed balance to the next add up is taken. None: no row
+    has a balance, fewer than half of the steps add up, or the balances of a card may be what can still be spent.
+    """
+    listed = sorted(rows, key=lambda row: row.position)
+    if not any(after[row.id] is not None for row in listed):
+        return None
+    first, last = listed[0].on, listed[-1].on
+    orders = [listed, listed[::-1]] if first == last else [listed[::-1] if first > last else listed]
+    # What is read as printed comes before what is owed, so that it wins a tie.
+    agree, steps, sign, opening, closing = max(
+        (_walk(order, after, sign) for sign in (1, -1) for order in orders), key=lambda of: of[0]
+    )
+    if agree * 2 < steps:
+        return None
+    if card and max(opening, closing) > 0 and (sign > 0 or min(opening, closing) >= 0):
+        return None
+    return opening, closing
+
+
+def _walk(
+    rows: Sequence[Row], after: Mapping[UUID, Decimal | None], sign: int
+) -> tuple[int, int, int, Decimal, Decimal]:
+    """The rows in this order, with the printed balances times `sign`: agreeing steps, steps, `sign` and both ends."""
+    agree = steps = 0
+    since = Decimal(0)  # moved since the last printed balance
+    opening = last = None
+    for row in rows:
+        since += row.amount if row.money_in else -row.amount
+        if (printed := after[row.id]) is None:
+            continue
+        balance = sign * printed
+        if last is None:
+            opening = balance - since
+        else:
+            steps += 1
+            agree += last + since == balance
+        last, since = balance, Decimal(0)
+    return agree, steps, sign, opening, last + since
 
 
 def _name(account: OwnAccount) -> str:
