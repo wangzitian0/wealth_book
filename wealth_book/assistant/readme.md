@@ -23,7 +23,8 @@ Each movement names the own accounts that it went through, by the names that the
 loan repaid or an investment bought among it, is apart. What a person typed
 is part of the books, so the tools show it. A typed entry is a movement for each income and
 spending of it, with the accounts that it went through, and, where money moved between own accounts, a movement for what
-each of those gave or got; a row of a file that the entry stands for is not listed beside
+each of those gave or got; an investment bought or a loan repaid is one movement out, with that category, as the row of
+a bank reads; a row of a file that the entry stands for is not listed beside
 it, and its words still find the entry. A voided entry is not shown.
 
 The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the

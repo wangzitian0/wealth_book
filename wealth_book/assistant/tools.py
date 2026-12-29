@@ -240,9 +240,17 @@ def _is_what_for(account: ledger.Account) -> bool:
     return account.type in (ledger.AccountType.INCOME, ledger.AccountType.EXPENSE)
 
 
+# What a row of a file calls the money that goes to such an account, or comes from it.
+_PLACED = {
+    ledger.Nature.INVESTMENT: book.Category.INVESTMENT_TRADE,
+    ledger.Nature.LOAN: book.Category.LOAN_PRINCIPAL,
+}
+
+
 async def _typed_movements(user_id: UUID) -> list[dict]:
     """What the user typed, as movements: a line for each income and spending of an entry, and, where money moved
-    between own accounts, a line for what each of those gave or got. An opening balance moves nothing."""
+    between own accounts, a line for what each of those gave or got. An investment bought or a loan repaid is one line,
+    as the row of the account that paid reads: money out, as what it was. An opening balance moves nothing."""
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     entries = [of for of in await _typed_entries(user_id) if not _is_opening(of, accounts)]
     stands = await book.rows_of_events(user_id, [of.id for of in entries])
@@ -252,23 +260,32 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
         lines = [(line, accounts[line.account_id]) for line in entry.lines]
         what_for = [(line, account) for line, account in lines if _is_what_for(account)]
         own = [(line, account) for line, account in lines if not _is_what_for(account)]
+        placed = [(line, account) for line, account in own if account.nature in _PLACED]
+        kept = [each for each in own if each not in placed]
+        paid = bool(placed and kept)  # money left an account for an investment or a loan, or came to it from one
         # One own account gave and another got, also where the entry says what a part of it was for: a fee.
-        moved = not what_for or {line.direction for line, _ in own} == set(ledger.Direction)
-        for line, account in what_for + (own if moved else []):
+        moved = {line.direction for line, _ in (kept if paid else own)} == set(ledger.Direction)
+        if paid:
+            listed = placed + (kept if moved else [])
+        else:
+            listed = own if moved or not what_for else []
+        for line, account in what_for + listed:
             is_own = not _is_what_for(account)
+            # A line of an account that got or gave the money, and not of what the money was for.
+            holds = is_own and not (paid and account.nature in _PLACED)
             to_it = line.direction is ledger.Direction.DEBIT
             found.append(
                 {
                     "date": entry.day,
                     # Money that goes to what it was for is out; money that comes to an own account is in.
-                    "direction": "out" if to_it != is_own else "in",
+                    "direction": "out" if to_it != holds else "in",
                     "amount": line.amount,
                     "currency": line.currency,
                     "text": entry.memo,
                     "payer": entry.memo,
-                    "category": line.category or account.category,
+                    "category": line.category or account.category or _PLACED.get(account.nature),
                     "account": account.name,
-                    "through": [account.name] if is_own else [of.name for _, of in own],
+                    "through": [account.name] if holds else [of.name for _, of in (kept if is_own else own)],
                     "between_own_accounts": is_own,
                     "typed_by_the_user": True,
                     "typed_entry": number,  # an entry of several movements has one

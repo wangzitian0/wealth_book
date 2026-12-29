@@ -64,10 +64,11 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         ("Market stalls", "expense", None),
         ("Share plan", "asset", "investment"),
         ("Fund payouts", "income", None),
+        ("Study loan", "liability", "loan"),
     ):
         new = owner.post("/accounts", json={"name": name, "type": type_, "kind": kind, "currency": "SGD"})
         made[name] = new.json()["id"]
-    wallet, jar, stalls, shares, payouts = made.values()
+    wallet, jar, stalls, shares, payouts, loan = made.values()
     assert owner.patch(f"/accounts/{bank}", json={"name": "Household bank"}).status_code == 204
     opening = {"day": "2026-01-01", "amount": "200"}
     assert owner.put(f"/accounts/{wallet}/opening-balance", json=opening).status_code == 200
@@ -81,6 +82,8 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
     # A dividend stays in the investment account, and units are bought with cash.
     type_entry(owner, "2026-01-22", "Dividend reinvested", debit(shares, "12"), credit(payouts, "12"))
     type_entry(owner, "2026-01-23", "Units bought", debit(shares, "50"), credit(wallet, "50"))
+    # An instalment of a loan: a part repays it, and the rest is spending.
+    type_entry(owner, "2026-01-24", "Loan instalment", debit(loan, "30"), debit(stalls, "2"), credit(wallet, "32"))
     mistake = type_entry(owner, "2026-01-21", "Typed by mistake", debit(dining, "99"), credit(wallet, "99"))
     assert owner.post(f"/journal-entries/{mistake}/void", json={"reason": "never paid"}).status_code == 204
 
@@ -104,8 +107,9 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         ("2026-01-20", "Bonus in cash", "in", 100, "SALARY"),
         ("2026-01-20", "Bonus in cash", "out", 20, None),
         ("2026-01-22", "Dividend reinvested", "in", 12, None),
-        ("2026-01-23", "Units bought", "in", 50, None),
-        ("2026-01-23", "Units bought", "out", 50, None),
+        ("2026-01-23", "Units bought", "out", 50, "INVESTMENT_TRADE"),
+        ("2026-01-24", "Loan instalment", "out", 2, None),
+        ("2026-01-24", "Loan instalment", "out", 30, "LOAN_PRINCIPAL"),
         ("2026-01-25", "QZ FUNDS", "out", 60, "INVESTMENT_TRADE"),
     ]
     # A row of a file and a typed entry name the account that they went through, as the person renamed it.
@@ -113,10 +117,10 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         "PAY ACME": ["Household bank"],
         "XK 4471": ["Household bank"],
     }
-    # Six entries were typed that are in the books, also where one of them is several movements.
-    assert got["search_transactions"]["typed_entries"] == 6
+    # Seven entries were typed that are in the books, also where one of them is several movements.
+    assert got["search_transactions"]["typed_entries"] == 7
     assert len({of["typed_entry"] for of in rows if of["text"] == "Coins put aside"}) == 1
-    assert len({of["typed_entry"] for of in rows if "typed_entry" in of}) == 6
+    assert len({of["typed_entry"] for of in rows if "typed_entry" in of}) == 7
     dinner = next(of for of in rows if of["text"] == "Dinner with the team")
     assert dinner["typed_by_the_user"] is True
     assert (dinner["through"], dinner["rows_it_stands_for"]) == (["Household bank"], ["QR 7F3K"])
@@ -124,20 +128,20 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         (of["direction"], of["between_own_accounts"]): Decimal(of["total"])
         for of in got["search_transactions"]["totals"]
     }
-    assert totals == {("in", False): 1112, ("out", False): 158, ("in", True): 70, ("out", True): Decimal("130.50")}
+    assert totals == {("in", False): 1112, ("out", False): 160, ("in", True): 20, ("out", True): Decimal("160.50")}
     income = report(owner, "income-statement", **PERIOD)  # the reports count the same as income and as spending
     assert {line["name"]: Decimal(line["amount"]) for line in income["income"] + income["expenses"]} == {
         "Income - Salary": 1100,
         "Fund payouts": 12,
         "Expense - Dining": 130,
-        "Market stalls": 28,
+        "Market stalls": 30,
     }
     assert sum(Decimal(line["amount"]) for line in income["income"]) == totals["in", False]
     assert sum(Decimal(line["amount"]) for line in income["expenses"]) == totals["out", False]
 
     accounts = {of["name"]: of for of in got["get_accounts"]["items"]}
     assert set(made) < set(accounts) and "Household bank" in accounts
-    for name, balance in (("Cash wallet", "202"), ("Coin jar", "20"), ("Household bank", "1810"), ("Share plan", "62")):
+    for name, balance in (("Cash wallet", "170"), ("Coin jar", "20"), ("Household bank", "1810"), ("Share plan", "62")):
         assert [Decimal(of["amount"]) for of in accounts[name]["balances"]] == [Decimal(balance)], name
     assert accounts["Cash wallet"]["made_by_the_user"] and not accounts["Household bank"]["made_by_the_user"]
     typed_opening = accounts["Cash wallet"]["opening_balance_typed"]
@@ -159,12 +163,28 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
 
     # Words find an entry by its memo, by an account that it went through, and by the row that it stands for.
     model.turns = [
+        [("search_transactions", {"category": "INVESTMENT_TRADE", "direction": "out"})],
+        "Two purchases.",
+        [("search_transactions", {"category": "LOAN_PRINCIPAL", "direction": "out"})],
+        "One repayment.",
         [("search_transactions", {"text": "household bank"})],
         "Three payments.",
         [("search_transactions", {"text": "qr 7f3k"})],
         "Once.",
         [("search_transactions", {"text": "cash wallet", "typed_only": True})],
         "Three entries.",
+    ]
+    # A purchase or a repayment is found in the same way, whether a row of a file says it or a typed entry.
+    answered(ask(owner, "What did I invest?", session))
+    invested = tool_results(model.chats[-1])["search_transactions"]["rows"]
+    assert sorted((of["text"], of["through"]) for of in invested) == [
+        ("QZ FUNDS", ["Household bank"]),
+        ("Units bought", ["Cash wallet"]),
+    ]
+    answered(ask(owner, "What did I repay?", session))
+    repaid = tool_results(model.chats[-1])["search_transactions"]["rows"]
+    assert [(of["text"], Decimal(of["amount"]), of["account"]) for of in repaid] == [
+        ("Loan instalment", 30, "Study loan")
     ]
     answered(ask(owner, "What went through my household bank?", session))
     of_bank = tool_results(model.chats[-1])["search_transactions"]["rows"]
@@ -178,6 +198,7 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
     assert sorted({of["text"] for of in found}) == [
         "Bonus in cash",
         "Coins put aside",
+        "Loan instalment",
         "Noodles at the stall",
         "Units bought",
     ]

@@ -104,6 +104,8 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     page.get_by_label("From", exact=True).fill("2026-01-01")
     page.get_by_label("To", exact=True).fill("2026-03-31")
     page.get_by_role("button", name="Show").click()
+    # The year so far shows the same figure, and stays on the screen until the period that was asked for is there.
+    expect(page.get_by_text("Jan 1, 2026 to Mar 31, 2026, in SGD")).to_be_visible()
     page.get_by_role("button", name="Income - Salary").click()
     page.get_by_role("dialog").get_by_role("button", name="Ask about this figure").click()
     expect(question).to_have_value('What makes up "Income - Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
