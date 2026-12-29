@@ -167,7 +167,11 @@ jobs:
   devcontainer:
     name: Devcontainer
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -186,6 +190,7 @@ jobs:
           devcontainer exec --workspace-folder . env \
             -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
             -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
+            JOURNEYS_SHARD="${{ matrix.shard }}/${{ strategy.job-total }}" \
             bash -euo pipefail -s <<'EOF'
           uv run --locked alembic upgrade head
           uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
@@ -195,7 +200,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: devcontainer-journeys
+          name: devcontainer-journeys-${{ matrix.shard }}
           path: tmp/journeys-devcontainer.xml
 
       - name: Tear down devcontainer and stand-ins
