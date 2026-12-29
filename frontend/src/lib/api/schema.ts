@@ -1103,6 +1103,8 @@ export interface components {
             typed: boolean;
             /** Void Reason */
             void_reason: string | null;
+            /** Files */
+            files: components["schemas"]["FileRef"][];
         };
         /** FileHeaderList */
         FileHeaderList: {
@@ -1132,6 +1134,12 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["CheckOut"][];
             listed: components["schemas"]["HoldingListOut"] | null;
+            /** Start */
+            start: string | null;
+            /** End */
+            end: string | null;
+            /** Book Account */
+            book_account?: string | null;
         };
         /** FileList */
         FileList: {
@@ -1162,6 +1170,16 @@ export interface components {
              * @default false
              */
             booked: boolean;
+        };
+        /** FileRef */
+        FileRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** FrozenBalanceSheet */
         FrozenBalanceSheet: {
@@ -2580,6 +2598,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                file_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -2609,7 +2628,9 @@ export interface operations {
     };
     file_headers_file_headers_get: {
         parameters: {
-            query?: never;
+            query?: {
+                file_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2623,6 +2644,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileHeaderList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

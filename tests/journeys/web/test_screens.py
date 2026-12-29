@@ -9,6 +9,7 @@ import os
 import subprocess
 import time
 from decimal import Decimal
+from pathlib import Path
 
 import household_books as books
 import httpx
@@ -208,14 +209,45 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     expect(listed.get_by_role("listitem")).to_have_count(1)
 
     # A locked PDF asks for its password. A wrong one is said, the right one gets the file into the books.
-    drop(page, {"locked.pdf": locked_statement("s3same open")})
+    locked = locked_statement("s3same open")
+    drop(page, {"locked.pdf": locked})
     password = listed.get_by_label("Password of locked.pdf")
+    # The original of a file that is not read opens too, and its own page says why.
+    expect(listed.get_by_role("link", name="Open the original of locked.pdf")).to_have_attribute("target", "_blank")
+    with page.expect_download() as original:
+        listed.get_by_role("link", name="Download locked.pdf").click()
+    assert Path(original.value.path()).read_bytes() == locked
+    listed.get_by_role("link", name="locked.pdf", exact=True).click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("locked.pdf")
+    expect(listed).to_contain_text("This PDF is locked with a password.")
+    page.get_by_role("link", name="All files").click()
     password.fill("not it")
     listed.get_by_role("button", name="Open").click()
     expect(page.get_by_role("alert").filter(has_text="That password does not open this file.")).to_be_visible()
     password.fill("s3same open")
     listed.get_by_role("button", name="Open").click()
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    # The page of a file says what was read from it: whose it is, its days, its balances and its rows. An entry of the
+    # journal leads there.
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Journal").click()
+    page.get_by_role("listitem", name="PAYNOW TO HUI LING").get_by_role("link", name=name).click()
+    expect(page.get_by_role("heading", level=1)).to_have_text(name)
+    expect(nav.get_by_role("link", name="Files")).to_have_attribute("aria-current", "page")
+    found = page.get_by_role("region").filter(has=page.get_by_role("list", name="Rows"))
+    expect(found).to_contain_text("Jan 1, 2026 – Feb 1, 2026")
+    expect(found).to_contain_text("Opening balanceSGD 900.00 on Jan 1, 2026")
+    expect(found).to_contain_text("Closing balanceSGD 717.00 on Feb 1, 2026")
+    expect(found).to_contain_text("The rows reach the printed closing balance in SGD.")
+    rows = found.get_by_role("list", name="Rows").get_by_role("listitem")
+    expect(rows).to_have_count(3)
+    expect(rows.last).to_contain_text("Out SGD 120.00")
+    wide = page.viewport_size
+    page.set_viewport_size(PHONE)
+    assert_no_sideways_scroll(page)
+    page.set_viewport_size(wide)
+    nav.get_by_role("link", name="Files").click()
 
     # A person says which account a file is of and reads it again with that.
     listed.get_by_role("listitem").filter(has_text=name).get_by_text("Read with a hint").click()

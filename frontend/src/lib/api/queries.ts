@@ -23,6 +23,8 @@ import {
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
+export type FileHeader = components["schemas"]["FileHeaderOut"];
+export type SourceRow = components["schemas"]["SourceRowOut"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
@@ -78,6 +80,31 @@ export function useFiles() {
     queryKey: ["files"],
     queryFn: async () => (await get("/files", { limit: 500 })).items,
     refetchInterval: (query) => (query.state.data?.some(inProgress) ? 2000 : false),
+  });
+}
+
+export function useFile(id: string) {
+  return useQuery({
+    queryKey: ["files", id],
+    queryFn: () => get(`/files/${id}` as "/files/{file_id}"),
+    refetchInterval: (query) => (query.state.data && inProgress(query.state.data) ? 2000 : false),
+  });
+}
+
+/** What was read from a file: its accounts and its rows. Asked anew when the file moves on. */
+export function useFileReading(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["reports", "reading", file?.id, file?.stage_at, file?.booked],
+    queryFn: async () => {
+      const of = { file_id: file!.id };
+      const [headers, rows] = await Promise.all([
+        get("/file-headers", of),
+        get("/source-rows", { ...of, limit: "5000" }),
+      ]);
+      return { headers: headers.items, rows: rows.items };
+    },
+    enabled: file !== undefined,
+    placeholderData: keepPreviousData,
   });
 }
 

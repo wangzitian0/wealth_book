@@ -15,14 +15,14 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`) |
 | `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
-| `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
-| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, whether its rows add up to them, and the holdings it lists |
+| `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file |
+| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists and its account of the books; with `file_id`, those of one file |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of |
 | `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type) and `parent_id` |
 | `PATCH /accounts/{id}` | rename any account, say what kind it is, or put it under another; `null` takes back what was said |
 | `PUT /accounts/{id}/opening-balance` | what the account held, or what was owed on it, at the start of `day` (`amount`); it is a typed entry, and replaces the one typed before |
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
-| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, and `typed=true` lists only those; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first |
+| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, and `typed=true` lists only those; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first |
 | `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422` |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |

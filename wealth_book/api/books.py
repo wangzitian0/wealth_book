@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from wealth_book import book, ledger, pricing
+from wealth_book import book, extraction, ledger, pricing
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -53,6 +53,11 @@ class LineOut(BaseModel):
     category: str | None
 
 
+class FileRef(BaseModel):
+    id: UUID
+    name: str
+
+
 class EntryOut(BaseModel):
     id: UUID
     day: date
@@ -64,6 +69,7 @@ class EntryOut(BaseModel):
     gap_to: date | None
     typed: bool  # True: a person typed it
     void_reason: str | None
+    files: list[FileRef]  # those that the entry is from; a typed one, those of the rows that it stands for
 
 
 class EntryList(BaseModel):
@@ -241,7 +247,19 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     }
 
 
-def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
+async def _files_of(user_id: UUID, entries: list[ledger.Entry]) -> dict[UUID, list[FileRef]]:
+    """The files that each entry is from: that of its source, and each other one that lists the same movement."""
+    listed = await book.rows_of_events(user_id, [entry.id for entry in entries])
+    of_entry = {entry.id: [entry.source_id, *listed.get(entry.id, [])] for entry in entries}
+    sources = await extraction.sources(user_id, {one for of in of_entry.values() for one in of})
+    found = {}
+    for entry_id, ids in of_entry.items():
+        files = {sources[one].file_id: sources[one].file_name for one in ids if one in sources}
+        found[entry_id] = [FileRef(id=key, name=name) for key, name in files.items()]
+    return found
+
+
+def _entry_out(entry: ledger.Entry, files: list[FileRef], void_reason: str | None = None) -> EntryOut:
     return EntryOut(
         id=entry.id,
         day=entry.day,
@@ -264,6 +282,7 @@ def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
         gap_to=entry.gap_to,
         typed=entry.typed,
         void_reason=void_reason,
+        files=files,
     )
 
 
@@ -298,9 +317,11 @@ async def journal_entries(
 ):
     """The entries of the books, or the voided ones that a person typed."""
     if status == "void":
-        return {"items": [_entry_out(*of) for of in (await book.voided(user_id))[offset : offset + limit]]}
+        voided = (await book.voided(user_id))[offset : offset + limit]
+        return {"items": [_entry_out(entry, [], reason) for entry, reason in voided]}
     found = await ledger.entries(user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed)
-    return {"items": [_entry_out(entry) for entry in found]}
+    files = await _files_of(user_id, found)
+    return {"items": [_entry_out(entry, files[entry.id]) for entry in found]}
 
 
 @router.post("/journal-entries", response_model=Created, status_code=201)

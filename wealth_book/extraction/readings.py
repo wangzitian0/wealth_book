@@ -165,6 +165,10 @@ class FileHeader:
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
     receipt: bool = False
+    # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
+    # that of its list of holdings. None where it says no day at all.
+    start: date | None = None
+    end: date | None = None
 
 
 async def accounts_in(content: bytes, content_type: str, note: str | None = None) -> tuple[list[Account], str, str]:
@@ -278,8 +282,9 @@ def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
     )
 
 
-async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowState]:
-    """The source rows of a user: file by file in the order of upload, and line by line."""
+async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID | None = None) -> list[RowState]:
+    """The source rows of a user: file by file in the order of upload, and line by line. All of them, or those of one
+    file."""
     query = (
         select(SourceRow, Reading.file_id, File.said_currency)
         .join(Reading, Reading.id == SourceRow.reading_id)
@@ -289,8 +294,10 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowStat
         .limit(limit)
         .offset(offset)
     )
+    if file_id is not None:
+        query = query.where(Reading.file_id == file_id)
     async with session() as db:
-        return [_row(row, file_id, said) for row, file_id, said in await db.execute(query)]
+        return [_row(row, of, said) for row, of, said in await db.execute(query)]
 
 
 async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
@@ -331,18 +338,31 @@ def _checks(rows: list, balances: list[BalanceState]) -> list[Check]:
     return checks
 
 
-async def headers(user_id: UUID) -> list[FileHeader]:
-    """A header for each account of each file that was read, in the order of upload."""
+def _days(
+    balances: list[BalanceState], rows: list, listed: HoldingList | None, uploaded: datetime
+) -> tuple[date | None, date | None]:
+    """The first and the last day that a file shows of one account."""
+    of = {balance.kind: balance.on for balance in balances if balance.on}
+    days = [row.date for row in rows if row.date]
+    if listed is not None and not days and not of:
+        days = [listed.on or uploaded.date()]  # a list that prints no day is taken as of the day of its upload
+    return of.get("opening") or min(days, default=None), of.get("closing") or max(days, default=None)
+
+
+async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHeader]:
+    """A header for each account of each file that was read, in the order of upload. All of them, or those of one
+    file."""
+    query = (
+        select(ReadingAccount, Reading.file_id, File.created_at, File.said_currency, File.said_beside)
+        .join(Reading, Reading.id == ReadingAccount.reading_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.id.in_(_latest_readings(user_id)))
+        .order_by(File.created_at, File.id, ReadingAccount.position)
+    )
+    if file_id is not None:
+        query = query.where(Reading.file_id == file_id)
     async with session() as db:
-        accounts = (
-            await db.execute(
-                select(ReadingAccount, Reading.file_id, File.created_at, File.said_currency, File.said_beside)
-                .join(Reading, Reading.id == ReadingAccount.reading_id)
-                .join(File, File.id == Reading.file_id)
-                .where(Reading.id.in_(_latest_readings(user_id)))
-                .order_by(File.created_at, File.id, ReadingAccount.position)
-            )
-        ).all()
+        accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
         said = {account.id: currency for account, _, _, currency, _ in accounts}
         for balance in await db.scalars(
@@ -355,7 +375,7 @@ async def headers(user_id: UUID) -> list[FileHeader]:
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
-            select(SourceRow.account_id, currency, SourceRow.direction, SourceRow.amount)
+            select(SourceRow.account_id, currency, SourceRow.direction, SourceRow.amount, SourceRow.date)
             .join(Reading, Reading.id == SourceRow.reading_id)
             .join(File, File.id == Reading.file_id)
             .where(SourceRow.account_id.in_(balances))
@@ -369,19 +389,25 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             holdings[of.account_id].append(
                 Holding(of.position, of.symbol, of.name, of.units, of.price, of.value, of.cost, currency)
             )
-    return [
-        FileHeader(
-            file_id=file_id,
-            account_id=account.id,
-            account=account.number,
-            institution=account.institution,
-            card=account.card,
-            balances=balances[account.id],
-            checks=_checks(rows[account.id], balances[account.id]),
-            listed=HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None,
-            uploaded_at=uploaded_at,
-            beside=beside,
-            receipt=account.receipt,
+    found = []
+    for account, of, uploaded_at, _, beside in accounts:
+        listed = HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None
+        start, end = _days(balances[account.id], rows[account.id], listed, uploaded_at)
+        found.append(
+            FileHeader(
+                file_id=of,
+                account_id=account.id,
+                account=account.number,
+                institution=account.institution,
+                card=account.card,
+                balances=balances[account.id],
+                checks=_checks(rows[account.id], balances[account.id]),
+                listed=listed,
+                uploaded_at=uploaded_at,
+                beside=beside,
+                receipt=account.receipt,
+                start=start,
+                end=end,
+            )
         )
-        for account, file_id, uploaded_at, _, beside in accounts
-    ]
+    return found

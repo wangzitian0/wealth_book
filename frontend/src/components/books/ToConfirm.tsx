@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useId, useState } from "react";
 
 import type { Category, Point, Word } from "@/lib/api/queries";
@@ -172,7 +173,15 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
             className="space-y-1 px-4 py-3 text-sm"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 break-words font-medium">{point.name}</p>
+              <p className="min-w-0 break-words font-medium">
+                {point.file_id ? (
+                  <Link href={`/files/${point.file_id}`} className="hover:underline">
+                    {point.name}
+                  </Link>
+                ) : (
+                  point.name
+                )}
+              </p>
               {point.amount && point.currency && (
                 <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
               )}
