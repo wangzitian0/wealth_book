@@ -1,8 +1,9 @@
 # book
 
 Which own account a file is of, which rows are one event, which two events are one transfer, what each payer is, and
-the entry of each event. It all follows from all rows of all files, and is worked out again after each file that is
-read, each new exchange rate and each word of a person. So the order of upload does not matter. The rates that the
+the entry of each event. It all follows from all rows of all files and from what a person typed, and is worked out
+again after each file that is read, each new exchange rate, each word of a person and each entry that they type or
+void. So the order of upload does not matter. The rates that the
 rows lack are asked for first (`pricing`), and again before a report: a rate that arrives then books them anew.
 
 ## Own accounts
@@ -57,6 +58,35 @@ direction, amount, currency, payer), so it holds when the file is read or upload
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
 long as a word names it, is of the type of the category, and takes what its word is about.
 
+## What a person types
+
+An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
+debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
+exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
+is not voided.
+
+A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
+line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
+stands for one row, the closest first. Without the entry the row is booked again. An opening balance is no movement
+and stands for none.
+
+An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
+Typing one again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
+already: the books make up the difference, so both are as said.
+
+Money that was typed and that no file lists moved all the same: it is counted when the books check the balances that a
+file prints, so what a person typed can explain a difference. A few cents are written off with an entry of the account against a
+spending or an income, on the day that the list of what is open shows for the difference. An account that a person typed on stays, also when no file
+gives rise to it now.
+
+## Accounts that a person makes or changes
+
+Files and categories give rise to accounts; a person can make one too, of any type, and it is there with nothing on it.
+Of every account, a person can change the name, say what kind it is (a bank account, investments, a card or a loan) and
+put it under another one, never under itself. What they said is kept apart from the files and holds when the books are
+worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
+that a person made, with nothing on it, is deleted; what was part of it moves to where it was.
+
 ## What the files do not say
 
 Where a person said which account a file is of, that holds over its number and its balances, as long as the file that
@@ -82,8 +112,10 @@ nobody has judged is not listed while a file of the user is still on its way int
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
-`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `Point`. The steps
+Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
+`typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
+`type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
+`set_opening_balance`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
+`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

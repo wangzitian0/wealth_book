@@ -32,6 +32,9 @@ class AccountOut(BaseModel):
     name: str
     currency: str
     confirmed: bool
+    category: str | None
+    parent_id: UUID | None  # the account that this one is part of
+    made: bool  # True: a person made it, and can delete it while nothing is on it
     file_ids: list[UUID]
     balances: list[BalanceOut]
 
@@ -59,6 +62,8 @@ class EntryOut(BaseModel):
     lines: list[LineOut]
     gap_from: date | None
     gap_to: date | None
+    typed: bool  # True: a person typed it
+    void_reason: str | None
 
 
 class EntryList(BaseModel):
@@ -73,6 +78,7 @@ class ResolutionOut(BaseModel):
     event_id: UUID
     other_event_id: UUID | None
     reason: str
+    typed_id: UUID | None  # the entry that a person typed and that stands for this row
 
 
 class ResolutionList(BaseModel):
@@ -81,6 +87,26 @@ class ResolutionList(BaseModel):
 
 # The database holds no zero byte in a text.
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$")]
+
+
+# What a person can say an account is.
+Kind = Literal[ledger.Nature.BANK, ledger.Nature.INVESTMENT, ledger.Nature.CARD, ledger.Nature.LOAN]
+
+
+class NewAccount(BaseModel):
+    name: AccountName
+    type: ledger.AccountType
+    currency: Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+    kind: Kind | None = None
+    parent_id: UUID | None = None
+
+
+class AccountChanges(BaseModel):
+    """What is left out stays. None takes back what the person said."""
+
+    name: AccountName | None = None
+    kind: Kind | None = None
+    parent_id: UUID | None = None
 
 
 class MovementOut(BaseModel):
@@ -118,6 +144,37 @@ class PointOut(BaseModel):
 
 class PointList(BaseModel):
     items: list[PointOut]
+
+
+Memo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
+Amount = Annotated[Decimal, Field(gt=0, max_digits=19, decimal_places=4)]
+RateOfOne = Annotated[Decimal, Field(gt=0, max_digits=19, decimal_places=6)]  # of one unit in the base currency
+
+
+class TypedLine(BaseModel):
+    account_id: UUID
+    direction: ledger.Direction
+    amount: Amount
+    rate: RateOfOne | None = None  # of the account's currency; left out, it is looked up
+
+
+class TypedEntry(BaseModel):
+    day: date
+    memo: Memo
+    lines: list[TypedLine] = Field(min_length=2, max_length=100)
+
+
+class OpeningBalance(BaseModel):
+    day: date
+    amount: Amount  # what the account held, or what was owed on it, at the start of that day
+
+
+class Created(BaseModel):
+    id: UUID
+
+
+class Voiding(BaseModel):
+    reason: Memo
 
 
 class CategoryOut(BaseModel):
@@ -160,6 +217,7 @@ class Price(BaseModel):
 @router.get("/accounts", response_model=AccountList)
 async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
+    made = await book.made_accounts(user_id)
     balances: dict[UUID, list] = {}
     for balance in await ledger.balances(user_id, as_of=as_of):
         balances.setdefault(balance.account_id, []).append(BalanceOut.model_validate(balance))
@@ -172,6 +230,9 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 name=account.name,
                 currency=account.currency,
                 confirmed=account.confirmed,
+                category=account.category,
+                parent_id=account.parent_id,
+                made=account.id in made,
                 file_ids=files.get(account.id, []),
                 balances=balances.get(account.id, []),
             )
@@ -180,38 +241,77 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     }
 
 
+def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        day=entry.day,
+        memo=entry.memo,
+        source_id=entry.source_id,
+        base_currency=entry.base_currency,
+        lines=[
+            LineOut(
+                account_id=line.account_id,
+                direction=line.direction,
+                amount=line.amount,
+                currency=line.currency,
+                rate=line.rate,
+                base_amount=ledger.base_amount(line, entry.base_currency),
+                category=line.category,
+            )
+            for line in entry.lines
+        ],
+        gap_from=entry.gap_from,
+        gap_to=entry.gap_to,
+        typed=entry.typed,
+        void_reason=void_reason,
+    )
+
+
+@router.post("/accounts", response_model=Created, status_code=201)
+async def create_account(body: NewAccount, user_id: CurrentUser):
+    return {"id": await book.create_account(user_id, body.name, body.type, body.currency, body.kind, body.parent_id)}
+
+
+@router.put("/accounts/{account_id}/opening-balance", response_model=Created)
+async def set_opening_balance(account_id: UUID, body: OpeningBalance, user_id: CurrentUser):
+    return {"id": await book.set_opening_balance(user_id, account_id, body.day, body.amount)}
+
+
+@router.patch("/accounts/{account_id}", status_code=204)
+async def change_account(account_id: UUID, body: AccountChanges, user_id: CurrentUser) -> None:
+    await book.change_account(user_id, account_id, {name: getattr(body, name) for name in body.model_fields_set})
+
+
+@router.delete("/accounts/{account_id}", status_code=204)
+async def delete_account(account_id: UUID, user_id: CurrentUser) -> None:
+    await book.delete_account(user_id, account_id)
+
+
 @router.get("/journal-entries", response_model=EntryList)
 async def journal_entries(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
+    status: Literal["posted", "void"] = "posted",
+    newest_first: bool = False,
+    typed: bool | None = None,
 ):
-    return {
-        "items": [
-            EntryOut(
-                id=entry.id,
-                day=entry.day,
-                memo=entry.memo,
-                source_id=entry.source_id,
-                base_currency=entry.base_currency,
-                lines=[
-                    LineOut(
-                        account_id=line.account_id,
-                        direction=line.direction,
-                        amount=line.amount,
-                        currency=line.currency,
-                        rate=line.rate,
-                        base_amount=ledger.base_amount(line, entry.base_currency),
-                        category=line.category,
-                    )
-                    for line in entry.lines
-                ],
-                gap_from=entry.gap_from,
-                gap_to=entry.gap_to,
-            )
-            for entry in await ledger.entries(user_id, limit=limit, offset=offset)
-        ]
-    }
+    """The entries of the books, or the voided ones that a person typed."""
+    if status == "void":
+        return {"items": [_entry_out(*of) for of in (await book.voided(user_id))[offset : offset + limit]]}
+    found = await ledger.entries(user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed)
+    return {"items": [_entry_out(entry) for entry in found]}
+
+
+@router.post("/journal-entries", response_model=Created, status_code=201)
+async def type_entry(body: TypedEntry, user_id: CurrentUser):
+    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
+    return {"id": await book.type_entry(user_id, body.day, body.memo, lines)}
+
+
+@router.post("/journal-entries/{entry_id}/void", status_code=204)
+async def void_entry(entry_id: UUID, body: Voiding, user_id: CurrentUser) -> None:
+    await book.void_entry(user_id, entry_id, body.reason)
 
 
 @router.get("/resolutions", response_model=ResolutionList)

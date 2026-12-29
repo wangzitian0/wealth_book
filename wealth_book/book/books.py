@@ -12,12 +12,23 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, ledger, pricing
-from wealth_book.book import payers
+from wealth_book.book import payers, typed
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side
-from wealth_book.book.resolution import NAMESPACE, Event, Row, Word, events_of, judge, pair_transfers, payer
-from wealth_book.ledger import AccountType, Nature
+from wealth_book.book.resolution import (
+    NAMESPACE,
+    Event,
+    Row,
+    TypedMove,
+    Word,
+    events_of,
+    judge,
+    pair_transfers,
+    payer,
+    stood_for,
+)
+from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
 from wealth_book.platform.errors import Invalid, NotFound
@@ -33,6 +44,7 @@ class ResolutionRow(OwnedMixin, Base):
     event_id: Mapped[UUID]
     other_event_id: Mapped[UUID | None]  # the other side of a transfer, on another own account
     reason: Mapped[str]
+    typed_id: Mapped[UUID | None]  # the entry that a person typed and that stands for this event
 
 
 class FileAccountRow(IdMixin, OwnedMixin, Base):
@@ -76,6 +88,7 @@ class Resolution:
     event_id: UUID
     other_event_id: UUID | None
     reason: str
+    typed_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -260,7 +273,7 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
     Side.IN_TRANSIT: ("Money in transit", AccountType.ASSET, Nature.IN_TRANSIT, True),
     Side.OUTSIDE: ("Own accounts outside these books", AccountType.ASSET, Nature.OUTSIDE, True),
     Side.CARD_BILL: ("Expense - Card Bills", AccountType.EXPENSE, None, True),
-    Side.OPENING: ("Opening balances", AccountType.EQUITY, None, True),
+    Side.OPENING: ("Opening balances", AccountType.EQUITY, Nature.OPENING, True),
     Side.UNEXPLAINED: ("Unexplained, no file covers these days", AccountType.EQUITY, None, False),
     Side.ON_STATEMENT: ("Unexplained on statements", AccountType.EXPENSE, None, False),
     Side.CONFIRM_INCOME: ("Income - To Confirm", AccountType.INCOME, None, False),
@@ -282,7 +295,8 @@ def _other_account(user_id: UUID, base: str, of: Side | Category | Named, curren
     else:
         category = CATEGORIES[of]
         key, name, kind, nature, confirmed = of.value, category.account, category.type, category.nature, True
-    return ledger.Account(_ledger_id(user_id, f"{key}:{currency}"), kind, nature, name, currency, confirmed)
+    account_id = _ledger_id(user_id, f"{key}:{currency}")
+    return ledger.Account(account_id, kind, nature, name, currency, confirmed, _category(of))
 
 
 def _category(of: UUID | Side | Category | Named) -> str | None:
@@ -293,10 +307,87 @@ def _category(of: UUID | Side | Category | Named) -> str | None:
     return Category.TO_CONFIRM.value if of in (Side.CONFIRM_INCOME, Side.CONFIRM_EXPENSE) else None
 
 
+def opening_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """The other side of an opening balance."""
+    return _other_account(user_id, base, Side.OPENING, currency)
+
+
+def locate(
+    known: Sequence[typed.Known], own: Mapping[UUID, ledger.Account], files: Mapping[tuple[UUID, str], Sequence[UUID]]
+) -> dict[UUID, UUID]:
+    """Where each account that a person spoke of is now. A later file can give the account of a file another id: then
+    it is the account of the file that was known of it, the one of the same name where that file is of several."""
+    found = {}
+    for of in known:
+        candidates = [] if of.account_id in own else list(dict.fromkeys(files.get((of.file_id, of.currency), ())))
+        named = [key for key in candidates if own[key].name == of.known_as] or candidates
+        found[of.account_id] = named[0] if len(named) == 1 else of.account_id
+    return found
+
+
+def _spoken_of(of: typed.Known, account_id: UUID) -> ledger.Account:
+    """An account that a person spoke of and that no file gives rise to now."""
+    nature = None if of.nature is None else Nature(of.nature)
+    return ledger.Account(account_id, of.type, nature, of.known_as, of.currency, True, of.category)
+
+
+def _as_said(
+    accounts: dict[UUID, ledger.Account], known: Sequence[typed.Known], now: Mapping[UUID, UUID]
+) -> list[ledger.Account]:
+    """The accounts with what a person said of them: their name, what they are and what they are part of."""
+    for of in known:
+        account = accounts.get(now[of.account_id])
+        if account:
+            parent = None if of.parent_id is None else now.get(of.parent_id, of.parent_id)
+            accounts[account.id] = replace(
+                account,
+                name=of.name or account.name,
+                nature=Nature(of.kind) if of.kind else account.nature,
+                parent_id=parent if parent in accounts else None,
+            )
+    return list(accounts.values())
+
+
+def typed_entry(
+    user_id: UUID,
+    base: str,
+    of: typed.Hand,
+    rates: Mapping[str, Mapping[date, Decimal]],
+    accounts: dict[UUID, ledger.Account],
+    now: Mapping[UUID, UUID],
+) -> ledger.Entry:
+    """The entry of the books of what a person typed. `accounts` takes the account of an exchange difference."""
+
+    def rate(line: typed.HandLine) -> Decimal | None:
+        if line.currency == base:
+            return None
+        if line.rate is not None and of.base_currency == base:  # a typed rate is to the base currency of then
+            return line.rate
+        return pricing.rate_of(rates.get(line.currency), of.day)
+
+    lines = []
+    for line in of.lines:
+        account_id = now.get(line.account_id, line.account_id)
+        category = accounts[account_id].category if account_id in accounts else None
+        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category))
+    entry = ledger.Entry(of.id, of.day, of.memo, of.id, base, tuple(lines), typed=True)
+    # It balanced when it was typed. What other rates no longer let balance is an exchange difference.
+    for unit, difference in ledger.differences(entry).items():
+        if difference:
+            side = Side.FX_GAIN if difference > 0 else Side.FX_LOSS
+            account = _other_account(user_id, base, side, unit)
+            accounts[account.id] = account
+            direction = Direction.CREDIT if difference > 0 else Direction.DEBIT
+            exchange = ledger.Line(account.id, direction, abs(difference), unit)
+            entry = replace(entry, lines=(*entry.lines, exchange))
+    return entry
+
+
 def _derived(
-    user_id: UUID, base: str, own: dict[UUID, ledger.Account], entries: Sequence[Entry]
-) -> tuple[list[ledger.Account], list[ledger.Entry]]:
-    accounts = dict(own)
+    user_id: UUID, base: str, accounts: dict[UUID, ledger.Account], entries: Sequence[Entry]
+) -> list[ledger.Entry]:
+    """The entries as the ledger takes them. `accounts` holds the own ones and takes the others that entries use."""
+    own = dict(accounts)
 
     def line(of: Line) -> ledger.Line:
         if isinstance(of.of, UUID):
@@ -306,7 +397,7 @@ def _derived(
             accounts[account.id] = account
         return ledger.Line(account.id, of.direction, of.amount, of.currency, of.rate, _category(of.of))
 
-    derived = [
+    return [
         ledger.Entry(
             entry.id,
             entry.on,
@@ -318,7 +409,6 @@ def _derived(
         )
         for entry in entries
     ]
-    return list(accounts.values()), derived
 
 
 def _reason(event: Event) -> str:
@@ -358,6 +448,7 @@ class Books:
     events: list[Event]
     accounts: list[ledger.Account]
     entries: list[ledger.Entry]
+    stood_for: dict[UUID, UUID]  # the events that a typed entry stands for
 
 
 def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
@@ -380,8 +471,10 @@ def books_of(
     words: Mapping[tuple[str, bool], Word],
     said: Mapping[UUID, Word],
     rates: Mapping[str, Mapping[date, Decimal]],
+    by_hand: typed.Typed = typed.Typed(),
 ) -> Books:
-    """The books that follow from all rows, what the payers are and what a person said of single rows."""
+    """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
+    typed."""
     own = {_ledger_id(user_id, account.key): account for account in own_accounts(read.listings)}
     of_listing = {
         (listing.reading_account_id, listing.currency): key
@@ -406,6 +499,18 @@ def books_of(
         if all(of.holds and not of.rows and not of.printed for of in account.listings):
             nature = Nature.INVESTMENT  # no file shows money on it
         of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
+    files: defaultdict[tuple[UUID, str], list[UUID]] = defaultdict(list)
+    for key, account in own.items():
+        for listing in account.listings:
+            files[(listing.file_id, listing.currency)].append(key)
+    now = locate(by_hand.known, of_ledger, files)
+    moves = []
+    for of in by_hand.entries:
+        on = {now.get(line.account_id, line.account_id) for line in of.lines}
+        for line in of.lines:
+            opening = opening_account(user_id, base, line.currency).id in on
+            money_in = line.direction is Direction.DEBIT
+            moves.append(TypedMove(of.id, of.day, now[line.account_id], money_in, line.amount, line.currency, opening))
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.
@@ -418,9 +523,21 @@ def books_of(
         if of_ledger[key].nature == Nature.INVESTMENT and bank_of(account.institution) not in with_money | {""}
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
-    pair_transfers(events, book.value)
+    # An opening balance is what was there, not money that moved: no row of a file is it.
+    typed_rows = stood_for(events, [of for of in moves if not of.opening])
+    stands = {event.id: move.entry_id for event, move in typed_rows}
+    used = {id(move) for _, move in typed_rows}
+    apart = [move for move in moves if id(move) not in used]
+    pair_transfers([event for event in events if event.id not in stands], book.value)
     printed = {key: account.listings for key, account in own.items()}
-    return Books(own, events, *_derived(user_id, base, of_ledger, book.entries(events, printed)))
+    accounts = dict(of_ledger)
+    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart))
+    for of in by_hand.known:
+        # One that a person made or typed on stays, also when no file gives rise to it.
+        if of.made or of.account_id in by_hand.used:
+            accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
+    entries += [typed_entry(user_id, base, of, rates, accounts, now) for of in by_hand.entries]
+    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands)
 
 
 def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
@@ -462,6 +579,9 @@ async def _fetch_rates(user_id: UUID, *on: date) -> bool:
     async with session() as db:
         for price in await pricing.stated_prices(db, user_id):
             days[price.currency].add(price.day)
+        for of in await typed.hands(db, user_id):
+            for line in of.lines:
+                days[line.currency].add(of.day)
     for header in await extraction.headers(user_id):
         for balance in header.balances:
             if balance.on:
@@ -495,7 +615,8 @@ async def rebuild(user_id: UUID) -> None:
         rates = await pricing.stored_rates(db, user_id, base)
         read = await _read(user_id, base)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
-        books = books_of(user_id, base, read, _payer_words(judged), _row_words(judged, read.rows), rates)
+        words, said = _payer_words(judged), _row_words(judged, read.rows)
+        books = books_of(user_id, base, read, words, said, rates, await typed.load(db, user_id))
 
         await ledger.replace(db, user_id, books.accounts, books.entries)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
@@ -511,6 +632,7 @@ async def rebuild(user_id: UUID) -> None:
                         "event_id": event.id,
                         "other_event_id": event.other.id if event.other else None,
                         "reason": _reason(event),
+                        "typed_id": books.stood_for.get(event.id),
                     }
                     for event in books.events
                     for row in event.rows
@@ -640,20 +762,20 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
     query = select(ResolutionRow).where(ResolutionRow.user_id == user_id)
     async with session() as db:
         return [
-            Resolution(of.row_id, of.account_id, of.event_id, of.other_event_id, of.reason)
+            Resolution(of.row_id, of.account_id, of.event_id, of.other_event_id, of.reason, of.typed_id)
             for of in await db.scalars(query.order_by(ResolutionRow.row_id).limit(limit).offset(offset))
         ]
 
 
-async def rows_of_events(user_id: UUID, event_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
-    """The source rows of each of these events: two files that both list a movement each have a row of it."""
-    query = select(ResolutionRow.event_id, ResolutionRow.row_id).where(
-        ResolutionRow.user_id == user_id, ResolutionRow.event_id.in_(event_ids)
-    )
+async def rows_of_events(user_id: UUID, entry_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+    """The source rows of the movement of each of these entries: two files that both list it each have a row of it,
+    and a typed entry has the rows that it stands for."""
+    entry = func.coalesce(ResolutionRow.typed_id, ResolutionRow.event_id)
+    query = select(entry, ResolutionRow.row_id).where(ResolutionRow.user_id == user_id, entry.in_(entry_ids))
     found: defaultdict[UUID, list[UUID]] = defaultdict(list)
     async with session() as db:
-        for event_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
-            found[event_id].append(row_id)
+        for entry_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
+            found[entry_id].append(row_id)
     return found
 
 

@@ -13,6 +13,8 @@ export interface Row {
   toConfirm?: boolean;
   /** Set on a line of the books: the row opens what it is made of. */
   onOpen?: () => void;
+  /** How many accounts its account is part of. */
+  depth?: number;
 }
 
 interface Props {
@@ -32,7 +34,7 @@ export function Section({ title, currency, rows, total }: Props) {
         {rows.map((row) => {
           const content = (
             <>
-              <span className="min-w-0 break-words">
+              <span className="min-w-0 break-words" style={{ paddingLeft: `${(row.depth ?? 0) * 1.25}rem` }}>
                 {row.label}
                 {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
               </span>

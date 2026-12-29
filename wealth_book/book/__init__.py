@@ -1,4 +1,5 @@
-"""Which own account a file is of, which rows are one event, which events are a transfer, and what each payer is."""
+"""Which own account a file is of, which rows are one event, which events are a transfer, what each payer is, and
+what a person typed."""
 
 from wealth_book.book.books import (
     Answer,
@@ -17,6 +18,17 @@ from wealth_book.book.books import (
     rows_of_events,
     say,
 )
+from wealth_book.book.by_hand import (
+    NewLine,
+    change_account,
+    create_account,
+    delete_account,
+    made_accounts,
+    set_opening_balance,
+    type_entry,
+    void_entry,
+    voided,
+)
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
@@ -25,12 +37,17 @@ __all__ = [
     "Answer",
     "Category",
     "Holder",
+    "NewLine",
     "Point",
     "Resolution",
     "booked_files",
+    "change_account",
+    "create_account",
+    "delete_account",
     "file_was_read",
     "files_of_accounts",
     "holders",
+    "made_accounts",
     "named_accounts",
     "not_booked",
     "payer_list",
@@ -40,5 +57,9 @@ __all__ = [
     "resolutions",
     "rows_of_events",
     "say",
+    "set_opening_balance",
     "to_confirm",
+    "type_entry",
+    "void_entry",
+    "voided",
 ]

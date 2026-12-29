@@ -64,9 +64,12 @@ def valuation(books: Books, day: date) -> Valuation:
         rated = _rated(books, currency, day)
         if not rated:
             missing.add(currency)
+        account_id = holder.account_ids.get(currency, next(iter(holder.account_ids.values())))
+        account = books.accounts.get(account_id)
         lines.append(
             {
-                "account_id": holder.account_ids.get(currency, next(iter(holder.account_ids.values()))),
+                "account_id": account_id,
+                "parent_id": None if account is None else account.parent_id,
                 "name": f"{holder.name} holdings",
                 "type": AccountType.ASSET,
                 "nature": Nature.INVESTMENT,

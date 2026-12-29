@@ -22,7 +22,8 @@ _HKFRS = "personal_hkfrs_like"
 
 
 def _activity(account: ledger.Account, category: str | None, standard: str | None) -> str:
-    if account.nature in (Nature.CARD, Nature.LOAN, Nature.OUTSIDE):
+    # Equity is on a line of its own only where a person typed it: what an owner put in or took out.
+    if account.nature in (Nature.CARD, Nature.LOAN, Nature.OUTSIDE) or account.type is AccountType.EQUITY:
         return "Financing"
     if account.nature is Nature.INVESTMENT or category == "INVESTMENT_INCOME":
         return "Investing"
@@ -83,7 +84,9 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         if entry.day < start or not others:
             continue
         kinds = {books.accounts[each.account_id].type for each in others}
-        if AccountType.EQUITY in kinds:  # a balance that a file states, with cash as its one other side
+        opening = any(books.accounts[each.account_id].nature is Nature.OPENING for each in others)
+        # A balance that a file or a person states, or that a file does not explain: its one other side is cash.
+        if opening or AccountType.EQUITY in kinds and not entry.typed:
             if entry.day == start and all(first_day[each.account_id] == start for each in cash):
                 opened += value
                 for each in cash:

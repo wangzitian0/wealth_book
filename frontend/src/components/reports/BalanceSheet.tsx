@@ -1,5 +1,6 @@
 import type { BalanceSheet as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
+import { nested } from "@/lib/nested";
 
 import { balanceLine, causes, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
@@ -7,9 +8,11 @@ import { accountRow, Section, Warnings } from "./Section";
 /** Without `onOpen`, as in a frozen package, a line opens nothing. */
 export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
+  // An account that is part of another one stands under it.
   const rows = (lines: Report["assets"]) =>
-    lines.map((line) => ({
+    nested(lines, (line) => line.account_id, (line) => line.parent_id).map(([line, depth]) => ({
       ...accountRow(line, currency, fx_warnings),
+      depth,
       onOpen: onOpen && (() => onOpen(balanceLine(line, report.as_of_date))),
     }));
   return (

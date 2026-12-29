@@ -5,7 +5,19 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
 
-import { get, patch, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
+import {
+  changeAccount,
+  get,
+  patch,
+  post,
+  put,
+  readFileAgain,
+  removeAccount,
+  removeFile,
+  type Said,
+  unlockFile,
+  upload,
+} from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -21,6 +33,11 @@ export type Package = components["schemas"]["Package"];
 export type PackageSummary = components["schemas"]["PackageSummary"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
+export type Account = components["schemas"]["AccountOut"];
+export type JournalEntry = components["schemas"]["EntryOut"];
+export type NewEntry = components["schemas"]["TypedEntry"];
+export type NewAccount = components["schemas"]["NewAccount"];
+export type AccountChanges = components["schemas"]["AccountChanges"];
 
 // --- who is signed in
 
@@ -158,6 +175,63 @@ export function useOwnAccounts() {
     queryKey: ["reports", "accounts"],
     queryFn: async () => (await get("/accounts")).items.filter((account) => account.file_ids.length > 0),
   });
+}
+
+// --- the journal, and what a person types into the books. Their keys are under "reports" too.
+
+export function useAccounts() {
+  return useQuery({ queryKey: ["reports", "all-accounts"], queryFn: async () => (await get("/accounts")).items });
+}
+
+export type JournalShown = "all" | "typed" | "void";
+
+/** The newest entries of what is shown, at most `limit` of them. */
+export function useJournal(shown: JournalShown, limit: number) {
+  return useQuery({
+    queryKey: ["reports", "journal", shown, limit],
+    queryFn: async () => {
+      const asked = shown === "void" ? { status: "void" } : { newest_first: true, typed: shown === "typed" || undefined };
+      return (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What a person types changes the books before the answer comes. */
+function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useCreateAccount() {
+  return useBooksChange((account: NewAccount) => post("/accounts", account));
+}
+
+export function useChangeAccount() {
+  return useBooksChange(({ id, changes }: { id: string; changes: AccountChanges }) => changeAccount(id, changes));
+}
+
+export function useDeleteAccount() {
+  return useBooksChange((id: string) => removeAccount(id));
+}
+
+export function useOpeningBalance() {
+  return useBooksChange(({ id, day, amount }: { id: string; day: string; amount: string }) =>
+    put(`/accounts/${id}/opening-balance` as "/accounts/{account_id}/opening-balance", { day, amount }),
+  );
+}
+
+export function useTypeEntry() {
+  return useBooksChange((entry: NewEntry) => post("/journal-entries", entry));
+}
+
+export function useVoidEntry() {
+  return useBooksChange(({ id, reason }: { id: string; reason: string }) =>
+    post(`/journal-entries/${id}/void` as "/journal-entries/{entry_id}/void", { reason }),
+  );
 }
 
 // --- payers and what is open. Their keys are under "reports": what makes a report old makes these lists old.

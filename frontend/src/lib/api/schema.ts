@@ -241,11 +241,47 @@ export interface paths {
         /** Accounts */
         get: operations["accounts_accounts_get"];
         put?: never;
+        /** Create Account */
+        post: operations["create_account_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/opening-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Opening Balance */
+        put: operations["set_opening_balance_accounts__account_id__opening_balance_put"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_accounts__account_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Account */
+        patch: operations["change_account_accounts__account_id__patch"];
         trace?: never;
     };
     "/journal-entries": {
@@ -255,10 +291,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Journal Entries */
+        /**
+         * Journal Entries
+         * @description The entries of the books, or the voided ones that a person typed.
+         */
         get: operations["journal_entries_journal_entries_get"];
         put?: never;
-        post?: never;
+        /** Type Entry */
+        post: operations["type_entry_journal_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void Entry */
+        post: operations["void_entry_journal_entries__entry_id__void_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -630,6 +687,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountChanges
+         * @description What is left out stays. None takes back what the person said.
+         */
+        AccountChanges: {
+            /** Name */
+            name?: string | null;
+            /** Kind */
+            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
         /** AccountList */
         AccountList: {
             /** Items */
@@ -650,6 +719,12 @@ export interface components {
             currency: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Category */
+            category: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Made */
+            made: boolean;
             /** File Ids */
             file_ids: string[];
             /** Balances */
@@ -868,6 +943,14 @@ export interface components {
             /** First Day */
             first_day: string | null;
         };
+        /** Created */
+        Created: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** Credentials */
         Credentials: {
             /** Email */
@@ -894,6 +977,8 @@ export interface components {
         EntryBehind: {
             /** Entry Id */
             entry_id: string | null;
+            /** Typed */
+            typed: boolean;
             /**
              * Day
              * Format: date
@@ -938,6 +1023,10 @@ export interface components {
             gap_from: string | null;
             /** Gap To */
             gap_to: string | null;
+            /** Typed */
+            typed: boolean;
+            /** Void Reason */
+            void_reason: string | null;
         };
         /** FileHeaderList */
         FileHeaderList: {
@@ -1167,6 +1256,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1227,6 +1318,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1367,6 +1460,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1463,10 +1558,32 @@ export interface components {
         };
         /**
          * Nature
-         * @description What an asset or a liability is. The other types have none.
+         * @description What an account is, where its type does not say enough. An asset or a liability can be each but the last.
          * @enum {string}
          */
-        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment" | "opening";
+        /** NewAccount */
+        NewAccount: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["AccountType"];
+            /** Currency */
+            currency: string;
+            /** Kind */
+            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** OpeningBalance */
+        OpeningBalance: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Amount */
+            amount: number | string;
+        };
         /** Overview */
         Overview: {
             balance_sheet: components["schemas"]["BalanceSheet"];
@@ -1669,6 +1786,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Parent Id */
+            parent_id?: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["AccountType"];
@@ -1713,6 +1832,8 @@ export interface components {
             other_event_id: string | null;
             /** Reason */
             reason: string;
+            /** Typed Id */
+            typed_id: string | null;
         };
         /**
          * Said
@@ -1828,6 +1949,31 @@ export interface components {
             /** Net Income */
             net_income: string;
         };
+        /** TypedEntry */
+        TypedEntry: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Lines */
+            lines: components["schemas"]["TypedLine"][];
+        };
+        /** TypedLine */
+        TypedLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            direction: components["schemas"]["Direction"];
+            /** Amount */
+            amount: number | string;
+            /** Rate */
+            rate?: number | string | null;
+        };
         /** UnconvertedCash */
         UnconvertedCash: {
             /** Currency */
@@ -1866,6 +2012,11 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Voiding */
+        Voiding: {
+            /** Reason */
+            reason: string;
         };
         /** Word */
         Word: {
@@ -2404,11 +2555,144 @@ export interface operations {
             };
         };
     };
+    create_account_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccount"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_opening_balance_accounts__account_id__opening_balance_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningBalance"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_account_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_account_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     journal_entries_journal_entries_get: {
         parameters: {
             query?: {
                 limit?: number;
                 offset?: number;
+                status?: "posted" | "void";
+                newest_first?: boolean;
+                typed?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -2424,6 +2708,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EntryList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    type_entry_journal_entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TypedEntry"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_entry_journal_entries__entry_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Voiding"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

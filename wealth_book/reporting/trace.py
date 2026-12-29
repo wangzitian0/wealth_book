@@ -15,8 +15,8 @@ def _holding(position: portfolio.Position) -> str:
 async def behind(user_id: UUID, line: dict) -> list[dict]:
     """The entries of a line, day by day, each with what it adds to the line in the line's own currency.
 
-    An entry of a movement is from its source row, and from each other file that lists the same movement. One of a
-    printed balance is from the file that prints it. A line of holdings has no entries: each of its securities is from
+    An entry of a movement is from its source row, and from each other file that lists the same movement. A typed one
+    is from the rows that it stands for, if any. One of a printed balance is from the file that prints it. A line of holdings has no entries: each of its securities is from
     the file that lists it.
     """
     held: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
@@ -33,6 +33,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     listed_as_held = [
         {
             "entry_id": None,
+            "typed": False,
             "day": position.listed_on,
             "memo": _holding(position),
             "amount": position.value or Decimal(0),
@@ -43,6 +44,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     return listed_as_held + [
         {
             "entry_id": key,
+            "typed": entry.typed,
             "day": entry.day,
             "memo": entry.memo,
             "amount": amount,

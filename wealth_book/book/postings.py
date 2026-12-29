@@ -12,7 +12,7 @@ from uuid import UUID, uuid5
 
 from wealth_book.book.accounts import Listing, names
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
-from wealth_book.book.resolution import EARLIEST, LATEST, NAMESPACE, Event
+from wealth_book.book.resolution import EARLIEST, LATEST, NAMESPACE, Event, TypedMove
 from wealth_book.ledger import Direction
 from wealth_book.money import to_money
 
@@ -80,6 +80,10 @@ _MEMOS = {
 
 def _signed(event: Event) -> Decimal:
     return event.first.amount if event.first.money_in else -event.first.amount
+
+
+def _sum_of(typed: Iterable[TypedMove]) -> Decimal:
+    return sum((of.amount if of.money_in else -of.amount for of in typed), Decimal(0))
 
 
 @dataclass(frozen=True)
@@ -161,13 +165,19 @@ class Book:
                 lines.append(self._line(side, difference < 0, abs(difference), self.base, row.on))
         return Entry(event.id, row.on, row.text, tuple(lines), row.id)
 
-    def _balances(self, account: UUID, listings: Sequence[Listing], events: Sequence[Event]) -> Iterable[Entry]:
-        """The first balance of an own account, and what the rows leave open of each later one."""
+    def _balances(
+        self, account: UUID, listings: Sequence[Listing], events: Sequence[Event], typed: Sequence[TypedMove]
+    ) -> Iterable[Entry]:
+        """The first balance of an own account, and what the rows leave open of each later one. `typed` is what a
+        person typed on it that no file lists: it is money that moved too."""
         printed = [of for of in listings if of.printed]
         # Of two files of the same days the one with more rows is the fuller: it has the last word on the balance.
         first = min(printed, key=lambda of: (of.printed.start, of.printed.end, -len(of.rows), of.printed.opening))
         currency, start = first.currency, first.printed.start
-        opening = first.printed.opening
+        typed = [of for of in typed if of.currency == currency]
+        # What a person typed before the first printed balance is in that balance already, and so is an opening
+        # balance that they typed for the day of it.
+        opening = first.printed.opening - _sum_of(of for of in typed if of.on < start or of.opening and of.on == start)
         checks = [(uuid5(NAMESPACE, f"{account} opening"), Side.OPENING, start, opening, first, None)]
         added, seen, until = opening, set[UUID](), first.printed.end
         for listing in sorted(
@@ -181,10 +191,11 @@ class Book:
                 for event in events
                 if event.first.on < balance.start or any(row.file_id in seen for row in event.rows)
             )
+            reached += _sum_of(of for of in typed if of.on <= balance.end)
             missing = to_money(balance.closing - reached)
             if missing:
                 # The file prints both balances, so what its own rows leave open is money that it did not show right.
-                inside = _left_open(listing, printed, events)
+                inside = _left_open(listing, printed, events, typed)
                 of_this_file = f"{account} {listing.reading_account_id}"
                 if inside:
                     entry_id = uuid5(NAMESPACE, f"{of_this_file} rows")
@@ -204,7 +215,13 @@ class Book:
                 )
                 yield Entry(entry_id, on, _MEMOS[side], lines, of.reading_account_id, gap)
 
-    def entries(self, events: Sequence[Event], accounts: Mapping[UUID, Sequence[Listing]]) -> list[Entry]:
+    def entries(
+        self,
+        events: Sequence[Event],
+        accounts: Mapping[UUID, Sequence[Listing]],
+        stood_for: Mapping[UUID, UUID] = {},  # the events that a typed entry stands for, which makes its own
+        typed: Sequence[TypedMove] = (),  # what a person typed that no file lists
+    ) -> list[Entry]:
         by_account: defaultdict[UUID, list[Event]] = defaultdict(list)
         for event in events:
             by_account[event.first.account_id].append(event)
@@ -213,14 +230,17 @@ class Book:
             for account, listings in accounts.items()
             if any(of.printed for of in listings)
         }
-        entries = [self._entry(event, read_until) for event in events]
+        entries = [self._entry(event, read_until) for event in events if event.id not in stood_for]
         for account, listings in accounts.items():
             if account in read_until:
-                entries += self._balances(account, listings, by_account[account])
+                on_it = [of for of in typed if of.account_id == account]
+                entries += self._balances(account, listings, by_account[account], on_it)
         return entries
 
 
-def _left_open(listing: Listing, printed: Iterable[Listing], events: Iterable[Event]) -> Decimal:
+def _left_open(
+    listing: Listing, printed: Iterable[Listing], events: Iterable[Event], typed: Iterable[TypedMove]
+) -> Decimal:
     """What the rows of these days leave open between the two balances.
 
     Another file of the same account and days, such as a CSV beside its PDF, adds its rows.
@@ -228,4 +248,5 @@ def _left_open(listing: Listing, printed: Iterable[Listing], events: Iterable[Ev
     balance = listing.printed
     of_the_days = {of.file_id for of in printed if (of.printed.start, of.printed.end) == (balance.start, balance.end)}
     moved = sum(_signed(event) for event in events if any(row.file_id in of_the_days for row in event.rows))
+    moved += _sum_of(of for of in typed if balance.start < of.on <= balance.end)
     return to_money(balance.closing - balance.opening - moved)

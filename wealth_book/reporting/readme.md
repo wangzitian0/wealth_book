@@ -6,7 +6,8 @@ They write nothing; only a package keeps what they said.
 
 ## The reports
 
-- **Balance sheet** of a day: a line for each account and currency. Assets and liabilities are taken at the rate of
+- **Balance sheet** of a day: a line for each account and currency. A line names with `parent_id` the account that a
+  person put its account under, which is listed too, also with nothing on it. Assets and liabilities are taken at the rate of
   that day, equity at the rate it was booked with, and net income at the mean rate since the books began.
   `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. An account with holdings has a line
   of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of
@@ -18,7 +19,8 @@ They write nothing; only a package keeps what they said.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
   investing or financing by its other side: cards, loans and own accounts outside these books are financing,
   investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
-  investing and interest paid is financing. A balance that a file states is no movement. `fx_effect` is what the
+  investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
+  no movement; other equity that a person typed against cash is financing. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
@@ -62,7 +64,8 @@ percent of income.
 
 Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
 the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement
-that two files list names both, and a balance that a file prints names that file without a row.
+that two files list names both, and a balance that a file prints names that file without a row. A typed entry is marked
+`typed`, and names the rows and files that it stands for.
 
 ## What is not certain
 

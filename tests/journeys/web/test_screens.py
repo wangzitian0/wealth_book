@@ -6,7 +6,6 @@ The app, the worker and the stand-ins are those of the HTTP journeys. The pages 
 """
 
 import os
-import socket
 import subprocess
 import time
 from decimal import Decimal
@@ -14,7 +13,7 @@ from decimal import Decimal
 import household_books as books
 import httpx
 import pytest
-from conftest import PASSWORD, ROOT
+from conftest import PASSWORD, ROOT, _own_port
 from playwright.sync_api import Page, expect, sync_playwright
 from test_files import PRINTED, locked_statement
 from test_receipts import a_model_of_the_photos, photo, receipt
@@ -34,9 +33,7 @@ def web(start, rates, tmp_path):
     server = ROOT / "frontend" / ".next" / "standalone" / "server.js"
     assert server.exists(), "the pages are not built: `make web-check`"
     api = start(**rates.settings)
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    port = _own_port()
     log = tmp_path / "web.log"
     env = {**os.environ, "API_URL": str(api.base_url), "HOSTNAME": "127.0.0.1", "PORT": str(port)}
     with log.open("wb") as output:

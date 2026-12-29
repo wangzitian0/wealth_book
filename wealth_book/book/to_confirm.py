@@ -75,6 +75,7 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     read = await _read(user_id, base)
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
+        query = query.where(ResolutionRow.typed_id.is_(None))  # what a person typed is no question of its payer
         found = {
             row_id: (event_id, other)
             for row_id, event_id, other in await db.execute(query.where(ResolutionRow.user_id == user_id))
@@ -150,7 +151,9 @@ async def _differences(user_id: UUID) -> list[Point]:
     found = []
     for entry in entries:
         own, other = entry.lines[0], entry.lines[-1]
-        if other.account_id not in {_ledger_id(user_id, f"{side.value}:{other.currency}") for side in _NOT_EXPLAINED}:
+        if entry.typed or other.account_id not in {
+            _ledger_id(user_id, f"{side.value}:{other.currency}") for side in _NOT_EXPLAINED
+        }:
             continue
         found.append(
             Point(

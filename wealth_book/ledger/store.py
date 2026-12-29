@@ -31,7 +31,7 @@ class AccountType(StrEnum):
 
 
 class Nature(StrEnum):
-    """What an asset or a liability is. The other types have none."""
+    """What an account is, where its type does not say enough. An asset or a liability can be each but the last."""
 
     BANK = "bank"
     CARD = "card"
@@ -39,6 +39,7 @@ class Nature(StrEnum):
     OUTSIDE = "outside"  # with own accounts that have no statements here
     LOAN = "loan"
     INVESTMENT = "investment"
+    OPENING = "opening"  # of equity: the other side of a balance that is stated, not of money that moved
 
 
 class Direction(StrEnum):
@@ -57,6 +58,8 @@ class Account:
     name: str
     currency: str
     confirmed: bool  # False: what is on it is to confirm
+    category: str | None = None  # of the categories that the account is of, if any
+    parent_id: UUID | None = None  # the account that a person put it under
 
 
 @dataclass(frozen=True)
@@ -80,6 +83,7 @@ class Entry:
     # The days that no file covers, where money that no row explains moved in them.
     gap_from: date | None = None
     gap_to: date | None = None
+    typed: bool = False  # True: a person typed it, and `id` is that of their record
 
 
 @dataclass(frozen=True)
@@ -101,6 +105,8 @@ class AccountRow(OwnedMixin, Base):
     name: Mapped[str]
     currency: Mapped[str] = mapped_column(String(3))
     confirmed: Mapped[bool]
+    category: Mapped[str | None]
+    parent_id: Mapped[UUID | None]
 
 
 class EntryRow(OwnedMixin, Base):
@@ -113,6 +119,7 @@ class EntryRow(OwnedMixin, Base):
     base_currency: Mapped[str] = mapped_column(String(3))
     gap_from: Mapped[date | None]
     gap_to: Mapped[date | None]
+    typed: Mapped[bool]
 
 
 class LineRow(IdMixin, Base):
@@ -139,14 +146,23 @@ def base_amount(line: Line, base: str) -> Decimal | None:
     return None if line.rate is None else to_money(line.amount * line.rate)
 
 
-def _check(entry: Entry) -> None:
-    """Debits equal credits: in the base currency, and in its own currency for a line that has no rate."""
+def differences(entry: Entry) -> dict[str, Decimal]:
+    """What the debits exceed the credits by: in the base currency, and in its own currency for a line that has no
+    rate."""
     sums: defaultdict[str, Decimal] = defaultdict(Decimal)
     for line in entry.lines:
         value = base_amount(line, entry.base_currency)
         unit, value = (line.currency, to_money(line.amount)) if value is None else (entry.base_currency, value)
         sums[unit] += value if line.direction is Direction.DEBIT else -value
-    if any(abs(difference) > _TOLERANCE for difference in sums.values()):
+    return dict(sums)
+
+
+def balanced(entry: Entry) -> bool:
+    return all(abs(difference) <= _TOLERANCE for difference in differences(entry).values())
+
+
+def _check(entry: Entry) -> None:
+    if not balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {entry.day} differ")
 
 
@@ -172,6 +188,7 @@ async def replace(db: AsyncSession, user_id: UUID, new_accounts: Sequence[Accoun
                 "base_currency": entry.base_currency,
                 "gap_from": entry.gap_from,
                 "gap_to": entry.gap_to,
+                "typed": entry.typed,
             }
             for entry in new
         ],
@@ -192,11 +209,15 @@ def _line(row: LineRow) -> Line:
 
 def _account(row: AccountRow) -> Account:
     nature = None if row.nature is None else Nature(row.nature)
-    return Account(row.id, AccountType(row.type), nature, row.name, row.currency, row.confirmed)
+    return Account(
+        row.id, AccountType(row.type), nature, row.name, row.currency, row.confirmed, row.category, row.parent_id
+    )
 
 
 def _entry(row: EntryRow, lines: Sequence[Line]) -> Entry:
-    return Entry(row.id, row.day, row.memo, row.source_id, row.base_currency, tuple(lines), row.gap_from, row.gap_to)
+    return Entry(
+        row.id, row.day, row.memo, row.source_id, row.base_currency, tuple(lines), row.gap_from, row.gap_to, row.typed
+    )
 
 
 async def accounts(user_id: UUID) -> list[Account]:
@@ -208,9 +229,14 @@ async def accounts(user_id: UUID) -> list[Account]:
         ]
 
 
-async def entries(user_id: UUID, *, limit: int, offset: int) -> list[Entry]:
-    """The entries of a user, day by day."""
-    query = select(EntryRow).where(EntryRow.user_id == user_id).order_by(EntryRow.day, EntryRow.id)
+async def entries(
+    user_id: UUID, *, limit: int, offset: int, newest_first: bool = False, typed: bool | None = None
+) -> list[Entry]:
+    """The entries of a user, day by day: all of them, or only those that are `typed` or are not."""
+    order = (EntryRow.day.desc(), EntryRow.id.desc()) if newest_first else (EntryRow.day, EntryRow.id)
+    query = select(EntryRow).where(EntryRow.user_id == user_id).order_by(*order)
+    if typed is not None:
+        query = query.where(EntryRow.typed.is_(typed))
     async with session() as db:
         found = list(await db.scalars(query.limit(limit).offset(offset)))
         lines: defaultdict[UUID, list[Line]] = defaultdict(list)
@@ -221,9 +247,10 @@ async def entries(user_id: UUID, *, limit: int, offset: int) -> list[Entry]:
 
 
 async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
-    """Every entry of that day or earlier, day by day, and the accounts of their lines.
+    """Every entry of that day or earlier, day by day, and the accounts of the user.
 
-    One statement reads them, so books that are replaced meanwhile are not seen in halves.
+    One statement reads the entries with the accounts of their lines, so books that are replaced meanwhile are not seen
+    in halves. An account that no line of these days is on is listed too: it can hold securities or other accounts.
     """
     query = (
         select(EntryRow, LineRow, AccountRow)
@@ -240,6 +267,8 @@ async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], l
             heads[head.id] = head
             lines[head.id].append(_line(line))
             found[account.id] = _account(account)
+        for row in await db.scalars(select(AccountRow).where(AccountRow.user_id == user_id)):
+            found.setdefault(row.id, _account(row))
     return found, [_entry(head, lines[head.id]) for head in heads.values()]
 
 
