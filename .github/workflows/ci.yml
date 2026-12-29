@@ -194,6 +194,9 @@ jobs:
             bash -euo pipefail -s <<'EOF'
           uv run --locked alembic upgrade head
           uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
+          PREFECT_HOME=/tmp/prefect setsid uv run --locked python -m wealth_book.app worker >/tmp/worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill -TERM -- "-$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true' EXIT
           uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-devcontainer.xml
           EOF
 
