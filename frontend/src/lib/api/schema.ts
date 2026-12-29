@@ -1580,6 +1580,10 @@ export interface components {
             file_id: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Sector */
+            sector?: string | null;
+            /** Geography */
+            geography?: string | null;
             /** Files */
             files: string[];
         };
@@ -1596,6 +1600,16 @@ export interface components {
             holdings: components["schemas"]["FrozenHolding"][];
             /** Total */
             total: string;
+            /**
+             * By Sector
+             * @default []
+             */
+            by_sector: components["schemas"]["Share"][];
+            /**
+             * By Geography
+             * @default []
+             */
+            by_geography: components["schemas"]["Share"][];
             /** Total Cost */
             total_cost: string | null;
             /** Total Gain */
@@ -1776,6 +1790,10 @@ export interface components {
             file_id: string;
             /** Confirmed */
             confirmed: boolean;
+            /** Sector */
+            sector?: string | null;
+            /** Geography */
+            geography?: string | null;
         };
         /** HoldingListOut */
         HoldingListOut: {
@@ -1816,6 +1834,16 @@ export interface components {
             holdings: components["schemas"]["Holding"][];
             /** Total */
             total: string;
+            /**
+             * By Sector
+             * @default []
+             */
+            by_sector: components["schemas"]["Share"][];
+            /**
+             * By Geography
+             * @default []
+             */
+            by_geography: components["schemas"]["Share"][];
             /** Total Cost */
             total_cost: string | null;
             /** Total Gain */
@@ -2341,6 +2369,17 @@ export interface components {
             reporting_standard?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
+        };
+        /** Share */
+        Share: {
+            /** Name */
+            name: string | null;
+            /** Amount */
+            amount: string;
+            /** Percent */
+            percent: string | null;
+            /** Count */
+            count: number;
         };
         /**
          * Side

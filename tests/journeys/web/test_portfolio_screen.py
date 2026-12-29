@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 from test_dividends import EXPORT, a_model
-from test_holdings import COLUMNS, PAID
+from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
 from test_values_screen import type_value
@@ -146,4 +146,22 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
 
     # 1000 became 1100 in 365 days.
     expect(performance.get_by_text("10.00%", exact=True)).to_be_visible()
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-38")
+def test_a_person_reads_the_holdings_by_sector_and_by_country(page, work, model):  # noqa: F811
+    model.says("Holdings of", CLASSIFIED_LAYOUT)
+    work(**model.settings)
+    sign_up(page)
+    drop(page, {"classified.csv": CLASSIFIED})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    sectors = page.get_by_role("region", name="Holdings by sector")
+    expect(sectors.get_by_role("listitem").filter(has_text="Technology")).to_contain_text("85.71%")
+    expect(sectors.get_by_role("listitem").filter(has_text="Unclassified sector")).to_contain_text("SGD 1,000.00")
+    countries = page.get_by_role("region", name="Holdings by geography")
+    expect(countries.get_by_role("listitem").filter(has_text="United States")).to_contain_text("71.43%")
     assert_no_sideways_scroll(page)

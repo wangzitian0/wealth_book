@@ -130,7 +130,7 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
 
 
 async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
-    """The securities held at the end of a day: units, price, value and cost of each.
+    """The securities held at the end of a day: units, price, value, cost, sector and country or region of each.
 
     Args:
         as_of_date: the day; left out, today.
@@ -138,6 +138,7 @@ async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
     day = as_of_date or date.today()
     found = reporting.holdings(await reporting.books_for(context.deps, day), day)
     fields = ("symbol", "units", "price", "price_date", "currency", "value", "amount", "cost", "statement_date")
+    fields += ("sector", "geography")
     return _json(
         {
             "as_of_date": day,

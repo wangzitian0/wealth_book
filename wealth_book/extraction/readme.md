@@ -42,7 +42,7 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A read adds a reading with its rows and printed balances. Nothing read is edited. The newest reading of a file
   is the one that is shown.
 - A list of securities held is read as holdings and not as rows: the model names the columns of symbol, name,
-  units, price, value and cost and the cell of the day. A line is one holding when it names a security and says how
+  units, price, value, cost, sector and country or region, and the cell of the day. A line is one holding when it names a security and says how
   many units. Trades are rows.
 - A file fails when it is not text, has no rows and no holding, lacks the columns or has no line that fills them, or
   when the model cannot be used.

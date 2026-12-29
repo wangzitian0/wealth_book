@@ -19,6 +19,15 @@
   --warning-muted: rgba(217, 119, 6, 0.1);
   --error: #dc2626;
   --error-muted: rgba(220, 38, 38, 0.1);
+  /* The parts of a chart, in this order: told apart also without full color vision. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -39,6 +48,14 @@
     --warning-muted: rgba(245, 158, 11, 0.15);
     --error: #ef4444;
     --error-muted: rgba(239, 68, 68, 0.15);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
   }
 }
 

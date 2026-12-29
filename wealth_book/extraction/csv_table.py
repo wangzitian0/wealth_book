@@ -74,6 +74,7 @@ Return ONLY one JSON object with these keys (null where the file has nothing of 
   "holdings": only when the lines of the table are securities that are held on a day, never for trades or payments:
       {"symbol": column, "name": column, "units": column, "price": column of the price of one unit,
        "value": column of the market value, "cost": column of what was paid,
+       "sector": column of the sector of the security, "geography": column of its country or region,
        "date_cell": [line, column] of the day that the list is of, when no column says it},
   "balances": [each balance that the file prints outside the table, as
       {"kind": "opening" | "closing" | "ledger" | "available",
@@ -104,6 +105,8 @@ class _Held(BaseModel):
     price: Column = None
     value: Column = None
     cost: Column = None
+    sector: Column = None
+    geography: Column = None
     date_cell: Cell | None = None
 
 
@@ -296,6 +299,8 @@ def _holding(cells: list[str], layout: _Layout) -> Holding | None:
         value=amount_of(_cell(cells, of.value)),
         cost=amount_of(_cell(cells, of.cost)),
         currency=own or currency_of(layout.currency),
+        sector=_cell(cells, of.sector) or None,
+        geography=_cell(cells, of.geography) or None,
     )
 
 

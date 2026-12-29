@@ -426,3 +426,48 @@ def test_the_total_of_a_broker_account_printed_as_its_balance_is_not_cash(
     # No printed figure is cash: the holdings, and what the rows moved.
     assets = {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
     assert assets == {"Pelican Securities 0017 holdings": 2840, "Pelican Securities 0017": -660}
+
+
+# What a list says of each security: its sector and its country or region, or nothing.
+CLASSIFIED = (
+    b"Holdings of,555-000-7777,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Sector,Region\n"
+    b"QZV,Quartz Chip Fund,1,1000.00,1000.00,SGD,Technology,\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,SGD,technology,United States\n"
+    b"QZY,Quartz Bond Fund,40,25.00,1000.00,SGD,,Singapore\n"
+)
+CLASSIFIED_LAYOUT = EXPORT | {"holdings": COLUMNS | {"date_cell": [0, 3], "sector": 6, "geography": 7}}
+
+
+@pytest.mark.uc("UC-38")
+def test_what_is_held_is_shared_out_by_the_sector_and_the_country_that_the_lists_say(
+    start, sign_in, work, model, read_files
+):
+    of_pages = {"sector": "Energy", "geography": "Singapore"}
+    model.sees = lambda pictures: statement(
+        ("2026-03-01", "2026-03-31"), cash("0.00", "0.00"), [], [holding("QZU", "10", "100", "1000.00") | of_pages]
+    )
+    model.says("Holdings of", CLASSIFIED_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "classified.csv", CLASSIFIED)
+    upload(app, "pelican.png", picture(107))
+    assert {item["stage"] for item in read_files(app).values()} == {"read"}
+    booked(app)
+
+    found = report(app, "holdings", as_of_date="2026-03-31")
+    assert Decimal(found["total"]) == 8000
+
+    def shares(by: str) -> list[tuple]:
+        return [
+            (of["name"] and of["name"].lower(), Decimal(of["amount"]), Decimal(of["percent"]), of["count"])
+            for of in found[by]
+        ]
+
+    # One name in capitals and not is one share; what no list says is a share of its own.
+    assert shares("by_sector") == [("technology", 6000, 75, 2), (None, 1000, 12.5, 1), ("energy", 1000, 12.5, 1)]
+    assert shares("by_geography") == [
+        ("united states", 5000, 62.5, 1),
+        ("singapore", 2000, 25, 2),
+        (None, 1000, 12.5, 1),
+    ]

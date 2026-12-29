@@ -149,6 +149,15 @@ class Holding(BaseModel):
     statement_date: date
     file_id: UUID
     confirmed: bool
+    sector: str | None = None  # as the list says it
+    geography: str | None = None
+
+
+class Share(BaseModel):
+    name: str | None  # None: no list says it
+    amount: Decimal  # in the base currency
+    percent: Decimal | None  # of all of them; None where they add up to nothing
+    count: int  # holdings
 
 
 class Holdings(BaseModel):
@@ -156,6 +165,8 @@ class Holdings(BaseModel):
     currency: str
     holdings: list[Holding]
     total: Decimal
+    by_sector: list[Share] = []
+    by_geography: list[Share] = []
     total_cost: Decimal | None  # None where the cost or the value of one holding is not known
     total_gain: Decimal | None
     total_gain_percent: Decimal | None

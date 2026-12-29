@@ -72,6 +72,8 @@ class Position:
     listed_on: date
     file_id: UUID
     confirmed: bool  # False: the value, the currency, the day or the account is to confirm
+    sector: str | None  # as a list says it
+    geography: str | None
 
 
 def lists_of(headers: Sequence[extraction.FileHeader], holders: Mapping[UUID, book.Holder]) -> list[Listed]:
@@ -239,6 +241,8 @@ def positions(held: Holdings, day: date, base: str) -> list[Position]:
                     confirmed=(
                         first.holder.confirmed and first.dated and currency is not None and now.value is not None
                     ),
+                    sector=next((line.sector for line in of if line.sector), None),
+                    geography=next((line.geography for line in of if line.geography), None),
                 )
             )
     return _with_recorded_cost(_without_sold(found, sold_since(held, day, base)), held, day)

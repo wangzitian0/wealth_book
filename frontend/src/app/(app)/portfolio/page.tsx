@@ -6,6 +6,7 @@ import { Allocation } from "@/components/portfolio/Allocation";
 import { Dividends } from "@/components/portfolio/Dividends";
 import { Gains } from "@/components/portfolio/Gains";
 import { Performance } from "@/components/portfolio/Performance";
+import { Shares } from "@/components/portfolio/Shares";
 import { Trades } from "@/components/portfolio/Trades";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
@@ -63,6 +64,22 @@ export default function PortfolioPage() {
         />
       ) : (
         !error && <Loading label="Loading the holdings" />
+      )}
+      {holdings.data && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Shares
+            title="Holdings by sector"
+            unnamed="Unclassified sector"
+            shares={holdings.data.by_sector}
+            currency={holdings.data.currency}
+          />
+          <Shares
+            title="Holdings by geography"
+            unnamed="Unclassified geography"
+            shares={holdings.data.by_geography}
+            currency={holdings.data.currency}
+          />
+        </div>
       )}
       {performance.data ? (
         <Performance report={performance.data} />

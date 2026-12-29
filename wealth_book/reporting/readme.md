@@ -37,6 +37,8 @@ withheld from a dividend (`portfolio`).
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
   is its value at the rate of the day less its cost at the rate of the day of its list, or of the oldest open lot
   where the typed trades say the cost. One without a recorded cost has no gain, and then there is no total gain either.
+  `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
+  without a name.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
   worth. A dividend counts where the person's word of its tax or the movement itself names a security that was bought
   by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.

@@ -97,6 +97,8 @@ class SourceHolding(IdMixin, Base):
     value: Mapped[Decimal | None] = mapped_column(_AMOUNT)
     cost: Mapped[Decimal | None] = mapped_column(_AMOUNT)
     currency: Mapped[str | None] = mapped_column(String(3))
+    sector: Mapped[str | None]
+    geography: Mapped[str | None]
 
 
 class PrintedBalance(IdMixin, Base):
@@ -367,7 +369,18 @@ async def headers(user_id: UUID) -> list[FileHeader]:
         ):
             currency = of.currency or said[of.account_id]
             holdings[of.account_id].append(
-                Holding(of.position, of.symbol, of.name, of.units, of.price, of.value, of.cost, currency)
+                Holding(
+                    of.position,
+                    of.symbol,
+                    of.name,
+                    of.units,
+                    of.price,
+                    of.value,
+                    of.cost,
+                    currency,
+                    of.sector,
+                    of.geography,
+                )
             )
     return [
         FileHeader(

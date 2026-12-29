@@ -97,6 +97,27 @@ def _percent(gain: Decimal, cost: Decimal) -> Decimal | None:
     return Ratio.fraction(gain, cost).to_percent() if cost else None
 
 
+def _shares(items: Sequence[dict], by: str) -> list[dict]:
+    """What the holdings are worth by their sector or by their country or region, the largest first, each with its
+    part of the whole. A holding that no list says it of is under no name; one without a value in the base currency is
+    in no share."""
+    found: dict[str, list[dict]] = defaultdict(list)
+    for of in items:
+        if of["amount"] is not None:
+            found[(of[by] or "").casefold()].append(of)  # one name in capitals and not is one name
+    amounts = {key: sum((of["amount"] for of in same), ZERO) for key, same in found.items()}
+    total = sum(amounts.values(), ZERO)
+    return [
+        {
+            "name": found[key][0][by],
+            "amount": amount,
+            "percent": _percent(amount, total),
+            "count": len(found[key]),
+        }
+        for key, amount in sorted(amounts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
 def holdings(books: Books, day: date) -> dict:
     """The holdings report of a day.
 
@@ -140,6 +161,8 @@ def holdings(books: Books, day: date) -> dict:
                 "statement_date": of.listed_on,
                 "file_id": of.file_id,
                 "confirmed": of.confirmed,
+                "sector": of.sector,
+                "geography": of.geography,
             }
         )
     without_cost = sum(1 for of in items if of["gain"] is None)
@@ -157,5 +180,7 @@ def holdings(books: Books, day: date) -> dict:
         "without_cost": without_cost,
         "holdings": sorted(items, key=lambda of: (of["account"].lower(), (of["symbol"] or of["name"]).upper())),
         "total": total,
+        "by_sector": _shares(items, "sector"),
+        "by_geography": _shares(items, "geography"),
         "fx_warnings": missing_rates(books, missing),
     }
