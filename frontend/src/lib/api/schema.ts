@@ -857,6 +857,10 @@ export interface components {
             total_equity: string;
             /** Net Assets */
             net_assets: string;
+            /** Restricted Assets */
+            restricted_assets: string;
+            /** Net Assets Without Restricted */
+            net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */
@@ -1229,6 +1233,10 @@ export interface components {
             total_equity: string;
             /** Net Assets */
             net_assets: string;
+            /** Restricted Assets */
+            restricted_assets: string;
+            /** Net Assets Without Restricted */
+            net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */

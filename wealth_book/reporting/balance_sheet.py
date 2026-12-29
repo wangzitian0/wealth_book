@@ -13,7 +13,7 @@ entries whose debits and credits differ: `unbalanced` names them.
 from datetime import date
 from decimal import Decimal
 
-from wealth_book import ledger
+from wealth_book import ledger, pricing
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting.books import (
     ZERO,
@@ -83,6 +83,7 @@ def balance_sheet(books: Books, day: date) -> dict:
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     translation = income_booked - net_income
     difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
+    restricted = sum((of["amount"] for of in typed.lines if of["liquidity"] is pricing.Liquidity.RESTRICTED), ZERO)
     return {
         "as_of_date": day,
         "currency": books.base,
@@ -93,6 +94,8 @@ def balance_sheet(books: Books, day: date) -> dict:
         "total_liabilities": liabilities,
         "total_equity": equity,
         "net_assets": assets - liabilities,
+        "restricted_assets": restricted,  # of the total assets
+        "net_assets_without_restricted": assets - liabilities - restricted,
         "net_income": net_income,
         "unrealized_fx_gain_loss": unrealized,
         "cta_adjustment": translation,

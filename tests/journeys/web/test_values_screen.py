@@ -16,8 +16,8 @@ def type_value(screen: Page, kind: str, name: str, day: str, value: str) -> None
     expect(screen.get_by_role("list", name="Typed values").get_by_text(name, exact=True)).to_be_visible()
 
 
-@pytest.mark.uc("UC-36")
-def test_typed_values_are_in_the_balance_sheet(page):  # noqa: F811
+@pytest.mark.uc("UC-36", "UC-37")
+def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apart(page):  # noqa: F811
     sign_up(page)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     type_value(page, "Property", "Harbour flat", "2026-01-15", "500000")
@@ -29,6 +29,10 @@ def test_typed_values_are_in_the_balance_sheet(page):  # noqa: F811
     page.goto("/?report=balance-sheet")
     assets = page.get_by_role("region", name="Assets")
     expect(assets).to_contain_text("Harbour flat (property)")
+    expect(assets.get_by_role("listitem").filter(has_text="Orchard grant")).to_contain_text("Restricted")
+    expect(
+        page.get_by_text("Of the assets, SGD 42,000.00 is restricted. Net worth without it: SGD 200,000.00.")
+    ).to_be_visible()
     expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
 
     assets.get_by_role("button", name="Harbour flat (property)").click()

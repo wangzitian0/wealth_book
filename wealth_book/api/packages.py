@@ -53,7 +53,8 @@ class FrozenBalanceSheet(BalanceSheet):
     @classmethod
     def frozen_without_typed_values(cls, said: dict) -> dict:
         """A package from before a person could type what things are worth has nothing of it."""
-        return {"valuation_adjustment": 0} | said
+        of_none = {"restricted_assets": 0, "valuation_adjustment": 0}
+        return of_none | {"net_assets_without_restricted": said.get("net_assets")} | said
 
 
 class FrozenIncomeStatement(IncomeStatement):

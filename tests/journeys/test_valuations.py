@@ -116,3 +116,31 @@ def test_a_typed_value_stands_beside_what_the_files_say(start, sign_in, work, mo
         -10,
         500000,
     ]
+
+
+@pytest.mark.uc("UC-37")
+def test_restricted_stock_and_options_are_told_apart_from_what_can_be_had(start, sign_in):
+    app = sign_in(start())
+    grant = {"currency": "SGD", "basis": "employer_grant_document"}
+    typed(app, kind="rsu", name="Orchard grant", day="2026-02-01", value="42000", **grant)
+    typed(app, kind="stock_options", name="Orchard options", day="2026-02-01", value="8000", **grant)
+    typed(app, kind="esop", name="Orchard share plan", day="2026-02-01", value="5000", **grant)
+    typed(app, kind="other_asset", name="Coin collection", day="2026-02-01", currency="SGD", value="3000")
+
+    sheet = sheet_of(app, "2026-02-28")
+    assert lines(sheet, "assets") == [
+        ("Coin collection (other asset)", "SGD", 3000, "liquid"),
+        ("Orchard grant (restricted stock units)", "SGD", 42000, "restricted"),
+        ("Orchard options (stock options)", "SGD", 8000, "restricted"),
+        ("Orchard share plan (esop)", "SGD", 5000, "restricted"),
+    ]
+    assert figures(sheet, "total_assets", "restricted_assets", "net_assets", "net_assets_without_restricted") == [
+        58000,
+        55000,
+        58000,
+        3000,
+    ]
+    # A vesting that lowers what is restricted is the next value of the same grant.
+    typed(app, kind="rsu", name="Orchard grant", day="2026-03-15", value="31500", **grant)
+    assert figures(sheet_of(app, "2026-03-31"), "restricted_assets") == [44500]
+    assert figures(sheet_of(app, "2026-02-28"), "restricted_assets") == [55000]

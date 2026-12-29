@@ -46,6 +46,8 @@ class BalanceSheet(BaseModel):
     total_liabilities: Decimal
     total_equity: Decimal
     net_assets: Decimal
+    restricted_assets: Decimal  # of the total assets: what cannot be had yet
+    net_assets_without_restricted: Decimal
     net_income: Decimal
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal

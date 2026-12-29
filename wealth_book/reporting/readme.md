@@ -14,7 +14,8 @@ They write nothing; only a package keeps what they said.
   Investments, so nothing is held twice. Of a broker whose files show no money, all that was sent to it up to that day
   is in the list and is taken out the same way; what was sent since stands at what was sent. What the holdings are worth
   above that is `investment_gain_loss`. A thing whose value a person typed (`pricing`) is a line of assets or of
-  liabilities at the rate of that day, and what those lines add to net assets is `valuation_adjustment`. So assets =
+  liabilities at the rate of that day, and what those lines add to net assets is `valuation_adjustment`. What is restricted of
+  them is `restricted_assets`, and `net_assets_without_restricted` is the rest. So assets =
   liabilities + equity + net income + the four.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.

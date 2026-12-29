@@ -45,6 +45,12 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (tar
         rows={rows(report.assets)}
         total={{ label: "Total assets", amount: report.total_assets }}
       />
+      {Number(report.restricted_assets) !== 0 && (
+        <p className="text-sm text-content-muted">
+          Of the assets, {money(report.restricted_assets, currency)} is restricted. Net worth without it:{" "}
+          {money(report.net_assets_without_restricted, currency)}.
+        </p>
+      )}
       <Section
         title="Liabilities"
         currency={currency}
