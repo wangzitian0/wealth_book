@@ -11,16 +11,22 @@ import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
 import type { Target } from "@/components/reports/lines";
 import { Overview } from "@/components/reports/Overview";
+import { Packages } from "@/components/reports/Packages";
 import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
+import { Quality } from "@/components/reports/Quality";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
   useBehind,
   useCashFlow,
   useFirstDay,
+  useFreeze,
   useHoldings,
   useIncomeStatement,
   useOverview,
+  usePackage,
+  usePackages,
+  useQuality,
 } from "@/lib/api/queries";
 import { readPeriod } from "@/lib/period";
 
@@ -30,7 +36,12 @@ const REPORTS = [
   ["income-statement", "Income statement"],
   ["cash-flow", "Cash flow"],
   ["holdings", "Holdings"],
+  ["quality", "Data quality"],
+  ["packages", "Packages"],
 ] as const;
+
+/** The reports that are of one day, the end of the period. */
+const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
 
 interface TabProps {
   start: string;
@@ -97,12 +108,46 @@ function HoldingsTab({ end, onOpen }: TabProps) {
   );
 }
 
+function QualityTab({ end, address }: TabProps) {
+  const { data, error, isPlaceholderData } = useQuality(end);
+  return (
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+      {data && <Quality report={data} sheet={address({ report: "balance-sheet" })} />}
+    </Frame>
+  );
+}
+
+function PackagesTab({ start, end, address }: TabProps) {
+  const router = useRouter();
+  const chosen = useSearchParams().get("package");
+  const listed = usePackages();
+  const shown = usePackage(chosen);
+  const freeze = useFreeze((id) => router.push(address({ package: id })));
+  const error = listed.error ?? shown.error ?? freeze.error;
+  return (
+    <div className="space-y-4">
+      {error && <ErrorAlert message={error.message} />}
+      <Packages
+        start={start}
+        end={end}
+        packages={listed.data}
+        chosen={shown.data}
+        freezing={freeze.isPending}
+        address={(id) => address({ package: id })}
+        onFreeze={() => freeze.mutate({ start_date: start, end_date: end })}
+      />
+    </div>
+  );
+}
+
 const TABS = {
   overview: OverviewTab,
   "balance-sheet": BalanceSheetTab,
   "income-statement": IncomeStatementTab,
   "cash-flow": CashFlowTab,
   holdings: HoldingsTab,
+  quality: QualityTab,
+  packages: PackagesTab,
 };
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -152,7 +197,7 @@ function Reports() {
             </Link>
           ))}
         </nav>
-        <PeriodBar period={period} ready={ready} oneDay={shown === "balance-sheet" || shown === "holdings"} onChange={change} />
+        <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
         {ready ? (
           <Tab start={period.start} end={period.end} address={address} onOpen={setTarget} />
         ) : (

@@ -26,12 +26,17 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
+| `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
+| `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
+| `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`) |
+| `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
+| `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period |

@@ -421,6 +421,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quality */
+        get: operations["quality_reports_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -464,6 +481,23 @@ export interface paths {
         };
         /** Balance Sheet Entries */
         get: operations["balance_sheet_entries_reports_balance_sheet_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/balance-sheet/causes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balance Sheet Causes */
+        get: operations["balance_sheet_causes_reports_balance_sheet_causes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -532,6 +566,58 @@ export interface paths {
         };
         /** Cash Flow Entries */
         get: operations["cash_flow_entries_reports_cash_flow_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Packages */
+        get: operations["list_packages_reports_packages_get"];
+        put?: never;
+        /** Freeze */
+        post: operations["freeze_reports_packages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/packages/{package_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_reports_packages__package_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/packages/{package_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export */
+        get: operations["export_reports_packages__package_id__export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -794,6 +880,16 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** Document */
+        Document: {
+            /** Reporting Standard */
+            reporting_standard: string | null;
+            balance_sheet: components["schemas"]["FrozenBalanceSheet"];
+            income_statement: components["schemas"]["FrozenIncomeStatement"];
+            cash_flow: components["schemas"]["FrozenCashFlow"];
+            holdings: components["schemas"]["FrozenHoldings"];
+            quality: components["schemas"]["Quality"];
+        };
         /** EntryBehind */
         EntryBehind: {
             /** Entry Id */
@@ -901,6 +997,255 @@ export interface components {
              * @default false
              */
             booked: boolean;
+        };
+        /** FrozenBalanceSheet */
+        FrozenBalanceSheet: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Currency */
+            currency: string;
+            /** Assets */
+            assets: components["schemas"]["FrozenLine"][];
+            /** Liabilities */
+            liabilities: components["schemas"]["FrozenLine"][];
+            /** Equity */
+            equity: components["schemas"]["FrozenLine"][];
+            /** Total Assets */
+            total_assets: string;
+            /** Total Liabilities */
+            total_liabilities: string;
+            /** Total Equity */
+            total_equity: string;
+            /** Net Assets */
+            net_assets: string;
+            /** Net Income */
+            net_income: string;
+            /** Unrealized Fx Gain Loss */
+            unrealized_fx_gain_loss: string;
+            /** Cta Adjustment */
+            cta_adjustment: string;
+            /** Investment Gain Loss */
+            investment_gain_loss: string;
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+            /** Equation Delta */
+            equation_delta: string;
+            /** Is Balanced */
+            is_balanced: boolean;
+        };
+        /** FrozenCashFlow */
+        FrozenCashFlow: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Operating */
+            operating: components["schemas"]["FrozenCashLine"][];
+            /** Investing */
+            investing: components["schemas"]["FrozenCashLine"][];
+            /** Financing */
+            financing: components["schemas"]["FrozenCashLine"][];
+            summary: components["schemas"]["CashFlowSummary"];
+            cash_bridge: components["schemas"]["CashBridge"];
+            /** Unconverted Cash */
+            unconverted_cash: components["schemas"]["UnconvertedCash"][];
+            /** Proof State */
+            proof_state: string;
+            /** Proof Reasons */
+            proof_reasons: string[];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** FrozenCashLine */
+        FrozenCashLine: {
+            /** Line Id */
+            line_id: string;
+            /** Category */
+            category: string;
+            /** Subcategory */
+            subcategory: string;
+            /** Description */
+            description: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Amount */
+            amount: string;
+            /** Source Currency */
+            source_currency: string;
+            /** Native Amount */
+            native_amount: string;
+            /** Files */
+            files: string[];
+        };
+        /** FrozenHolding */
+        FrozenHolding: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account */
+            account: string;
+            /** Symbol */
+            symbol: string | null;
+            /** Name */
+            name: string | null;
+            /** Units */
+            units: string | null;
+            /** Price */
+            price: string | null;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Cost */
+            cost: string | null;
+            /**
+             * Statement Date
+             * Format: date
+             */
+            statement_date: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Files */
+            files: string[];
+        };
+        /** FrozenHoldings */
+        FrozenHoldings: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Currency */
+            currency: string;
+            /** Holdings */
+            holdings: components["schemas"]["FrozenHolding"][];
+            /** Total */
+            total: string;
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** FrozenIncomeLine */
+        FrozenIncomeLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            type: components["schemas"]["AccountType"];
+            nature: components["schemas"]["Nature"] | null;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Amount */
+            amount: string;
+            /** Source Currency */
+            source_currency: string;
+            /** Native Amount */
+            native_amount: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
+            /** Category */
+            category: string | null;
+            /** Files */
+            files: string[];
+        };
+        /** FrozenIncomeStatement */
+        FrozenIncomeStatement: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Income */
+            income: components["schemas"]["FrozenIncomeLine"][];
+            /** Expenses */
+            expenses: components["schemas"]["FrozenIncomeLine"][];
+            /** Total Income */
+            total_income: string;
+            /** Total Expenses */
+            total_expenses: string;
+            /** Net Income */
+            net_income: string;
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+            /** Trends */
+            trends: components["schemas"]["Trend"][];
+        };
+        /** FrozenLine */
+        FrozenLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            type: components["schemas"]["AccountType"];
+            nature: components["schemas"]["Nature"] | null;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Amount */
+            amount: string;
+            /** Source Currency */
+            source_currency: string;
+            /** Native Amount */
+            native_amount: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
+            /** Files */
+            files: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1134,6 +1479,62 @@ export interface components {
             /** Savings Rate */
             savings_rate: string | null;
         };
+        /** Package */
+        Package: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            document: components["schemas"]["Document"];
+        };
+        /** PackageList */
+        PackageList: {
+            /** Items */
+            items: components["schemas"]["PackageSummary"][];
+        };
+        /** PackageSummary */
+        PackageSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+        };
         /** Password */
         Password: {
             /**
@@ -1141,6 +1542,13 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** Period */
+        Period: {
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
         };
         /** PointList */
         PointList: {
@@ -1199,6 +1607,39 @@ export interface components {
             currency: string;
             /** Price */
             price: number | string;
+        };
+        /** Quality */
+        Quality: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Score */
+            score: number;
+            /**
+             * Grade
+             * @enum {string}
+             */
+            grade: "A" | "B" | "C" | "D";
+            /** Parts */
+            parts: components["schemas"]["QualityPart"][];
+        };
+        /** QualityPart */
+        QualityPart: {
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "equation" | "balances" | "categories" | "files";
+            /** Points */
+            points: number;
+            /** Of */
+            of: number;
+            /** Open */
+            open: number;
+            /** Summary */
+            summary: string;
         };
         /** Rate */
         Rate: {
@@ -2243,6 +2684,37 @@ export interface operations {
             };
         };
     };
+    quality_reports_quality_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quality"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     balance_sheet_reports_balance_sheet_get: {
         parameters: {
             query?: {
@@ -2311,6 +2783,37 @@ export interface operations {
                 account_id: string;
                 currency: string;
                 holdings?: boolean;
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    balance_sheet_causes_reports_balance_sheet_causes_get: {
+        parameters: {
+            query?: {
                 as_of_date?: string | null;
             };
             header?: never;
@@ -2457,6 +2960,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_packages_reports_packages_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freeze_reports_packages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Period"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Package"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_reports_packages__package_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                package_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Package"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_reports_packages__package_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "csv" | "json" | "zip";
+            };
+            header?: never;
+            path: {
+                package_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                    "application/json": unknown;
+                    "application/zip": unknown;
                 };
             };
             /** @description Validation Error */

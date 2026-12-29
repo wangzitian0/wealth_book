@@ -16,6 +16,9 @@ export type Overview = components["schemas"]["Overview"];
 export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
+export type Quality = components["schemas"]["Quality"];
+export type Package = components["schemas"]["Package"];
+export type PackageSummary = components["schemas"]["PackageSummary"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 
@@ -251,6 +254,40 @@ export function useHoldings(asOf: string) {
     queryKey: ["reports", "holdings", asOf],
     queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useQuality(asOf: string) {
+  return useQuery({
+    queryKey: ["reports", "quality", asOf],
+    queryFn: () => get("/reports/quality", { as_of_date: asOf }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+// --- packages: reports that were frozen. Their keys are not under "reports": what changes the books leaves them alone.
+
+export function usePackages() {
+  return useQuery({ queryKey: ["packages"], queryFn: async () => (await get("/reports/packages")).items });
+}
+
+export function usePackage(id: string | null) {
+  return useQuery({
+    queryKey: ["packages", id],
+    queryFn: () => get(`/reports/packages/${id}` as "/reports/packages/{package_id}"),
+    enabled: id !== null,
+  });
+}
+
+export function useFreeze(onFrozen: (id: string) => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (period: { start_date: string; end_date: string }) => post("/reports/packages", period),
+    onSuccess: (made) => {
+      client.setQueryData(["packages", made.id], made);
+      void client.invalidateQueries({ queryKey: ["packages"], exact: true });
+      onFrozen(made.id);
+    },
   });
 }
 

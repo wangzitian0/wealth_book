@@ -10,6 +10,7 @@ export type Target = { name: string } & (
       query: { account_id: string; currency: string; start_date: string; end_date: string };
     }
   | { path: "/reports/cash-flow/entries"; query: { line_id: string; start_date: string; end_date: string } }
+  | { path: "/reports/balance-sheet/causes"; query: { as_of_date: string } }
 );
 
 export function balanceLine(line: BalanceSheet["assets"][number], day: string): Target {
@@ -18,6 +19,11 @@ export function balanceLine(line: BalanceSheet["assets"][number], day: string): 
     path: "/reports/balance-sheet/entries",
     query: { account_id: line.account_id, currency: line.source_currency, holdings: line.holdings, as_of_date: day },
   };
+}
+
+/** What keeps a balance sheet that is off from adding up. */
+export function causes(day: string): Target {
+  return { name: "the difference", path: "/reports/balance-sheet/causes", query: { as_of_date: day } };
 }
 
 /** A security is in the balance sheet with what else its account holds in that currency: that line is opened. */

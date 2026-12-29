@@ -4,6 +4,7 @@ one period, and what each line of them is made of."""
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -159,6 +160,21 @@ class Overview(BaseModel):
     savings_rate: Decimal | None  # net income in percent of income; None without income
 
 
+class QualityPart(BaseModel):
+    part: Literal["equation", "balances", "categories", "files"]
+    points: int
+    of: int
+    open: int  # how many entries, months, movements or files are not as they should be
+    summary: str
+
+
+class Quality(BaseModel):
+    as_of_date: date
+    score: int  # of 100
+    grade: Literal["A", "B", "C", "D"]
+    parts: list[QualityPart]
+
+
 class Coverage(BaseModel):
     first_day: date | None  # of the books; None where they hold nothing up to the day asked for
 
@@ -185,23 +201,27 @@ class Behind(BaseModel):
     items: list[EntryBehind]
 
 
-def _period(start_date: date | None, end_date: date | None) -> tuple[date, date]:
+def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:
     """Without a start: from the first of January of the last day's year. Without an end: to today."""
     end = end_date or date.today()
     return start_date or date(end.year, 1, 1), end
 
 
-async def _books(user_id: UUID, until: date, *days: date) -> reporting.Books:
+async def books_for(user_id: UUID, until: date, *days: date) -> reporting.Books:
     await book.refresh_rates(user_id, until, *days)
     return await reporting.load(user_id, until)
+
+
+async def _traced(user_id: UUID, line: dict) -> dict:
+    items = await reporting.behind(user_id, line)
+    return {"currency": line["source_currency"], "total": line["native_amount"], "items": items}
 
 
 async def _behind(user_id: UUID, lines: list[dict], matches: Callable[[dict], bool]) -> dict:
     line = next((of for of in lines if matches(of)), None)
     if line is None:  # no such line in the report of these days: also every line of another user
         raise NotFound("Line not found")
-    items = await reporting.behind(user_id, line)
-    return {"currency": line["source_currency"], "total": line["native_amount"], "items": items}
+    return await _traced(user_id, line)
 
 
 def _of_account(account_id: UUID, currency: str, holdings: bool = False) -> Callable[[dict], bool]:
@@ -217,20 +237,26 @@ async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
 
 @router.get("/overview", response_model=Overview)
 async def overview(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
-    start, end = _period(start_date, end_date)
-    return reporting.overview(await _books(user_id, end, start), start, end)
+    start, end = period_of(start_date, end_date)
+    return reporting.overview(await books_for(user_id, end, start), start, end)
+
+
+@router.get("/quality", response_model=Quality)
+async def quality(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    return await reporting.quality(user_id, await books_for(user_id, day), day)
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
 async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
-    return reporting.balance_sheet(await _books(user_id, day), day)
+    return reporting.balance_sheet(await books_for(user_id, day), day)
 
 
 @router.get("/holdings", response_model=Holdings)
 async def holdings(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
-    return reporting.holdings(await _books(user_id, day), day)
+    return reporting.holdings(await books_for(user_id, day), day)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)
@@ -238,15 +264,22 @@ async def balance_sheet_entries(
     user_id: CurrentUser, account_id: UUID, currency: str, holdings: bool = False, as_of_date: date | None = None
 ):
     day = as_of_date or date.today()
-    sheet = reporting.balance_sheet(await _books(user_id, day), day)
+    sheet = reporting.balance_sheet(await books_for(user_id, day), day)
     lines = [*sheet["assets"], *sheet["liabilities"], *sheet["equity"]]
     return await _behind(user_id, lines, _of_account(account_id, currency, holdings))
 
 
+@router.get("/balance-sheet/causes", response_model=Behind)
+async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    off = reporting.unbalanced(await books_for(user_id, day), day)
+    return await _traced(user_id, off)
+
+
 @router.get("/income-statement", response_model=IncomeStatement)
 async def income_statement(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
-    start, end = _period(start_date, end_date)
-    return reporting.income_statement(await _books(user_id, end), start, end)
+    start, end = period_of(start_date, end_date)
+    return reporting.income_statement(await books_for(user_id, end), start, end)
 
 
 @router.get("/income-statement/entries", response_model=Behind)
@@ -257,22 +290,22 @@ async def income_statement_entries(
     start_date: date | None = None,
     end_date: date | None = None,
 ):
-    start, end = _period(start_date, end_date)
-    found = reporting.income_statement(await _books(user_id, end), start, end)
+    start, end = period_of(start_date, end_date)
+    found = reporting.income_statement(await books_for(user_id, end), start, end)
     return await _behind(user_id, [*found["income"], *found["expenses"]], _of_account(account_id, currency))
 
 
 @router.get("/cash-flow", response_model=CashFlow)
 async def cash_flow(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
-    start, end = _period(start_date, end_date)
-    return reporting.cash_flow(await _books(user_id, end, start), start, end)
+    start, end = period_of(start_date, end_date)
+    return reporting.cash_flow(await books_for(user_id, end, start), start, end)
 
 
 @router.get("/cash-flow/entries", response_model=Behind)
 async def cash_flow_entries(
     user_id: CurrentUser, line_id: str, start_date: date | None = None, end_date: date | None = None
 ):
-    start, end = _period(start_date, end_date)
-    flow = reporting.cash_flow(await _books(user_id, end, start), start, end)
+    start, end = period_of(start_date, end_date)
+    flow = reporting.cash_flow(await books_for(user_id, end, start), start, end)
     lines = [*flow["operating"], *flow["investing"], *flow["financing"]]
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

@@ -2,7 +2,7 @@
 
 Balance sheet, income statement, cash flow statement and holdings in the base currency. They add up the entries of
 the books and what `portfolio` says is held, and search for nothing: what is a transfer or one event is `book`'s word.
-They write nothing.
+They write nothing; only a package keeps what they said.
 
 ## The reports
 
@@ -24,6 +24,35 @@ They write nothing.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total.
 
+## A sheet that is off
+
+The books are worked out from the files and each entry balances, so the sheet adds up. Where it does not, `unbalanced`
+names the entries whose debits and credits differ, each with its part of the difference and the rows and files that it
+is from. The parts add up to `equation_delta`. Reading one of those files again works the books out anew.
+
+## The quality of the data
+
+`quality` scores the books of a day from 0 to 100, in four parts:
+
+| Part | Points | All of them when |
+|---|---:|---|
+| `equation` | 40 | the balance sheet adds up; else none |
+| `balances` | 25 | no money is unexplained: each file's rows reach its balances, and each follows the one before. One month with such money leaves 15, two leave 5, more leave none |
+| `categories` | 20 | every movement has a category; else the share of them that has one |
+| `files` | 15 | every uploaded file is in the books; else 5 |
+
+Books with nothing in them have 70. The grade is A from 95, B from 80, C from 60 and D below. The score is shown and
+changes nothing: every report is there whatever it says.
+
+## Packages
+
+A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
+the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
+names the files that it is from. It is exported as CSV, one table with the lines and totals of the four reports and
+their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
+and a `manifest.json` with the period, the tax year (that of the last day), the currency, the quality of the data then,
+and the SHA-256 and size of each CSV.
+
 ## Home, and what a line is made of
 
 `overview` puts the three statements of one period side by side, with what net assets changed by from the day before it.
@@ -41,5 +70,5 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `first_day`, `Books`.
-`Books`.
+`behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
+`package`, `as_csv`, `as_zip`, `ReportPackage`.
