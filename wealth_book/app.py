@@ -16,7 +16,6 @@ from infra2_sdk.telemetry import Telemetry
 
 from wealth_book import extraction, llm
 from wealth_book.api import errors, files, routers
-from wealth_book.api.body_limit import BodyLimit
 from wealth_book.platform import database, jobs
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
@@ -24,7 +23,9 @@ from wealth_book.platform.config import config, manifest
 
 def create_app() -> FastAPI:
     config()  # a missing variable stops the start here, and is named
-    app = FastAPI(title="wealth_book")
+    # The largest body is an upload: the file, and the boundaries and part headers of its multipart body around it.
+    # The bound holds before the body is parsed, so also before anybody is asked who they are.
+    app = FastAPI(title="wealth_book", max_body_size=extraction.MAX_FILE_BYTES + 64 * 1024)
     init_service(
         app,
         "wealth-book",
@@ -34,7 +35,6 @@ def create_app() -> FastAPI:
     )
     llm.load_model_client()  # here, so that no request waits for the import of the provider client
     errors.install(app)
-    app.add_middleware(BodyLimit)
     for router in routers:
         app.include_router(router)
     return app

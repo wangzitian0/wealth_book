@@ -18,7 +18,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 An upload that cannot be queued answers `503` and records nothing.
 
 A request body holds at most a 10 MB file and 64 KiB around it: a larger one is `413`, before the login is looked
-at and also when it comes without a `Content-Length`.
+at and also when it comes without a `Content-Length`. A body that declares itself too large is answered by the framework
+in plain text, not with the error body of the app.
 
 Every route but register, login and logout needs a login: `Authorization: Bearer <token>` or the cookie. Another
 user's id is `404`. Every error has the body `{error_id, detail, request_id}`, and an input error does not repeat
