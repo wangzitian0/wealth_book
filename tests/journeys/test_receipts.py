@@ -53,11 +53,13 @@ def a_model_of_the_photos(model, photos: dict[int, dict]) -> None:
 
 @pytest.mark.uc("UC-12")
 def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in, work, model, read_files):
-    # Two dinners at one shop, of one day and amount, and the bank paid one of them; and a receipt of cash.
+    # Two dinners at one shop, of one day and amount, and the bank paid one of them; a receipt of cash; and a receipt
+    # of the amount of the rent four days before it, which is too far to be the rent.
     photos = {
         300: receipt("LANTERN NOODLE HOUSE", "2026-01-19", "19.00"),
         310: receipt("LANTERN NOODLE HOUSE", "2026-01-19", "19.00"),
         320: receipt("CORNER KIOSK", "2026-01-09", "6.50"),
+        330: receipt("GREENLEAF MARKET", "2026-01-24", "44.00"),
     }
     a_model_of_the_photos(model, photos)
     app = sign_in(start())
@@ -75,8 +77,8 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
 
     # Alone they are booked, and the account that paid is not known.
     assert books() == (
-        {"Receipts": "-44.5000"},
-        [("Expense - Dining", "SGD", 38, 38), ("Expense - Groceries", "SGD", 6.5, 6.5)],
+        {"Receipts": "-88.5000"},
+        [("Expense - Dining", "SGD", 38, 38), ("Expense - Groceries", "SGD", 50.5, 50.5)],
     )
     assert not next(of for of in sheet_of(app)["assets"] if of["name"] == "Receipts")["confirmed"]
 
@@ -87,17 +89,17 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     # The bank lists one dinner two days later: it takes one receipt, the other stays a payment of its own, and the
     # bank still ends at the balance that it prints.
     assert books() == (
-        {"0111": "3437.0000", "Receipts": "-25.5000"},
+        {"0111": "3437.0000", "Receipts": "-69.5000"},
         [
             ("Expense - Dining", "SGD", 38, 38),
-            ("Expense - Groceries", "SGD", 6.5, 6.5),
+            ("Expense - Groceries", "SGD", 50.5, 50.5),
             ("Expense - Housing", "SGD", 44, 44),
         ],
     )
-    assert figures(sheet_of(app), "total_assets", "net_income") == [3411.5, 2911.5]
+    assert figures(sheet_of(app), "total_assets", "net_income") == [3367.5, 2867.5]
     headers = app.get("/file-headers").json()["items"]
     assert sorted((of["account"] or "", of["institution"] or "") for of in headers) == [
-        *[("", "")] * 3,
+        *[("", "")] * 4,
         ("0111", ""),
     ]
 
@@ -109,4 +111,4 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     read_files(app)
     booked(app)
     february = report(app, "balance-sheet", as_of_date="2026-02-28")
-    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-25.5000"}
+    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-69.5000"}
