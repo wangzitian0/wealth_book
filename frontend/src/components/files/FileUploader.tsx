@@ -2,11 +2,13 @@
 
 import { useRef, useState } from "react";
 
+import { SaidFields, saidIn } from "@/components/files/SaidFields";
+import type { Said } from "@/lib/api/client";
 import type { Upload } from "@/lib/api/queries";
 
 interface Props {
   uploads: Upload[];
-  onFiles: (files: File[]) => void;
+  onFiles: (files: File[], said: Said) => void;
   onResend: (upload: Upload) => void;
   onRemove: (key: number) => void;
 }
@@ -16,9 +18,12 @@ const STATES = { waiting: "Waiting to be sent", sending: "Sending…", failed: "
 export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
   const [dragging, setDragging] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
+  const hint = useRef<HTMLFormElement>(null);
+
+  const send = (files: File[]) => onFiles(files, hint.current ? saidIn(hint.current) : {});
 
   function choose(event: React.ChangeEvent<HTMLInputElement>) {
-    onFiles(Array.from(event.target.files ?? []));
+    send(Array.from(event.target.files ?? []));
     event.target.value = ""; // so that the same file can be chosen again
   }
 
@@ -33,7 +38,7 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          onFiles(Array.from(event.dataTransfer.files));
+          send(Array.from(event.dataTransfer.files));
         }}
         className={`card block cursor-pointer border-dashed p-6 text-center ${dragging ? "border-accent bg-accent-muted" : ""}`}
       >
@@ -52,6 +57,13 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
       <button type="button" onClick={() => camera.current?.click()} className="btn-secondary w-full text-sm md:hidden">
         Take a picture
       </button>
+
+      <details className="text-sm">
+        <summary className="cursor-pointer text-content-muted">Say what the next files are</summary>
+        <form ref={hint} onSubmit={(event) => event.preventDefault()} className="card mt-2 p-3">
+          <SaidFields of="the next files" />
+        </form>
+      </details>
 
       {uploads.length > 0 && (
         <ul aria-label="Files being sent" className="card divide-y">

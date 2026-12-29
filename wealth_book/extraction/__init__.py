@@ -16,6 +16,7 @@ from wealth_book.extraction.files import (
     put_back,
     queue_again,
     take_back,
+    unlock,
 )
 from wealth_book.extraction.readings import (
     BalanceState,
@@ -27,9 +28,11 @@ from wealth_book.extraction.readings import (
     read,
     rows,
 )
+from wealth_book.extraction.table import NOTE_LENGTH
 
 __all__ = [
     "MAX_FILE_BYTES",
+    "NOTE_LENGTH",
     "BalanceState",
     "Check",
     "FileHeader",
@@ -52,4 +55,5 @@ __all__ = [
     "read",
     "rows",
     "take_back",
+    "unlock",
 ]

@@ -16,6 +16,7 @@ import httpx
 import pytest
 from conftest import PASSWORD, ROOT
 from playwright.sync_api import Page, expect, sync_playwright
+from test_files import PRINTED, locked_statement
 from test_statements import FILES, reader, reading_of
 
 from common.testing.household_ledger import CASH_FLOW, INCOME_STATEMENT, balance_sheet_key, expected_reports
@@ -166,7 +167,7 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
 
 
 def test_a_person_acts_on_a_file(page, work, model, rates):
-    model.sees = reader(reading_of)
+    model.sees = lambda pictures: PRINTED  # what the locked statement prints
     books.a_model_of_the_books(model)
     work(**model.settings, **rates.settings)
     sign_up(page)
@@ -176,15 +177,44 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
+    def asked_again(holds) -> None:
+        """Wait for the model to be asked: the list says "In the books" before a click too."""
+        deadline = time.monotonic() + 120
+        while not holds():
+            assert time.monotonic() < deadline, "the file was not read again"
+            page.wait_for_timeout(200)
+
     # Read again, it waits, is read and is in the books once more.
+    asked = len(model.prompts)
     listed.get_by_role("button", name=f"Read {name} again").click()
+    asked_again(lambda: len(model.prompts) > asked)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
     expect(listed.get_by_role("listitem")).to_have_count(1)
+
+    # A locked PDF asks for its password. A wrong one is said, the right one gets the file into the books.
+    drop(page, {"locked.pdf": locked_statement("s3same open")})
+    password = listed.get_by_label("Password of locked.pdf")
+    password.fill("not it")
+    listed.get_by_role("button", name="Open").click()
+    expect(page.get_by_role("alert").filter(has_text="That password does not open this file.")).to_be_visible()
+    password.fill("s3same open")
+    listed.get_by_role("button", name="Open").click()
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    # A person says which account a file is of and reads it again with that.
+    listed.get_by_role("listitem").filter(has_text=name).get_by_text("Read with a hint").click()
+    account = listed.get_by_label(f"Account of {name}")
+    account.select_option(index=2)  # an own account, after the two choices that name none
+    listed.get_by_label(f"Note on {name}").fill("The dates are written day first.")
+    listed.get_by_role("form", name=f"Hint on {name}").get_by_role("button", name="Read with this hint").click()
+    asked_again(lambda: any("written day first" in prompt for prompt in model.prompts))
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
     # A file is deleted only when the person confirms it.
     page.once("dialog", lambda dialog: dialog.dismiss())
     listed.get_by_role("button", name=f"Delete {name}").click()
-    expect(listed.get_by_role("listitem")).to_have_count(1)
-    page.once("dialog", lambda dialog: dialog.accept())
-    listed.get_by_role("button", name=f"Delete {name}").click()
+    expect(listed.get_by_role("listitem")).to_have_count(2)
+    for file in (name, "locked.pdf"):
+        page.once("dialog", lambda dialog: dialog.accept())
+        listed.get_by_role("button", name=f"Delete {file}").click()
     expect(page.get_by_text("No files yet.")).to_be_visible()

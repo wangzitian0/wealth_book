@@ -7,6 +7,7 @@ import sys
 import time
 import uuid
 
+import httpx
 import pytest
 from conftest import PASSWORD, ROOT
 from infra2_sdk.storage import S3
@@ -244,6 +245,30 @@ def test_the_order_of_upload_changes_no_row_and_no_user_sees_the_rows_of_another
     assert headers_of(other) == headers_of(owner) == HEADERS
     ids = [{row["id"] for row in app.get("/source-rows").json()["items"]} for app in (owner, other)]
     assert ids[0].isdisjoint(ids[1])
+
+
+def test_a_second_job_for_a_file_that_was_read_reads_nothing(start, sign_in, work, model, read_files, database):
+    a_model_of_the_exports(model)
+    work(**model.settings)
+    app = sign_in(start())
+    file_id = upload(app, "bank.csv", BANK)
+    read_files(app)
+    before = app.get("/source-rows").json()["items"]
+
+    # As an operator does in Prefect, or a redelivery: run the job of this file once more, and let it end.
+    prefect = httpx.Client(base_url=database["PREFECT_API_URL"], trust_env=False)
+    deployment = prefect.get(f"/deployments/name/job/{database['JOBS_QUEUE']}").json()["id"]
+    again = {"kind": "extraction.read", "payload": {"file_id": file_id}}
+    created = prefect.post(f"/deployments/{deployment}/create_flow_run", json={"parameters": again})
+    assert created.status_code == 201
+    deadline = time.monotonic() + 60
+    while (ended := prefect.get(f"/flow_runs/{created.json()['id']}").json()["state_type"]) != "COMPLETED":
+        assert time.monotonic() < deadline, ended
+        time.sleep(0.2)
+
+    assert len(model.prompts) == 1
+    assert app.get("/source-rows").json()["items"] == before  # the same rows, by their ids too
+    assert len(app.get("/file-headers").json()["items"]) == 1
 
 
 def test_a_worker_that_is_stopped_loses_no_file(start, sign_in, work, model, read_files):

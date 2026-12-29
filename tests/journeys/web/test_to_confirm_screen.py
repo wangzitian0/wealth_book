@@ -1,11 +1,12 @@
-"""The open list in a browser: after an upload a person sees what no file says, the most money first."""
+"""The open list in a browser: after an upload a person sees what no file says, the most money first, and says
+what it was."""
 
 from playwright.sync_api import expect
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 from test_to_confirm import FILES, a_model_of_these_files
 
 
-def test_a_person_sees_what_is_open(page, work, model, rates):  # noqa: F811
+def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rates):  # noqa: F811
     a_model_of_these_files(model)
     rates.closes["USDSGD"] = "2"
     work(**model.settings, **rates.settings)
@@ -25,3 +26,25 @@ def test_a_person_sees_what_is_open(page, work, model, rates):  # noqa: F811
     payer = open_points.filter(has_text="XK 4471")
     payer.get_by_text("The payments").click()
     expect(payer.get_by_role("list", name="Payments of XK 4471").get_by_role("listitem")).to_have_count(2)
+
+    # Several answers are chosen and saved together. A word on a payer files all of its payments.
+    for name, category in {"XK 4471": "UTILITIES", "QR 7F3K": "DINING", "ZB TRADING": "SHOPPING"}.items():
+        open_points.filter(has_text=name).get_by_label(f"Category of {name}", exact=True).select_option(category)
+    expect(open_points).to_have_count(6)  # nothing is said until it is saved
+    # An account that is not there yet is named with the answer.
+    rent = open_points.filter(has_text="XK 4471")
+    rent.get_by_role("button", name="Use my own account").first.click()
+    rent.get_by_label("Account for XK 4471", exact=True).fill("Storage unit")
+    page.get_by_role("button", name="Save 3 answers").click()
+    expect(open_points).to_have_count(3)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Payers").click()
+    payers = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li")
+    xk = payers.filter(has_text="XK 4471")
+    expect(xk).to_contain_text("You said what it is. In your account Storage unit.")
+    xk.get_by_text("The payments").click()
+    xk.get_by_label("Category of XK 4471 on Mar 12, 2026").select_option("DINING")
+    page.get_by_role("button", name="Save 1 answer").click()
+    expect(xk).to_have_count(2)
+    xk.filter(has_text="SGD 90.00").get_by_label("Category of XK 4471", exact=True).select_option("take back")
+    page.get_by_role("button", name="Save 1 answer").click()
+    expect(xk.filter(has_text="SGD 90.00")).to_contain_text("no file says what for")

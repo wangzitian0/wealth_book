@@ -51,6 +51,7 @@ class Listing:
     rows: tuple[tuple[date, Decimal], ...]  # day and amount, above zero when money came in
     printed: Printed | None
     currency_said: bool = True  # False: the file names no currency, so the base currency stands in
+    beside: UUID | None = None  # a person said: this file is of the account that this other one is of
 
 
 @dataclass
@@ -231,6 +232,23 @@ def _new(group: list[Listing], sure: bool) -> OwnAccount:
     return OwnAccount(key, group, how="history" if sure else "unsure", confirmed=sure and named)
 
 
+def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:
+    """Put each file where a person said it belongs, whatever its own number or balances say."""
+    beside = {of.file_id: of.beside for account in accounts for of in account.listings if of.beside}
+    home = {(of.file_id, account.currency): account for account in accounts for of in account.listings}
+    for account in accounts:
+        for listing in list(account.listings):
+            end, seen = listing.file_id, set()
+            while end in beside and end not in seen:  # the other file may have been told of a third one
+                seen.add(end)
+                end = beside[end]
+            target = home.get((end, listing.currency))  # None: that file is gone, or has no such currency
+            if target is not None and target is not account and listing not in target.listings:
+                account.listings.remove(listing)
+                target.listings.append(listing)
+    return [account for account in accounts if account.listings]
+
+
 def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
     """Sort the files by account. The order in which they came does not matter."""
     listings = sorted(listings, key=_place_in_time)
@@ -259,6 +277,7 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             accounts.append(made)
             if not possible:  # an account that nothing says more of does not draw later files to itself
                 known.append(made)
+    accounts = _as_told(accounts)
     for account in accounts:
         account.confirmed &= all(of.currency_said for of in account.listings)
     return accounts

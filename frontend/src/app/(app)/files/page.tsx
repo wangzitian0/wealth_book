@@ -3,14 +3,22 @@
 import { FileList } from "@/components/files/FileList";
 import { FileUploader } from "@/components/files/FileUploader";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type FileState, useDeleteFile, useFiles, useReadFileAgain, useUploads } from "@/lib/api/queries";
+import {
+  type FileState,
+  useDeleteFile,
+  useFiles,
+  useReadFileAgain,
+  useUnlockFile,
+  useUploads,
+} from "@/lib/api/queries";
 
 export default function FilesPage() {
   const files = useFiles();
   const { uploads, add, resend, remove } = useUploads();
   const deletion = useDeleteFile();
   const reading = useReadFileAgain();
-  const failed = deletion.error ?? reading.error;
+  const unlocking = useUnlockFile();
+  const failed = deletion.error ?? reading.error ?? unlocking.error;
 
   function confirmDelete(file: FileState) {
     if (window.confirm(`Delete ${file.name}? What it brought leaves your books and reports.`)) deletion.mutate(file);
@@ -22,7 +30,12 @@ export default function FilesPage() {
       {files.error && <ErrorAlert message={files.error.message} />}
       {failed && <ErrorAlert message={failed.message} />}
       {files.data ? (
-        <FileList files={files.data} onReadAgain={reading.mutate} onDelete={confirmDelete} />
+        <FileList
+          files={files.data}
+          onUnlock={unlocking.mutate}
+          onReadAgain={reading.mutate}
+          onDelete={confirmDelete}
+        />
       ) : (
         !files.error && <Loading label="Loading files" />
       )}

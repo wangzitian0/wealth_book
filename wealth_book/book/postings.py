@@ -40,8 +40,16 @@ class Side(StrEnum):
 
 
 @dataclass(frozen=True)
+class Named:
+    """The account that a person named, under one of the categories."""
+
+    category: Category
+    name: str
+
+
+@dataclass(frozen=True)
 class Line:
-    of: UUID | Side | Category  # an own account, or what the account is of
+    of: UUID | Side | Category | Named  # an own account, or what the account is of
     direction: Direction
     amount: Decimal
     currency: str
@@ -83,11 +91,13 @@ class Book:
         rate = self.rates(event.first.currency, event.first.on)
         return None if rate is None else to_money(event.first.amount * rate)
 
-    def _line(self, of: UUID | Side | Category, money_in: bool, amount: Decimal, currency: str, on: date) -> Line:
+    def _line(
+        self, of: UUID | Side | Category | Named, money_in: bool, amount: Decimal, currency: str, on: date
+    ) -> Line:
         rate = None if currency == self.base else self.rates(currency, on)
         return Line(of, Direction.DEBIT if money_in else Direction.CREDIT, amount, currency, rate)
 
-    def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> Side | Category:
+    def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> Side | Category | Named:
         row = event.first
         if event.category in OWN_MOVE:
             shows_by = row.on + timedelta(days=-EARLIEST if row.money_in else LATEST)
@@ -101,7 +111,7 @@ class Book:
             return Side.CARD_BILL if event.category is Category.CARD_REPAYMENT and not row.money_in else Side.OUTSIDE
         if CATEGORIES[event.category].type is None:
             return Side.CONFIRM_INCOME if row.money_in else Side.CONFIRM_EXPENSE
-        return event.category
+        return Named(event.category, event.account) if event.account else event.category
 
     def _entry(self, event: Event, read_until: Mapping[UUID, date]) -> Entry:
         row, other = event.first, event.other

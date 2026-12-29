@@ -1,13 +1,17 @@
 """What a person does with a file after it was read. Every name, amount and number is invented."""
 
+import io
 import os
 import signal
 import threading
 import time
 from decimal import Decimal
 
+import pypdfium2
 import pytest
 from household_books import booked, report
+from reportlab.lib.pdfencrypt import StandardEncryption
+from reportlab.pdfgen.canvas import Canvas
 from test_csv import upload
 
 MARCH = {"start_date": "2026-03-01", "end_date": "2026-03-31"}
@@ -86,7 +90,7 @@ def test_a_deleted_file_leaves_the_books_and_the_same_bytes_come_back(start, sig
     # A person says what one row was.
     rows = app.get("/source-rows").json()["items"]
     hawker = next(row["id"] for row in rows if row["text"] == "HAWKER STALL")
-    assert app.put("/judgements", json={"row_id": hawker, "category": "TRAVEL"}).status_code == 204
+    assert app.put("/judgements", json={"items": [{"row_id": hawker, "category": "TRAVEL"}]}).status_code == 204
     said = expenses(app)
     assert said == {"Expense - Travel": 50}
 
@@ -95,7 +99,7 @@ def test_a_deleted_file_leaves_the_books_and_the_same_bytes_come_back(start, sig
     assert app.delete(f"/files/{first}").status_code == 204
     nothing_of_it_is_left(app, first)
     assert app.delete(f"/files/{first}").status_code == 404
-    assert app.put("/judgements", json={"row_id": hawker, "category": "DINING"}).status_code == 404
+    assert app.put("/judgements", json={"items": [{"row_id": hawker, "category": "DINING"}]}).status_code == 404
 
     # As if it had never been deleted, and what the person said holds.
     second = upload(app, "savings.csv", SAVINGS)
@@ -163,6 +167,181 @@ def test_a_file_that_failed_or_was_read_wrongly_is_read_again(start, sign_in, wo
     )
     assert money(app) == (500, 50, 1450)
     assert [of["name"] for of in app.get("/files").json()["items"]] == ["savings.csv"]
+
+
+def locked_statement(password: str) -> bytes:
+    """A PDF that opens only with the password. What it prints, the stand-in model answers."""
+    out = io.BytesIO()
+    canvas = Canvas(out, encrypt=StandardEncryption(password, "the owner's own", strength=128))
+    canvas.drawString(72, 720, "Statement of account 111-222-333")
+    canvas.showPage()
+    canvas.save()
+    return out.getvalue()
+
+
+PRINTED = {
+    "institution": "Sample Bank",
+    "period_start": "2026-03-01",
+    "period_end": "2026-03-31",
+    "accounts": [
+        {
+            "account_number": "111-222-333",
+            "currency": "SGD",
+            "opening_balance": "1000.00",
+            "closing_balance": "1450.00",
+            "transactions": [
+                {"date": "2026-03-05", "description": "PAY ACME", "amount": "500.00", "direction": "IN"},
+                {"date": "2026-03-08", "description": "HAWKER STALL", "amount": "50.00", "direction": "OUT"},
+            ],
+        }
+    ],
+}
+
+
+# An export that names no account and no currency and prints no balance.
+APRIL = b"Date,Details,Amount\n2026-04-05,APRIL BOOKSHOP,30.00\n"
+APRIL_LAYOUT = {"header_line": 0, "date": 0, "description": [1], "amount": 2, "positive_is": "in"}
+SPENT = "A positive amount in this file is money that was spent."
+
+
+def read_with(app, file_id: str, **said) -> None:
+    assert app.post(f"/files/{file_id}/reading", json=said).status_code == 202
+
+
+def accounts(app) -> dict[str, tuple[str, set[str]]]:
+    """The accounts that files are of, by name: the currency and the files of each."""
+    names = {item["id"]: item["name"] for item in app.get("/files").json()["items"]}
+    return {
+        account["name"]: (account["currency"], {names[file_id] for file_id in account["file_ids"]})
+        for account in app.get("/accounts").json()["items"]
+        if account["file_ids"]
+    }
+
+
+def account_of(app, name: str) -> str:
+    """The id of the account that the file is of."""
+    file_id = next(item["id"] for item in app.get("/files").json()["items"] if item["name"] == name)
+    return next(item["id"] for item in app.get("/accounts").json()["items"] if file_id in item["file_ids"])
+
+
+@pytest.mark.uc("UC-10")
+def test_a_file_that_was_read_wrongly_is_read_again_with_words_that_help(start, sign_in, work, reader):
+    reader.says("APRIL BOOKSHOP", APRIL_LAYOUT)
+    reader.judges = lambda payers: [{"index": each["index"], "category": "SHOPPING", "why": "-"} for each in payers]
+    work(**reader.settings)
+    app = sign_in(start())
+    file_id = upload(app, "april.csv", APRIL)
+    booked(app)
+    [row] = app.get("/source-rows").json()["items"]
+    assert row["direction"] == "in"  # the model took it for money that came in
+
+    # The stand-in model reads the column as money out when the prompt holds what the person says.
+    reader.replies.insert(0, (SPENT, {**APRIL_LAYOUT, "positive_is": "out"}))
+    read_with(app, file_id, note=SPENT)
+    booked(app)
+    [row] = app.get("/source-rows").json()["items"]
+    assert row["direction"] == "out"
+
+    # What was said holds for the next reading too, until the person takes it back.
+    read_with(app, file_id)
+    booked(app)
+    assert app.get("/source-rows").json()["items"][0]["direction"] == "out"
+    read_with(app, file_id, note=None)
+    booked(app)
+    assert app.get("/source-rows").json()["items"][0]["direction"] == "in"
+    assert SPENT not in reader.prompts[-1]
+
+
+@pytest.mark.uc("UC-10", "UC-16")
+def test_a_person_says_which_account_a_file_is_of(start, sign_in, work, reader):
+    reader.says("APRIL BOOKSHOP", APRIL_LAYOUT)
+    reader.says("MAY BOOKSHOP", APRIL_LAYOUT)
+    reader.judges = lambda payers: [{"index": each["index"], "category": "SHOPPING", "why": "-"} for each in payers]
+    work(**reader.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    upload(app, "savings.csv", SAVINGS)
+    upload(app, "joint.csv", JOINT)
+    file_id = upload(app, "april.csv", APRIL)
+    booked(app)
+    found = accounts(app)
+    assert len(found) == 3  # nothing in the April export says which of the two it is of
+    joint = account_of(app, "joint.csv")
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.post(f"/files/{file_id}/reading", json={"account_id": joint}).status_code == 404
+    unknown = app.post(f"/files/{file_id}/reading", json={"account_id": file_id})
+    assert (unknown.status_code, unknown.json()["detail"]) == (404, "Account not found")
+
+    read_with(app, file_id, account_id=joint)
+    booked(app)
+    assert [files for _, files in accounts(app).values() if "april.csv" in files] == [{"joint.csv", "april.csv"}]
+    assert len(accounts(app)) == 2
+
+    # Said with the upload.
+    savings = account_of(app, "savings.csv")
+    may = {"file": ("may.csv", APRIL.replace(b"2026-04-05,APRIL", b"2026-05-05,MAY"))}
+    assert app.post("/files", files=may, data={"account_id": savings}).status_code == 201
+    booked(app)
+    assert sorted(sorted(files) for _, files in accounts(app).values()) == [
+        ["april.csv", "joint.csv"],
+        ["may.csv", "savings.csv"],
+    ]
+
+    # Taken back.
+    read_with(app, file_id, account_id=None)
+    booked(app)
+    assert {"april.csv"} in [files for _, files in accounts(app).values()]
+
+
+@pytest.mark.uc("UC-10")
+def test_a_person_says_the_currency_of_a_file_that_names_none(start, sign_in, work, reader):
+    reader.says("APRIL BOOKSHOP", APRIL_LAYOUT)
+    work(**reader.settings)
+    app = sign_in(start())
+    wrong = app.post("/files", files={"file": ("april.csv", APRIL)}, data={"currency": "XYZ"})
+    assert (wrong.status_code, wrong.json()["detail"]) == (422, "That is not a currency code.")
+    assert app.get("/files").json() == {"items": []}
+
+    assert app.post("/files", files={"file": ("april.csv", APRIL)}, data={"currency": "usd"}).status_code == 201
+    booked(app)
+    [item] = app.get("/files").json()["items"]
+    assert app.get("/source-rows").json()["items"][0]["currency"] == "USD"
+    assert [currency for currency, _ in accounts(app).values()] == ["USD"]
+
+    read_with(app, item["id"], currency="EUR")
+    booked(app)
+    assert app.get("/source-rows").json()["items"][0]["currency"] == "EUR"
+    assert [currency for currency, _ in accounts(app).values()] == ["EUR"]
+
+
+@pytest.mark.uc("UC-16")
+def test_a_locked_pdf_is_read_with_its_password(start, sign_in, work, reader, read_files, tmp_path):
+    reader.sees = lambda pictures: PRINTED
+    work(**reader.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    password = "s3same open"
+    content = locked_statement(password)
+    file_id = upload(app, "locked.pdf", content)
+    item = read_files(app)["locked.pdf"]
+    assert (item["stage"], item["reason"], item["locked"]) == ("failed", "This PDF is locked with a password.", True)
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.post(f"/files/{file_id}/password", json={"password": password}).status_code == 404
+    wrong = app.post(f"/files/{file_id}/password", json={"password": "not it"})
+    assert (wrong.status_code, wrong.json()["detail"]) == (422, "That password does not open this file.")
+    now = app.get(f"/files/{file_id}").json()
+    assert (now["stage"], now["reason"], now["locked"]) == (item["stage"], item["reason"], True)
+
+    assert app.post(f"/files/{file_id}/password", json={"password": password}).status_code == 202
+    booked(app)
+    assert money(app) == (500, 50, 1450)
+    assert app.get(f"/files/{file_id}").json()["locked"] is False
+    opened = app.get(f"/files/{file_id}/content").content
+    assert opened != content and len(pypdfium2.PdfDocument(opened)) == 1  # it opens without a password now
+    assert app.post("/files", files={"file": ("locked.pdf", content)}).status_code == 409
+    again = app.post(f"/files/{file_id}/password", json={"password": password})
+    assert (again.status_code, again.json()["detail"]) == (422, "This file is not waiting for a password.")
+    assert all(password not in log.read_text(errors="replace") for log in tmp_path.glob("*.log"))
 
 
 def test_a_file_that_waits_to_be_read_is_not_queued_twice(start, sign_in):

@@ -35,7 +35,15 @@ is asked three times and the majority counts. A call that fails leaves the payer
 row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
+## Accounts that a person names
+
+A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
+long as a word names it, is of the type of the category, and takes what its word is about.
+
 ## What the files do not say
+
+Where a person said which account a file is of, that holds over its number and its balances, as long as the file that
+it was put beside is there.
 
 It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment that names no party and no
 purpose; money between two printed balances that no row explains, on a statement or on days that no file covers; a
@@ -44,7 +52,11 @@ currency that a file does not name, which is taken to be the base currency.
 A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
 and is in no total of the base currency.
 
-## To confirm
+## Payers and what is open
+
+The payers are listed with what each one is, the most money first: one entry for each payer, direction, currency and
+category, with its movements. A person's word on a payer is given by naming one of its rows. Many words can be given at
+once.
 
 One list says what a person can still look at: the files that could not be read, then by the money, most first, the
 differences between printed balances and rows, and the payers that nobody knows, each with its movements. A payer that
@@ -53,6 +65,7 @@ nobody has judged is not listed while a file of the user is still on its way int
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `Category`, `Point`. The steps between the reads and writes
+`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `Category`, `CATEGORIES`, `Answer`, `Point`,
+`named_accounts`. The steps between the reads and writes
 of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

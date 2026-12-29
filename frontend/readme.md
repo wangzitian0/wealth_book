@@ -7,8 +7,9 @@ money arithmetic.
 | Page | What it does |
 |---|---|
 | `/login` | sign in, or create the first account |
-| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted |
-| `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments |
+| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted; a locked PDF asks for its password; an account, a currency or a note can be said with an upload or a new reading |
+| `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments, each with the choice of its category and if wanted an account of one's own under it; the choices are saved together |
+| `/payers` | every payer and what it is; the category of a payer or of one payment is changed here, or the answer taken back |
 | `/` | the three reports, in the base currency; the report and its days stand in the URL |
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`

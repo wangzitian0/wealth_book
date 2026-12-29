@@ -1,7 +1,10 @@
 // The one place that speaks HTTP. Paths, parameters and answers are typed by `schema.ts`, which `make web-types`
 // writes from the OpenAPI schema of the server.
 
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
+
+/** What a person says a file is of. */
+export type Said = components["schemas"]["Said"];
 
 type Json<Answer> = Answer extends { content: { "application/json": infer Body } } ? Body : undefined;
 type Answer<Operation> = Operation extends { responses: infer Responses }
@@ -11,7 +14,7 @@ type Query<Operation> = Operation extends { parameters: { query?: infer Params }
 type Body<Operation> = Operation extends { requestBody: { content: { "application/json": infer Sent } } }
   ? Sent
   : never;
-type PathWith<Method extends "get" | "post"> = {
+type PathWith<Method extends "get" | "post" | "put"> = {
   [Path in keyof paths]: paths[Path][Method] extends { responses: unknown } ? Path : never;
 }[keyof paths];
 
@@ -50,16 +53,33 @@ export function post<Path extends PathWith<"post">>(path: Path, body?: Body<path
   });
 }
 
-export function readFileAgain(id: string) {
-  return send<undefined>(`/files/${id}/reading`, { method: "POST" });
+export function readFileAgain(id: string, said: Said) {
+  return send<undefined>(`/files/${id}/reading`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(said),
+  });
+}
+
+export function unlockFile(id: string, password: string) {
+  return post(`/files/${id}/password` as "/files/{file_id}/password", { password });
 }
 
 export function removeFile(id: string) {
   return send<undefined>(`/files/${id}`, { method: "DELETE" });
 }
 
-export function upload(path: "/files", file: File) {
+export function put<Path extends PathWith<"put">>(path: Path, body: Body<paths[Path]["put"]>) {
+  return send<Answer<paths[Path]["put"]>>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function upload(path: "/files", file: File, said: Said) {
   const form = new FormData();
   form.append("file", file);
+  for (const [name, value] of Object.entries(said)) if (value) form.append(name, value);
   return send<Answer<paths[typeof path]["post"]>>(path, { method: "POST", body: form });
 }

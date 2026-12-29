@@ -357,19 +357,19 @@ def assert_a_word_is_kept_and_taken_back(app) -> None:
         return next(of for of in items if of["row_id"] == sent)["other_event_id"] is not None
 
     word = {"row_id": sent, "category": "OTHER_EXPENSE"}
-    assert app.put("/judgements", json=word).status_code == 204
+    assert app.put("/judgements", json={"items": [word]}).status_code == 204
     assert not joined()
     before = expected_flows()
     other = ("expense", "OTHER_EXPENSE")
     assert flows_of(app) == before | {other: before.get(other, 0) + Decimal("1000")}
-    assert app.put("/judgements", json=word | {"category": None}).status_code == 204
+    assert app.put("/judgements", json={"items": [word | {"category": None}]}).status_code == 204
     assert joined()
     assert flows_of(app) == before
 
     # A word on the payer of one row holds for the payer.
     hawker = row_of(app, "2026-01-09", "PAYNOW TO NUR FARAH")
     word = {"row_id": hawker, "category": "DINING", "for_payer": True}
-    assert app.put("/judgements", json=word).status_code == 204
+    assert app.put("/judgements", json={"items": [word]}).status_code == 204
     flows = flows_of(app)
     assert flows["expense", "DINING"] == before["expense", "DINING"] + Decimal("18")
     assert flows["expense", "TO_CONFIRM"] == before["expense", "TO_CONFIRM"] - Decimal("18")
@@ -439,5 +439,5 @@ def assert_month_ends_of_banks_are_unchanged(app) -> None:
 def assert_nobody_else_can_say_a_word(other, owner) -> None:
     row_id = owner.get("/source-rows").json()["items"][0]["id"]
     for theirs in (row_id, str(uuid.uuid4())):
-        refused = other.put("/judgements", json={"row_id": theirs, "category": "DINING"})
+        refused = other.put("/judgements", json={"items": [{"row_id": theirs, "category": "DINING"}]})
         assert (refused.status_code, refused.json()["error_id"]) == (404, "not_found")
