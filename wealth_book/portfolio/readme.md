@@ -31,7 +31,8 @@ It stores what a person says was withheld from a dividend, and the trades that a
 ## Dividends and withholding tax
 
 - A statement lists a dividend as what arrived. A person says what was withheld (`PUT /dividends`), naming the
-  payment by its day, currency and amount. It is kept in `withheld_taxes`, and no row or entry is changed.
+  payment by its day, currency and amount. It is kept in `withheld_taxes`, and no row or entry is changed. Said again
+  it is corrected, also where only the second time names the security.
 - The reports get one more balanced entry for it: the tax as `Expense - Dividend Withholding Tax`, and as that much
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.

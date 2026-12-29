@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import Numeric, String, UniqueConstraint, select
+from sqlalchemy import Numeric, String, UniqueConstraint, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -54,12 +54,18 @@ class Dividend:
 
 
 async def put_withheld(user_id: UUID, day: date, currency: str, net: Decimal, tax: Decimal, security: str) -> None:
-    """Keep what a person says was withheld from a dividend. Said again of the same payment, it is corrected."""
+    """Keep what a person says was withheld from a dividend. Said again of the same payment, it is corrected, also
+    where only the second time names the security."""
     try:
         currency = Currency(currency).code
     except InvalidCurrencyError as error:
         raise Invalid("currency is not an ISO 4217 currency code") from error
+    payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
+    payment += (WithheldRow.net == net,)
     async with session() as db:
+        # A name that is added to what was said of a payment is a correction of it, not word of a second payment.
+        if security and not await db.scalar(select(WithheldRow.id).where(*payment, WithheldRow.security == security)):
+            await db.execute(update(WithheldRow).where(*payment, WithheldRow.security == "").values(security=security))
         await db.execute(
             insert(WithheldRow)
             .values(id=uuid4(), user_id=user_id, day=day, currency=currency, net=net, tax=tax, security=security)

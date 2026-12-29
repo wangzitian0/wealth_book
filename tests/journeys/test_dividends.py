@@ -80,6 +80,13 @@ def test_a_dividend_is_split_into_the_gross_and_the_tax_withheld(start, sign_in,
     after = report(app, "income-statement", **PERIOD)
     assert amounts(after["income"]) == [("Income - Investment", 140, 70)] and after["expenses"] == []
     assert listed(app) == [(70, 0, 70, True)]
+
+    # Said without the security and then again with it, it is one word of one payment, and the second counts.
+    assert app.put("/dividends", json=said | {"security": "", "tax": "20"}).status_code == 204
+    assert app.put("/dividends", json=said | {"tax": "30"}).status_code == 204
+    assert listed(app) == [(70, 30, 100, True)]
+    assert [of["security"] for of in app.get("/dividends").json()["items"]] == ["QZX"]
+    assert figures(report(app, "income-statement", **PERIOD), "total_income", "total_expenses") == [200, 60]
     for wrong in ({"tax": "0"}, {"net": "-70"}, {"currency": "XYZ"}):
         assert app.put("/dividends", json=said | wrong).status_code == 422, wrong
 
