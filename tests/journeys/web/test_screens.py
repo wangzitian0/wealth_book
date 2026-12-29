@@ -177,8 +177,17 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
+    def asked_again(holds) -> None:
+        """Wait for the model to be asked: the list says "In the books" before a click too."""
+        deadline = time.monotonic() + 120
+        while not holds():
+            assert time.monotonic() < deadline, "the file was not read again"
+            page.wait_for_timeout(200)
+
     # Read again, it waits, is read and is in the books once more.
+    asked = len(model.prompts)
     listed.get_by_role("button", name=f"Read {name} again").click()
+    asked_again(lambda: len(model.prompts) > asked)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
     expect(listed.get_by_role("listitem")).to_have_count(1)
 
@@ -198,6 +207,7 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     account.select_option(index=2)  # an own account, after the two choices that name none
     listed.get_by_label(f"Note on {name}").fill("The dates are written day first.")
     listed.get_by_role("form", name=f"Hint on {name}").get_by_role("button", name="Read with this hint").click()
+    asked_again(lambda: any("written day first" in prompt for prompt in model.prompts))
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
     # A file is deleted only when the person confirms it.
