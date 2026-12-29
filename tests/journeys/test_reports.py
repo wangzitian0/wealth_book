@@ -3,6 +3,7 @@ exchange, and with a stated rate. The figures are the arithmetic of the exports 
 
 from decimal import Decimal
 
+import pytest
 from household_books import booked, report
 from test_csv import upload
 
@@ -253,3 +254,24 @@ def test_two_spellings_of_one_bank_are_one_account_and_two_banks_stay_apart(star
         ("0004", Decimal("30")),
         ("0004", Decimal("70")),
     ]
+
+
+@pytest.mark.parametrize("answer", [b"<html>Too many requests</html>", b"[]", b'{"chart": {"result": [null]}}'])
+def test_a_rate_provider_that_answers_something_else_leaves_the_books(
+    start, sign_in, work, model, read_files, rates, answer
+):
+    rates.page = answer
+    model.judges = judges
+    model.says("Dollar account of", LAYOUT | {"currency": "USD"})
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+
+    assert rates.asked  # the provider was asked, and answered
+    sheet = sheet_of(app)
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [500, 510, -10]
+    assert [of["type"] for of in sheet["fx_warnings"]] == ["missing_fx_rate"]

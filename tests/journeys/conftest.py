@@ -279,6 +279,7 @@ class Rates:
     def __init__(self) -> None:
         self.closes: dict[str, str | dict[str, str]] = {}
         self.asked: list[str] = []
+        self.page: bytes | None = None  # set: every question is answered 200 with this web page
         rates = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -289,6 +290,13 @@ class Rates:
                 url = urlsplit(self.path)
                 pair = url.path.rsplit("/", 1)[1].removesuffix("=X")
                 rates.asked.append(pair)
+                if rates.page is not None:
+                    self.send_response(200)
+                    self.send_header("content-type", "text/html")
+                    self.send_header("content-length", str(len(rates.page)))
+                    self.end_headers()
+                    self.wfile.write(rates.page)
+                    return
                 closes = rates.closes.get(pair)
                 if closes is None:
                     self.send_error(404)
