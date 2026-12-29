@@ -7,7 +7,7 @@ prices of securities, and what a person types that other things are worth.
 
 - What no statement says - property, a loan, a pension, restricted stock - a person types (`PUT /valuations`): a kind,
   a name, a day and a value, and if wanted what it was worked out from.
-- A thing is its kind and its name. Its newest value up to the day of a report counts, so it holds from its day until
+- A thing is its kind and its name, in capitals or not. Its newest value up to the day of a report counts, so it holds from its day until
   a newer one. Typed again for the same day it is corrected; a value of zero says the thing is gone.
 - The kind says whether it is a thing of the person or owed, and whether it can be had: liquid, restricted or
   illiquid. Restricted stock, options and pensions are restricted.

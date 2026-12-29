@@ -10,7 +10,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Numeric, String, UniqueConstraint, select
+from sqlalchemy import Numeric, String, UniqueConstraint, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -126,13 +126,18 @@ async def put_valuation(
     basis: Basis | None,
     note: str | None,
 ) -> None:
-    """Keep what a person types. The same thing on the same day is corrected by typing it again."""
+    """Keep what a person types. The same thing on the same day is corrected by typing it again. A name is the same
+    in capitals or not, and the last spelling names the thing."""
     try:
         currency = Currency(currency).code
     except InvalidCurrencyError as error:
         raise Invalid("currency is not an ISO 4217 currency code") from error
     said = {"currency": currency, "value": value, "basis": basis, "note": note}
+    thing = (ValuationRow.user_id == user_id, ValuationRow.kind == kind)
     async with session() as db:
+        await db.execute(
+            update(ValuationRow).where(*thing, func.lower(ValuationRow.name) == func.lower(name)).values(name=name)
+        )
         await db.execute(
             insert(ValuationRow)
             .values(id=uuid4(), user_id=user_id, kind=kind, name=name, day=day, **said)

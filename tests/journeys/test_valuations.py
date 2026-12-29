@@ -58,6 +58,11 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     ]
     assert figures(february, "net_income", "total_equity") == [0, 0]  # nothing of it is earned or booked
 
+    # In capitals or not, a name is one thing: typed again it is corrected, and it is in the sheet once.
+    typed(app, **{**FLAT, "name": "harbour FLAT"}, day="2026-01-15", value="500000")
+    assert figures(sheet_of(app, "2026-02-28"), "total_assets") == [513500]
+    typed(app, **FLAT, day="2026-01-15", value="500000")
+
     # A newer value holds from its day. The older one still holds before it.
     typed(app, **FLAT, day="2026-03-01", value="520000")
     assert figures(sheet_of(app, "2026-02-28"), "total_assets") == [513500]
