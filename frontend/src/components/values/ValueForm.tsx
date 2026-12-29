@@ -12,12 +12,14 @@ const BASES: [NonNullable<Valuation["basis"]>, string][] = [
 
 interface Props {
   kinds: Valuations["kinds"];
+  /** The currency of the reports: what a value is in unless another one is typed. */
+  base: string;
   disabled: boolean;
   onSave: (typed: Omit<Valuation, "id">, saved: () => void) => void;
 }
 
 /** What a thing is worth on a day, as a person types it. */
-export function ValueForm({ kinds, disabled, onSave }: Props) {
+export function ValueForm({ kinds, base, disabled, onSave }: Props) {
   return (
     <form
       aria-label="Add a value"
@@ -28,6 +30,7 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
         const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
         const typed = {
           ...(said as unknown as Omit<Valuation, "id">),
+          value: said.value.replaceAll(",", ""), // the pattern lets commas group the thousands, and only that
           currency: said.currency.toUpperCase(),
           basis: (said.basis || null) as Valuation["basis"],
           note: said.note || null,
@@ -59,8 +62,21 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Value or amount owed (0: it is gone)</span>
           <span className="flex gap-2">
-            <input name="value" required inputMode="decimal" pattern="\d+(\.\d{1,4})?" className="input min-w-0 flex-1" />
-            <input name="currency" required maxLength={3} aria-label="Currency" placeholder="SGD" className="input w-20 uppercase" />
+            <input
+              name="value"
+              required
+              inputMode="decimal"
+              pattern="(\d+|\d{1,3}(,\d{3})+)(\.\d{1,4})?"
+              className="input min-w-0 flex-1"
+            />
+            <input
+              name="currency"
+              required
+              maxLength={3}
+              aria-label="Currency"
+              defaultValue={base}
+              className="input w-20 uppercase"
+            />
           </span>
         </label>
         <label className="grid grid-cols-1 gap-1">

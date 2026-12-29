@@ -12,13 +12,14 @@ from test_screens import (  # noqa: F401 (the fixtures of the journeys)
 )
 
 
-def type_value(screen: Page, kind: str, name: str, day: str, value: str) -> None:
+def type_value(screen: Page, kind: str, name: str, day: str, value: str, currency: str | None = "sgd") -> None:
     form = screen.get_by_role("form", name="Add a value")
     form.get_by_label("Kind").select_option(label=kind)
     form.get_by_label("Name").fill(name)
     form.get_by_label("Worth on").fill(day)
     form.get_by_role("textbox", name="Value or amount owed").fill(value)
-    form.get_by_label("Currency").fill("sgd")
+    if currency:
+        form.get_by_label("Currency").fill(currency)
     form.get_by_role("button", name="Save value").click()
     expect(screen.get_by_role("list", name="Typed values").get_by_text(name, exact=True)).to_be_visible()
 
@@ -27,7 +28,9 @@ def type_value(screen: Page, kind: str, name: str, day: str, value: str) -> None
 def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apart(page):  # noqa: F811
     sign_up(page)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
-    type_value(page, "Property", "Harbour flat", "2026-01-15", "500000")
+    # What the box of the currency shows is in it: the currency of the reports. An amount may be grouped in threes.
+    expect(page.get_by_label("Currency")).to_have_value("SGD")
+    type_value(page, "Property", "Harbour flat", "2026-01-15", "500,000", currency=None)
     type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-01-15", "300000")
     type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "42000")
     type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")

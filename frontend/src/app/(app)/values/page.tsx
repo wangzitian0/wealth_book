@@ -3,14 +3,15 @@
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { ValueForm } from "@/components/values/ValueForm";
 import { ValueList } from "@/components/values/ValueList";
-import { useDeleteValuation, useSaveValuation, useValuations } from "@/lib/api/queries";
+import { useDeleteValuation, useSaveValuation, useSettings, useValuations } from "@/lib/api/queries";
 import { day } from "@/lib/format";
 
 export default function ValuesPage() {
   const values = useValuations();
+  const settings = useSettings();
   const save = useSaveValuation();
   const remove = useDeleteValuation();
-  const error = values.error ?? save.error ?? remove.error;
+  const error = values.error ?? settings.error ?? save.error ?? remove.error;
 
   function confirmDelete(value: { id: string; name: string; day: string }) {
     if (window.confirm(`Delete ${value.name} of ${day(value.day)}? It leaves your books and reports.`))
@@ -23,10 +24,11 @@ export default function ValuesPage() {
         description="What no statement says: property, a loan, a pension, restricted stock. A value counts from its day until a newer one of the same name."
       />
       {error && <ErrorAlert message={error.message} />}
-      {values.data ? (
+      {values.data && settings.data ? (
         <>
           <ValueForm
             kinds={values.data.kinds}
+            base={settings.data.base_currency}
             disabled={save.isPending}
             onSave={(typed, saved) => save.mutate(typed, { onSuccess: saved })}
           />
