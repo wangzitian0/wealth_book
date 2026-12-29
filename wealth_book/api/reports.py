@@ -1,14 +1,18 @@
-"""`/reports`: the three statements and the holdings, in the base currency of the user."""
+"""`/reports`: the three statements and the holdings in the base currency of the user, and what each line of them is
+made of."""
 
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from wealth_book import book, ledger, reporting
 from wealth_book.api.deps import CurrentUser
+from wealth_book.api.rows import SourceRowOut
+from wealth_book.platform.errors import NotFound
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -22,6 +26,7 @@ class ReportLine(BaseModel):
     amount: Decimal
     source_currency: str
     native_amount: Decimal
+    holdings: bool = False  # True: the line of what an account holds, beside that of its money
 
 
 class IncomeLine(ReportLine):
@@ -144,6 +149,28 @@ class Holdings(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class Source(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    file_id: UUID  # its bytes are at `GET /files/{file_id}/content`
+    file_name: str
+    row: SourceRowOut | None  # None: the file prints a balance, or lists what is held
+
+
+class EntryBehind(BaseModel):
+    entry_id: UUID | None  # None: a security that a list says is held
+    day: date
+    memo: str
+    amount: Decimal  # what it adds to the line, in the currency of the line
+    sources: list[Source]
+
+
+class Behind(BaseModel):
+    currency: str
+    total: Decimal  # the `native_amount` of the line: the amounts of the entries add up to it
+    items: list[EntryBehind]
+
+
 def _period(start_date: date | None, end_date: date | None) -> tuple[date, date]:
     """Without a start: from the first of January of the last day's year. Without an end: to today."""
     end = end_date or date.today()
@@ -153,6 +180,19 @@ def _period(start_date: date | None, end_date: date | None) -> tuple[date, date]
 async def _books(user_id: UUID, until: date, *days: date) -> reporting.Books:
     await book.refresh_rates(user_id, until, *days)
     return await reporting.load(user_id, until)
+
+
+async def _behind(user_id: UUID, lines: list[dict], matches: Callable[[dict], bool]) -> dict:
+    line = next((of for of in lines if matches(of)), None)
+    if line is None:  # no such line in the report of these days: also every line of another user
+        raise NotFound("Line not found")
+    items = await reporting.behind(user_id, line)
+    return {"currency": line["source_currency"], "total": line["native_amount"], "items": items}
+
+
+def _of_account(account_id: UUID, currency: str, holdings: bool = False) -> Callable[[dict], bool]:
+    wanted = (account_id, currency, holdings)
+    return lambda line: (line["account_id"], line["source_currency"], line.get("holdings", False)) == wanted
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
@@ -167,13 +207,46 @@ async def holdings(user_id: CurrentUser, as_of_date: date | None = None):
     return reporting.holdings(await _books(user_id, day), day)
 
 
+@router.get("/balance-sheet/entries", response_model=Behind)
+async def balance_sheet_entries(
+    user_id: CurrentUser, account_id: UUID, currency: str, holdings: bool = False, as_of_date: date | None = None
+):
+    day = as_of_date or date.today()
+    sheet = reporting.balance_sheet(await _books(user_id, day), day)
+    lines = [*sheet["assets"], *sheet["liabilities"], *sheet["equity"]]
+    return await _behind(user_id, lines, _of_account(account_id, currency, holdings))
+
+
 @router.get("/income-statement", response_model=IncomeStatement)
 async def income_statement(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
     start, end = _period(start_date, end_date)
     return reporting.income_statement(await _books(user_id, end), start, end)
 
 
+@router.get("/income-statement/entries", response_model=Behind)
+async def income_statement_entries(
+    user_id: CurrentUser,
+    account_id: UUID,
+    currency: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+):
+    start, end = _period(start_date, end_date)
+    found = reporting.income_statement(await _books(user_id, end), start, end)
+    return await _behind(user_id, [*found["income"], *found["expenses"]], _of_account(account_id, currency))
+
+
 @router.get("/cash-flow", response_model=CashFlow)
 async def cash_flow(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
     start, end = _period(start_date, end_date)
     return reporting.cash_flow(await _books(user_id, end, start), start, end)
+
+
+@router.get("/cash-flow/entries", response_model=Behind)
+async def cash_flow_entries(
+    user_id: CurrentUser, line_id: str, start_date: date | None = None, end_date: date | None = None
+):
+    start, end = _period(start_date, end_date)
+    flow = reporting.cash_flow(await _books(user_id, end, start), start, end)
+    lines = [*flow["operating"], *flow["investing"], *flow["financing"]]
+    return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

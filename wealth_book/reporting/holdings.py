@@ -39,6 +39,7 @@ def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, s
                     side = ledger.sign(line, books.accounts[line.account_id].type)
                     of.native += side * line.amount
                     of.booked += side * (ledger.base_amount(line, books.base) or ZERO)
+                    of.entries.append((entry, side * line.amount))
     return found
 
 
@@ -73,6 +74,9 @@ def valuation(books: Books, day: date) -> Valuation:
                 "amount": closing(books, native, currency, day) if rated else ZERO,
                 "source_currency": currency,
                 "native_amount": native,
+                "holdings": True,  # an account can have a line of its money and one of what it holds
+                "positions": of,
+                "entries": [],  # it is from the lists, not from entries
             }
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.

@@ -11,6 +11,8 @@ export interface Row {
   /** No file says what it is worth, so there is no amount. */
   unvalued?: boolean;
   toConfirm?: boolean;
+  /** Set on a line of the books: the row opens what it is made of. */
+  onOpen?: () => void;
 }
 
 interface Props {
@@ -27,22 +29,36 @@ export function Section({ title, currency, rows, total }: Props) {
       <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
       {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">Nothing</p>}
       <ul>
-        {rows.map((row) => (
-          <li key={row.key} className="flex items-start justify-between gap-3 px-4 py-2 text-sm">
-            <span className="min-w-0 break-words">
-              {row.label}
-              {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
-            </span>
-            <span className="shrink-0 text-right tabular-nums">
-              {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
-              {row.native && (
-                <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
+        {rows.map((row) => {
+          const content = (
+            <>
+              <span className="min-w-0 break-words">
+                {row.label}
+                {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
+                {row.native && (
+                  <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
+                )}
+                {row.unrated && <span className="block text-xs text-status-warning">No exchange rate</span>}
+                {row.unvalued && <span className="block text-xs text-status-warning">No value</span>}
+              </span>
+            </>
+          );
+          const layout = "flex w-full items-start justify-between gap-3 px-4 py-2 text-left text-sm";
+          return (
+            <li key={row.key}>
+              {row.onOpen ? (
+                <button type="button" onClick={row.onOpen} className={`${layout} hover:bg-surface-muted`}>
+                  {content}
+                </button>
+              ) : (
+                <div className={layout}>{content}</div>
               )}
-              {row.unrated && <span className="block text-xs text-status-warning">No exchange rate</span>}
-              {row.unvalued && <span className="block text-xs text-status-warning">No value</span>}
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       {total && (
         <p className="flex justify-between gap-3 border-t px-4 py-2 text-sm font-semibold">

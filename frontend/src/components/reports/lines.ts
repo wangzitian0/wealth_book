@@ -1,0 +1,48 @@
+// A line of a report, as what is asked to see its entries: the server's call for that report, with the days of the
+// report that is shown.
+
+import type { BalanceSheet, CashFlow, Holdings, IncomeStatement } from "@/lib/api/queries";
+
+export type Target = { name: string } & (
+  | { path: "/reports/balance-sheet/entries"; query: { account_id: string; currency: string; holdings: boolean; as_of_date: string } }
+  | {
+      path: "/reports/income-statement/entries";
+      query: { account_id: string; currency: string; start_date: string; end_date: string };
+    }
+  | { path: "/reports/cash-flow/entries"; query: { line_id: string; start_date: string; end_date: string } }
+);
+
+export function balanceLine(line: BalanceSheet["assets"][number], day: string): Target {
+  return {
+    name: line.name,
+    path: "/reports/balance-sheet/entries",
+    query: { account_id: line.account_id, currency: line.source_currency, holdings: line.holdings, as_of_date: day },
+  };
+}
+
+/** A security is in the balance sheet with what else its account holds in that currency: that line is opened. */
+export function holdingLine(of: Holdings["holdings"][number], day: string): Target {
+  return {
+    name: `${of.account} holdings`,
+    path: "/reports/balance-sheet/entries",
+    query: { account_id: of.account_id, currency: of.currency, holdings: true, as_of_date: day },
+  };
+}
+
+export function incomeLine(line: IncomeStatement["income"][number], report: IncomeStatement): Target {
+  const { start_date, end_date } = report;
+  return {
+    name: line.name,
+    path: "/reports/income-statement/entries",
+    query: { account_id: line.account_id, currency: line.source_currency, start_date, end_date },
+  };
+}
+
+export function cashLine(line: CashFlow["operating"][number], report: CashFlow): Target {
+  const { start_date, end_date } = report;
+  return {
+    name: line.description,
+    path: "/reports/cash-flow/entries",
+    query: { line_id: line.line_id, start_date, end_date },
+  };
+}

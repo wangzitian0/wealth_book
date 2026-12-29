@@ -1,7 +1,7 @@
 """What a report reads: the accounts, the entries and the rates. And the sums that all three reports take."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -31,6 +31,7 @@ class Sum:
     native: Decimal = ZERO
     booked: Decimal = ZERO  # in the base currency, at the rate of the day of each line
     category: str | None = None
+    entries: list[tuple[ledger.Entry, Decimal]] = field(default_factory=list)  # each with what it adds to `native`
 
 
 async def load(user_id: UUID, until: date) -> Books:
@@ -55,6 +56,7 @@ def sums(books: Books, entries: Iterable[ledger.Entry]) -> dict[tuple[UUID, str]
             of = found.setdefault((line.account_id, line.currency), Sum(category=line.category))
             side = ledger.sign(line, books.accounts[line.account_id].type)
             of.native += side * line.amount
+            of.entries.append((entry, side * line.amount))
             of.booked += side * (ledger.base_amount(line, books.base) or ZERO)
     return found
 
@@ -75,8 +77,8 @@ def average(books: Books, amount: Decimal, currency: str, start: date, end: date
     return (ZERO if rate is None else to_money(amount * rate)), stood_in
 
 
-def line(account: ledger.Account, currency: str, amount: Decimal, native: Decimal) -> dict:
-    """One line of a report: in the base currency, with what it is in its own."""
+def line(account: ledger.Account, currency: str, amount: Decimal, of: Sum) -> dict:
+    """One line of a report: in the base currency, with what it is in its own and the entries that make it."""
     return {
         "account_id": account.id,
         "name": account.name,
@@ -85,7 +87,8 @@ def line(account: ledger.Account, currency: str, amount: Decimal, native: Decima
         "confirmed": account.confirmed,  # False: what is on it is to confirm
         "amount": amount,
         "source_currency": currency,
-        "native_amount": native,
+        "native_amount": of.native,
+        "entries": of.entries,
     }
 
 

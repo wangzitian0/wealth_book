@@ -1,8 +1,8 @@
 # frontend
 
 The web pages: Next.js with React, Tailwind and TanStack Query. A person signs in, drops statement files, reads
-the balance sheet, the income statement, the cash flow statement and the holdings, and sees what is still open. The
-pages show what the server says and do no money arithmetic.
+the balance sheet, the income statement, the cash flow statement and the holdings, sees what each figure is made of,
+and what is still open. The pages show what the server says and do no money arithmetic.
 
 | Page | What it does |
 |---|---|
@@ -10,7 +10,7 @@ pages show what the server says and do no money arithmetic.
 | `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted; a locked PDF asks for its password; an account, a currency or a note can be said with an upload or a new reading |
 | `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments, each with the choice of its category and if wanted an account of one's own under it; the choices are saved together |
 | `/payers` | every payer and what it is; the category of a payer or of one payment is changed here, or the answer taken back |
-| `/` | the reports and the holdings, in the base currency; the report and its days stand in the URL |
+| `/` | the reports and the holdings, in the base currency; the report and its days stand in the URL; a line opens its entries, their source rows and the files as they were sent |
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`
 (`http://localhost:8000` when unset). Its headers let a page load from that origin only and let no other page frame it.

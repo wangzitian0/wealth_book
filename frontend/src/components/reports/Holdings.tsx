@@ -1,6 +1,7 @@
 import type { Holdings as Report } from "@/lib/api/queries";
 import { day, money, plain } from "@/lib/format";
 
+import { holdingLine, type Target } from "./lines";
 import { Section, Warnings, type Row } from "./Section";
 
 function row(of: Report["holdings"][number], base: string): Row {
@@ -17,7 +18,7 @@ function row(of: Report["holdings"][number], base: string): Row {
   };
 }
 
-export function Holdings({ report }: { report: Report }) {
+export function Holdings({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
   const { currency, holdings } = report;
   const accounts = [...new Set(holdings.map((of) => of.account))];
   return (
@@ -32,7 +33,9 @@ export function Holdings({ report }: { report: Report }) {
           key={account}
           title={account}
           currency={currency}
-          rows={holdings.filter((of) => of.account === account).map((of) => row(of, currency))}
+          rows={holdings
+            .filter((of) => of.account === account)
+            .map((of) => ({ ...row(of, currency), onOpen: () => onOpen(holdingLine(of, report.as_of_date)) }))}
         />
       ))}
       {accounts.length > 0 && (

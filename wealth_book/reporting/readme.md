@@ -24,9 +24,16 @@ They write nothing.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total.
 
+## What a line is made of
+
+Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
+the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement
+that two files list names both, and a balance that a file prints names that file without a row.
+
 ## What is not certain
 
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `Books`.
+Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `behind`,
+`Books`.

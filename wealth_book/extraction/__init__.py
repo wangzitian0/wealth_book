@@ -23,10 +23,12 @@ from wealth_book.extraction.readings import (
     Check,
     FileHeader,
     RowState,
+    Source,
     accounts_in,
     headers,
     read,
     rows,
+    sources,
 )
 from wealth_book.extraction.table import NOTE_LENGTH, Holding, HoldingList
 
@@ -41,6 +43,7 @@ __all__ = [
     "HoldingList",
     "Original",
     "RowState",
+    "Source",
     "Stage",
     "accounts_in",
     "add_file",
@@ -56,6 +59,7 @@ __all__ = [
     "queue_again",
     "read",
     "rows",
+    "sources",
     "take_back",
     "unlock",
 ]

@@ -14,6 +14,7 @@ from wealth_book.book.books import (
     rebuild,
     refresh_rates,
     resolutions,
+    rows_of_events,
     say,
 )
 from wealth_book.book.categories import CATEGORIES, Category
@@ -37,6 +38,7 @@ __all__ = [
     "rebuild",
     "refresh_rates",
     "resolutions",
+    "rows_of_events",
     "say",
     "to_confirm",
 ]

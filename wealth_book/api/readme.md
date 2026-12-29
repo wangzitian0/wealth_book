@@ -30,6 +30,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
+| `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
+| `GET /reports/income-statement/entries` | the same, of a line of the period |
+| `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period |
 
 An upload that cannot be queued answers `503` and records nothing; a second reading that cannot be queued leaves the
 file as it was.

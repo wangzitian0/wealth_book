@@ -3,6 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import type { Target } from "@/components/reports/lines";
+
 import { get, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
 import type { components } from "./schema";
 
@@ -10,6 +12,7 @@ export type FileState = components["schemas"]["FileOut"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
+export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
 export type Category = components["schemas"]["CategoryOut"];
@@ -211,5 +214,14 @@ export function useHoldings(asOf?: string) {
     queryKey: ["reports", "holdings", asOf],
     queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The entries behind a line of a report, while one is chosen. */
+export function useBehind(target?: Target) {
+  return useQuery({
+    queryKey: ["reports", "behind", target?.path, target?.query],
+    queryFn: () => get(target!.path, target!.query),
+    enabled: target !== undefined,
   });
 }

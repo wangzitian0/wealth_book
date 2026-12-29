@@ -107,5 +107,5 @@ Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source
 `source_holdings`.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
-`get_file`, `original`, `read`, `rows`, `headers`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
+`get_file`, `original`, `read`, `rows`, `headers`, `sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
 `owner_of` and `take_back` run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

@@ -1,6 +1,7 @@
 import type { CashFlow as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
+import { cashLine, type Target } from "./lines";
 import { Section, Warnings, type Row } from "./Section";
 
 const SECTIONS = [
@@ -9,7 +10,7 @@ const SECTIONS = [
   ["financing", "Financing activities", "financing_activities"],
 ] as const;
 
-export function CashFlow({ report }: { report: Report }) {
+export function CashFlow({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
   const { currency, summary, cash_bridge: bridge } = report;
   const rows = (lines: Report["operating"]): Row[] =>
     lines.map((line) => ({
@@ -22,6 +23,7 @@ export function CashFlow({ report }: { report: Report }) {
           : { amount: line.native_amount, currency: line.source_currency },
       unrated: report.fx_warnings.some((of) => of.base_currency === line.source_currency),
       toConfirm: !line.confirmed,
+      onOpen: () => onOpen(cashLine(line, report)),
     }));
   const warnings = [
     ...report.fx_warnings.map((each) => each.message),

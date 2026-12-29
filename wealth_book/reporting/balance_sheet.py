@@ -27,6 +27,8 @@ def balance_sheet(books: Books, day: date) -> dict:
     for key, of in securities.replaced.items():
         found[key].native -= of.native
         found[key].booked -= of.booked
+        gone = {entry.id for entry, _ in of.entries}
+        found[key].entries = [each for each in found[key].entries if each[0].id not in gone]
         paid += of.booked
     for (account_id, currency), of in found.items():
         account = books.accounts[account_id]
@@ -45,7 +47,7 @@ def balance_sheet(books: Books, day: date) -> dict:
             amount = closing(books, of.native, currency, day)
             unrealized += (amount - of.booked) * (1 if account.type is AccountType.ASSET else -1)
         if account.nature in _OWN or of.native or amount:
-            lines[account.type].append(line(account, currency, amount, of.native))
+            lines[account.type].append(line(account, currency, amount, of))
     lines[AccountType.ASSET] += securities.lines
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())

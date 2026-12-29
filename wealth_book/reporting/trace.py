@@ -1,0 +1,52 @@
+"""From a line of a report to what it is made of: its entries, and the rows and files that each one is from."""
+
+from decimal import Decimal
+from uuid import UUID
+
+from wealth_book import book, extraction, ledger, portfolio
+
+
+def _holding(position: portfolio.Position) -> str:
+    units = "" if position.units is None else f", {position.units.normalize():f} units"
+    value = ", no value" if position.value is None else ""
+    return f"{position.symbol or position.name}{units}{value}"
+
+
+async def behind(user_id: UUID, line: dict) -> list[dict]:
+    """The entries of a line, day by day, each with what it adds to the line in the line's own currency.
+
+    An entry of a movement is from its source row, and from each other file that lists the same movement. One of a
+    printed balance is from the file that prints it. A line of holdings has no entries: each of its securities is from
+    the file that lists it.
+    """
+    held: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
+    for entry, amount in line["entries"]:
+        held[entry.id] = entry, amount + held.get(entry.id, (entry, Decimal(0)))[1]
+    listed = await book.rows_of_events(user_id, list(held))
+    of_entry = {
+        key: [entry.source_id, *(row for row in listed.get(key, []) if row != entry.source_id)]
+        for key, (entry, _) in held.items()
+    }
+    positions = line.get("positions", [])
+    ids = {one for of in of_entry.values() for one in of} | {position.file_id for position in positions}
+    sources = await extraction.sources(user_id, ids)
+    listed_as_held = [
+        {
+            "entry_id": None,
+            "day": position.listed_on,
+            "memo": _holding(position),
+            "amount": position.value or Decimal(0),
+            "sources": [sources[position.file_id]] if position.file_id in sources else [],
+        }
+        for position in positions
+    ]
+    return listed_as_held + [
+        {
+            "entry_id": key,
+            "day": entry.day,
+            "memo": entry.memo,
+            "amount": amount,
+            "sources": [sources[one] for one in of_entry[key] if one in sources],
+        }
+        for key, (entry, amount) in held.items()
+    ]
