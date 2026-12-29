@@ -212,6 +212,28 @@ def test_the_reports_add_up_in_the_base_currency_that_the_user_chooses(start, si
     )
 
 
+@pytest.mark.uc("UC-02")
+def test_a_stated_rate_serves_the_other_way_round_after_the_base_currency_changes(
+    start, sign_in, work, model, read_files, rates
+):
+    a_model_of_both_accounts(model)
+    app = sign_in(start(**rates.settings))  # the provider knows no rate
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+    stated = {"currency": "USD", "day": "2026-01-01", "rate": "1.25"}  # in Singapore dollars, the base then
+    assert app.put("/exchange-rates", json=stated).status_code == 204
+    assert figures(sheet_of(app), "total_assets", "total_equity", "net_income") == [1725, 1760, -35]
+
+    # One Singapore dollar is 0.8 of a dollar: nothing more has to be said.
+    assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    sheet = sheet_of(app)
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [1380, 1408, -28]
+    assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
+
+
 # Exports that print the balance beside each row and nothing above the table. One lists the oldest row first, one the
 # newest first, and a card prints what is owed.
 OLDEST_FIRST = (
