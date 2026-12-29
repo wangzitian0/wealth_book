@@ -23,16 +23,18 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     type_value(page, "Property", "Harbour flat", "2026-01-15", "500000")
     type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-01-15", "300000")
     type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "42000")
+    type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
     listed = page.get_by_role("list", name="Typed values").get_by_role("listitem")
-    expect(listed).to_have_count(3)
+    expect(listed).to_have_count(4)
 
     page.goto("/?report=balance-sheet")
     assets = page.get_by_role("region", name="Assets")
     expect(assets).to_contain_text("Harbour flat (property)")
     expect(assets.get_by_role("listitem").filter(has_text="Orchard grant")).to_contain_text("Restricted")
-    expect(
-        page.get_by_text("Of the assets, SGD 42,000.00 is restricted. Net worth without it: SGD 200,000.00.")
-    ).to_be_visible()
+    said = (
+        "Of the assets, SGD 542,000.00 is restricted or illiquid. Net worth without it, and without what is owed on it:"
+    )
+    expect(page.get_by_text(f"{said} SGD 3,000.00.")).to_be_visible()
     expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
 
     assets.get_by_role("button", name="Harbour flat (property)").click()
@@ -42,4 +44,4 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026").click()
-    expect(listed).to_have_count(2)
+    expect(listed).to_have_count(3)

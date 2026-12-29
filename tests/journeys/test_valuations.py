@@ -150,3 +150,15 @@ def test_restricted_stock_and_options_are_told_apart_from_what_can_be_had(start,
     typed(app, kind="rsu", name="Orchard grant", day="2026-03-15", value="31500", **grant)
     assert figures(sheet_of(app, "2026-03-31"), "restricted_assets") == [44500]
     assert figures(sheet_of(app, "2026-02-28"), "restricted_assets") == [55000]
+
+    # Without the restricted is without the illiquid too, and without what is owed on either: a property and its loan.
+    typed(app, kind="property_value", name="Harbour flat", day="2026-03-20", currency="SGD", value="400000")
+    typed(app, kind="mortgage_balance", name="Home loan", day="2026-03-20", currency="SGD", value="250000")
+    typed(app, kind="other_liability", name="Sofa instalments", day="2026-03-20", currency="SGD", value="1000")
+    sheet = sheet_of(app, "2026-03-31")
+    assert figures(sheet, "total_assets", "restricted_assets", "net_assets", "net_assets_without_restricted") == [
+        447500,
+        444500,
+        196500,
+        2000,
+    ]

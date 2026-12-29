@@ -47,7 +47,8 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (tar
       />
       {Number(report.restricted_assets) !== 0 && (
         <p className="text-sm text-content-muted">
-          Of the assets, {money(report.restricted_assets, currency)} is restricted. Net worth without it:{" "}
+          Of the assets, {money(report.restricted_assets, currency)} is restricted or illiquid. Net worth without it, and
+          without what is owed on it:{" "}
           {money(report.net_assets_without_restricted, currency)}.
         </p>
       )}
