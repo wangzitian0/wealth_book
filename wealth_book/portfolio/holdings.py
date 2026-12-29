@@ -45,7 +45,8 @@ class Position:
     price_day: date
     currency: str
     value: Decimal | None  # in `currency`
-    cost: Decimal | None  # what the list says was paid, in the currency of the list
+    cost: Decimal | None  # what was paid for them, in `cost_currency`
+    cost_currency: str  # of the list: a price that a person states can be in another
     listed_on: date
     file_id: UUID
     confirmed: bool  # False: the value, the currency, the day or the account is to confirm
@@ -125,6 +126,7 @@ def positions(held: Holdings, day: date, base: str) -> list[Position]:
                     currency=now.currency,
                     value=now.value,
                     cost=_sum([line.cost for line in of]),
+                    cost_currency=currency or base,
                     listed_on=first.on,
                     file_id=first.file_id,
                     confirmed=(

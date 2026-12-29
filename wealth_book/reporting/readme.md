@@ -30,7 +30,9 @@ withheld from a dividend (`portfolio`).
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
-  currency, cost and the day of the list. One without a value is listed and in no total.
+  currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
+  is its value at the rate of the day less its cost at the rate of the day of its list. One without a recorded cost has
+  no gain, and then there is no total gain either.
 
 ## A sheet that is off
 

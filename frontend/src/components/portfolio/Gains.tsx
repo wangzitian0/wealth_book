@@ -1,0 +1,117 @@
+// What is held, what was paid for it and what it has gained since. A newer price is typed here.
+
+import type { Holdings, Price } from "@/lib/api/queries";
+import { day, money, plain, signed } from "@/lib/format";
+
+interface Props {
+  report: Holdings;
+  disabled: boolean;
+  onPrice: (price: Price, saved: () => void) => void;
+}
+
+function Gain({ gain, percent, currency }: { gain: string; percent: string | null; currency: string }) {
+  return (
+    <span className="tabular-nums">
+      {signed(gain, currency)}
+      {percent !== null && ` (${percent}%)`}
+    </span>
+  );
+}
+
+export function Gains({ report, disabled, onPrice }: Props) {
+  const { currency, holdings } = report;
+  const symbols = new Map(holdings.map((of) => [of.symbol ?? of.name ?? "", of.currency]));
+  return (
+    <section aria-label="Unrealized gain" className="card">
+      <h2 className="border-b px-4 py-2 text-sm font-semibold">Unrealized gain, in {currency}</h2>
+      {holdings.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">No file lists a holding yet.</p>}
+      <ul className="divide-y">
+        {holdings.map((of) => (
+          <li key={`${of.account_id} ${of.symbol ?? of.name} ${of.currency}`} className="space-y-1 px-4 py-3 text-sm">
+            <p className="flex items-start justify-between gap-3">
+              <span className="min-w-0 break-words">
+                <span className="font-medium">{of.symbol ?? of.name}</span>
+                <span className="block text-xs text-content-muted">
+                  {of.account}
+                  {of.price !== null && ` · at ${plain(of.price)} ${of.currency} of ${day(of.price_date)}`}
+                </span>
+              </span>
+              <span className="shrink-0 tabular-nums">
+                {of.amount === null ? "No value" : money(of.amount, currency)}
+              </span>
+            </p>
+            <p className="flex flex-wrap items-center justify-between gap-2 text-content-muted">
+              <span>{of.cost_amount === null ? "No cost is recorded" : `Cost ${money(of.cost_amount, currency)}`}</span>
+              {of.gain !== null && <Gain gain={of.gain} percent={of.gain_percent} currency={currency} />}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {holdings.length > 0 && (
+        <p className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-sm font-semibold">
+          <span>Total</span>
+          {report.total_gain === null ? (
+            <span className="font-normal text-content-muted">
+              Not known: {report.without_cost} of {holdings.length} holdings have no cost or value
+            </span>
+          ) : (
+            <Gain gain={report.total_gain} percent={report.total_gain_percent} currency={currency} />
+          )}
+        </p>
+      )}
+      {holdings.length > 0 && (
+        <form
+          aria-label="State a price"
+          className="flex flex-wrap items-end gap-2 border-t px-4 py-3 text-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
+            const price = { ...(said as unknown as Price), currency: said.currency.toUpperCase() };
+            onPrice(price, () => form.reset());
+          }}
+        >
+          <label className="grid gap-1">
+            <span className="text-xs text-content-muted">Price of</span>
+            <select
+              name="symbol"
+              required
+              className="input"
+              onChange={(event) => {
+                const field = event.currentTarget.form?.elements.namedItem("currency") as HTMLInputElement;
+                field.value = symbols.get(event.currentTarget.value) ?? "";
+              }}
+            >
+              {[...symbols.keys()].map((symbol) => (
+                <option key={symbol} value={symbol}>
+                  {symbol}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs text-content-muted">One unit</span>
+            <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input w-28" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs text-content-muted">Currency</span>
+            <input
+              name="currency"
+              required
+              maxLength={3}
+              defaultValue={[...symbols.values()][0]}
+              className="input w-20 uppercase"
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs text-content-muted">On</span>
+            <input type="date" name="day" required defaultValue={report.as_of_date} className="input" />
+          </label>
+          <button type="submit" disabled={disabled} className="btn-secondary">
+            Save price
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}

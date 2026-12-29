@@ -43,6 +43,11 @@ class FrozenCashLine(CashFlowLine):
 class FrozenHolding(Holding):
     files: list[str]
 
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_gains(cls, said: dict) -> dict:
+        return dict.fromkeys(("cost_amount", "gain", "gain_percent")) | said
+
 
 class FrozenBalanceSheet(BalanceSheet):
     assets: list[FrozenLine]
@@ -70,6 +75,12 @@ class FrozenCashFlow(CashFlow):
 
 class FrozenHoldings(Holdings):
     holdings: list[FrozenHolding]
+
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_gains(cls, said: dict) -> dict:
+        of_none = dict.fromkeys(("total_cost", "total_gain", "total_gain_percent"))
+        return of_none | {"without_cost": len(said["holdings"])} | said
 
 
 class Document(BaseModel):

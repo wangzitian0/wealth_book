@@ -129,6 +129,73 @@ def test_the_latest_list_of_each_account_is_what_is_held_and_a_newer_price_wins(
     assert total_assets(other, "2026-04-30") == Decimal("6000")
 
 
+# The same kind of export with what was paid. The second account does not say it for its holding.
+PAID = (
+    b"Holdings of,555-000-3333,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,SGD,4000.00\n"
+    b"QZY,Quartz Bond Fund,40,25.00,1000.00,SGD,1200.00\n"
+    b"QZU,Quartz Harbour Fund,2,100.00,200.00,USD,150.00\n"
+)
+NOT_SAID = (
+    b"Holdings of,555-000-4444,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZW,Quartz Warrant,7,3.00,21.00,SGD,\n"
+)
+
+
+def gains(app, day: str) -> tuple[list[tuple], list]:
+    """Each holding of a day with its cost in the base currency and its unrealized gain, and the totals."""
+    found = report(app, "holdings", as_of_date=day)
+    each = [
+        (
+            of["symbol"],
+            *(
+                None if of[key] is None else Decimal(of[key])
+                for key in ("amount", "cost_amount", "gain", "gain_percent")
+            ),
+        )
+        for of in found["holdings"]
+    ]
+    totals = [found[key] for key in ("total_cost", "total_gain", "total_gain_percent")]
+    return each, [None if of is None else Decimal(of) for of in totals] + [found["without_cost"]]
+
+
+@pytest.mark.uc("UC-35")
+def test_a_holding_with_a_known_cost_shows_what_it_has_gained_and_a_stated_price_moves_it(
+    start, sign_in, work, model, rates, read_files
+):
+    model.says("Holdings of", EXPORT | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    rates.closes["USDSGD"] = "2"
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "paid.csv", PAID)
+    read_files(app)
+    booked(app)
+
+    printed = [
+        ("QZU", 400, 300, 100, Decimal("33.33")),
+        ("QZX", 5000, 4000, 1000, 25),
+        ("QZY", 1000, 1200, -200, Decimal("-16.67")),
+    ]
+    assert gains(app, "2026-03-31") == (printed, [5500, 900, Decimal("16.36"), 0])
+    # A newer price of a person moves the gain, not the cost; in another currency than the cost, each at its rate.
+    state(app, "600.00", "QZX", "2026-04-15")
+    said = {"symbol": "QZY", "day": "2026-04-15", "currency": "USD", "price": "20"}
+    assert app.put("/prices", json=said).status_code == 204
+    april = [printed[0], ("QZX", 6000, 4000, 2000, 50), ("QZY", 1600, 1200, 400, Decimal("33.33"))]
+    assert gains(app, "2026-04-30") == (april, [5500, 2500, Decimal("45.45"), 0])
+    assert gains(app, "2026-03-31") == (printed, [5500, 900, Decimal("16.36"), 0])
+
+    # A holding whose cost no file says has no gain, and a total over an unknown cost is unknown.
+    upload(app, "not-said.csv", NOT_SAID)
+    read_files(app)
+    booked(app)
+    each, totals = gains(app, "2026-04-30")
+    assert each == [*april, ("QZW", 21, None, None, None)]
+    assert totals == [None, None, None, 1]
+
+
 def picture(width: int) -> bytes:
     """A blank picture that the stand-in model can tell from the others by its width."""
     out = io.BytesIO()

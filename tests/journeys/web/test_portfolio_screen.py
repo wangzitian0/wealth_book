@@ -1,8 +1,11 @@
-"""The portfolio in a browser: a person types the tax that was withheld from a dividend that a file lists."""
+"""The portfolio in a browser: a person reads what the holdings have gained, states a newer price, and types the tax
+that was withheld from a dividend that a file lists."""
 
 import pytest
 from playwright.sync_api import expect
 from test_dividends import EXPORT, a_model
+from test_holdings import COLUMNS, PAID
+from test_holdings import EXPORT as HOLDINGS
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
 
 
@@ -25,3 +28,30 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
 
     page.goto("/?report=income-statement&start=2026-01-01&end=2026-01-31")
     expect(page.get_by_role("region", name="Expenses")).to_contain_text("Expense - Dividend Withholding Tax")
+
+
+@pytest.mark.uc("UC-35")
+def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work, model, rates):  # noqa: F811
+    model.says("Holdings of", HOLDINGS | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    rates.closes["USDSGD"] = "2"
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"paid.csv": PAID})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    gains = page.get_by_role("region", name="Unrealized gain")
+    fund = gains.get_by_role("listitem").filter(has_text="QZX")
+    expect(fund).to_contain_text("Cost SGD 4,000.00")
+    expect(fund).to_contain_text("+SGD 1,000.00 (25.00%)")
+    expect(gains).to_contain_text("+SGD 900.00 (16.36%)")
+
+    form = gains.get_by_role("form", name="State a price")
+    form.get_by_label("Price of").select_option("QZX")
+    form.get_by_label("One unit").fill("600")
+    expect(form.get_by_label("Currency")).to_have_value("SGD")
+    form.get_by_role("button", name="Save price").click()
+    expect(fund).to_contain_text("+SGD 2,000.00 (50.00%)")
+    expect(gains).to_contain_text("+SGD 1,900.00 (34.55%)")
+    assert_no_sideways_scroll(page)

@@ -48,6 +48,7 @@ export type Valuations = components["schemas"]["ValuationList"];
 export type Valuation = components["schemas"]["ValuationOut"];
 export type Dividend = components["schemas"]["DividendOut"];
 export type Withheld = components["schemas"]["Withheld"];
+export type Price = components["schemas"]["Price"];
 
 // --- who is signed in
 
@@ -308,6 +309,16 @@ export function useDeleteValuation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: removeValuation,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- prices
+
+export function useSavePrice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (price: Price) => put("/prices", price),
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }

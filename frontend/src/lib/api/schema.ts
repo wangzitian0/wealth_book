@@ -1407,6 +1407,12 @@ export interface components {
             amount: string | null;
             /** Cost */
             cost: string | null;
+            /** Cost Amount */
+            cost_amount: string | null;
+            /** Gain */
+            gain: string | null;
+            /** Gain Percent */
+            gain_percent: string | null;
             /**
              * Statement Date
              * Format: date
@@ -1435,6 +1441,14 @@ export interface components {
             holdings: components["schemas"]["FrozenHolding"][];
             /** Total */
             total: string;
+            /** Total Cost */
+            total_cost: string | null;
+            /** Total Gain */
+            total_gain: string | null;
+            /** Total Gain Percent */
+            total_gain_percent: string | null;
+            /** Without Cost */
+            without_cost: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1589,6 +1603,12 @@ export interface components {
             amount: string | null;
             /** Cost */
             cost: string | null;
+            /** Cost Amount */
+            cost_amount: string | null;
+            /** Gain */
+            gain: string | null;
+            /** Gain Percent */
+            gain_percent: string | null;
             /**
              * Statement Date
              * Format: date
@@ -1641,6 +1661,14 @@ export interface components {
             holdings: components["schemas"]["Holding"][];
             /** Total */
             total: string;
+            /** Total Cost */
+            total_cost: string | null;
+            /** Total Gain */
+            total_gain: string | null;
+            /** Total Gain Percent */
+            total_gain_percent: string | null;
+            /** Without Cost */
+            without_cost: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;

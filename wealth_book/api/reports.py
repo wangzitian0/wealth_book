@@ -142,7 +142,10 @@ class Holding(BaseModel):
     currency: str
     value: Decimal | None
     amount: Decimal | None  # in the base currency; None without a value or a rate
-    cost: Decimal | None
+    cost: Decimal | None  # what was paid, in the currency of the list
+    cost_amount: Decimal | None  # in the base currency at the rate of the day of the list
+    gain: Decimal | None  # unrealized: `amount` less `cost_amount`
+    gain_percent: Decimal | None  # of the cost; None where it cost nothing
     statement_date: date
     file_id: UUID
     confirmed: bool
@@ -153,6 +156,10 @@ class Holdings(BaseModel):
     currency: str
     holdings: list[Holding]
     total: Decimal
+    total_cost: Decimal | None  # None where the cost or the value of one holding is not known
+    total_gain: Decimal | None
+    total_gain_percent: Decimal | None
+    without_cost: int  # holdings that have no gain to show
     fx_warnings: list[dict[str, str]]
 
 
