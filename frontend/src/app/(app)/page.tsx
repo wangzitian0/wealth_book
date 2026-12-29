@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { OpenLine } from "@/components/books/OpenLine";
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
 import { CashFlow } from "@/components/reports/CashFlow";
 import { Holdings } from "@/components/reports/Holdings";
@@ -27,6 +28,7 @@ import {
   usePackage,
   usePackages,
   useQuality,
+  useToConfirm,
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
 import { day, money } from "@/lib/format";
@@ -169,6 +171,7 @@ function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
 function Reports() {
   const router = useRouter();
   const params = useSearchParams();
+  const open = useToConfirm();
   const [target, setTarget] = useState<Target>();
   const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
   // `All` starts on the first day of the books, which only the server knows.
@@ -194,6 +197,8 @@ function Reports() {
     <>
       <div className="space-y-4">
         <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
+        {/* On Home only: the other reports are tabs beside it. */}
+        {shown === "overview" && open.data && <OpenLine points={open.data} />}
         <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
           {REPORTS.map(([key, label]) => (
             <Link

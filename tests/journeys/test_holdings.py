@@ -359,3 +359,49 @@ def test_the_total_of_a_broker_account_printed_as_its_balance_is_not_cash(
     # No printed figure is cash: the holdings, and what the rows moved.
     assets = {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
     assert assets == {"Pelican Securities 0017 holdings": 2840, "Pelican Securities 0017": -660}
+
+
+@pytest.mark.uc("UC-11")
+def test_the_open_list_says_which_security_is_in_no_total_and_which_account_is_of_no_kind(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", EXPORT)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    upload(app, "march.csv", MARCH_FIRST)
+    booked(app)
+
+    def open_points() -> list[tuple]:
+        found = app.get("/to-confirm")
+        assert found.status_code == 200, found.text
+        return [(of["kind"], of["name"], of["currency"]) for of in found.json()["items"]]
+
+    # One security of the list has neither a price nor a value.
+    assert open_points() == [("holding", "QZW", None)]
+    [point] = app.get("/to-confirm").json()["items"]
+    assert point["file_id"] == app.get("/files").json()["items"][0]["id"]
+
+    def account(name: str, kind: str | None, type_: str = "asset") -> str:
+        body = {"name": name, "type": type_, "currency": "SGD", "kind": kind}
+        made = app.post("/accounts", json=body)
+        assert made.status_code == 201, made.text
+        return made.json()["id"]
+
+    deposit = account("Flat deposit", None)
+    savings = account("Old savings", "bank")
+    account("Untouched", None)
+    assert open_points() == [("holding", "QZW", None)]  # no money is on any of them yet
+    for one in (deposit, savings):
+        opened = app.put(f"/accounts/{one}/opening-balance", json={"day": "2026-03-01", "amount": "800"})
+        assert opened.status_code == 200, opened.text
+    assert open_points() == [("account", "Flat deposit", "SGD"), ("holding", "QZW", None)]
+    assert app.get("/to-confirm").json()["items"][0]["account_id"] == deposit
+
+    stranger = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert stranger.get("/to-confirm").json() == {"items": []}
+
+    # Each is gone once a person has said it.
+    assert app.patch(f"/accounts/{deposit}", json={"kind": "bank"}).status_code == 204
+    assert open_points() == [("holding", "QZW", None)]
+    state(app, "2.00", "QZW", "2026-04-01")
+    assert open_points() == []

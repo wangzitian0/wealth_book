@@ -30,19 +30,23 @@ from wealth_book.book.by_hand import (
     voided,
 )
 from wealth_book.book.categories import CATEGORIES, Category
+from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
 from wealth_book.book.resolution import payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
 __all__ = [
     "CATEGORIES",
+    "STALE_AFTER_DAYS",
     "Answer",
     "Category",
+    "Coverage",
     "Holder",
     "NewLine",
     "Point",
     "Resolution",
     "booked_files",
     "change_account",
+    "coverage",
     "create_account",
     "delete_account",
     "file_was_read",

@@ -439,3 +439,86 @@ def test_a_file_deleted_while_it_is_read_adds_nothing(start, sign_in, work, read
     assert money(app) == (0, 80, 220)
     assert [item["name"] for item in app.get("/files").json()["items"]] == ["joint.csv"]
     assert {row["text"] for row in app.get("/source-rows").json()["items"]} == {"CITY POWER"}
+
+
+# The export of the last weeks of March of the same account: it lists the payment of March 8 again, and its balances
+# are the ones that the month prints. The joint one prints 10.00 more than its rows reach.
+SAVINGS_LATE = (
+    b"Savings account of,111-222-333\n"
+    b"From,2026-03-08,To,2026-03-31,Opening,1500.00,Closing,1450.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-03-08,HAWKER STALL,-50.00\n"
+)
+JOINT_OFF = JOINT.replace(b"Closing,220.00", b"Closing,230.00")
+
+
+@pytest.mark.uc("UC-11")
+def test_one_file_says_what_was_read_from_it_and_its_entries_lead_back(start, sign_in, work, reader, read_files):
+    reader.says("APRIL BOOKSHOP", APRIL_LAYOUT)
+    reader.judges = lambda payers: [{"index": each["index"], "category": "SHOPPING", "why": "-"} for each in payers]
+    work(**reader.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    savings = upload(app, "savings.csv", SAVINGS)
+    late = upload(app, "late.csv", SAVINGS_LATE)
+    joint = upload(app, "joint.csv", JOINT_OFF)
+    april = upload(app, "april.csv", APRIL)
+    booked(app)
+
+    def said(path: str, file_id: str) -> list[dict]:
+        found = app.get(path, params={"file_id": file_id})
+        assert found.status_code == 200, found.text
+        return found.json()["items"]
+
+    [header] = said("/file-headers", savings)
+    assert (header["account"], header["start"], header["end"]) == ("2333", "2026-03-01", "2026-03-31")
+    assert header["book_account"] == "2333"
+    assert [(of["kind"], of["amount"]) for of in header["balances"]] == [
+        ("closing", "1450.0000"),
+        ("opening", "1000.0000"),
+    ]
+    assert [of["difference"] for of in header["checks"]] == ["0.0000"]
+    assert [row["text"] for row in said("/source-rows", savings)] == ["PAY ACME", "HAWKER STALL"]
+    assert [of["difference"] for of in said("/file-headers", joint)[0]["checks"]] == ["10.0000"]
+    # Without a printed balance the period is that of the rows, and nothing is checked.
+    [header] = said("/file-headers", april)
+    assert (header["start"], header["end"], header["balances"], header["checks"]) == (
+        "2026-04-05",
+        "2026-04-05",
+        [],
+        [],
+    )
+
+    # Each entry that came from files names them: one that two files list names both.
+    def files_of() -> dict[tuple[str, str], set[str]]:
+        entries = app.get("/journal-entries").json()["items"]
+        return {(of["day"], of["memo"]): {file["name"] for file in of["files"]} for of in entries}
+
+    found = files_of()
+    assert found["2026-03-08", "HAWKER STALL"] == {"savings.csv", "late.csv"}
+    assert found["2026-03-05", "PAY ACME"] == {"savings.csv"}
+    assert found["2026-03-31", "Unexplained on a statement"] == {"joint.csv"}
+    ids = {file["id"] for of in app.get("/journal-entries").json()["items"] for file in of["files"]}
+    assert ids == {savings, late, joint, april}
+
+    # A typed entry that no row stands for names no file.
+    account = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "2333")
+    other = next(of["id"] for of in app.get("/accounts").json()["items"] if of["type"] == "expense")
+    lines = [
+        {"account_id": other, "direction": "debit", "amount": "7"},
+        {"account_id": account, "direction": "credit", "amount": "7"},
+    ]
+    typed = {"day": "2026-03-20", "memo": "Cash to a friend", "lines": lines}
+    assert app.post("/journal-entries", json=typed).status_code == 201
+    assert files_of()["2026-03-20", "Cash to a friend"] == set()
+
+    # A file that could not be read says why, holds nothing, and is given back as it was sent.
+    content = b"%PDF-1.4 and nothing more"
+    broken = upload(app, "broken.pdf", content)
+    assert read_files(app)["broken.pdf"]["reason"]
+    assert said("/file-headers", broken) == said("/source-rows", broken) == []
+    assert app.get(f"/files/{broken}/content").content == content
+
+    stranger = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    for path in ("/file-headers", "/source-rows"):
+        assert stranger.get(path, params={"file_id": savings}).json() == {"items": []}
+    assert stranger.get(f"/files/{broken}/content").status_code == 404

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { SaidFields, saidIn } from "@/components/files/SaidFields";
 import type { Said } from "@/lib/api/client";
 import type { FileState } from "@/lib/api/queries";
@@ -59,6 +61,22 @@ function HintForm({ file, onRead }: { file: FileState; onRead: (said: Said) => v
   );
 }
 
+/** The file as it was uploaded: of every file, read or not, in the books or not. */
+function Original({ file }: { file: FileState }) {
+  const address = `/api/files/${file.id}/content`;
+  const link = "text-accent hover:underline";
+  return (
+    <p className="flex flex-wrap gap-x-3 text-xs">
+      <a href={address} target="_blank" rel="noreferrer" aria-label={`Open the original of ${file.name}`} className={link}>
+        Open original
+      </a>
+      <a href={address} download={file.name} aria-label={`Download ${file.name}`} className={link}>
+        Download
+      </a>
+    </p>
+  );
+}
+
 interface Props {
   files: FileState[];
   onUnlock: (given: { file: FileState; password: string }) => void;
@@ -73,8 +91,13 @@ export function FileList({ files, onUnlock, onReadAgain, onDelete }: Props) {
       {files.map((file) => (
         <li key={file.id} className="flex items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="break-words text-sm font-medium">{file.name}</p>
+            <p className="break-words text-sm font-medium">
+              <Link href={`/files/${file.id}`} className="hover:underline">
+                {file.name}
+              </Link>
+            </p>
             <p className="text-xs text-content-muted">since {moment(file.stage_at)}</p>
+            <Original file={file} />
             {file.reason && <p className="mt-1 break-words text-xs text-status-error">{file.reason}</p>}
             {file.locked && <PasswordForm file={file} onUnlock={(password) => onUnlock({ file, password })} />}
             {settled(file) && <HintForm file={file} onRead={(said) => onReadAgain({ file, said })} />}

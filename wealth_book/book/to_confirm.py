@@ -1,7 +1,8 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
-That list holds the files that could not be read, the money between printed balances that no row explains, and the
-payers that nobody knows. All of it is read from the records of the books: nothing is worked out here.
+That list holds the files that could not be read, the money between printed balances that no row explains, the
+payers that nobody knows, and the accounts of which nobody knows what kind they are. All of it is read from the records
+of the books: nothing is worked out here.
 """
 
 import sys
@@ -50,9 +51,11 @@ class Movement:
 class Point:
     """One thing to look at: the movements of one payer, or something else that is open."""
 
-    kind: Literal["file", "difference", "payer"]
-    name: str  # of the file, of the own account, or as the latest row of the payer prints it
-    file_id: UUID | None = None  # the file that could not be read, or that prints the balance
+    # "holding": a security without a value, which `reporting.open_points` adds.
+    kind: Literal["file", "difference", "payer", "account", "holding"]
+    name: str  # of the file, of the account, of the security, or as the latest row of the payer prints it
+    file_id: UUID | None = None  # the file that could not be read, that prints the balance, or that lists the security
+    account_id: UUID | None = None  # the account of which nobody knows what kind it is
     reason: str | None = None  # why a file could not be read
     money_in: bool | None = None
     currency: str | None = None
@@ -178,6 +181,19 @@ async def _rates(user_id: UUID) -> tuple[str, dict]:
         return base, await pricing.stored_rates(db, user_id, base)
 
 
+async def _unsorted(user_id: UUID) -> list[Point]:
+    """What money moved on and that nobody has said the kind of: what an account that a person made can be. Its type
+    says enough of every other account."""
+    accounts, entries = await ledger.journal(user_id, until=date.today())
+    moved = {line.account_id for entry in entries for line in entry.lines}
+    held = (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
+    found = sorted(
+        (of for of in accounts.values() if of.type in held and of.nature is None and of.id in moved),
+        key=lambda of: (of.name.lower(), of.currency, str(of.id)),
+    )
+    return [Point("account", of.name, account_id=of.id, currency=of.currency) for of in found]
+
+
 async def payer_list(user_id: UUID) -> list[Point]:
     """Every payer of what is in the books, with what it is, most money first."""
     base, rates = await _rates(user_id)
@@ -185,7 +201,8 @@ async def payer_list(user_id: UUID) -> list[Point]:
 
 
 async def to_confirm(user_id: UUID) -> list[Point]:
-    """What is open: the files that could not be read, then by the money, most first."""
+    """What is open: the files that could not be read, then by the money, most first, then the accounts of unknown
+    kind."""
     base, rates = await _rates(user_id)
     files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
     # Until every file is in the books, a payer that nobody has judged is still being sorted: it is no question yet.
@@ -199,4 +216,5 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     failed = [
         Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
     ]
-    return [*failed, *_most_money_first([*await _differences(user_id), *unknown])]
+    money = _most_money_first([*await _differences(user_id), *unknown])
+    return [*failed, *money, *await _unsorted(user_id)]

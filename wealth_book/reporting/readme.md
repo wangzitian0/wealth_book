@@ -32,6 +32,11 @@ The books are worked out from the files and each entry balances, so the sheet ad
 names the entries whose debits and credits differ, each with its part of the difference and the rows and files that it
 is from. The parts add up to `equation_delta`. Reading one of those files again works the books out anew.
 
+## What is open
+
+`open_points` is the one list that the pages, the count beside them and the chat read: what `book.to_confirm` lists,
+then each security that no list and no price gives a value today, as it is in no total.
+
 ## The quality of the data
 
 `quality` scores the books of a day from 0 to 100, in four parts:
@@ -74,5 +79,5 @@ with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings
 
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched), `period_of`
 (the days of a period that names none), `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
+`behind`, `unbalanced`, `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
 `package`, `as_csv`, `as_zip`, `ReportPackage`.
