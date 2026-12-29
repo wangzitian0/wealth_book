@@ -1,6 +1,6 @@
 """What a person types into the books, and takes back."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -70,6 +70,64 @@ async def _speak_of(
     return word
 
 
+async def _keep(
+    user_id: UUID,
+    entry: ledger.Entry,
+    accounts: Mapping[UUID, ledger.Account],
+    replaced: Collection[UUID] = (),
+) -> UUID:
+    """Keep a typed entry and what its accounts are, and book anew. `replaced` are typed entries that it voids."""
+    files = await books.files_of_accounts(user_id)
+    async with session() as db:
+        for account_id in {line.account_id for line in entry.lines}:
+            await _speak_of(db, user_id, accounts[account_id], files.get(account_id, ()))
+        if replaced:
+            earlier = update(typed.TypedEntry).where(
+                typed.TypedEntry.user_id == user_id, typed.TypedEntry.id.in_(replaced)
+            )
+            await db.execute(earlier.values(void_reason="A later opening balance replaced it"))
+        db.add(
+            typed.TypedEntry(
+                id=entry.id, user_id=user_id, day=entry.day, memo=entry.memo, base_currency=entry.base_currency
+            )
+        )
+        await db.flush()
+        for position, line in enumerate(entry.lines, start=1):
+            db.add(
+                typed.TypedLine(
+                    entry_id=entry.id,
+                    position=position,
+                    account_id=line.account_id,
+                    direction=line.direction.value,
+                    amount=line.amount,
+                    currency=line.currency,
+                    rate=line.rate,
+                )
+            )
+    await books.rebuild(user_id)
+    return entry.id
+
+
+async def set_opening_balance(user_id: UUID, account_id: UUID, day: date, amount: Decimal) -> UUID:
+    """What the account held, or what was owed on it, at the start of a day. It replaces the one typed before."""
+    account = (await _accounts(user_id, account_id))[account_id]
+    base = await _base_of(user_id)
+    other = books.opening_account(user_id, base, account.currency)
+    rate = await _rate_of(user_id, base, account.currency, day)
+    grows = (ledger.AccountType.ASSET, ledger.AccountType.EXPENSE)
+    way = ledger.Direction.DEBIT if account.type in grows else ledger.Direction.CREDIT
+    back = ledger.Direction.CREDIT if way is ledger.Direction.DEBIT else ledger.Direction.DEBIT
+    entry_id = uuid4()
+    lines = tuple(
+        ledger.Line(of, direction, amount, account.currency, rate)
+        for of, direction in ((account.id, way), (other.id, back))
+    )
+    _, entries = await ledger.journal(user_id, until=date.max)
+    earlier = [of.id for of in entries if of.typed and {line.account_id for line in of.lines} == {account.id, other.id}]
+    entry = ledger.Entry(entry_id, day, "Opening balance", entry_id, base, lines, typed=True)
+    return await _keep(user_id, entry, {account.id: account, other.id: other}, earlier)
+
+
 async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine]) -> UUID:
     """Keep the entry that a person typed, and book anew. Its debits equal its credits."""
     base = await _base_of(user_id)
@@ -82,28 +140,10 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
         rate = None if currency == base else line.rate or await _rate_of(user_id, base, currency, day)
         typed_lines.append(ledger.Line(line.account_id, line.direction, line.amount, currency, rate))
     entry_id = uuid4()
-    if not ledger.balanced(ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)):
+    entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
+    if not ledger.balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {day} differ")
-    files = await books.files_of_accounts(user_id)
-    async with session() as db:
-        for account_id in {line.account_id for line in lines}:
-            await _speak_of(db, user_id, accounts[account_id], files.get(account_id, ()))
-        db.add(typed.TypedEntry(id=entry_id, user_id=user_id, day=day, memo=memo, base_currency=base))
-        await db.flush()
-        for position, line in enumerate(typed_lines, start=1):
-            db.add(
-                typed.TypedLine(
-                    entry_id=entry_id,
-                    position=position,
-                    account_id=line.account_id,
-                    direction=line.direction.value,
-                    amount=line.amount,
-                    currency=line.currency,
-                    rate=line.rate,
-                )
-            )
-    await books.rebuild(user_id)
-    return entry_id
+    return await _keep(user_id, entry, accounts)
 
 
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:

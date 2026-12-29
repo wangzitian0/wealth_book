@@ -307,6 +307,11 @@ def _category(of: UUID | Side | Category | Named) -> str | None:
     return Category.TO_CONFIRM.value if of in (Side.CONFIRM_INCOME, Side.CONFIRM_EXPENSE) else None
 
 
+def opening_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """The other side of an opening balance."""
+    return _other_account(user_id, base, Side.OPENING, currency)
+
+
 def locate(
     known: Sequence[typed.Known], own: Mapping[UUID, ledger.Account], files: Mapping[tuple[UUID, str], Sequence[UUID]]
 ) -> dict[UUID, UUID]:
@@ -499,11 +504,13 @@ def books_of(
         for listing in account.listings:
             files[(listing.file_id, listing.currency)].append(key)
     now = locate(by_hand.known, of_ledger, files)
-    moves = [
-        TypedMove(of.id, of.day, now[line.account_id], line.direction is Direction.DEBIT, line.amount, line.currency)
-        for of in by_hand.entries
-        for line in of.lines
-    ]
+    moves = []
+    for of in by_hand.entries:
+        on = {now.get(line.account_id, line.account_id) for line in of.lines}
+        for line in of.lines:
+            opening = opening_account(user_id, base, line.currency).id in on
+            money_in = line.direction is Direction.DEBIT
+            moves.append(TypedMove(of.id, of.day, now[line.account_id], money_in, line.amount, line.currency, opening))
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.
@@ -516,7 +523,8 @@ def books_of(
         if of_ledger[key].nature == Nature.INVESTMENT and bank_of(account.institution) not in with_money | {""}
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
-    typed_rows = stood_for(events, moves)
+    # An opening balance is what was there, not money that moved: no row of a file is it.
+    typed_rows = stood_for(events, [of for of in moves if not of.opening])
     stands = {event.id: move.entry_id for event, move in typed_rows}
     used = {id(move) for _, move in typed_rows}
     apart = [move for move in moves if id(move) not in used]

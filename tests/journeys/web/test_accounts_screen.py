@@ -1,4 +1,5 @@
-"""The accounts in a browser: a person adds one, sorts a file's account under it, and deletes what they added."""
+"""The accounts in a browser: a person adds one, sorts a file's account under it, types what it held before its
+files, and deletes what they added."""
 
 import pytest
 from playwright.sync_api import expect
@@ -6,7 +7,7 @@ from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, 
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 
-@pytest.mark.uc("UC-03")
+@pytest.mark.uc("UC-03", "UC-04")
 def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, rates):  # noqa: F811
     a_model_of_these_files(model)
     work(**model.settings, **rates.settings)
@@ -36,6 +37,12 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     edit.get_by_role("button", name="Save").click()
     everyday = assets.get_by_role("listitem", name="Everyday")
     expect(everyday).to_contain_text("SGD 1,870.00")
+    assets.get_by_role("button", name="Opening balance of Everyday").click()
+    before = page.get_by_role("form", name="Opening balance of Everyday")
+    before.get_by_label("Date").fill("2025-12-15")
+    before.get_by_label("Amount in SGD").fill("400")
+    before.get_by_role("button", name="Record").click()
+    expect(before).to_have_count(0)
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
 
@@ -46,3 +53,6 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     held = page.get_by_role("region", name="Assets")
     expect(held.get_by_role("listitem").filter(has_text="Savings")).to_contain_text("SGD 0.00")
     expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 1,870.00")
+    # Before its first statement, what the person typed is what there was.
+    page.goto("/?report=balance-sheet&end=2025-12-31")
+    expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 400.00")

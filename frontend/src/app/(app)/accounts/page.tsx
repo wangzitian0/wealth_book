@@ -9,6 +9,7 @@ import {
   useChangeAccount,
   useCreateAccount,
   useDeleteAccount,
+  useOpeningBalance,
   useSettings,
 } from "@/lib/api/queries";
 
@@ -18,7 +19,8 @@ export default function AccountsPage() {
   const creation = useCreateAccount();
   const change = useChangeAccount();
   const deletion = useDeleteAccount();
-  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error;
+  const opening = useOpeningBalance();
+  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? opening.error;
   const done = (action: Promise<unknown>) =>
     action.then(
       () => true,
@@ -47,8 +49,9 @@ export default function AccountsPage() {
           />
           <AccountList
             accounts={accounts.data}
-            saving={change.isPending}
+            saving={change.isPending || opening.isPending}
             onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
+            onOpen={(id, day, amount) => done(opening.mutateAsync({ id, day, amount }))}
             onDelete={confirmDelete}
           />
         </>

@@ -218,6 +218,12 @@ export function useDeleteAccount() {
   return useBooksChange((id: string) => removeAccount(id));
 }
 
+export function useOpeningBalance() {
+  return useBooksChange(({ id, day, amount }: { id: string; day: string; amount: string }) =>
+    put(`/accounts/${id}/opening-balance` as "/accounts/{account_id}/opening-balance", { day, amount }),
+  );
+}
+
 export function useTypeEntry() {
   return useBooksChange((entry: NewEntry) => post("/journal-entries", entry));
 }

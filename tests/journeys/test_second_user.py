@@ -24,7 +24,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
-    typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
+    typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}", "/accounts/{account_id}/opening-balance"}
     assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
@@ -45,6 +45,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
         ("POST", "/journal-entries/{entry_id}/void", {"reason": "not theirs"}, entry.json()["id"]),
         ("PATCH", "/accounts/{account_id}", {"name": "not theirs"}, first),
         ("DELETE", "/accounts/{account_id}", None, first),
+        ("PUT", "/accounts/{account_id}/opening-balance", {"day": "2026-01-01", "amount": "5"}, first),
     ):
         theirs = other.request(method, path.format(entry_id=of, account_id=of), json=body)
         nobodys = other.request(method, path.format(entry_id=uuid.uuid4(), account_id=uuid.uuid4()), json=body)

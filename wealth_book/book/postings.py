@@ -175,8 +175,9 @@ class Book:
         first = min(printed, key=lambda of: (of.printed.start, of.printed.end, -len(of.rows), of.printed.opening))
         currency, start = first.currency, first.printed.start
         typed = [of for of in typed if of.currency == currency]
-        # What a person typed before the first printed balance is in that balance already.
-        opening = first.printed.opening - _sum_of(of for of in typed if of.on < start)
+        # What a person typed before the first printed balance is in that balance already, and so is an opening
+        # balance that they typed for the day of it.
+        opening = first.printed.opening - _sum_of(of for of in typed if of.on < start or of.opening and of.on == start)
         checks = [(uuid5(NAMESPACE, f"{account} opening"), Side.OPENING, start, opening, first, None)]
         added, seen, until = opening, set[UUID](), first.printed.end
         for listing in sorted(

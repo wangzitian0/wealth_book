@@ -90,6 +90,7 @@ class TypedMove:
     money_in: bool  # a debit
     amount: Decimal
     currency: str
+    opening: bool  # True: of an opening balance, which is what the account held at the start of that day
 
 
 def speaker(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Row:

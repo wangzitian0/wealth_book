@@ -164,6 +164,11 @@ class TypedEntry(BaseModel):
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
 
 
+class OpeningBalance(BaseModel):
+    day: date
+    amount: Amount  # what the account held, or what was owed on it, at the start of that day
+
+
 class Created(BaseModel):
     id: UUID
 
@@ -265,6 +270,11 @@ def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
 @router.post("/accounts", response_model=Created, status_code=201)
 async def create_account(body: NewAccount, user_id: CurrentUser):
     return {"id": await book.create_account(user_id, body.name, body.type, body.currency, body.kind, body.parent_id)}
+
+
+@router.put("/accounts/{account_id}/opening-balance", response_model=Created)
+async def set_opening_balance(account_id: UUID, body: OpeningBalance, user_id: CurrentUser):
+    return {"id": await book.set_opening_balance(user_id, account_id, body.day, body.amount)}
 
 
 @router.patch("/accounts/{account_id}", status_code=204)

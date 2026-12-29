@@ -67,7 +67,12 @@ is not voided.
 
 A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
 line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
-stands for one row, the closest first. Without the entry the row is booked again.
+stands for one row, the closest first. Without the entry the row is booked again. An opening balance is no movement
+and stands for none.
+
+An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
+Typing one again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
+already: the books make up the difference, so both are as said.
 
 Money that was typed and that no file lists moved all the same: it is counted when the books check the balances that a
 file prints, so what a person typed can explain a difference. An account that a person typed on stays, also when no file
@@ -108,8 +113,8 @@ nobody has judged is not listed while a file of the user is still on its way int
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`, `payer_list`,
-`to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`,
-`holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
+`type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
+`set_opening_balance`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
+`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.
