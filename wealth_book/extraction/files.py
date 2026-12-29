@@ -7,7 +7,7 @@ from enum import StrEnum
 from pathlib import PurePath
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Index, String, delete, select, text
+from sqlalchemy import DateTime, Index, String, delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -141,6 +141,36 @@ async def put_back(before: FileState) -> None:
     """Take back a `queue_again` whose job could not be queued."""
     async with session() as db:
         await set_stage(db, before.id, before.stage, before.reason)
+
+
+async def claim(file_id: UUID) -> File | None:
+    """Take a file that waits, to read it. None: it does not wait. Of two jobs for one file, one gets it."""
+    async with session() as db:
+        return await db.scalar(
+            update(File)
+            .where(File.id == file_id, File.stage == Stage.UPLOADED, LIVE)
+            .values(stage=Stage.READING, stage_at=now(), reason=None)
+            .returning(File)
+        )
+
+
+async def is_deleted(file_id: UUID) -> bool:
+    async with session() as db:
+        return (await db.get_one(File, file_id)).deleted_at is not None
+
+
+async def take_back() -> tuple[list[UUID], list[UUID]]:
+    """For a worker that starts: no worker reads a file any more, so each that was being read waits again.
+
+    It gives the files that wait and the files that are read or failed, of all users.
+    """
+    async with session() as db:
+        await db.execute(
+            update(File).where(File.stage == Stage.READING, LIVE).values(stage=Stage.UPLOADED, stage_at=now())
+        )
+        found = (await db.execute(select(File.id, File.stage).where(LIVE).order_by(File.created_at, File.id))).all()
+    waiting = [file_id for file_id, stage in found if stage == Stage.UPLOADED]
+    return waiting, [file_id for file_id, stage in found if stage != Stage.UPLOADED]
 
 
 async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str | None = None) -> File:

@@ -9,7 +9,7 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 | `users` | `register`, `get_user`, `settings_of`, `update_settings` |
 | `auth` | `login` (an unknown email takes as long as a wrong password), `current_user` (FastAPI dependency), the limits of 5 logins a minute for each address and e-mail, and of 10 registrations in 10 minutes for each address |
 | `files` | `put` and `get` of stored bytes under a key; nothing deletes them |
-| `jobs` | `enqueue(kind, payload)` and `run(handlers)`; Prefect is behind both, and no other module imports it |
+| `jobs` | `enqueue(kind, payload)` and `run(handlers, at_start)`; Prefect is behind both, and no other module imports it |
 | `errors` | `AppError` and its kinds; `api` maps each kind to a status |
 | `digest` | `text_digest`, `canonical_json_digest` |
 
@@ -25,4 +25,6 @@ they do.
 
 A job is queued on the Prefect server after the commit that it depends on. The server keeps it until a worker of
 the same queue takes it, also when none runs at that time. A worker is `python -m wealth_book.app worker`; it runs
-each job in a process of its own, at most five at once. A job that a stopping worker cuts off is queued again.
+each job in a process of its own, at most five at once. A job that a stopped or killed worker leaves is not run again
+by Prefect: a worker that starts queues every file that is still to be read or booked, also a file that was being read.
+It takes it that no other worker reads then.

@@ -1,5 +1,8 @@
 """What a person does with a file after it was read. Every name, amount and number is invented."""
 
+import os
+import signal
+import threading
 import time
 from decimal import Decimal
 
@@ -169,6 +172,57 @@ def test_a_file_that_waits_to_be_read_is_not_queued_twice(start, sign_in):
     assert (refused.status_code, refused.json()["error_id"]) == (409, "conflict")
     assert app.delete(f"/files/{file_id}").status_code == 204
     assert app.post(f"/files/{file_id}/reading").status_code == 404
+
+
+def kill(worker) -> None:
+    """End a worker and its jobs at once, as a machine does that runs out of memory or loses power."""
+    os.killpg(worker.pid, signal.SIGKILL)
+    worker.wait(timeout=30)
+
+
+def until(condition) -> None:
+    deadline = time.monotonic() + 60
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.1)
+
+
+def test_a_file_that_a_killed_worker_was_reading_is_read_by_the_next_one(start, sign_in, work, reader):
+    reader.holds = 1  # the first answer never comes
+    app = sign_in(start())
+    first = work(**reader.settings)
+    upload(app, "savings.csv", SAVINGS)
+    until(lambda: reader.prompts)
+    kill(first)
+    assert app.get("/files").json()["items"][0]["stage"] == "reading"
+
+    work(**reader.settings)
+    booked(app)  # nobody did anything
+    assert money(app) == (500, 50, 1450)
+
+
+def test_a_file_that_a_killed_worker_had_read_and_not_booked_is_booked_by_the_next_one(start, sign_in, work, reader):
+    released, asked = threading.Event(), []
+
+    def judges_late(payers):
+        asked.append(payers)
+        released.wait(60)
+        return judges(payers)
+
+    reader.judges = judges_late
+    app = sign_in(start())
+    first = work(**reader.settings)
+    upload(app, "savings.csv", SAVINGS)
+    until(lambda: asked)  # the file is read, and the books ask who the payers are
+    kill(first)
+    item = app.get("/files").json()["items"][0]
+    assert (item["stage"], item["booked"]) == ("read", False)
+
+    released.set()
+    work(**reader.settings)
+    booked(app)
+    assert money(app) == (500, 50, 1450)
+    assert len(reader.prompts) == 1  # it is not read again
 
 
 def test_deleting_one_of_two_files_keeps_the_other(start, sign_in, work, reader):

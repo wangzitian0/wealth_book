@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, statement
-from wealth_book.extraction.files import LIVE, File, Stage, content_type_of, set_stage
+from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pages import pictures_of
 from wealth_book.extraction.table import Account, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
@@ -170,19 +170,21 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
         db.add_all(PrintedBalance(**of, **asdict(balance)) for balance in account.balances)
 
 
-async def _failed(file_id: UUID, reason: str) -> Stage:
+async def _failed(file_id: UUID, reason: str) -> None:
     """A file that was read before stays `read`, with its old reading; any other one is `failed`."""
     async with session() as db:
         before = await db.scalar(select(Reading.id).where(Reading.file_id == file_id).limit(1))
         stage = Stage.FAILED if before is None else Stage.READ
         await set_stage(db, file_id, stage, reason if before is None else f"{_KEPT} {reason}")
-    return stage
 
 
-async def read(file_id: UUID) -> Stage:
-    """Read a file: it ends as `read` with its rows, or as `failed` with a reason for the person."""
-    async with session() as db:
-        file = await set_stage(db, file_id, Stage.READING)
+async def read(file_id: UUID) -> bool:
+    """Read a file that waits: it ends as `read` with its rows, or as `failed` with a reason for the person.
+
+    False: another job reads it or has read it, and nothing is left to do.
+    """
+    if (file := await claim(file_id)) is None:
+        return await is_deleted(file_id)  # the books may still have to ask about the files that were read beside it
     reason = None
     try:
         async with asyncio.timeout(config().read_time_limit_seconds):
@@ -202,10 +204,10 @@ async def read(file_id: UUID) -> Stage:
     except Exception:
         await _failed(file_id, _UNEXPECTED)  # a file never stays at "reading"
         raise
-    if reason is None:
-        return Stage.READ
-    logger.info("file not read: file_id=%s", file_id)
-    return await _failed(file_id, reason)
+    if reason is not None:
+        logger.info("file not read: file_id=%s", file_id)
+        await _failed(file_id, reason)
+    return True
 
 
 def _latest_readings(user_id: UUID):

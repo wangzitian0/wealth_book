@@ -13,12 +13,16 @@ from uuid import UUID
 from fastapi import FastAPI
 from infra2_sdk.service import init_service, serve
 from infra2_sdk.telemetry import Telemetry
+from sqlalchemy.exc import SQLAlchemyError
 
 from wealth_book import book, extraction, llm
 from wealth_book.api import errors, files, routers
 from wealth_book.platform import database, jobs
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
+
+BOOK_JOB = "book.take"  # takes a file that was read into the books
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
@@ -45,20 +49,50 @@ def _worker_telemetry() -> Telemetry:
     return Telemetry.init("wealth-book-worker", manifest=manifest(), log_level=logging.INFO)
 
 
+async def _book(file_id: UUID) -> None:
+    await book.file_was_read(await extraction.owner_of(file_id), file_id)  # nobody presses anything
+
+
 async def _read_file(payload: dict[str, str]) -> None:
     telemetry = _worker_telemetry()  # a job runs in a process of its own
     try:
         file_id = UUID(payload["file_id"])
-        await extraction.read(file_id)
-        await book.file_was_read(await extraction.owner_of(file_id), file_id)  # nobody presses anything
+        if await extraction.read(file_id):
+            await _book(file_id)
     finally:
         await asyncio.to_thread(telemetry.force_flush)  # that process ends without the handlers of an exit
+
+
+async def _book_file(payload: dict[str, str]) -> None:
+    telemetry = _worker_telemetry()
+    try:
+        await _book(UUID(payload["file_id"]))
+    finally:
+        await asyncio.to_thread(telemetry.force_flush)
+
+
+async def _take_up_what_was_left() -> None:
+    """Queue each file that a stopped or killed worker left unread, or read and not in the books.
+
+    It waits for the database: the server makes the tables, and a worker may start before it has.
+    """
+    while True:
+        try:
+            waiting, done = await extraction.take_back()
+            unbooked = await book.not_booked(done)
+            break
+        except (SQLAlchemyError, OSError) as error:
+            logger.warning("the database is not ready: %s", type(error).__name__)
+            await asyncio.sleep(2)
+    for kind, file_ids in ((files.READ_JOB, waiting), (BOOK_JOB, unbooked)):
+        for file_id in file_ids:
+            await jobs.enqueue(kind, {"file_id": str(file_id)})
 
 
 def run_worker() -> None:
     config()
     _worker_telemetry()
-    jobs.run({files.READ_JOB: _read_file})
+    jobs.run({files.READ_JOB: _read_file, BOOK_JOB: _book_file}, at_start=_take_up_what_was_left)
 
 
 if __name__ == "__main__":

@@ -524,6 +524,13 @@ async def reading_anew(user_id: UUID, file_id: UUID) -> None:
         await db.execute(delete(BookedFile).where(BookedFile.user_id == user_id, BookedFile.file_id == file_id))
 
 
+async def not_booked(file_ids: Sequence[UUID]) -> list[UUID]:
+    """Of these files, the ones that the books have not taken in."""
+    async with session() as db:
+        booked = set(await db.scalars(select(BookedFile.file_id).where(BookedFile.file_id.in_(file_ids))))
+    return [file_id for file_id in file_ids if file_id not in booked]
+
+
 async def booked_files(user_id: UUID) -> set[UUID]:
     async with session() as db:
         return set(await db.scalars(select(BookedFile.file_id).where(BookedFile.user_id == user_id)))
