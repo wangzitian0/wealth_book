@@ -57,5 +57,5 @@ A new guard, lock, fallback, retry or exception class names in its pull request 
 
 ## Merge
 
-- No direct commits to `main`. A pull request merges when the `finish` check is green.
+- No direct commits to `main`. A pull request merges when the `finish` check is green and what section `Production reservation` asks for it is done: the independent review of gate or release code, and the owner's approval for a change that the self-guard names.
 - A merge that reaches **production** is a production change (section `Production reservation`). Only a production change waits for the user.

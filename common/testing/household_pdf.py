@@ -188,6 +188,9 @@ def read_marker(image: bytes) -> tuple[int, int] | None:
 
 # --- The file ------------------------------------------------------------------------------------
 
+# The statements carry real institution names, so every page says that it is not a real one.
+SPECIMEN = "SPECIMEN - invented data, not issued by any institution"
+
 
 def _money(value: Decimal) -> str:
     return f"{value:,.2f}"
@@ -279,6 +282,8 @@ class _Printer:
             for cell, bit in enumerate(marker_bits(printed.index, canvas.getPageNumber())):
                 if bit:
                     canvas.rect(MARKER_X + cell * PITCH, _PAGE_HEIGHT - MARKER_Y - CELL, CELL, CELL, stroke=0, fill=1)
+            canvas.setFont("Helvetica-Bold", 8)
+            canvas.drawCentredString(_PAGE_WIDTH / 2, 14, SPECIMEN)
             canvas.restoreState()
 
         built.build(elements, onFirstPage=draw_marker, onLaterPages=draw_marker)
