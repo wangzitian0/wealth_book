@@ -4,10 +4,15 @@ What is held and owed is taken at the rate of that day. Equity is taken at the r
 income at the mean rate since the books began. What the three rates differ by is said on two lines of its own. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), so
 assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain.
+
+The three lines hold what the rates and the holdings differ by, so a sheet is off only by entries whose debits and
+credits differ: `unbalanced` names them.
 """
 
 from datetime import date
+from decimal import Decimal
 
+from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting.books import ZERO, Books, average, by_name, closing, line, missing_rates, sums, unrated
 from wealth_book.reporting.holdings import valuation
@@ -71,3 +76,27 @@ def balance_sheet(books: Books, day: date) -> dict:
         "equation_delta": difference,
         "is_balanced": difference == 0,
     }
+
+
+def unbalanced(books: Books, day: date) -> dict:
+    """The entries that keep the sheet of a day from adding up, as a line of a report (`trace.behind`): each with its
+    debits less its credits in the base currency. Together they are the difference of the sheet. A currency without a
+    rate is in no total, so its lines count on neither side.
+    """
+    sheet = balance_sheet(books, day)
+    missing = {warning["base_currency"] for warning in sheet["fx_warnings"]}
+    off: list[tuple[ledger.Entry, Decimal]] = []
+    for entry in books.entries:
+        if entry.day > day:
+            continue
+        debits_less_credits = sum(
+            (
+                ledger.sign(each, AccountType.ASSET) * ledger.base_amount(each, books.base)
+                for each in entry.lines
+                if each.currency not in missing
+            ),
+            ZERO,
+        )
+        if debits_less_credits:
+            off.append((entry, debits_less_credits))
+    return {"source_currency": books.base, "native_amount": sheet["equation_delta"], "entries": off}

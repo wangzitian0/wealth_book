@@ -196,12 +196,16 @@ async def _books(user_id: UUID, until: date, *days: date) -> reporting.Books:
     return await reporting.load(user_id, until)
 
 
+async def _traced(user_id: UUID, line: dict) -> dict:
+    items = await reporting.behind(user_id, line)
+    return {"currency": line["source_currency"], "total": line["native_amount"], "items": items}
+
+
 async def _behind(user_id: UUID, lines: list[dict], matches: Callable[[dict], bool]) -> dict:
     line = next((of for of in lines if matches(of)), None)
     if line is None:  # no such line in the report of these days: also every line of another user
         raise NotFound("Line not found")
-    items = await reporting.behind(user_id, line)
-    return {"currency": line["source_currency"], "total": line["native_amount"], "items": items}
+    return await _traced(user_id, line)
 
 
 def _of_account(account_id: UUID, currency: str, holdings: bool = False) -> Callable[[dict], bool]:
@@ -241,6 +245,13 @@ async def balance_sheet_entries(
     sheet = reporting.balance_sheet(await _books(user_id, day), day)
     lines = [*sheet["assets"], *sheet["liabilities"], *sheet["equity"]]
     return await _behind(user_id, lines, _of_account(account_id, currency, holdings))
+
+
+@router.get("/balance-sheet/causes", response_model=Behind)
+async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    off = reporting.unbalanced(await _books(user_id, day), day)
+    return await _traced(user_id, off)
 
 
 @router.get("/income-statement", response_model=IncomeStatement)

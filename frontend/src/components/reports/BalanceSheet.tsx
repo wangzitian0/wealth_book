@@ -1,7 +1,7 @@
 import type { BalanceSheet as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
-import { balanceLine, type Target } from "./lines";
+import { balanceLine, causes, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
 export function BalanceSheet({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
@@ -18,9 +18,20 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen: (targ
         {report.is_balanced ? (
           <span className="badge-success">Balanced</span>
         ) : (
-          <span className="badge-error">Off by {money(report.equation_delta, currency)}</span>
+          <>
+            <span className="badge-error">Off by {money(report.equation_delta, currency)}</span>
+            <button type="button" onClick={() => onOpen(causes(report.as_of_date))} className="font-medium text-accent hover:underline">
+              Why it is off
+            </button>
+          </>
         )}
       </p>
+      {!report.is_balanced && (
+        <p className="text-sm text-content-muted">
+          Some entries have debits and credits that differ. Reading a file of one of them again, on the Files page, works
+          the books out anew.
+        </p>
+      )}
       <Warnings messages={fx_warnings.map((each) => each.message)} />
       <Section
         title="Assets"

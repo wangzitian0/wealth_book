@@ -24,6 +24,12 @@ They write nothing.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total.
 
+## A sheet that is off
+
+The books are worked out from the files and each entry balances, so the sheet adds up. Where it does not, `unbalanced`
+names the entries whose debits and credits differ, each with its part of the difference and the rows and files that it
+is from. The parts add up to `equation_delta`. Reading one of those files again works the books out anew.
+
 ## Home, and what a line is made of
 
 `overview` puts the three statements of one period side by side, with what net assets changed by from the day before it.
@@ -41,5 +47,4 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `first_day`, `Books`.
-`Books`.
+`behind`, `unbalanced`, `first_day`, `Books`.

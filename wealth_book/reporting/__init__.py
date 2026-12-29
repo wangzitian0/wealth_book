@@ -1,6 +1,6 @@
 """How the reports are laid out. They add up the entries of the books and guess nothing."""
 
-from wealth_book.reporting.balance_sheet import balance_sheet
+from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
 from wealth_book.reporting.books import Books, load
 from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.holdings import holdings
@@ -18,4 +18,5 @@ __all__ = [
     "income_statement",
     "load",
     "overview",
+    "unbalanced",
 ]
