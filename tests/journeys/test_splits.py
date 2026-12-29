@@ -52,6 +52,11 @@ def test_a_payslip_splits_the_net_pay_into_gross_tax_and_retirement(start, sign_
     statement = report(app, "income-statement", **period)
     assert amounts(statement["income"]) == {"Income - Salary": 5500}
     assert amounts(statement["expenses"]) == {"Income tax": 500}
+    # The figure leads to what was typed, and through it to the row and the file of the bank.
+    line = {"account_id": salary, "currency": "SGD"}
+    (behind,) = app.get("/reports/income-statement/entries", params=period | line).json()["items"]
+    assert (behind["memo"], behind["typed"]) == ("Payslip May", True)
+    assert [(of["file_name"], of["row"]["text"]) for of in behind["sources"]] == [("may.csv", "PAY ACME")]
     sheet = report(app, "balance-sheet", as_of_date="2026-05-31")
     assert (sheet["is_balanced"], amounts(sheet["assets"])) == (True, {"2333": 5000, "Retirement fund": 1000})
     summary = report(app, "cash-flow", **period)["summary"]

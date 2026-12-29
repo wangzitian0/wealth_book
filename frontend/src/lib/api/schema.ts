@@ -977,6 +977,8 @@ export interface components {
         EntryBehind: {
             /** Entry Id */
             entry_id: string | null;
+            /** Typed */
+            typed: boolean;
             /**
              * Day
              * Format: date

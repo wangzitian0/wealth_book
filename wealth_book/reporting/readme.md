@@ -64,7 +64,8 @@ percent of income.
 
 Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
 the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement
-that two files list names both, and a balance that a file prints names that file without a row.
+that two files list names both, and a balance that a file prints names that file without a row. A typed entry is marked
+`typed`, and names the rows and files that it stands for.
 
 ## What is not certain
 

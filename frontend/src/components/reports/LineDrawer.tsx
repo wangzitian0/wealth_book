@@ -59,6 +59,7 @@ export function LineDrawer({ name, data, error, onClose }: Props) {
                 <p className="flex items-start justify-between gap-3">
                   <span className="min-w-0 break-words">
                     <span className="font-medium">{entry.memo}</span>
+                    {entry.typed && <span className="badge-muted ml-2">Typed</span>}
                     <span className="block text-xs text-content-muted">{day(entry.day)}</span>
                   </span>
                   <span className="shrink-0 tabular-nums">{money(entry.amount, data.currency)}</span>

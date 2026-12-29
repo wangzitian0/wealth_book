@@ -767,15 +767,15 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
         ]
 
 
-async def rows_of_events(user_id: UUID, event_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
-    """The source rows of each of these events: two files that both list a movement each have a row of it."""
-    query = select(ResolutionRow.event_id, ResolutionRow.row_id).where(
-        ResolutionRow.user_id == user_id, ResolutionRow.event_id.in_(event_ids)
-    )
+async def rows_of_events(user_id: UUID, entry_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+    """The source rows of the movement of each of these entries: two files that both list it each have a row of it,
+    and a typed entry has the rows that it stands for."""
+    entry = func.coalesce(ResolutionRow.typed_id, ResolutionRow.event_id)
+    query = select(entry, ResolutionRow.row_id).where(ResolutionRow.user_id == user_id, entry.in_(entry_ids))
     found: defaultdict[UUID, list[UUID]] = defaultdict(list)
     async with session() as db:
-        for event_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
-            found[event_id].append(row_id)
+        for entry_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
+            found[entry_id].append(row_id)
     return found
 
 

@@ -190,6 +190,7 @@ class Source(BaseModel):
 
 class EntryBehind(BaseModel):
     entry_id: UUID | None  # None: a security that a list says is held
+    typed: bool  # True: a person typed it
     day: date
     memo: str
     amount: Decimal  # what it adds to the line, in the currency of the line
