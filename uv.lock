@@ -780,8 +780,8 @@ wheels = [
 
 [[package]]
 name = "infra2-sdk"
-version = "4.19.2"
-source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.2/infra2_sdk-4.19.2-py3-none-any.whl" }
+version = "4.19.1"
+source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.1/infra2_sdk-4.19.1-py3-none-any.whl" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "pydantic", version = "2.12.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -789,7 +789,7 @@ dependencies = [
     { name = "pyyaml" },
 ]
 wheels = [
-    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.2/infra2_sdk-4.19.2-py3-none-any.whl", hash = "sha256:8dea610479cf2304b97199871aece2272067069a0d58d4fde83273644f4ced4c" },
+    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.1/infra2_sdk-4.19.1-py3-none-any.whl", hash = "sha256:dbe7b9989895a7643793e3b48e79b4f3b649b6b8d014d197bdb3fe0f8cbab3d0" },
 ]
 
 [package.optional-dependencies]
@@ -857,9 +857,8 @@ requires-dist = [
     { name = "redis", marker = "extra == 'all'", specifier = ">=5.2,<7" },
     { name = "redis", marker = "extra == 'auth'", specifier = ">=5.2,<7" },
     { name = "redis", marker = "extra == 'redis'", specifier = ">=5.2,<7" },
-    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'all'", specifier = ">=2.0,<2.1" },
-    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'auth'", specifier = ">=2.0,<2.1" },
-    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'postgres'", specifier = ">=2.0,<2.1" },
+    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'all'", specifier = ">=2.0,<3" },
+    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'auth'", specifier = ">=2.0,<3" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'all'", specifier = ">=0.28,<1" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'fastapi'", specifier = ">=0.28,<1" },
 ]
@@ -2928,7 +2927,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "bcrypt", specifier = ">=4" },
-    { name = "infra2-sdk", extras = ["fastapi", "llm", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.2/infra2_sdk-4.19.2-py3-none-any.whl" },
+    { name = "infra2-sdk", extras = ["fastapi", "llm", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.1/infra2_sdk-4.19.1-py3-none-any.whl" },
     { name = "pillow", specifier = ">=10" },
     { name = "prefect-client", specifier = ">=3.9,<4" },
     { name = "pydantic-settings", specifier = ">=2.7" },
