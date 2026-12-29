@@ -12,8 +12,16 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 - Files of one number are of one account when their institutions have the same name, apart from punctuation and the
   legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
+- A file that only lists what is held is of an own account too, one of investments. `holders` says which account
+  each list is of.
+- A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
+  money, went to it or came from it. Not when an account with money has the same institution, and not when a person
+  named an account of their own for it.
 
 ## Balances of a file
+
+Of a file that lists holdings, the printed balances of a currency are money only when both are printed, the rows lead
+from the opening one to the closing one, and the closing one is not the total of the holdings. Else they are not used.
 
 The opening and closing balance that a file prints are used as printed. A file that prints the balance beside its rows
 only, as many bank exports do, gives the missing one by working back from those, when at least half of the steps from
@@ -65,7 +73,7 @@ nobody has judged is not listed while a file of the user is still on its way int
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `Category`, `CATEGORIES`, `Answer`, `Point`,
-`named_accounts`. The steps between the reads and writes
-of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
+`rebuild`, `refresh_rates`, `say`, `payer_list`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`,
+`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `Point`. The steps
+between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

@@ -51,12 +51,14 @@ class Listing:
     rows: tuple[tuple[date, Decimal], ...]  # day and amount, above zero when money came in
     printed: Printed | None
     currency_said: bool = True  # False: the file names no currency, so the base currency stands in
+    holds: bool = False  # the file lists securities that the account holds
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of
 
 
 @dataclass
 class OwnAccount:
     key: str
+    holder: str  # the account whatever its currency: a list names all that the account holds
     listings: list[Listing] = field(default_factory=list)
     how: str = "number"  # how its files are known to be of it: by the number, by history, or not for sure
     confirmed: bool = True
@@ -161,12 +163,21 @@ def _is_another(one: Listing, other: Listing) -> bool:
     return (of_one & of_other).total() * 2 < max(1, min(of_one.total(), of_other.total()))
 
 
-def _bank(listing: Listing) -> str:
-    """The institution that the file names, without what one statement of a bank prints and another leaves out:
-    punctuation and the legal form."""
-    name = unicodedata.normalize("NFKC", listing.institution or "").casefold().replace(".", "")
+def bank_of(text: str | None) -> str:
+    """A name without what one statement of a bank prints and another leaves out: punctuation and the legal form."""
+    name = unicodedata.normalize("NFKC", text or "").casefold().replace(".", "")
     words = [word for word in re.split(r"[\W_]+", name) if word and word not in _LEGAL_WORDS]
     return " ".join(words).removesuffix("股份有限公司").removesuffix("有限公司").strip()
+
+
+def names(text: str, institution: str) -> bool:
+    """Whether a text names the institution of this `bank_of` name."""
+    return re.search(rf"(?<![a-z0-9]){re.escape(institution)}(?![a-z0-9])", bank_of(text)) is not None
+
+
+def _bank(listing: Listing) -> str:
+    """The institution that the file names."""
+    return bank_of(listing.institution)
 
 
 def _same_bank(some: Sequence[Listing], account: OwnAccount) -> bool:
@@ -187,7 +198,7 @@ def _joined(listings: Sequence[Listing]) -> list[list[Listing]]:
         near = [
             group
             for group in groups
-            if _any(_goes_on, [listing], group) and _same_bank([listing], OwnAccount("", list(group)))
+            if _any(_goes_on, [listing], group) and _same_bank([listing], OwnAccount("", "", list(group)))
         ]
         groups = [group for group in groups if group not in near] + [[listing, *(of for group in near for of in group)]]
     return groups
@@ -221,7 +232,7 @@ def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
             names = min([bank, *(name for name, _ in near)])
             files = sorted([*of, *(one for _, group in near for one in group)], key=_place_in_time)
             joined = [group for group in joined if group not in near] + [(names, files)]
-        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", of) for bank, of in joined]
+        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", f"{bank}:{number}", of) for bank, of in joined]
     return accounts
 
 
@@ -229,7 +240,7 @@ def _new(group: list[Listing], sure: bool) -> OwnAccount:
     first = min(group, key=lambda of: of.order)
     named = any(_bank(of) for of in group)
     key = f"unnumbered:{first.file_id}:{first.reading_account_id}:{first.currency}"
-    return OwnAccount(key, group, how="history" if sure else "unsure", confirmed=sure and named)
+    return OwnAccount(key, key, group, how="history" if sure else "unsure", confirmed=sure and named)
 
 
 def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:

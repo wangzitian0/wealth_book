@@ -36,16 +36,18 @@ export function BalanceSheet({ report }: { report: Report }) {
         total={{ label: "Total equity", amount: report.total_equity }}
       />
       <Section
-        title="Earned and exchange rates"
+        title="Earned, holdings and exchange rates"
         currency={currency}
         rows={[
           { key: "income", label: "Net income", amount: report.net_income },
+          { key: "investment", label: "Holdings above what was paid for them", amount: report.investment_gain_loss },
           { key: "unrealized", label: "Unrealized exchange gain or loss", amount: report.unrealized_fx_gain_loss },
           { key: "translation", label: "Translation adjustment", amount: report.cta_adjustment },
         ]}
       />
       <p className="text-xs text-content-muted">
-        Assets = liabilities + equity + net income + unrealized exchange gain or loss + translation adjustment.
+        Assets = liabilities + equity + net income + holdings above what was paid for them + unrealized exchange gain or
+        loss + translation adjustment.
       </p>
     </div>
   );

@@ -11,6 +11,7 @@ export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
 export type Point = components["schemas"]["PointOut"];
+export type Holdings = components["schemas"]["Holdings"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 
@@ -201,6 +202,14 @@ export function useCashFlow(from?: string, to?: string) {
   return useQuery({
     queryKey: ["reports", "cash-flow", from, to],
     queryFn: () => get("/reports/cash-flow", { start_date: from, end_date: to }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useHoldings(asOf?: string) {
+  return useQuery({
+    queryKey: ["reports", "holdings", asOf],
+    queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
     placeholderData: keepPreviousData,
   });
 }

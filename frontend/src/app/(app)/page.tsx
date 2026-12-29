@@ -6,15 +6,17 @@ import { Suspense } from "react";
 
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
 import { CashFlow } from "@/components/reports/CashFlow";
+import { Holdings } from "@/components/reports/Holdings";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { PeriodForm } from "@/components/reports/PeriodForm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useBalanceSheet, useCashFlow, useIncomeStatement } from "@/lib/api/queries";
+import { useBalanceSheet, useCashFlow, useHoldings, useIncomeStatement } from "@/lib/api/queries";
 
 const REPORTS = [
   ["balance-sheet", "Balance sheet"],
   ["income-statement", "Income statement"],
   ["cash-flow", "Cash flow"],
+  ["holdings", "Holdings"],
 ] as const;
 
 type Show = (days: { from?: string; to: string }) => void;
@@ -77,7 +79,21 @@ function CashFlowTab({ from, to, onShow }: TabProps) {
   );
 }
 
-const TABS = { "balance-sheet": BalanceSheetTab, "income-statement": IncomeStatementTab, "cash-flow": CashFlowTab };
+function HoldingsTab({ to, onShow }: TabProps) {
+  const { data, error, isPlaceholderData } = useHoldings(to);
+  return (
+    <Frame days={data && { to: data.as_of_date }} error={error} stale={isPlaceholderData} onShow={onShow}>
+      {data && <Holdings report={data} />}
+    </Frame>
+  );
+}
+
+const TABS = {
+  "balance-sheet": BalanceSheetTab,
+  "income-statement": IncomeStatementTab,
+  "cash-flow": CashFlowTab,
+  holdings: HoldingsTab,
+};
 
 function Reports() {
   const router = useRouter();
@@ -95,7 +111,7 @@ function Reports() {
   return (
     <div className="space-y-4">
       <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
-      <nav aria-label="Reports" className="flex gap-1 border-b">
+      <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
         {REPORTS.map(([key, label]) => (
           <Link
             key={key}

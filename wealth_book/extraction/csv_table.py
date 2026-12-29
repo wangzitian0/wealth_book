@@ -2,6 +2,8 @@
 
 import csv
 import io
+from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from itertools import islice
 
@@ -16,11 +18,21 @@ from wealth_book.extraction.cells import (
     currency_of,
     date_of,
     last4,
+    number_of,
 )
-from wealth_book.extraction.table import Account, Balance, Row, guidance, named_as_card, owes_at_both_ends
+from wealth_book.extraction.table import (
+    Account,
+    Balance,
+    Holding,
+    HoldingList,
+    Row,
+    guidance,
+    named_as_card,
+    owes_at_both_ends,
+)
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.csv_mapping.v2"
+PROMPT_VERSION = "extraction.csv_mapping.v3"
 # Column names that hold the number of an account, whether or not the model points at the column.
 _ACCOUNT_COLUMNS = frozenset(
     {"account number", "account no", "account #", "bank account", "card number", "card no", "账号", "卡号"}
@@ -33,7 +45,7 @@ _MAX_LINES = 50_000  # a year of a busy account is some thousands
 _EMPTY_AMOUNT = frozenset({"", "-", "--", "/"})
 _BALANCE_KINDS = ("opening", "closing", "ledger", "available")  # anything else is not a balance
 
-_PROMPT = """The lines below are a CSV export from a bank, a card or a payment app.
+_PROMPT = """The lines below are a CSV export from a bank, a card, a payment app or a broker.
 Say where things are. Never write an amount or a date: the program reads them from the cells that you point at.
 
 Each line is shown as `L<line>: [<column>] "<cell>" ...`. Lines and columns are counted from 0.
@@ -41,7 +53,7 @@ Each line is shown as `L<line>: [<column>] "<cell>" ...`. Lines and columns are 
 Return ONLY one JSON object with these keys (null where the file has nothing of the kind):
 {
   "header_line": line of the column names,
-  "date": column of the transaction date,
+  "date": column of the transaction date, or of the day of a holding,
   "date_format": the strptime format of that column, for example "%d/%m/%Y" or "%Y%m%d",
   "description": [columns that say who or what a row is about],
   "amount": column of a single amount, null when money out and money in have their own columns,
@@ -55,10 +67,14 @@ Return ONLY one JSON object with these keys (null where the file has nothing of 
   "currency_column": column of the currency of each row,
   "currencies": {each word of that column: its ISO 4217 code},
   "currency": ISO 4217 code of the account, only when the file states it,
-  "institution": the name of the bank, card issuer or app, only as the file states it,
+  "institution": the name of the bank, card issuer, app or broker, only as the file states it,
   "card": true when the file is of a credit card,
   "account_column": column that holds, on each row, the number of the account that the row is of, never the other party's,
   "account_cell": [line, column] of the cell above the table that holds the number of the account of this file,
+  "holdings": only when the lines of the table are securities that are held on a day, never for trades or payments:
+      {"symbol": column, "name": column, "units": column, "price": column of the price of one unit,
+       "value": column of the market value, "cost": column of what was paid,
+       "date_cell": [line, column] of the day that the list is of, when no column says it},
   "balances": [each balance that the file prints outside the table, as
       {"kind": "opening" | "closing" | "ledger" | "available",
        "cell": [line, column] of the number,
@@ -79,6 +95,16 @@ class _Balance(BaseModel):
     cell: Cell
     date_cell: Cell | None = None
     owed: bool | None = False
+
+
+class _Held(BaseModel):
+    symbol: Column = None
+    name: Column = None
+    units: Column = None
+    price: Column = None
+    value: Column = None
+    cost: Column = None
+    date_cell: Cell | None = None
 
 
 class _Layout(BaseModel):
@@ -102,6 +128,7 @@ class _Layout(BaseModel):
     account_column: Column = None
     account_cell: Cell | None = None
     balances: list[_Balance] | None = None
+    holdings: _Held | None = None
 
 
 def _text(content: bytes) -> str:
@@ -253,20 +280,71 @@ def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:
     return stated
 
 
+def _holding(cells: list[str], layout: _Layout) -> Holding | None:
+    """A line that names a security and says how many units of it: any other line, such as a total, is none."""
+    of = layout.holdings
+    symbol, name, units = _cell(cells, of.symbol), _cell(cells, of.name), number_of(_cell(cells, of.units))
+    if not (symbol or name) or units is None:
+        return None
+    own = currency_of(_cell(cells, layout.currency_column), layout.currencies)
+    return Holding(
+        position=0,  # given when the list of the account is whole
+        symbol=symbol or None,
+        name=name or None,
+        units=units,
+        price=number_of(_cell(cells, of.price)),
+        value=amount_of(_cell(cells, of.value)),
+        cost=amount_of(_cell(cells, of.cost)),
+        currency=own or currency_of(layout.currency),
+    )
+
+
+def _holdings(
+    lines: list[list[str]], layout: _Layout, table_from: int, own: str | None, numbers: list[str | None]
+) -> list[Account]:
+    """One list for each account: a line of the table is a holding, not a movement."""
+    said = date_of(_at(lines, layout.holdings.date_cell))
+    of: dict[str | None, list[Holding]] = {}
+    days: dict[str | None, date] = {}
+    for number, cells in enumerate(lines):
+        if number >= table_from and (holding := _holding(cells, layout)):
+            key = numbers[number] or own
+            listed = of.setdefault(key, [])
+            listed.append(replace(holding, position=len(listed) + 1))
+            if day := date_of(_cell(cells, layout.date), layout.date_format) or said:
+                days[key] = max(day, days.get(key, day))
+    if not of:
+        raise Invalid("No line of this file names a security and says how many units of it are held.")
+    institution = (layout.institution or "").strip() or None
+    balances = _balances(lines, layout)
+    if balances:
+        of.setdefault(own, [])
+    accounts = []
+    for number, holdings in of.items():
+        listed = HoldingList(days.get(number, said), holdings)
+        accounts.append(Account(number, institution, False, [], balances if number == own else [], listed))
+    return accounts
+
+
 async def read_csv(content: bytes, note: str | None) -> list[Account]:
-    """One row for each line below the column names. A line keeps what it does not say as `None`."""
+    """One row for each line below the column names, or one holding for each line of a list of securities. A line
+    keeps what it does not say as `None`."""
     lines = _lines(content)
     layout = await _layout(lines, note)
-    if layout.date is None:
-        raise Invalid("No column with the date of a transaction was found in this file.")
-    if layout.amount is None and layout.debit is None and layout.credit is None:
-        raise Invalid("No column with an amount was found in this file.")
+    of_holdings = layout.holdings is not None and layout.holdings.units is not None
+    if not of_holdings:
+        if layout.date is None:
+            raise Invalid("No column with the date of a transaction was found in this file.")
+        if layout.amount is None and layout.debit is None and layout.credit is None:
+            raise Invalid("No column with an amount was found in this file.")
     table_from = 0 if layout.header_line is None else layout.header_line + 1
     columns = _account_columns(lines, layout)
     column = columns[0] if columns else None
     own = _account(lines, layout, table_from, column)
     numbers = [account_in(_cell(cells, column)) for cells in lines]  # read before the numbers are cut
     lines_kept = _masked(lines, layout, columns)
+    if of_holdings:
+        return _holdings(lines_kept, layout, table_from, own, numbers)
     of: dict[str | None, list[Row]] = {}
     for number, cells in enumerate(lines_kept):
         if number >= table_from and any(cell.strip() for cell in cells):

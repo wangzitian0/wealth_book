@@ -1,14 +1,18 @@
 # reporting
 
-Balance sheet, income statement and cash flow statement in the base currency. They add up the entries of the books
-and search for nothing: what is a transfer or one event is `book`'s word. They write nothing.
+Balance sheet, income statement, cash flow statement and holdings in the base currency. They add up the entries of
+the books and what `portfolio` says is held, and search for nothing: what is a transfer or one event is `book`'s word.
+They write nothing.
 
-## The three reports
+## The reports
 
 - **Balance sheet** of a day: a line for each account and currency. Assets and liabilities are taken at the rate of
   that day, equity at the rate it was booked with, and net income at the mean rate since the books began.
-  `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by, so
-  assets = liabilities + equity + net income + the two.
+  `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. An account with holdings has a line
+  of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of
+  Investments, so nothing is held twice. Of a broker whose files show no money, all that was sent to it up to that day
+  is in the list and is taken out the same way; what was sent since stands at what was sent. What the holdings are worth
+  above that is `investment_gain_loss`, and assets = liabilities + equity + net income + the three.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
@@ -17,9 +21,12 @@ and search for nothing: what is a transfer or one event is `book`'s word. They w
   investing and interest paid is financing. A balance that a file states is no movement. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
+- **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
+  currency, cost and the day of the list. One without a value is listed and in no total.
+
 ## What is not certain
 
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `Books`.
+Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `Books`.

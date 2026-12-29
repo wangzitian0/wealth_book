@@ -1,4 +1,4 @@
-"""What a file says: the file itself, and the rows and printed balances of a CSV export or a statement."""
+"""What a file says: the file itself, and the rows, printed balances and holdings of a CSV export or a statement."""
 
 from wealth_book.extraction.files import (
     MAX_FILE_BYTES,
@@ -28,7 +28,7 @@ from wealth_book.extraction.readings import (
     read,
     rows,
 )
-from wealth_book.extraction.table import NOTE_LENGTH
+from wealth_book.extraction.table import NOTE_LENGTH, Holding, HoldingList
 
 __all__ = [
     "MAX_FILE_BYTES",
@@ -37,6 +37,8 @@ __all__ = [
     "Check",
     "FileHeader",
     "FileState",
+    "Holding",
+    "HoldingList",
     "Original",
     "RowState",
     "Stage",

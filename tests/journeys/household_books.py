@@ -195,9 +195,11 @@ def assert_month_ends(app) -> None:
             key: [(b["currency"], Decimal(b["amount"])) for b in account["balances"]] for key, account in own.items()
         }
         assert found == {
-            key: [(account.currency, (-1 if account.card else 1) * LEDGER.balance(key, day))]
+            # No row is booked on the broker's account: what it holds is in the reports, not in the books.
+            key: []
+            if account.brokerage
+            else [(account.currency, (-1 if account.card else 1) * LEDGER.balance(key, day))]
             for key, account in LEDGER.accounts.items()
-            if not account.brokerage
         }, day
         # Between two accounts with statements the money is on its way; else it is outside these books.
         away: Counter = Counter()
@@ -215,9 +217,8 @@ def assert_the_books(app) -> None:
 
     own = own_accounts(app)
     assert {key: (account["type"], account["nature"]) for key, account in own.items()} == {
-        key: ("liability", "card") if account.card else ("asset", "bank")
+        key: ("liability", "card") if account.card else ("asset", "investment" if account.brokerage else "bank")
         for key, account in LEDGER.accounts.items()
-        if not account.brokerage
     }
 
     # Income and spending are the ledger's: no transfer and no card payment is in them.
@@ -235,7 +236,8 @@ def assert_the_books(app) -> None:
     joined = {of["event_id"] for of in resolutions if of["other_event_id"]}
     two_sided = [r for r in LEDGER.rows if r.category in MOVE_CATEGORIES and r.event not in LEDGER.external]
     assert len(joined) == len(two_sided)
-    assert len(entries) == len(LEDGER.rows) + len(own)  # and one opening balance for each account
+    with_money = [key for key in own if not LEDGER.accounts[key].brokerage]
+    assert len(entries) == len(LEDGER.rows) + len(with_money)  # and one opening balance for each of these
 
     # What no file says is marked: the payments that nobody can name, and the export that names no bank.
     accounts = accounts_of(app)
@@ -289,10 +291,14 @@ def assert_the_reports(app) -> None:
         assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, day
         owed, held = Decimal(sheet["total_liabilities"]), Decimal(sheet["total_assets"])
         equity, earned = Decimal(sheet["total_equity"]), Decimal(sheet["net_income"])
-        assert held == owed + equity + earned, day  # one rate on every day: nothing to translate
+        securities = sum((LEDGER.to_base(of.market_value, "USD") for of in LEDGER.holdings(day)), Decimal("0"))
+        assert Decimal(sheet["investment_gain_loss"]) == securities, day  # no row of these books paid for them
+        assert held == owed + equity + earned + securities, day  # one rate on every day: nothing to translate
         assert earned == cumulated_income(day), day
         assert sheet["fx_warnings"] == []
         assert {line["name"] for line in sheet["assets"] if not line["confirmed"]} == {"Unnamed account"}
+
+    assert_the_holdings(app)
 
     # What no file says shows as such.
     assert {line["name"] for line in income["expenses"] if not line["confirmed"]} == {"Expense - To Confirm"}
@@ -316,6 +322,30 @@ def assert_the_reports(app) -> None:
         assert Decimal(trends[day.isoformat()]["net_income"]) == of_month, day
         start = day + timedelta(days=1)
     assert sum(Decimal(trend["total_income"]) for trend in trends.values()) == Decimal(income["total_income"])
+
+
+def assert_the_holdings(app) -> None:
+    """The holdings report of every month end is what the broker's latest statement lists."""
+    broker = LEDGER.accounts["moomoo"]
+    for day in LEDGER.checkpoints():
+        found = report(app, "holdings", as_of_date=day.isoformat())
+        fields = ("account", "symbol", "units", "value", "amount", "cost", "statement_date", "confirmed")
+        lines = [tuple(of[field] for field in fields) for of in found["holdings"]]
+        assert lines == [
+            (
+                "Moomoo 9021",
+                of.symbol,
+                f"{of.quantity:.8f}",
+                f"{of.market_value:.4f}",
+                f"{LEDGER.to_base(of.market_value, broker.currency):.4f}",
+                f"{of.cost_basis:.4f}",
+                day.isoformat(),
+                True,
+            )
+            for of in sorted(LEDGER.holdings(day), key=lambda of: of.symbol)
+        ], day
+        total = LEDGER.to_base(LEDGER.balance("moomoo", day), broker.currency)
+        assert (Decimal(found["total"]), found["fx_warnings"]) == (total, []), day
 
 
 def books_without_ids(app) -> tuple[list, list]:

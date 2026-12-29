@@ -13,6 +13,7 @@ asked once, as the last file of an upload does.
 import asyncio
 import os
 from collections import Counter, defaultdict
+from datetime import datetime, time
 from decimal import Decimal
 from uuid import UUID, uuid5
 
@@ -32,7 +33,7 @@ from common.testing.household_ledger import (
     truth_lines,
 )
 from common.testing.household_pdf import document, render
-from wealth_book import extraction, ledger, reporting
+from wealth_book import extraction, ledger, portfolio, reporting
 from wealth_book.book import books, payers
 from wealth_book.book.resolution import Word, payer
 from wealth_book.llm import ModelCallFailed
@@ -90,7 +91,17 @@ async def _read(truth: Ledger) -> tuple[list, list, dict]:
                 for of in account.balances
             ]
             headers.append(
-                extraction.FileHeader(file_id, key, account.number, account.institution, account.card, balances, [])
+                extraction.FileHeader(
+                    file_id,
+                    key,
+                    account.number,
+                    account.institution,
+                    account.card,
+                    balances,
+                    [],
+                    account.listed,
+                    datetime.combine(statement.end, time()),
+                )
             )
             rows += found
     return headers, rows, file_of
@@ -112,11 +123,32 @@ def _match(truth: Ledger, rows: list, file_of: dict) -> tuple[dict, int, int]:
     return found, sum(len(each) for each in left.values()), extra
 
 
-def _reports(truth: Ledger, built, rates: dict, file_of: dict) -> tuple[list[str], int]:
+def _holdings_of(headers: list, built) -> portfolio.Holdings:
+    file_accounts = [books.FileAccountRow(**of) for of in books.file_accounts_of(_USER, built)]
+    return portfolio.Holdings(portfolio.lists_of(headers, books.holders_of(file_accounts, built.accounts)))
+
+
+def _holdings_apart(truth: Ledger, held: portfolio.Holdings) -> list[str]:
+    """The holdings at each month end that are not the ledger's."""
+    apart = []
+    for day in truth.checkpoints():
+        found = {
+            of.symbol or of.name: (of.units, of.value) for of in portfolio.positions(held, day, truth.base_currency)
+        }
+        expected = {of.symbol: (of.quantity, of.market_value) for of in truth.holdings(day)}
+        apart += [
+            f"{day} {symbol}: {found.get(symbol)}, truth {expected.get(symbol)}"
+            for symbol in sorted(found.keys() | expected.keys())
+            if found.get(symbol) != expected.get(symbol)
+        ]
+    return apart
+
+
+def _reports(truth: Ledger, built, rates: dict, held: portfolio.Holdings, file_of: dict) -> tuple[list[str], int]:
     """The figures of the three reports that are not the ledger's, and how many figures there are."""
     accounts = {account.id: account for account in built.accounts}
     entries = sorted(built.entries, key=lambda entry: (entry.day, entry.id))
-    of_books = reporting.Books(truth.base_currency, None, accounts, entries, rates)
+    of_books = reporting.Books(truth.base_currency, None, accounts, entries, rates, held)
     names = {
         of: truth.accounts[file_of[listing.file_id].account].name
         for of, own in built.own.items()
@@ -243,7 +275,9 @@ async def main() -> None:
     show("income or spending booked as neither", lost)
     show("month-end balances that differ", balances)
     show(f"payers wrong, of {len(asked)}", wrong)
-    apart, figures_in_all = _reports(truth, built, rates, file_of)
+    held = _holdings_of(headers, built)
+    show("month-end holdings that differ", _holdings_apart(truth, held))
+    apart, figures_in_all = _reports(truth, built, rates, held, file_of)
     show(f"figures of the three reports that differ, of {figures_in_all}", apart)
 
 

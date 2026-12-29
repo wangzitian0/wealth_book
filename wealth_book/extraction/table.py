@@ -43,14 +43,37 @@ class Balance:
 
 
 @dataclass(frozen=True)
+class Holding:
+    """One line of a list of securities that an account holds, as printed."""
+
+    position: int  # its place in the list, from 1
+    symbol: str | None
+    name: str | None
+    units: Decimal | None
+    price: Decimal | None  # of one unit
+    value: Decimal | None  # of all units
+    cost: Decimal | None  # what was paid for them
+    currency: str | None
+
+
+@dataclass(frozen=True)
+class HoldingList:
+    """All that an account holds on one day. A list without a line says that nothing is held."""
+
+    on: date | None
+    holdings: list[Holding]
+
+
+@dataclass(frozen=True)
 class Account:
-    """One account of a file, with its rows and the balances that the file prints of it."""
+    """One account of a file, with its rows, the balances that the file prints of it and what it holds."""
 
     number: str | None  # the last four letters or digits: nothing else of the number is kept
     institution: str | None  # as printed
     card: bool
     rows: list[Row]
     balances: list[Balance]
+    listed: HoldingList | None = None  # None: the file prints no list of securities of this account
 
 
 def named_as_card(institution: str | None) -> bool:

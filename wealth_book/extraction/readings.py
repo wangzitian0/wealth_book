@@ -1,4 +1,5 @@
-"""What was read from a file: readings, their accounts, source rows and printed balances. Added, never edited."""
+"""What was read from a file: readings, their accounts, source rows, printed balances and holdings. Added, never
+edited."""
 
 import asyncio
 import logging
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book.extraction import csv_table, statement
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pages import pictures_of
-from wealth_book.extraction.table import Account, moved
+from wealth_book.extraction.table import Account, Holding, HoldingList, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config
@@ -25,6 +26,8 @@ from wealth_book.platform.errors import AppError
 logger = logging.getLogger(__name__)
 
 _AMOUNT = Numeric(19, 4)
+_UNITS = Numeric(23, 8)  # a holding can be a small part of one unit
+_PRICE = Numeric(23, 8)
 _UNEXPECTED = "Reading this file stopped on an unexpected error."
 _TOO_LONG = "Reading this file took too long. Split it into smaller files and upload them."
 _KEPT = "Reading this file again failed, and what was read before stays in the books."
@@ -57,6 +60,8 @@ class ReadingAccount(IdMixin, Base):
     number: Mapped[str | None] = mapped_column(String(4))  # the last four of the account number
     institution: Mapped[str | None]  # as printed
     card: Mapped[bool]
+    lists_holdings: Mapped[bool] = mapped_column(default=False)
+    holdings_on: Mapped[date | None]  # the day that the list is of
 
 
 def _account_id() -> Mapped[UUID]:
@@ -76,6 +81,21 @@ class SourceRow(IdMixin, Base):
     text: Mapped[str]
     balance_after: Mapped[Decimal | None] = mapped_column(_AMOUNT)
     cells: Mapped[list[str]] = mapped_column(JSONB)  # the line as the file has it
+
+
+class SourceHolding(IdMixin, Base):
+    __tablename__ = "source_holdings"
+
+    reading_id: Mapped[UUID] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[UUID] = _account_id()
+    position: Mapped[int]
+    symbol: Mapped[str | None]
+    name: Mapped[str | None]
+    units: Mapped[Decimal | None] = mapped_column(_UNITS)
+    price: Mapped[Decimal | None] = mapped_column(_PRICE)
+    value: Mapped[Decimal | None] = mapped_column(_AMOUNT)
+    cost: Mapped[Decimal | None] = mapped_column(_AMOUNT)
+    currency: Mapped[str | None] = mapped_column(String(3))
 
 
 class PrintedBalance(IdMixin, Base):
@@ -131,6 +151,8 @@ class FileHeader:
     card: bool
     balances: list[BalanceState]
     checks: list[Check]
+    listed: HoldingList | None = None  # what the file says that the account holds
+    uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
 
 
@@ -162,13 +184,18 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
                 number=account.number,
                 institution=account.institution,
                 card=account.card,
+                lists_holdings=account.listed is not None,
+                holdings_on=account.listed.on if account.listed else None,
             )
         )
-    await db.flush()  # the rows and the balances name them
+    await db.flush()  # the rows, the balances and the holdings name them
     for key, account in zip(ids, accounts, strict=True):
         of = {"reading_id": reading.id, "account_id": key}
         db.add_all(SourceRow(**of, **asdict(row)) for row in account.rows)
         db.add_all(PrintedBalance(**of, **asdict(balance)) for balance in account.balances)
+        db.add_all(
+            SourceHolding(**of, **asdict(holding)) for holding in (account.listed or HoldingList(None, [])).holdings
+        )
 
 
 async def _failed(file_id: UUID, reason: str) -> None:
@@ -268,7 +295,7 @@ async def headers(user_id: UUID) -> list[FileHeader]:
     async with session() as db:
         accounts = (
             await db.execute(
-                select(ReadingAccount, Reading.file_id, File.said_currency, File.said_beside)
+                select(ReadingAccount, Reading.file_id, File.created_at, File.said_currency, File.said_beside)
                 .join(Reading, Reading.id == ReadingAccount.reading_id)
                 .join(File, File.id == Reading.file_id)
                 .where(Reading.id.in_(_latest_readings(user_id)))
@@ -276,7 +303,7 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             )
         ).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, currency, _ in accounts}
+        said = {account.id: currency for account, _, _, currency, _ in accounts}
         for balance in await db.scalars(
             select(PrintedBalance)
             .where(PrintedBalance.account_id.in_(balances))
@@ -293,6 +320,14 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             .where(SourceRow.account_id.in_(balances))
         ):
             rows[row.account_id].append(row)
+        holdings: dict[UUID, list[Holding]] = {key: [] for key in balances}
+        for of in await db.scalars(
+            select(SourceHolding).where(SourceHolding.account_id.in_(balances)).order_by(SourceHolding.position)
+        ):
+            currency = of.currency or said[of.account_id]
+            holdings[of.account_id].append(
+                Holding(of.position, of.symbol, of.name, of.units, of.price, of.value, of.cost, currency)
+            )
     return [
         FileHeader(
             file_id=file_id,
@@ -302,7 +337,9 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             card=account.card,
             balances=balances[account.id],
             checks=_checks(rows[account.id], balances[account.id]),
+            listed=HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None,
+            uploaded_at=uploaded_at,
             beside=beside,
         )
-        for account, file_id, _, beside in accounts
+        for account, file_id, uploaded_at, _, beside in accounts
     ]

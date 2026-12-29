@@ -50,6 +50,26 @@ class CheckOut(BaseModel):
     difference: Decimal
 
 
+class HoldingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    position: int
+    symbol: str | None
+    name: str | None
+    units: Decimal | None
+    price: Decimal | None
+    value: Decimal | None
+    cost: Decimal | None
+    currency: str | None
+
+
+class HoldingListOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    on: date | None
+    holdings: list[HoldingOut]
+
+
 class FileHeaderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -60,6 +80,7 @@ class FileHeaderOut(BaseModel):
     card: bool
     balances: list[BalanceOut]
     checks: list[CheckOut]
+    listed: HoldingListOut | None
 
 
 class FileHeaderList(BaseModel):

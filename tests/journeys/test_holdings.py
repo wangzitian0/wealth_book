@@ -1,0 +1,355 @@
+"""Broker statements go in, and what they print as held is in the holdings report and once in the balance sheet.
+Every name, symbol and number is invented. The expected figures are the arithmetic of the statements below."""
+
+import io
+from decimal import Decimal
+
+import pytest
+from household_books import accounts_of, booked, report
+from PIL import Image
+from test_csv import headers_of, upload
+
+# Exports of a broker's holdings: two accounts of one broker, and the first of them again a month later.
+MARCH_FIRST = (
+    b"Holdings of,555-000-1111,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,SGD\n"
+    b"QZY,Quartz Bond Fund,40,25.00,,SGD\n"
+    b"QZW,Quartz Warrant,7,,,SGD\n"
+    b"Total,,,,6000.00,\n"
+)
+MARCH_SECOND = (
+    b"Holdings of,555-000-2222,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZX,Quartz Index Fund,4,500.00,2000.00,SGD\n"
+    b",Harbour Money Fund,1000.5,1.00,1000.50,SGD\n"
+)
+APRIL_FIRST = (
+    b"Holdings of,555-000-1111,As of,2026-04-30\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZX,Quartz Index Fund,10,520.00,5200.00,SGD\n"
+)
+COLUMNS = {"symbol": 0, "name": 1, "units": 2, "price": 3, "value": 4}
+EXPORT = {
+    "header_line": 1,
+    "currency_column": 5,
+    "account_cell": [0, 1],
+    "institution": "Harbour Brokers",
+    "holdings": COLUMNS | {"date_cell": [0, 3]},
+}
+
+
+def total_assets(app, day: str) -> Decimal:
+    sheet = report(app, "balance-sheet", as_of_date=day)
+    assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+    return Decimal(sheet["total_assets"])
+
+
+def held(app, day: str) -> list[tuple]:
+    """The holdings of a day: account, symbol or name, units, value in the base currency, day of the list."""
+    return [
+        (
+            of["account"],
+            of["symbol"] or of["name"],
+            Decimal(of["units"]),
+            None if of["amount"] is None else Decimal(of["amount"]),
+            of["statement_date"],
+        )
+        for of in report(app, "holdings", as_of_date=day)["holdings"]
+    ]
+
+
+def state(app, price: str, symbol: str, day: str) -> None:
+    body = {"symbol": symbol, "day": day, "currency": "SGD", "price": price}
+    assert app.put("/prices", json=body).status_code == 204
+
+
+@pytest.mark.uc("UC-32")
+def test_the_latest_list_of_each_account_is_what_is_held_and_a_newer_price_wins(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", EXPORT)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    # The later month first: the older list, uploaded after it, adds nothing to it.
+    for name, content in (("april.csv", APRIL_FIRST), ("march-2.csv", MARCH_SECOND), ("march-1.csv", MARCH_FIRST)):
+        upload(app, name, content)
+        read_files(app)
+    booked(app)
+
+    first, second = "Harbour Brokers 1111", "Harbour Brokers 2222"
+    march = [
+        (first, "QZW", 7, None, "2026-03-31"),  # no price and no value: it is held, and in no total
+        (first, "QZX", 10, Decimal("5000"), "2026-03-31"),
+        (first, "QZY", 40, Decimal("1000"), "2026-03-31"),  # units times price
+        (second, "Harbour Money Fund", Decimal("1000.5"), Decimal("1000.50"), "2026-03-31"),
+        (second, "QZX", 4, Decimal("2000"), "2026-03-31"),
+    ]
+    assert held(app, "2026-03-31") == march
+    assert total_assets(app, "2026-03-31") == Decimal("9000.50")
+    # In April the first account lists one fund only: the others of that account are gone, the second is as it was.
+    april = [(first, "QZX", 10, Decimal("5200"), "2026-04-30"), *march[3:]]
+    assert held(app, "2026-04-30") == april
+    assert total_assets(app, "2026-04-30") == Decimal("8200.50")
+    assert held(app, "2026-02-28") == [] and total_assets(app, "2026-02-28") == 0
+
+    assert [of["confirmed"] for of in report(app, "holdings", as_of_date="2026-03-31")["holdings"]] == [
+        False,
+        True,
+        True,
+        True,
+        True,
+    ]
+    assert {account["nature"] for account in accounts_of(app).values()} == {"investment"}
+    assert headers_of(app)["march-1.csv"] == [("1111", "Harbour Brokers", False, [])]
+
+    # A price newer than the list wins; one older than the list of an account does not, on that account.
+    state(app, "600.00", "qzx", "2026-04-15")
+    assert held(app, "2026-04-20") == [
+        (first, "QZW", 7, None, "2026-03-31"),
+        (first, "QZX", 10, Decimal("6000"), "2026-03-31"),
+        march[2],
+        march[3],
+        (second, "QZX", 4, Decimal("2400"), "2026-03-31"),
+    ]
+    assert total_assets(app, "2026-04-20") == Decimal("10400.50")
+    assert held(app, "2026-04-30") == [april[0], april[1], (second, "QZX", 4, Decimal("2400"), "2026-03-31")]
+    assert total_assets(app, "2026-04-30") == Decimal("8600.50")
+    # On the day of the list itself, what a person says wins.
+    state(app, "530.00", "QZX", "2026-04-30")
+    assert total_assets(app, "2026-04-30") == Decimal("8420.50")  # 10 and 4 at 530, and the money fund
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert held(other, "2026-04-30") == [] and total_assets(other, "2026-04-30") == 0
+
+
+def picture(width: int) -> bytes:
+    """A blank picture that the stand-in model can tell from the others by its width."""
+    out = io.BytesIO()
+    Image.new("RGB", (width, 200), "white").save(out, "PNG")
+    return out.getvalue()
+
+
+def line(day: str, text: str, amount: str, way: str) -> dict:
+    return {"date": day, "description": text, "amount": amount, "direction": way, "currency": "SGD"}
+
+
+def cash(opening: str, closing: str) -> dict:
+    return {"opening_balance": opening, "closing_balance": closing}
+
+
+def statement(month: tuple[str, str], balances: dict, rows: list[dict], holdings: list[dict] | None) -> dict:
+    """What a model reads on a monthly statement of a broker: rows, the printed balances, and what is held."""
+    entry = {
+        "account_number": "440017",
+        "currency": "SGD",
+        **balances,
+        "transactions": rows,
+        "holdings": holdings,
+        "holdings_date": month[1],
+    }
+    return {
+        "institution": "Pelican Securities",
+        "period_start": month[0],
+        "period_end": month[1],
+        "accounts": [entry],
+    }
+
+
+def holding(symbol: str, units: str, price: str, value: str) -> dict:
+    return {"symbol": symbol, "units": units, "price": price, "value": value, "currency": "SGD"}
+
+
+STATEMENTS = {
+    101: statement(
+        ("2026-03-01", "2026-03-31"),
+        cash("1010.00", "350.00"),
+        [line("2026-03-04", "BUY ES3 200", "700.00", "OUT"), line("2026-03-20", "A17U DISTRIBUTION", "40.00", "IN")],
+        [holding("ES3", "500", "3.52", "1760.00"), holding("A17U", "400", "2.70", "1080.00")],
+    ),
+    # No list in this month: what is held is March's, and what was traded since, at cost.
+    102: statement(
+        ("2026-04-01", "2026-04-30"),
+        cash("350.00", "80.00"),
+        [line("2026-04-10", "BUY A17U 100", "270.00", "OUT")],
+        None,
+    ),
+    103: statement(
+        ("2026-05-01", "2026-05-31"),
+        cash("80.00", "80.00"),
+        [],
+        [holding("ES3", "500", "3.60", "1800.00"), holding("A17U", "500", "2.80", "1400.00")],
+    ),
+}
+SAID = {"BUY ES3": "INVESTMENT_TRADE", "BUY A17U": "INVESTMENT_TRADE", "A17U DISTRIBUTION": "INVESTMENT_INCOME"}
+
+
+def judges(payers: list[dict]) -> list[dict]:
+    return [
+        {
+            "index": payer["index"],
+            "category": next(category for text, category in SAID.items() if payer["text"].startswith(text)),
+            "why": "as printed",
+        }
+        for payer in payers
+    ]
+
+
+@pytest.mark.uc("UC-32")
+def test_holdings_and_cash_of_a_broker_are_the_assets_once(start, sign_in, work, model, read_files):
+    model.sees = lambda pictures: STATEMENTS[Image.open(io.BytesIO(pictures[0])).width]
+    model.judges = judges
+    app = sign_in(start())
+    work(**model.settings)
+    for width in (103, 101, 102):
+        upload(app, f"pelican-{width}.png", picture(width))
+    assert {item["stage"] for item in read_files(app).values()} == {"read"}
+    booked(app)
+
+    def assets(day: str) -> dict[str, Decimal]:
+        sheet = report(app, "balance-sheet", as_of_date=day)
+        assert sheet["is_balanced"], sheet
+        return {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
+
+    cash, securities = "Pelican Securities 0017", "Pelican Securities 0017 holdings"
+    # What March's rows paid is in March's list, so it does not stand beside it.
+    assert assets("2026-03-31") == {cash: Decimal("350"), securities: Decimal("2840")}
+    assert total_assets(app, "2026-03-31") == Decimal("3190")
+    assert assets("2026-04-30") == {cash: Decimal("80"), securities: Decimal("2840"), "Investments": Decimal("270")}
+    assert total_assets(app, "2026-04-30") == Decimal("3190")
+    assert assets("2026-05-31") == {cash: Decimal("80"), securities: Decimal("3200")}
+
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31")
+    # The cash before March is the printed opening balance.
+    assert [Decimal(of["amount"]) for of in sheet["equity"]] == [Decimal("1010")]
+    assert Decimal(sheet["investment_gain_loss"]) == Decimal("2140")  # the list, less what March paid
+    income = report(app, "income-statement", start_date="2026-03-01", end_date="2026-05-31")
+    assert (Decimal(income["total_income"]), Decimal(income["total_expenses"])) == (40, 0)
+    flow = report(app, "cash-flow", start_date="2026-03-01", end_date="2026-05-31")
+    assert Decimal(flow["summary"]["investing_activities"]) == Decimal("-930")  # the two purchases, and the 40
+    assert flow["cash_bridge"]["reconciles"]
+
+
+BANK_LINES = (
+    b"date,details,amount,account\n"
+    b"2026-03-02,SALARY ACME,10000.00,555000999999\n"
+    b"2026-03-05,TRANSFER TO HARBOUR BROKERS,-6000.00,555000999999\n"
+    b"2026-04-02,HARBOUR BROKERS PTE LTD UNIT PURCHASE,-500.00,555000999999\n"
+    b"2026-05-04,TRANSFER TO HARBOUR BROKERS,-300.00,555000999999\n"
+)
+BANK_LAYOUT = {
+    "header_line": 0,
+    "date": 0,
+    "description": [1],
+    "amount": 2,
+    "account_column": 3,
+    "institution": "Ferry Bank",
+    "currency": "SGD",
+}
+
+
+def judges_the_bank(payers: list[dict]) -> list[dict]:
+    said = {"SALARY": "SALARY", "TRANSFER": "TRANSFER", "HARBOUR": "INVESTMENT_TRADE"}
+    return [
+        {"index": payer["index"], "category": said[payer["text"].split()[0]], "why": "as printed"} for payer in payers
+    ]
+
+
+@pytest.mark.uc("UC-32")
+def test_money_sent_to_a_broker_that_only_lists_holdings_is_not_held_beside_them(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", EXPORT)
+    model.says("date,details", BANK_LAYOUT)
+    model.says("TRANSFER TO HARBOUR", BANK_LAYOUT)
+    model.judges = judges_the_bank
+    app = sign_in(start())
+    work(**model.settings)
+    for name, content in (("bank.csv", BANK_LINES), ("march.csv", MARCH_FIRST), ("april.csv", APRIL_FIRST)):
+        upload(app, name, content)
+    read_files(app)
+    booked(app)
+
+    def assets(day: str) -> dict[str, Decimal]:
+        sheet = report(app, "balance-sheet", as_of_date=day)
+        assert sheet["is_balanced"], sheet
+        return {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
+
+    bank, sent, held_there = "Ferry Bank 9999", "Harbour Brokers 1111", "Harbour Brokers 1111 holdings"
+    # What went to the broker up to the day of its list is in the list.
+    assert assets("2026-03-31") == {bank: 4000, held_there: 6000}
+    # What went since stands at what was sent, until a list covers it.
+    assert assets("2026-04-15") == {bank: 3500, sent: 500, held_there: 6000}
+    assert assets("2026-04-30") == {bank: 3500, held_there: 5200}
+    assert assets("2026-05-31") == {bank: 3200, sent: 300, held_there: 5200}
+    income = report(app, "income-statement", start_date="2026-03-01", end_date="2026-05-31")
+    assert (Decimal(income["total_income"]), Decimal(income["total_expenses"])) == (10000, 0)
+
+    # A person names an account of their own for one of these payments: their word wins over the broker's name.
+    [april] = [of["id"] for of in app.get("/source-rows").json()["items"] if "UNIT PURCHASE" in of["text"]]
+    word = {"row_id": april, "category": "INVESTMENT_TRADE", "account": "Private fund"}
+    assert app.put("/judgements", json={"items": [word]}).status_code == 204
+    assert assets("2026-04-15") == {bank: 3500, "Private fund": 500, held_there: 6000}
+
+
+# A list in US dollars, and a later one of the same account that names neither the account nor the currency.
+MARCH_DOLLARS = (
+    b"Holdings of,555-000-1111,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZX,Quartz Index Fund,10,500.00,5000.00,USD\n"
+    b"QZY,Quartz Bond Fund,40,25.00,1000.00,USD\n"
+)
+APRIL_UNNAMED = (
+    b"Positions on,2026-04-30\nSymbol,Name,Units,Price,Market Value\nQZX,Quartz Index Fund,12,520.00,6240.00\n"
+)
+UNNAMED = {"header_line": 1, "holdings": COLUMNS | {"date_cell": [0, 1]}}
+
+
+@pytest.mark.uc("UC-32")
+def test_a_list_that_a_person_says_is_of_a_broker_account_replaces_its_older_one(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", EXPORT)
+    model.says("Positions on", UNNAMED)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "march.csv", MARCH_DOLLARS)
+    read_files(app)
+    booked(app)
+    [broker] = accounts_of(app).values()
+    said = app.post("/files", files={"file": ("april.csv", APRIL_UNNAMED)}, data={"account_id": broker["id"]})
+    assert said.status_code == 201, said.text
+    read_files(app)
+    booked(app)
+
+    found = report(app, "holdings", as_of_date="2026-04-30")["holdings"]
+    assert [(of["account"], of["symbol"], Decimal(of["units"]), of["currency"]) for of in found] == [
+        ("Harbour Brokers 1111", "QZX", 12, "USD")
+    ]
+
+
+@pytest.mark.uc("UC-32")
+@pytest.mark.parametrize("opening", [{}, {"opening_balance": "1010.00"}], ids=["closing-only", "with-an-opening"])
+def test_the_total_of_a_broker_account_printed_as_its_balance_is_not_cash(
+    start, sign_in, work, model, read_files, opening
+):
+    # The statement prints the total of the account, cash of 350 and holdings of 2840, where a bank prints its balance.
+    printed = statement(
+        ("2026-03-01", "2026-03-31"),
+        opening | {"closing_balance": "3190.00"},
+        [line("2026-03-04", "BUY ES3 200", "700.00", "OUT"), line("2026-03-20", "A17U DISTRIBUTION", "40.00", "IN")],
+        [holding("ES3", "500", "3.52", "1760.00"), holding("A17U", "400", "2.70", "1080.00")],
+    )
+    model.sees = lambda pictures: printed
+    model.judges = judges
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "pelican.png", picture(101))
+    read_files(app)
+    booked(app)
+
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31")
+    assert sheet["is_balanced"], sheet
+    # No printed figure is cash: the holdings, and what the rows moved.
+    assets = {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}
+    assert assets == {"Pelican Securities 0017 holdings": 2840, "Pelican Securities 0017": -660}

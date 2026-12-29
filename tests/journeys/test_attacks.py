@@ -141,6 +141,7 @@ def test_a_day_of_an_implausible_year_reaches_no_book(start, sign_in, work, mode
             ("/reports/cash-flow", {"start_date": day, "end_date": day}),
             ("/reports/income-statement", {"start_date": "0001-01-01", "end_date": day}),
             ("/reports/cash-flow", {"start_date": "0001-01-01", "end_date": day}),
+            ("/reports/holdings", {"as_of_date": day}),
         ):
             answer = app.get(path, params=params)
             assert answer.status_code == 200, (path, params, answer.text)
@@ -173,6 +174,7 @@ def test_a_write_by_cookie_from_another_site_is_refused(start):
             ("POST", "/files", {"files": file}),
             ("PATCH", "/settings", {"json": {"base_currency": "EUR"}}),
             ("PUT", "/exchange-rates", {"json": {"currency": "USD", "day": "2026-01-01", "rate": "2"}}),
+            ("PUT", "/prices", {"json": {"symbol": "QZX", "currency": "USD", "day": "2026-01-01", "price": "2"}}),
         ):
             refused = app.request(method, path, headers={"Origin": origin}, **body)
             assert (refused.status_code, refused.json()["error_id"]) == (403, "forbidden"), (origin, path)
