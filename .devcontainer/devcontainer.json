@@ -3,6 +3,7 @@
   "dockerComposeFile": ["compose.yaml"],
   "service": "dev",
   "runServices": ["dev"],
+  "remoteUser": "dev",
   "workspaceFolder": "/workspace",
   "postCreateCommand": "uv sync --locked"
 }
