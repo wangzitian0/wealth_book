@@ -416,6 +416,7 @@ def test_a_statement_that_cannot_be_read_ends_with_a_reason(start, sign_in, work
     unreadable = {
         "broken.pdf": (b"%PDF-1.7 invented", CANNOT_OPEN),
         "locked.pdf": (made(encrypt="invented password"), CANNOT_OPEN),
+        "broken.png": (b"invented picture", "This picture cannot be opened. It may be damaged."),
         "long.pdf": (made(31), "This PDF has 31 pages. At most 30 are read: split it and upload the parts."),
         "notices.png": (notices, NOTHING),
         "chatter.png": (saved(page_picture("dbs-current-2026-02", page=4), "PNG"), UNUSABLE),
@@ -432,4 +433,4 @@ def test_a_statement_that_cannot_be_read_ends_with_a_reason(start, sign_in, work
     }
     assert app.get("/source-rows").json() == {"items": []}
     assert app.get("/file-headers").json() == {"items": []}
-    assert len(model.pictures) == len(replies)  # a PDF that is not opened is not sent anywhere
+    assert len(model.pictures) == len(replies)  # a file that is not opened is not sent anywhere
