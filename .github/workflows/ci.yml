@@ -194,9 +194,31 @@ jobs:
             bash -euo pipefail -s <<'EOF'
           uv run --locked alembic upgrade head
           uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
+          cleanup() {
+            rc=$?
+            set +e
+            kill -TERM -- "-$worker_pid" 2>/dev/null
+            for _ in $(seq 1 10); do
+              if [ ! -r "/proc/$worker_pid/stat" ]; then
+                break
+              fi
+              proc_state=$(sed 's/.*) //' "/proc/$worker_pid/stat" 2>/dev/null)
+              case "$proc_state" in
+                ""|Z*) break ;;
+              esac
+              sleep 1
+            done
+            kill -KILL -- "-$worker_pid" 2>/dev/null
+            wait "$worker_pid" 2>/dev/null
+            if [ "$rc" -ne 0 ] && [ -f /tmp/worker.log ]; then
+              echo "=== /tmp/worker.log ==="
+              cat /tmp/worker.log
+            fi
+            exit "$rc"
+          }
           PREFECT_HOME=/tmp/prefect setsid uv run --locked python -m wealth_book.app worker >/tmp/worker.log 2>&1 &
           worker_pid=$!
-          trap 'kill -TERM -- "-$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true' EXIT
+          trap cleanup EXIT
           uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-devcontainer.xml
           EOF
 
@@ -213,9 +235,51 @@ jobs:
             --profile openpanel --profile llm --profile prefect \
             down --volumes --remove-orphans
 
+  devcontainer-web:
+    name: Devcontainer web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install devcontainer CLI
+        run: npm install -g @devcontainers/cli@0.93.0
+
+      - name: Start devcontainer and stand-ins
+        run: devcontainer up --workspace-folder .
+
+      - name: Build frontend and run browser journeys inside devcontainer
+        run: |
+          devcontainer exec --workspace-folder . env \
+            -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
+            -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
+            NEXT_TELEMETRY_DISABLED=1 \
+            bash -euo pipefail -s <<'EOF'
+          (cd frontend && npm ci --no-audit --no-fund && npm run build)
+          uv run --locked --group web playwright install chromium
+          uv run --locked --group web pytest -v tests/journeys/web -n 2 --dist worksteal -o faulthandler_timeout=240 --junitxml=tmp/journeys-web-devcontainer.xml
+          EOF
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: devcontainer-web-journeys
+          path: tmp/journeys-web-devcontainer.xml
+
+      - name: Tear down devcontainer and stand-ins
+        if: always()
+        run: |
+          docker compose -p wealth-book-devcontainer -f .devcontainer/compose.yaml \
+            --profile openpanel --profile llm --profile prefect \
+            down --volumes --remove-orphans
+
   finish:
     name: finish
-    needs: [lint, stack, web, cases, devcontainer]
+    needs: [lint, stack, web, cases, devcontainer, devcontainer-web]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
