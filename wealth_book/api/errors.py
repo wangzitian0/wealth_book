@@ -34,7 +34,9 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, error: HTTPException) -> JSONResponse:
-        return _body(error.status_code, HTTPStatus(error.status_code).name.lower(), error.detail, error.headers)
+        # A status that an app error also has keeps that error's id, whatever Python calls the status.
+        error_id = dict(_STATUS.values()).get(error.status_code) or HTTPStatus(error.status_code).name.lower()
+        return _body(error.status_code, error_id, error.detail, error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:

@@ -12,7 +12,8 @@ _LOCAL = {EnvironmentTier.LOCAL_DEV, EnvironmentTier.LOCAL_TEST, EnvironmentTier
 class Config(BaseSettings):
     """One variable for each field. A field without a default must be set, or the app does not start."""
 
-    model_config = SettingsConfigDict(env_ignore_empty=True, extra="ignore")
+    # An error at start never prints a value: it can be a secret.
+    model_config = SettingsConfigDict(env_ignore_empty=True, extra="ignore", hide_input_in_errors=True)
 
     environment: str
     database_url: SecretStr
@@ -20,7 +21,7 @@ class Config(BaseSettings):
     s3_bucket: str
     s3_access_key: SecretStr
     s3_secret_key: SecretStr
-    secret_key: SecretStr
+    secret_key: SecretStr = Field(min_length=32)  # it signs the HS256 tokens
     registration_open: bool = False  # True lets more accounts register after the first.
     trust_proxy: bool = False  # True reads the client address from the CDN's CF-Connecting-IP header.
     # The one model provider. Unset, the app runs with AI off; no default names a provider.

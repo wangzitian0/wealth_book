@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from functools import total_ordering
 
 from wealth_book.money.currency import DISPLAY_PLACES, Currency, as_currency
-from wealth_book.money.errors import CurrencyMismatchError, InvalidExchangeRateError
+from wealth_book.money.errors import CurrencyMismatchError, FloatNotAllowedError, InvalidExchangeRateError
 from wealth_book.money.exact import exact
 
 _STORED = Decimal("0.0001")
@@ -26,7 +26,10 @@ class Money:
     currency: Currency
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "amount", exact(self.amount))
+        amount = exact(self.amount)
+        if not amount.is_finite():
+            raise FloatNotAllowedError("an amount of money is finite")
+        object.__setattr__(self, "amount", amount)
         object.__setattr__(self, "currency", as_currency(self.currency))
 
     @classmethod

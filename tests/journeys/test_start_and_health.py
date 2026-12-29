@@ -19,6 +19,21 @@ def test_a_deployed_app_without_a_secret_does_not_start(stack, name, value):
     assert f"missing 1 variable(s): {name}" in run.stderr
 
 
+def test_an_app_with_a_short_secret_key_does_not_start(stack):
+    short = "short-sentinel-" + "k" * 16  # 31 characters
+    env = {**stack, "SECRET_KEY": short}
+    run = subprocess.run(
+        [sys.executable, "-m", "wealth_book.app"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30
+    )
+    assert run.returncode != 0
+    assert "secret_key" in run.stderr and "at least 32" in run.stderr
+    assert "short-sentinel" not in run.stdout + run.stderr
+
+
+def test_a_secret_key_of_32_characters_is_enough(start):
+    assert start(SECRET_KEY="k" * 32).get("/health").status_code == 200
+
+
 def test_health_is_healthy_with_the_database_and_the_store_up(start):
     app = start()
     for path in ("/health", "/api/health"):

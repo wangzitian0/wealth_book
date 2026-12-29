@@ -24,6 +24,8 @@ TOKEN_LIFETIME = timedelta(days=1)
 _bearer = HTTPBearer(auto_error=False)
 # Login attempts of each client address: 5 a minute, kept in memory.
 _attempts: defaultdict[str, RateLimitWindow] = defaultdict(lambda: RateLimitWindow(5, 60))
+# The hash that a password is checked against when nobody has the email, so that the answer takes as long.
+_NOBODY_HASH = bcrypt.hashpw(b"nobody", bcrypt.gensalt()).decode()
 
 
 def _secret() -> str:
@@ -33,7 +35,9 @@ def _secret() -> str:
 async def login(db: AsyncSession, email: str, password: str) -> str:
     """A token for the user of this email and password."""
     user = await db.scalar(select(User).where(User.email == normalize_email(email)))
-    if user is None or not await asyncio.to_thread(bcrypt.checkpw, password.encode(), user.password_hash.encode()):
+    password_hash = user.password_hash if user else _NOBODY_HASH
+    matches = await asyncio.to_thread(bcrypt.checkpw, password.encode(), password_hash.encode())
+    if user is None or not matches:
         raise Unauthorized("Invalid email or password")
     claims = {"sub": str(user.id), "exp": datetime.now(UTC) + TOKEN_LIFETIME}
     return jwt.encode(claims, _secret(), algorithm="HS256")

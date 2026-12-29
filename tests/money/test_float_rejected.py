@@ -1,6 +1,6 @@
 """A float never becomes a number of money."""
 
-from decimal import Decimal
+from decimal import Decimal, Overflow, localcontext
 
 import pytest
 
@@ -52,9 +52,19 @@ def test_a_price_is_not_multiplied_by_a_float() -> None:
         UnitPrice(Decimal("1.00"), "SGD", "shares") * 0.1
 
 
-@pytest.mark.parametrize("text", ["NaN", "Infinity", "-Infinity"])
-def test_a_quantity_and_a_unit_price_are_finite(text):
+@pytest.mark.parametrize("text", ["NaN", "sNaN", "Infinity", "-Infinity"])
+def test_money_a_quantity_and_a_unit_price_are_finite(text):
+    with pytest.raises(FloatNotAllowedError):
+        Money(Decimal(text), "USD")
     with pytest.raises(FloatNotAllowedError):
         Quantity(Decimal(text), "shares")
     with pytest.raises(FloatNotAllowedError):
         UnitPrice(Decimal(text), "USD", "shares")
+
+
+def test_arithmetic_makes_no_infinite_money():
+    huge = Money(Decimal("9E+999999"), "USD")
+    with localcontext() as context:
+        context.traps[Overflow] = False  # the sum is Infinity, not an exception of decimal
+        with pytest.raises(FloatNotAllowedError):
+            huge + huge
