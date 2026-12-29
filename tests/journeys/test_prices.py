@@ -27,6 +27,13 @@ VAULT = (
 )
 
 
+BURR = (
+    b"Holdings of,555-000-7777,As of,2026-01-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency\n"
+    b"QZB,Quartz Burr Fund,1,10.00,10.00,SGD\n"
+)
+
+
 def held(app) -> dict[str, tuple]:
     found = report(app, "holdings", as_of_date=time.strftime("%Y-%m-%d"))["holdings"]
     return {of["symbol"] or of["name"]: (Decimal(of["price"]), Decimal(of["amount"])) for of in found}
@@ -120,3 +127,30 @@ def test_the_worker_asks_the_market_for_what_is_held_without_being_told(start, s
         assert time.monotonic() < deadline, f"no price in 90 s; asked: {rates.asked}"
         time.sleep(0.5)
     assert held(app)["QZM"] == (120, 1200)
+
+
+@pytest.mark.uc("UC-35")
+def test_an_answer_that_fails_for_one_user_leaves_the_prices_of_the_next(
+    start, sign_in, work, model, read_files, rates
+):
+    model.says("Holdings of", EXPORT)
+    first = sign_in(start(**rates.settings))
+    second = sign_in(start(REGISTRATION_OPEN="true", **rates.settings), "other@example.com")
+    worker = work(**model.settings)
+    upload(first, "burr.csv", BURR)
+    upload(second, "broker.csv", BROKER)
+    for app in (first, second):
+        read_files(app)
+        booked(app)
+    work.stop(worker)
+
+    # For the first user the provider answers a price that is no number, which nothing expects.
+    rates.closes |= {"QZB": "NaN", "QZM": "120"}
+    rates.currencies |= {"QZB": "SGD", "QZM": "SGD"}
+    work(**model.settings, **rates.settings)
+    deadline = time.monotonic() + 90
+    while net_worth(second) != 1400:
+        assert time.monotonic() < deadline, f"no price in 90 s; asked: {rates.asked}"
+        time.sleep(0.5)
+    assert rates.asked.index("QZB") < rates.asked.index("QZM")  # the user that failed came first
+    assert held(first) == {"QZB": (10, 10)}

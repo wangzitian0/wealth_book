@@ -91,13 +91,17 @@ async def _take_up_what_was_left() -> None:
 
 
 async def _price_each_day() -> None:
-    """Ask the market, when the worker starts and then once a day, for the price of what each user holds."""
+    """Ask the market, when the worker starts and then once a day, for the price of what each user holds. What fails
+    for one user, whatever it is, stops neither the others nor the next day: the answers are the provider's."""
     while True:
         try:
             async with database.session() as db:
                 everyone = await users.every_id(db)
             for user_id in everyone:
-                await portfolio.fetch_prices(user_id, date.today())
+                try:
+                    await portfolio.fetch_prices(user_id, date.today())
+                except Exception:  # an answer that no one thought of: see above
+                    logger.exception("no prices today for one user")
         except (SQLAlchemyError, OSError) as error:  # as above: the database restarts when the app is deployed
             logger.warning("no prices today: %s", type(error).__name__)
         await asyncio.sleep(24 * 60 * 60)
