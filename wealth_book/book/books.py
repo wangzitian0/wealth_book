@@ -528,7 +528,7 @@ async def judge_payers(user_id: UUID) -> None:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     movements = movements_of(await _read(user_id, base))
-    known = set(_payer_words(await _judgements(user_id)))
+    known = {of: word.category for of, word in _payer_words(await _judgements(user_id)).items()}
     judged = await payers.ask(movements, known)
     if not judged:
         return

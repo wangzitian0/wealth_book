@@ -121,7 +121,17 @@ def _settled(of: Payer, movements: list[Movement], category: Category, why: str)
     return (category, why) if fits(category, of[1]) else (Category.TO_CONFIRM, why)
 
 
-async def ask(movements: Sequence[Movement], known: set[Payer]) -> Mapping[Payer, tuple[Category, str]]:
+def _given_back(judged: dict[Payer, tuple[Category, str]], known: Mapping[Payer, Category]) -> None:
+    """Money in with a spending category gives spending back, so it needs money that the owner spent on it. The model
+    also names one for money back that no purchase here explains: that is a refund."""
+    spent = {category for (_, money_in), category in known.items() if not money_in}
+    spent |= {category for (_, money_in), (category, _) in judged.items() if not money_in}
+    for of, (category, why) in judged.items():
+        if of[1] and CATEGORIES[category].type is AccountType.EXPENSE and category not in spent:
+            judged[of] = (Category.REFUND, why)
+
+
+async def ask(movements: Sequence[Movement], known: Mapping[Payer, Category]) -> Mapping[Payer, tuple[Category, str]]:
     """What the model says of each payer that nobody has judged. A failed call leaves them out, so to confirm."""
     by_payer: defaultdict[Payer, list[Movement]] = defaultdict(list)
     for of in sorted(movements, key=lambda of: (of.row.on, of.row.text, of.row.position)):
@@ -143,4 +153,5 @@ async def ask(movements: Sequence[Movement], known: set[Payer]) -> Mapping[Payer
         for number, (of, rows) in enumerate(part):
             if answers and (agreed := _agreed(answers, number)):
                 judged[of] = _settled(of, rows, *agreed)
+    _given_back(judged, known)
     return judged

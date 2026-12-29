@@ -180,7 +180,7 @@ async def main() -> None:
     base = truth.base_currency
     headers, rows, file_of = await _read(truth)
     read = books.read_of(headers, rows, base)
-    judged = await payers.ask(books.movements_of(read), set())
+    judged = await payers.ask(books.movements_of(read), {})
     words = {of: Word(category) for of, (category, _) in judged.items()}
     rates = {currency: {truth.start: rate} for currency, rate in truth.rates.items()}
     built = books.books_of(_USER, base, read, words, {}, rates)
