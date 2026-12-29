@@ -370,6 +370,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Price */
+        put: operations["put_price_prices_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -379,6 +396,23 @@ export interface paths {
         };
         /** Balance Sheet */
         get: operations["balance_sheet_reports_balance_sheet_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/holdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Holdings */
+        get: operations["holdings_reports_holdings_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -490,6 +524,8 @@ export interface components {
             unrealized_fx_gain_loss: string;
             /** Cta Adjustment */
             cta_adjustment: string;
+            /** Investment Gain Loss */
+            investment_gain_loss: string;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -717,6 +753,7 @@ export interface components {
             balances: components["schemas"]["wealth_book__api__rows__BalanceOut"][];
             /** Checks */
             checks: components["schemas"]["CheckOut"][];
+            listed: components["schemas"]["HoldingListOut"] | null;
         };
         /** FileList */
         FileList: {
@@ -773,6 +810,93 @@ export interface components {
             reasons: string[];
         } & {
             [key: string]: unknown;
+        };
+        /** Holding */
+        Holding: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account */
+            account: string;
+            /** Symbol */
+            symbol: string | null;
+            /** Name */
+            name: string | null;
+            /** Units */
+            units: string | null;
+            /** Price */
+            price: string | null;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Cost */
+            cost: string | null;
+            /**
+             * Statement Date
+             * Format: date
+             */
+            statement_date: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Confirmed */
+            confirmed: boolean;
+        };
+        /** HoldingListOut */
+        HoldingListOut: {
+            /** On */
+            on: string | null;
+            /** Holdings */
+            holdings: components["schemas"]["HoldingOut"][];
+        };
+        /** HoldingOut */
+        HoldingOut: {
+            /** Position */
+            position: number;
+            /** Symbol */
+            symbol: string | null;
+            /** Name */
+            name: string | null;
+            /** Units */
+            units: string | null;
+            /** Price */
+            price: string | null;
+            /** Value */
+            value: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Currency */
+            currency: string | null;
+        };
+        /** Holdings */
+        Holdings: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Currency */
+            currency: string;
+            /** Holdings */
+            holdings: components["schemas"]["Holding"][];
+            /** Total */
+            total: string;
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
         };
         /** IncomeLine */
         IncomeLine: {
@@ -927,6 +1051,20 @@ export interface components {
             transfer: boolean;
             /** Movements */
             movements: components["schemas"]["MovementOut"][];
+        };
+        /** Price */
+        Price: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: number | string;
         };
         /** Rate */
         Rate: {
@@ -1861,6 +1999,37 @@ export interface operations {
             };
         };
     };
+    put_price_prices_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Price"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     balance_sheet_reports_balance_sheet_get: {
         parameters: {
             query?: {
@@ -1879,6 +2048,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BalanceSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    holdings_reports_holdings_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holdings"];
                 };
             };
             /** @description Validation Error */

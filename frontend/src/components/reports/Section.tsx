@@ -8,6 +8,8 @@ export interface Row {
   native?: { amount: string; currency: string };
   /** There is no rate for that currency, so the line is in no total. */
   unrated?: boolean;
+  /** No file says what it is worth, so there is no amount. */
+  unvalued?: boolean;
   toConfirm?: boolean;
 }
 
@@ -32,11 +34,12 @@ export function Section({ title, currency, rows, total }: Props) {
               {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
             </span>
             <span className="shrink-0 text-right tabular-nums">
-              {row.unrated ? "" : money(row.amount, currency)}
+              {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
               {row.native && (
                 <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
               )}
               {row.unrated && <span className="block text-xs text-status-warning">No exchange rate</span>}
+              {row.unvalued && <span className="block text-xs text-status-warning">No value</span>}
             </span>
           </li>
         ))}
@@ -59,7 +62,7 @@ export function accountRow(
 ): Row {
   const foreign = line.source_currency !== base;
   return {
-    key: `${line.account_id} ${line.source_currency}`,
+    key: `${line.account_id} ${line.name} ${line.source_currency}`,
     label: line.name,
     amount: line.amount,
     native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,

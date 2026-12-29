@@ -1,8 +1,8 @@
 # extraction
 
 What a file says. It owns the file record, the reading of a file and what was read: it receives an upload, lists a
-user's files, gives one back byte for byte, and writes down the rows and printed balances of a CSV export or of a
-bank or card statement in a PDF or a picture.
+user's files, gives one back byte for byte, and writes down the rows, printed balances and holdings of a CSV export
+or of a statement of a bank, a card or a broker in a PDF or a picture.
 
 ## Files
 
@@ -41,7 +41,10 @@ bank or card statement in a PDF or a picture.
 - A file of more than 50000 lines is not read.
 - A read adds a reading with its rows and printed balances. Nothing read is edited. The newest reading of a file
   is the one that is shown.
-- A file fails when it is not text, has no rows, has no column of dates or of amounts, has no line with both, or
+- A list of securities held is read as holdings and not as rows: the model names the columns of symbol, name,
+  units, price, value and cost and the cell of the day. A line is one holding when it names a security and says how
+  many units. Trades are rows.
+- A file fails when it is not text, has no rows and no holding, lacks the columns or has no line that fills them, or
   when the model cannot be used.
 
 ## Reading a statement (PDF, PNG, JPEG)
@@ -55,10 +58,14 @@ bank or card statement in a PDF or a picture.
 - What the holder owes is below zero, so that opening + money in - money out = closing for a card too.
 - The model copies each account number as the page prints it, and the code cuts it to its last four: a model that
   is asked to cut it takes the wrong digits.
+- Of a broker it also writes down the securities that a page lists as held: symbol, name, units, price, value,
+  cost, currency and the day of the list. A list that says nothing is held is a list too.
+- Its printed balances are kept as printed, also a total of the account: which of them is money, `book` says.
 - A file may hold several accounts, each in one currency or several. The pages of one account that different calls
   read are put together by the number, or by the running balance when a call misread it. The rows of a
   supplementary card are of the card that has the balances.
-- A file fails when it cannot be opened, shows no transaction and no balance, or when the model cannot be used.
+- A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
+  be used.
 
 ## What leaves the machine
 
@@ -78,14 +85,15 @@ The uploaded files are kept as they are in the file store.
 
 ## Accounts
 
-A file has one or more accounts, and each row and printed balance is of one of them. A file header says of an
-account:
+A file has one or more accounts, and each row, printed balance and list of holdings is of one of them. A file
+header says of an account:
 
 - the last four letters or digits of its number, or nothing. No more of the number is kept in the database or
   given by the API. The uploaded file itself is kept as it is, and so is what a description prints.
 - the institution as the file names it, or nothing;
 - whether it is a card (`card`) or a bank account: what the file says, the name of the institution, or a balance
-  that is owed at both ends.
+  that is owed at both ends;
+- the list of holdings it prints (`listed`), or nothing.
 
 ## Whether it adds up
 
@@ -95,7 +103,8 @@ file with a difference is read all the same.
 
 ## Tables and interface
 
-Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
+Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`,
+`source_holdings`.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
 `get_file`, `original`, `read`, `rows`, `headers`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,

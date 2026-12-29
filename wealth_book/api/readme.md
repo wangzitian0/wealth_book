@@ -16,7 +16,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
-| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, and whether its rows add up to them |
+| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, whether its rows add up to them, and the holdings it lists |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
@@ -25,9 +25,11 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
+| `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
+| `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
 
 An upload that cannot be queued answers `503` and records nothing; a second reading that cannot be queued leaves the
 file as it was.

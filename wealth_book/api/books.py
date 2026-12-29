@@ -1,5 +1,5 @@
 """`/accounts`, `/journal-entries`, `/resolutions`, `/categories`, `/payers`, `/to-confirm`, and what a person says
-back to the books."""
+back to the books and to the prices."""
 
 from datetime import date
 from decimal import Decimal
@@ -150,6 +150,13 @@ class Rate(BaseModel):
     rate: Decimal = Field(gt=0, max_digits=19, decimal_places=6)  # one unit of it in the base currency
 
 
+class Price(BaseModel):
+    symbol: str = Field(min_length=1, max_length=200)  # or the name of a security that has no symbol
+    day: date
+    currency: str
+    price: Decimal = Field(gt=0, max_digits=19, decimal_places=8)  # of one unit
+
+
 @router.get("/accounts", response_model=AccountList)
 async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
@@ -261,3 +268,8 @@ async def put_rate(body: Rate, user_id: CurrentUser) -> None:
         base = (await users.settings_of(db, user_id)).base_currency
     await pricing.put_rate(user_id, body.currency, base, body.day, body.rate)
     await book.rebuild(user_id)
+
+
+@router.put("/prices", status_code=204)
+async def put_price(body: Price, user_id: CurrentUser) -> None:
+    await pricing.put_price(user_id, body.symbol, body.day, body.currency, body.price)

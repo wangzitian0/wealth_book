@@ -10,12 +10,14 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid5
 
-from wealth_book.book.accounts import Listing
+from wealth_book.book.accounts import Listing, names
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.resolution import EARLIEST, LATEST, NAMESPACE, Event
 from wealth_book.ledger import Direction
 from wealth_book.money import to_money
 
+# What money is that went to a broker or came back from it.
+_WITH_A_BROKER = frozenset({Category.TRANSFER, Category.INVESTMENT_TRADE})
 # A transfer can wait so long for its other side: the next monthly statement of another account shows it.
 WAITS = timedelta(days=45)
 
@@ -80,9 +82,18 @@ def _signed(event: Event) -> Decimal:
     return event.first.amount if event.first.money_in else -event.first.amount
 
 
+@dataclass(frozen=True)
+class Broker:
+    """An account of a broker whose files only list what it holds: no row of it can pair with a transfer."""
+
+    name: str  # the `bank_of` its institution
+    currency: str
+    account_id: UUID
+
+
 class Book:
-    def __init__(self, base: str, rates: Rates) -> None:
-        self.base, self.rates = base, rates
+    def __init__(self, base: str, rates: Rates, brokers: Sequence[Broker] = ()) -> None:
+        self.base, self.rates, self.brokers = base, rates, brokers
 
     def value(self, event: Event) -> Decimal | None:
         """The amount in the base currency. `None`: no rate is stored for its currency."""
@@ -97,8 +108,20 @@ class Book:
         rate = None if currency == self.base else self.rates(currency, on)
         return Line(of, Direction.DEBIT if money_in else Direction.CREDIT, amount, currency, rate)
 
-    def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> Side | Category | Named:
+    def _broker(self, event: Event) -> UUID | None:
+        """The account of the broker that the movement names, one of its currency before another."""
+        named = [
+            (of.currency != event.first.currency, str(of.account_id), of.account_id)
+            for of in self.brokers
+            if any(names(row.text, of.name) for row in event.rows)
+        ]
+        return min(named)[2] if named else None
+
+    def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> UUID | Side | Category | Named:
         row = event.first
+        # An account that a person named for the movement wins over the broker that the row names.
+        if not event.account and event.category in _WITH_A_BROKER and (broker := self._broker(event)):
+            return broker
         if event.category in OWN_MOVE:
             shows_by = row.on + timedelta(days=-EARLIEST if row.money_in else LATEST)
             if (

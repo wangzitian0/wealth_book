@@ -4,15 +4,16 @@ Upload a pile of statement files, get right reports: balance sheet, income state
 The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS.md).
 
 **Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads it
-with the help of a model - a CSV export, or a bank or card statement in a PDF or a picture - and its rows and
-printed balances can be fetched. The rows of bank and card statements are then booked as balanced entries without
-anyone pressing anything, and the balance sheet, the income statement and the cash flow statement add them up in the
-base currency, with exchange rates that are fetched. The web pages show that: sign in, upload, three reports. Broker
-holdings and receipts are not read yet.
+with the help of a model - a CSV export, or a statement of a bank, a card or a broker in a PDF or a picture - and
+its rows, printed balances and holdings can be fetched. The rows are then booked as balanced entries without anyone
+pressing anything, and the balance sheet, the income statement, the cash flow statement and the holdings add them up
+in the base currency, with exchange rates that are fetched. The web pages show that: sign in, upload, the reports.
+Receipts are not read yet, and no price of a security is asked of a market.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
 [`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),
-[`pricing`](wealth_book/pricing/readme.md), [`reporting`](wealth_book/reporting/readme.md) and
+[`pricing`](wealth_book/pricing/readme.md), [`portfolio`](wealth_book/portfolio/readme.md),
+[`reporting`](wealth_book/reporting/readme.md) and
 [`api`](wealth_book/api/readme.md). The web pages are in [`frontend`](frontend/readme.md).
 
 ## Run it
@@ -42,7 +43,7 @@ The product has to meet the user cases of
 
 After a change of a prompt, run `uv run --locked python -m common.testing.measure_books` with the `LLM_*` variables
 set. It puts the invented household through the real reader and booking, without a stack, and prints how far the books
-and the three reports are from its ledger.
+and the reports are from its ledger.
 
 Every name, amount and account number in the test data is invented. The layouts carry the names of
 institutions to vary the shape of a statement; no institution issued or endorsed them.

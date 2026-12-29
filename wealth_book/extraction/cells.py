@@ -66,6 +66,12 @@ def _day_of(text: str, date_format: str | None) -> date | None:
 
 def amount_of(text: str) -> Decimal | None:
     """The amount that is the whole cell, at the stored places. Brackets mean below zero."""
+    number = number_of(text)
+    return None if number is None else to_money(number)
+
+
+def number_of(text: str, places: int = 8) -> Decimal | None:
+    """The number that is the whole cell, at most this many places: units and unit prices have more than money."""
     bare = _CURRENCY_MARKS.sub("", text.strip())
     owed = bare.startswith("(") and bare.endswith(")")
     if owed:
@@ -73,7 +79,8 @@ def amount_of(text: str) -> Decimal | None:
     if not _PLAIN_NUMBER.fullmatch(bare):
         return None
     bare = bare.replace(",", "")
-    return to_money(-Decimal(bare) if owed else Decimal(bare))
+    number = -Decimal(bare) if owed else Decimal(bare)
+    return number if -number.as_tuple().exponent <= places else round(number, places)
 
 
 def amount_in(text: str) -> Decimal | None:

@@ -20,6 +20,11 @@ export function figure(amount: string, currency: string): string {
     .join("");
 }
 
+/** A number of units or a unit price of the server without the zeros that its scale adds: `10`, `1000.5`. */
+export function plain(value: string): string {
+  return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+}
+
 /** A day of the server, `2026-03-31`, as `Mar 31, 2026`. */
 export function day(value: string): string {
   return new Date(`${value}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });

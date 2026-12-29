@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false # a failure in one share does not hide what the other finds
       matrix:
-        shard: [1, 2] # the journeys take turns, and each job has a stack of its own
+        shard: [1, 2, 3] # the journeys take turns, and each job has a stack of its own
     steps:
       - uses: actions/checkout@v7
 

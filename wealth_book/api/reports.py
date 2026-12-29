@@ -1,4 +1,4 @@
-"""`/reports`: the three statements, in the base currency of the user."""
+"""`/reports`: the three statements and the holdings, in the base currency of the user."""
 
 from datetime import date
 from decimal import Decimal
@@ -40,6 +40,7 @@ class BalanceSheet(BaseModel):
     net_income: Decimal
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal
+    investment_gain_loss: Decimal
     fx_warnings: list[dict[str, str]]
     equation_delta: Decimal
     is_balanced: bool
@@ -118,6 +119,31 @@ class CashFlow(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class Holding(BaseModel):
+    account_id: UUID
+    account: str
+    symbol: str | None
+    name: str | None
+    units: Decimal | None
+    price: Decimal | None
+    price_date: date
+    currency: str
+    value: Decimal | None
+    amount: Decimal | None  # in the base currency; None without a value or a rate
+    cost: Decimal | None
+    statement_date: date
+    file_id: UUID
+    confirmed: bool
+
+
+class Holdings(BaseModel):
+    as_of_date: date
+    currency: str
+    holdings: list[Holding]
+    total: Decimal
+    fx_warnings: list[dict[str, str]]
+
+
 def _period(start_date: date | None, end_date: date | None) -> tuple[date, date]:
     """Without a start: from the first of January of the last day's year. Without an end: to today."""
     end = end_date or date.today()
@@ -133,6 +159,12 @@ async def _books(user_id: UUID, until: date, *days: date) -> reporting.Books:
 async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
     return reporting.balance_sheet(await _books(user_id, day), day)
+
+
+@router.get("/holdings", response_model=Holdings)
+async def holdings(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    return reporting.holdings(await _books(user_id, day), day)
 
 
 @router.get("/income-statement", response_model=IncomeStatement)

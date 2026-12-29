@@ -143,8 +143,15 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     page.reload()  # the report and its days stand in the URL
     expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
 
+    page.get_by_role("link", name="Holdings").click()
+    broker = page.get_by_role("region", name="Moomoo 9021")
+    for of in LEDGER.holdings(LEDGER.end):
+        expect(broker.get_by_role("listitem").filter(has_text=of.symbol)).to_contain_text(f"USD {of.market_value:,.2f}")
+    held = LEDGER.to_base(LEDGER.balance("moomoo", LEDGER.end), "USD")
+    expect(total(page, "Total value")).to_have_text(money(held))
+
     page.set_viewport_size(PHONE)
-    for address in ("/files", "/", "/?report=income-statement", "/?report=cash-flow"):
+    for address in ("/files", "/", "/?report=income-statement", "/?report=cash-flow", "/?report=holdings"):
         page.goto(address)
         expect(page.get_by_role("status")).to_have_count(0)
         expect(page.get_by_role("heading", level=1)).to_be_visible()

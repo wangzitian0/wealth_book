@@ -13,9 +13,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, ledger, pricing
 from wealth_book.book import payers
-from wealth_book.book.accounts import Listing, OwnAccount, Printed, own_accounts
+from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.postings import Book, Entry, Line, Named, Side
+from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side
 from wealth_book.book.resolution import NAMESPACE, Event, Row, Word, events_of, judge, pair_transfers, payer
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.platform import users
@@ -41,7 +41,9 @@ class FileAccountRow(IdMixin, OwnedMixin, Base):
     __tablename__ = "file_accounts"
 
     file_id: Mapped[UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), index=True)
+    reading_account_id: Mapped[UUID]
     account_id: Mapped[UUID]
+    holder_id: Mapped[UUID]  # the account whatever its currency
     currency: Mapped[str] = mapped_column(String(3))
     how: Mapped[str]
 
@@ -74,6 +76,16 @@ class Resolution:
     event_id: UUID
     other_event_id: UUID | None
     reason: str
+
+
+@dataclass(frozen=True)
+class Holder:
+    """An own account as one that holds securities: whatever the currencies of its ledger accounts."""
+
+    id: UUID
+    name: str
+    confirmed: bool
+    account_ids: Mapping[str, UUID]  # its account of the ledger in each currency that it has
 
 
 @dataclass(frozen=True)
@@ -127,7 +139,19 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
         for balance in header.balances:
             ends[balance.currency or base][balance.kind] = balance
         currencies = set(currencies_of[header.account_id])
+        if header.listed is not None and header.listed.holdings:
+            ends = {
+                currency: found
+                for currency, found in ends.items()
+                if _is_cash(
+                    found,
+                    of_listing.get((header.account_id, currency), []),
+                    [of.value for of in header.listed.holdings if (of.currency or base) == currency and of.value],
+                )
+            }
         currencies |= {currency for currency, found in ends.items() if _printed(found, []) is not None}
+        if header.listed is not None and not currencies:  # holdings only: the account is there, and moves nothing
+            currencies = {next((of.currency for of in header.listed.holdings if of.currency), base)}
         for currency in sorted(currencies):
             own = of_listing.get((header.account_id, currency), [])
             listings.append(
@@ -143,9 +167,20 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     rows=tuple((row.on, row.amount if row.money_in else -row.amount) for row in own),
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
+                    holds=header.listed is not None,
                 )
             )
     return Read(listings, rows)
+
+
+def _is_cash(ends: dict, rows: Sequence[Row], held: Sequence[Decimal]) -> bool:
+    """Whether the printed balances of a file that lists holdings are money. Such a file often prints the total of the
+    account where a bank prints its balance, so its own figures have to show it: both balances are printed, the rows
+    lead from one to the other, and the closing one is not the total of what is held."""
+    opening, closing = ends.get("opening"), ends.get("closing")
+    if opening is None or closing is None or (held and closing.amount == sum(held)):
+        return False
+    return opening.amount + sum(row.amount if row.money_in else -row.amount for row in rows) == closing.amount
 
 
 def _printed(ends: dict, rows: Sequence[Row], worked: tuple[Decimal, Decimal] | None = None) -> Printed | None:
@@ -337,6 +372,8 @@ def books_of(
     for account in own_accounts(read.listings):
         key = _ledger_id(user_id, account.key)
         kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
+        if all(of.holds and not of.rows and not of.printed for of in account.listings):
+            nature = Nature.INVESTMENT  # no file shows money on it
         of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
         own[key] = account
         for listing in account.listings:
@@ -345,10 +382,51 @@ def books_of(
 
     events = events_of(rows)
     judge(events, words, said)
-    book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on))
+    # Money that names a broker without rows went to its account. A name that an account with money shares says
+    # not which of the two is meant.
+    with_money = {
+        bank_of(account.institution) for key, account in own.items() if of_ledger[key].nature != Nature.INVESTMENT
+    }
+    brokers = [
+        Broker(bank_of(account.institution), account.currency, key)
+        for key, account in own.items()
+        if of_ledger[key].nature == Nature.INVESTMENT and bank_of(account.institution) not in with_money | {""}
+    ]
+    book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
     pair_transfers(events, book.value)
     printed = {key: account.listings for key, account in own.items()}
     return Books(own, events, *_derived(user_id, base, of_ledger, book.entries(events, printed)))
+
+
+def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
+    """Which own account each account of each file is, and which account that is for what it holds."""
+    return [
+        {
+            "file_id": listing.file_id,
+            "reading_account_id": listing.reading_account_id,
+            "account_id": key,
+            "holder_id": _ledger_id(user_id, f"holder {account.holder}"),
+            "currency": listing.currency,
+            "how": account.how,
+        }
+        for key, account in books.own.items()
+        for listing in account.listings
+    ]
+
+
+def holders_of(file_accounts: Sequence[FileAccountRow], accounts: Sequence[ledger.Account]) -> dict[UUID, Holder]:
+    """The own account of each account of a file as one that holds securities, by the id of the latter."""
+    of_holder: defaultdict[UUID, dict[str, UUID]] = defaultdict(dict)
+    for row in sorted(file_accounts, key=lambda row: row.currency):
+        of_holder[row.holder_id][row.currency] = row.account_id
+    by_id = {account.id: account for account in accounts}
+    named = {key: [by_id[of] for of in ids.values() if of in by_id] for key, ids in of_holder.items()}
+    holders = {
+        key: Holder(key, own[0].name, all(of.confirmed for of in own), of_holder[key])
+        for key, own in named.items()
+        if own
+    }
+    return {row.reading_account_id: holders[row.holder_id] for row in file_accounts if row.holder_id in holders}
 
 
 async def _fetch_rates(user_id: UUID, *on: date) -> bool:
@@ -356,10 +434,16 @@ async def _fetch_rates(user_id: UUID, *on: date) -> bool:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     days: defaultdict[str, set[date]] = defaultdict(set)
+    async with session() as db:
+        for price in await pricing.stated_prices(db, user_id):
+            days[price.currency].add(price.day)
     for header in await extraction.headers(user_id):
         for balance in header.balances:
             if balance.on:
                 days[balance.currency or base].add(balance.on)
+        if header.listed:
+            for holding in header.listed.holdings:
+                days[holding.currency or base].add(header.listed.on or header.uploaded_at.date())
     for row in await extraction.rows(user_id, limit=None, offset=0):
         if row.date:
             days[row.currency or base].add(row.date)
@@ -407,18 +491,7 @@ async def rebuild(user_id: UUID) -> None:
                     for row in event.rows
                 ],
             )
-        file_accounts = [
-            {
-                "id": uuid4(),
-                "user_id": user_id,
-                "file_id": listing.file_id,
-                "account_id": key,
-                "currency": listing.currency,
-                "how": account.how,
-            }
-            for key, account in books.own.items()
-            for listing in account.listings
-        ]
+        file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
 
@@ -568,6 +641,13 @@ async def not_booked(file_ids: Sequence[UUID]) -> list[UUID]:
     async with session() as db:
         booked = set(await db.scalars(select(BookedFile.file_id).where(BookedFile.file_id.in_(file_ids))))
     return [file_id for file_id in file_ids if file_id not in booked]
+
+
+async def holders(user_id: UUID) -> dict[UUID, Holder]:
+    """`holders_of` the files of a user that are in the books."""
+    async with session() as db:
+        found = list(await db.scalars(select(FileAccountRow).where(FileAccountRow.user_id == user_id)))
+    return holders_of(found, await ledger.accounts(user_id))
 
 
 async def booked_files(user_id: UUID) -> set[UUID]:

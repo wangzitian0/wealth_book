@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger, pricing
+from wealth_book import ledger, portfolio, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -21,6 +21,7 @@ class Books:
     accounts: Mapping[UUID, ledger.Account]
     entries: Sequence[ledger.Entry]  # in the order of their days
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
+    holdings: portfolio.Holdings = portfolio.Holdings()
 
 
 @dataclass
@@ -37,7 +38,9 @@ async def load(user_id: UUID, until: date) -> Books:
         chosen = await users.settings_of(db, user_id)
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
     accounts, entries = await ledger.journal(user_id, until=until)
-    return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates)
+    return Books(
+        chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, await portfolio.load(user_id)
+    )
 
 
 def unrated(books: Books, entries: Iterable[ledger.Entry]) -> set[str]:

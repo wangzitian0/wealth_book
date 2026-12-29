@@ -1,4 +1,5 @@
-"""A bank or card statement: a model writes down what the pictures of its pages print, and arithmetic checks it.
+"""A statement of a bank, card or broker: a model writes down what the pictures of its pages print, and arithmetic
+checks it.
 
 The model never computes. Signs, years and directions that it got wrong are put right from what the pages print.
 One file may hold several accounts, and one account may run over pages that different calls read.
@@ -14,11 +15,21 @@ from itertools import combinations
 from pydantic import BaseModel, ValidationError
 
 from wealth_book import llm
-from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4
-from wealth_book.extraction.table import Account, Balance, Row, guidance, moved, named_as_card, owes_at_both_ends
+from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4, number_of
+from wealth_book.extraction.table import (
+    Account,
+    Balance,
+    Holding,
+    HoldingList,
+    Row,
+    guidance,
+    moved,
+    named_as_card,
+    owes_at_both_ends,
+)
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v3"
+PROMPT_VERSION = "extraction.statement.v4"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -26,13 +37,13 @@ _DIRECTIONS = {
 }
 _BEFORE_PERIOD = timedelta(days=7)  # a bank may book a row of the last days before the period
 
-_PROMPT = """The pictures are pages of a statement of a bank or a card issuer.
+_PROMPT = """The pictures are pages of a statement of a bank, a card issuer or a broker.
 Write down what the pages print. Never compute, adjust or invent an amount, a date or a balance.
 Leave out the holder's name, address and identity numbers.
 
 Return ONLY one JSON object, no other text (null where the pages print nothing of the kind):
 {
-  "institution": the name of the bank or card issuer, as printed,
+  "institution": the name of the bank, card issuer or broker, as printed,
   "period_start": "YYYY-MM-DD",
   "period_end": "YYYY-MM-DD",
   "accounts": [one entry for each account or card that the pages show:
@@ -47,7 +58,12 @@ Return ONLY one JSON object, no other text (null where the pages print nothing o
       "transactions": [
         {"date": "YYYY-MM-DD", "description": "as printed", "reference": "as printed", "amount": "5000.00",
          "direction": "IN" or "OUT", "currency": "SGD", "balance_after": "15000.00"}
-      ]
+      ],
+      "holdings": the list of the securities that the account holds, null where the pages print no such list and []
+          where the list says that nothing is held:
+          [{"symbol": "as printed", "name": "as printed", "units": "10", "price": "52.40", "value": "524.00",
+            "cost": "500.00", "currency": "USD"}],
+      "holdings_date": "YYYY-MM-DD", the day that the list of holdings is of
     }
   ]
 }
@@ -75,20 +91,23 @@ Rules:
    without a sign, and a balance in the holder's favour with a minus sign.
 9. "currency" of a transaction is the one that moved on this statement. Of a conversion, keep the other currency,
    the rate and a fee in "description"; a fee printed on its own line is its own transaction.
-10. A list of securities held (symbol, quantity, price, market value) is not money: its lines are no transactions,
-    and a market value or a total portfolio value is no balance.
+10. A list of securities held goes into "holdings" of its account, one entry for each security: its symbol and
+    name, the units, the price of one unit, the market value and, only where a column prints it, what was paid
+    ("cost"). Its lines are no transactions; a purchase, a sale, a dividend and a fee are transactions. A market
+    value, its total and a total portfolio value are no balance: a balance of such an account is an amount of cash.
 11. Accounts or cards with different numbers (a savings account and a card, two accounts in one currency) are
     entries of their own, each with its own balances and transactions. One account that holds several currencies is
     one entry with "balances".
 12. Where unsure of a field, use null and keep the transaction."""
 
 _CONTEXT = (
-    "The first picture is page 1, shown only for its column headings and currency: report no transaction and no "
-    "balance of it, and no account that the pages after it do not show. The pictures after it are the pages to read."
+    "The first picture is page 1, shown only for its column headings and currency: report no transaction, no "
+    "balance and no holding of it, and no account that the pages after it do not show. The pictures after it are the "
+    "pages to read."
 )
 _PART = """These are pages {first} to {last} of {total} pages.
 {context}
-Report the transactions of pages {first} to {last} only, each under its account. Report "opening_balance" and
+Report the transactions and holdings of pages {first} to {last} only, each under its account. Report "opening_balance" and
 "closing_balance" only where these pages print them for the whole statement: a page total or an amount carried
 forward is not one."""
 
@@ -112,6 +131,16 @@ class _Ends(BaseModel):
     closing: Said = None
 
 
+class _Holding(BaseModel):
+    symbol: Said = None
+    name: str | None = None
+    units: Said = None
+    price: Said = None
+    value: Said = None
+    cost: Said = None
+    currency: str | None = None
+
+
 class _Entry(BaseModel):
     """What the model read of one account on some pages."""
 
@@ -122,6 +151,8 @@ class _Entry(BaseModel):
     closing_balance: Said = None
     balances: list[_Ends] | None = None
     transactions: list[_Line] = []
+    holdings: list[_Holding] | None = None  # None: these pages print no list of securities
+    holdings_date: str | None = None
 
 
 class _Part(BaseModel):
@@ -377,6 +408,38 @@ def _proven_directions(rows: list[Row], opening: Decimal | None) -> list[Row]:
     return [replace(row, direction=wrong.get(place, row.direction)) for place, row in enumerate(rows)]
 
 
+def _number(said: Said) -> Decimal | None:
+    return None if said is None else number_of(str(said))
+
+
+def _listed(entries: list[_Entry], currency: str | None, period_end: date | None) -> HoldingList | None:
+    """What the pages say that the account holds. A line without a symbol or name, or without units and value, is
+    none."""
+    said = [entry for entry in entries if entry.holdings is not None]
+    if not said:
+        return None
+    holdings = []
+    for line in (line for entry in said for line in entry.holdings):
+        symbol = "" if line.symbol is None else str(line.symbol).strip()
+        name = (line.name or "").strip()
+        units, value = _number(line.units), _amount(line.value)
+        if (symbol or name) and (units is not None or value is not None):
+            holdings.append(
+                Holding(
+                    position=len(holdings) + 1,
+                    symbol=symbol or None,
+                    name=name or None,
+                    units=units,
+                    price=_number(line.price),
+                    value=value,
+                    cost=_amount(line.cost),
+                    currency=currency_of(line.currency) or currency,
+                )
+            )
+    on = next(filter(None, (date_of(entry.holdings_date or "") for entry in said)), None)
+    return HoldingList(on or period_end, holdings)
+
+
 def _account(
     number: str | None,
     entries: list[_Entry],
@@ -402,7 +465,8 @@ def _account(
         for kind, amount, on in (("opening", found.opening, period[0]), ("closing", found.closing, period[1])):
             if amount is not None:
                 balances.append(Balance(kind, amount, code, on))
-    return Account(number, institution, card or owes_at_both_ends(balances), rows, balances)
+    listed = _listed(entries, currency, period[1])
+    return Account(number, institution, card or owes_at_both_ends(balances), rows, balances, listed)
 
 
 def _accounts(parts: Sequence[_Part]) -> list[Account]:
@@ -417,7 +481,7 @@ def _accounts(parts: Sequence[_Part]) -> list[Account]:
     accounts = [
         _account(number, entries, institution, (start, end), fix) for number, entries in _by_account(parts, institution)
     ]
-    accounts = [account for account in accounts if account.rows or account.balances]
+    accounts = [account for account in accounts if account.rows or account.balances or account.listed]
     if not accounts:
         raise Invalid("No transaction and no balance was found in this file.")
     position = 0

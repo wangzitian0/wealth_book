@@ -145,11 +145,18 @@ class Ledger:
         A broker's account has no rows: it is worth what its latest statement up to ``on`` lists.
         """
         if self.accounts[account].brokerage:
-            listed = [s for s in self.statements if s.account == account and s.end <= on]
-            latest = max(listed, key=lambda s: s.end, default=None)
-            return sum((p.market_value for p in latest.positions), Decimal("0")) if latest else Decimal("0")
+            return sum((p.market_value for p in self.holdings(on, account)), Decimal("0"))
         moved = sum((r.amount for r in self.rows if r.account == account and r.day <= on), Decimal("0"))
         return self.accounts[account].opening + moved
+
+    def holdings(self, on: date, account: str | None = None) -> list[Position]:
+        """What the brokers' latest statements up to ``on`` list, of one account or of all."""
+        found = []
+        for key in [account] if account else [a.key for a in self.accounts.values() if a.brokerage]:
+            listed = [s for s in self.statements if s.account == key and s.end <= on]
+            if listed:
+                found += max(listed, key=lambda s: s.end).positions
+        return found
 
     def listed(self, statement: Statement) -> list[tuple[Row, str]]:
         """The rows one statement prints, each with the description that statement gives it."""
@@ -522,10 +529,9 @@ def totals(ledger: Ledger, lines: Figures) -> Figures:
 
 
 def expected_reports(ledger: Ledger) -> Figures:
-    """What the three reports of the household's books show, as far as the product books it today: a broker's
-    holdings are not read, and a payment that no reader can name is to confirm."""
-    brokers = {account.name for account in ledger.accounts.values() if account.brokerage}
-    lines = {(report, line): value for (report, line), value in truth_lines(ledger).items() if line not in brokers}
+    """What the three reports of the household's books show, as far as the product books it today: a payment that
+    no reader can name is to confirm."""
+    lines = truth_lines(ledger)
     for row in ledger.rows:
         if row.unanswered:
             key, unnamed = (INCOME_STATEMENT, f"expense {row.category}"), (INCOME_STATEMENT, "expense TO_CONFIRM")

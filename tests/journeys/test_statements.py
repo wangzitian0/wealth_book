@@ -21,8 +21,8 @@ from common.testing.household_ledger import PDF, load_ledger
 from common.testing.household_pdf import document, read_marker, render
 
 LEDGER = load_ledger()
-# The statements of bank accounts and cards. A broker's statement lists holdings, which are not read yet.
-STATEMENTS = {s.id: s for s in LEDGER.statements if s.format == PDF and not LEDGER.accounts[s.account].brokerage}
+# The statements of bank accounts and cards list rows; those of the broker list holdings.
+STATEMENTS = {s.id: s for s in LEDGER.statements if s.format == PDF}
 FILES = {name: render(document(LEDGER, statement)) for name, statement in STATEMENTS.items()}
 
 
@@ -39,9 +39,39 @@ def expected_rows(statement_id: str) -> list[tuple]:
     return rows
 
 
+def expected_holdings(app) -> dict[str, tuple]:
+    """The list of holdings that each file of the broker prints: its day, and each line."""
+    return {
+        f"{name}.pdf": (
+            statement.end.isoformat(),
+            [
+                (of.symbol, f"{of.quantity:.8f}", f"{of.price:.8f}", f"{of.market_value:.4f}", f"{of.cost_basis:.4f}")
+                for of in statement.positions
+            ],
+        )
+        for name, statement in STATEMENTS.items()
+        if statement.positions
+    }
+
+
+def holdings_of(app) -> dict[str, tuple]:
+    names = {item["id"]: item["name"] for item in app.get("/files").json()["items"]}
+    fields = ("symbol", "units", "price", "value", "cost")
+    return {
+        names[header["file_id"]]: (
+            header["listed"]["on"],
+            [tuple(of[field] for field in fields) for of in header["listed"]["holdings"]],
+        )
+        for header in app.get("/file-headers").json()["items"]
+        if header["listed"] is not None
+    }
+
+
 def expected_header(statement_id: str) -> tuple:
     statement = STATEMENTS[statement_id]
     account = LEDGER.accounts[statement.account]
+    if account.brokerage:  # it prints what is held, and a model that reads well takes the total for no balance
+        return last_four(account.number), account.institution, account.card, []
     ends = {"closing": statement.end, "opening": statement.start - timedelta(days=1)}
     balances = [
         (
@@ -115,6 +145,22 @@ def reading_of(markers) -> dict:
             "currency": printed.currency,
             "transactions": [line(row, printed.currency) for page in pages for row in page.rows],
         }
+        if statement.positions:  # the total of the holdings is no balance, and a model that reads well leaves it out
+            entry["holdings"] = [
+                {
+                    "symbol": of.symbol,
+                    "units": f"{of.quantity}",
+                    "price": f"{of.price:.2f}",
+                    "value": f"{of.market_value:.2f}",
+                    "cost": f"{of.cost_basis:.2f}",
+                    "currency": printed.currency,
+                }
+                for page in pages
+                for of in page.positions
+            ]
+            entry["holdings_date"] = statement.end.isoformat()
+            accounts.append(entry)
+            continue
         for end in ("opening", "closing"):
             for page in pages:
                 if (amount := getattr(page, end)) is not None:
@@ -129,7 +175,9 @@ def reading_of(markers) -> dict:
     }
 
 
-@pytest.mark.uc("UC-05", "UC-06", "UC-07", "UC-13", "UC-14", "UC-15", "UC-19", "UC-27", "UC-28", "UC-42", "UC-44")
+@pytest.mark.uc(
+    "UC-05", "UC-06", "UC-07", "UC-13", "UC-14", "UC-15", "UC-19", "UC-27", "UC-28", "UC-32", "UC-42", "UC-44"
+)
 def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, work, model, read_files, rates):
     shown: list[list[tuple[int, int]]] = []
     model.sees = reader(lambda markers: shown.append(markers) or reading_of(markers))
@@ -150,11 +198,13 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
     assert {name: (item["stage"], item["reason"]) for name, item in files.items()} == {
         f"{name}.pdf": ("read", None) for name in FILES
     }
-    assert rows_of(app) == {f"{name}.pdf": expected_rows(name) for name in FILES}
+    assert rows_of(app) == {f"{name}.pdf": expected_rows(name) for name in FILES if expected_rows(name)}
     assert headers_of(app) == {f"{name}.pdf": [expected_header(name)] for name in FILES}
+    assert holdings_of(app) == expected_holdings(app)
     assert_no_whole_number_is_kept(app)
     assert checks_of(app) == {
-        f"{name}.pdf": [(LEDGER.accounts[STATEMENTS[name].account].currency, "0.0000")] for name in FILES
+        f"{name}.pdf": [(LEDGER.accounts[STATEMENTS[name].account].currency, "0.0000")] if expected_rows(name) else []
+        for name in FILES
     }
     # Every page of every file was shown, a few at a time.
     assert max(len(markers) for markers in shown) <= 3
@@ -244,6 +294,9 @@ def careless_reading_of(markers) -> dict:
         entry.update(opening_balance=float(entry["opening_balance"]), closing_balance=float(entry["closing_balance"]))
     elif statement_id == "ocbc-savings-2026-01":
         del rows[-1]
+    elif statement_id == "moomoo-2026-01":  # the total of the holdings, taken for the balance of cash
+        total = f"{sum(of.market_value for of in STATEMENTS[statement_id].positions):.2f}"
+        entry.update(opening_balance="1000.00", closing_balance=total)
     return reply
 
 
@@ -259,21 +312,34 @@ def test_what_the_pages_show_to_be_wrong_is_put_right_and_what_is_lost_is_said(s
         "uob-credit-card-2026-03",
         "citibank-usd-2026-01",
         "ocbc-savings-2026-01",
+        "moomoo-2026-01",
     ]
     for name in careless:
         upload(app, f"{name}.pdf", FILES[name])
     assert {item["stage"] for item in read_files(app, timeout=180).values()} == {"read"}
 
     lost = expected_rows("ocbc-savings-2026-01")[-1]
-    expected = {f"{name}.pdf": expected_rows(name) for name in careless}
+    expected = {f"{name}.pdf": expected_rows(name) for name in careless if expected_rows(name)}
     expected["ocbc-savings-2026-01.pdf"] = expected_rows("ocbc-savings-2026-01")[:-1]
     assert rows_of(app) == expected
-    assert headers_of(app) == {f"{name}.pdf": [expected_header(name)] for name in careless}
+    # The total that was taken for the balance of cash is kept as it was read, and said not to add up.
+    broker = STATEMENTS["moomoo-2026-01"]
+    total = sum(of.market_value for of in broker.positions)
+    taken = [
+        ("closing", f"{total:.4f}", "USD", broker.end.isoformat()),
+        ("opening", "1000.0000", "USD", broker.start.isoformat()),
+    ]
+    expected = {f"{name}.pdf": [expected_header(name)] for name in careless}
+    expected["moomoo-2026-01.pdf"] = [(*expected_header("moomoo-2026-01")[:3], taken)]
+    assert headers_of(app) == expected
     gap = f"-{lost[3]}" if lost[2] == "out" else lost[3]
-    assert checks_of(app) == {
+    checks = {
         f"{name}.pdf": [(expected_rows(name)[0][4], gap if name == "ocbc-savings-2026-01" else "0.0000")]
         for name in careless
+        if expected_rows(name)
     }
+    checks["moomoo-2026-01.pdf"] = [("USD", f"{total - 1000:.4f}")]
+    assert checks_of(app) == checks
 
 
 def bound_together(*names: str) -> bytes:
