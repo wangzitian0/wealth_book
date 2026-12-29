@@ -2,6 +2,7 @@
 those of the holdings lists. A return is worked out only where both have the same units, so that it is of one whole.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date, timedelta
@@ -122,6 +123,24 @@ def _time_weighted(
     return growth - 1, None
 
 
+def _aliases(books: Books, securities: set[str]) -> set[str]:
+    """Securities by each way that they are said: a list gives a symbol and a name."""
+    found = set(securities)
+    for listed in books.holdings.lists:
+        for of in listed.holdings:
+            said = {word.upper() for word in (of.symbol, of.name) if word}
+            if said & securities:
+                found |= said
+    return found
+
+
+def _of(dividend: portfolio.Dividend, securities: set[str]) -> bool:
+    """Whether a dividend is of one of the securities: the person who said its tax named it, or the movement does."""
+    memo = dividend.entry.memo.upper()
+    named = (re.search(rf"(?<!\w){re.escape(of)}(?!\w)", memo) for of in securities)
+    return dividend.security.upper() in securities or any(named)
+
+
 async def performance(user_id: UUID, books: Books, start: date, end: date) -> dict:
     """The return of all that was invested up to `end`, the return from `start` to `end`, and what the dividends of
     the year up to `end` are of what is held then. A figure that cannot be told is None, and a note says why."""
@@ -133,10 +152,28 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
         for of in books.holdings.trades
         if of.day <= end
     ]
-    received = [(of.day, of.gross, of.currency) for of in paid]
-    unrated = {currency for day, _, currency in [*traded, *received] if not rated(books, currency, day)}
-    traded = [(day, closing(books, amount, currency, day)) for day, amount, currency in traded]
-    received = [(day, closing(books, amount, currency, day)) for day, amount, currency in received]
+    # A return is of the dividends of what was bought, and the yield of those of what is held: income of the books
+    # that no security of them paid, such as a coupon of a note, is in neither.
+    bought: dict[str, date] = {}
+    for trade in sorted(books.holdings.trades, key=lambda of: of.day):
+        if trade.side is portfolio.Side.BUY:
+            for said in _aliases(books, {trade.symbol}):
+                bought.setdefault(said, trade.day)
+    positions = portfolio.positions(books.holdings, end, books.base)
+    held = _aliases(books, {(of.symbol or of.name).upper() for of in positions})
+    left_out = sum(1 for of in paid if not _of(of, held | set(bought)))
+    year = [(of.day, of.gross, of.currency) for of in paid if of.day > end - timedelta(days=365) and _of(of, held)]
+    received = [
+        (of.day, of.gross, of.currency)
+        for of in paid
+        if _of(of, {said for said, day in bought.items() if day <= of.day})
+    ]
+    amounts = [*traded, *received, *year]
+    unrated = {currency for day, _, currency in amounts if not rated(books, currency, day)}
+    traded, received, year = (
+        [(day, closing(books, amount, currency, day)) for day, amount, currency in of]
+        for of in (traded, received, year)
+    )
     flows = [*traded, *received]
 
     value, why = _value(books, end)
@@ -144,6 +181,13 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
     unmatched, unmatched_at_start = _unmatched(books, end), _unmatched(books, start)
     notes = [f"No exchange rate from {currency} to {books.base}." for currency in sorted(unrated)]
     notes += [why, why_at_start, unmatched]
+    if left_out:
+        many = (
+            "1 dividend names no security that was bought or is held: it is"
+            if left_out == 1
+            else f"{left_out} dividends name no security that was bought or is held: they are"
+        )
+        notes.append(f"{many} in no figure of the investments.")
 
     rate = weighted = dividend_yield = None
     if not traded:
@@ -162,8 +206,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
                 weighted = None if grown is None else Ratio(grown).to_percent()
                 notes.append(why_not)
     if value and not unrated:
-        year = sum((amount for day, amount in received if day > end - timedelta(days=365)), ZERO)
-        dividend_yield = Ratio.fraction(year, value).to_percent()
+        dividend_yield = Ratio.fraction(sum((amount for _, amount in year), ZERO), value).to_percent()
 
     def of_period(amounts: Sequence[tuple[date, Decimal]]) -> Decimal | None:
         return None if unrated else sum((abs(amount) for day, amount in amounts if day > start), ZERO)

@@ -38,7 +38,8 @@ withheld from a dividend (`portfolio`).
   is its value at the rate of the day less its cost at the rate of the day of its list, or of the oldest open lot
   where the typed trades say the cost. One without a recorded cost has no gain, and then there is no total gain either.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
-  worth. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  worth. A dividend counts where the person's word of its tax or the movement itself names a security that was bought
+  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
   `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
   gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
   parts are multiplied. So money that goes in or out changes no return. What is there on such a day takes the price of

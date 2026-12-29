@@ -26,6 +26,16 @@ BANK = (
 )
 
 
+# Income that no security of the lists or the trades paid: a coupon of a note, and a dividend of what was never bought.
+OTHER_INCOME = (
+    b"Everyday account of,555-000-111\n"
+    b"From,2025-10-01,To,2025-10-31,Opening,5030.00,Closing,5100.00\n"
+    b"Date,Details,Amount\n"
+    b"2025-10-02,COUPON HARBOUR NOTE,60.00\n"
+    b"2025-10-03,DIVIDEND QZQ,10.00\n"
+)
+
+
 def held(day: str, units: int, price: str, value: str) -> bytes:
     return (
         f"Holdings of,555-000-4444,As of,{day}\n"
@@ -82,6 +92,17 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
     figures, notes = performance(app, start="2024-12-31")
     assert figures == [Decimal("26.53"), None, Decimal("1.25")]
     assert notes == ["The return of the period needs holdings on 2024-12-31."]
+
+    upload(app, "other.csv", OTHER_INCOME)
+    read_files(app)
+    booked(app)
+    figures, notes = performance(app)
+    assert figures == [Decimal("26.53"), Decimal("17.40"), Decimal("1.25")]
+    assert notes == [
+        "2 dividends name no security that was bought or is held: they are in no figure of the investments."
+    ]
+    found = report(app, "performance", start_date="2025-04-01", end_date="2026-01-01")
+    assert Decimal(found["dividends"]) == 30
 
     assert app.delete(f"/trades/{second}").status_code == 204
     assert performance(app)[0] == [None, None, Decimal("1.25")]
