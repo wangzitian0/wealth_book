@@ -302,15 +302,20 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
 async def _added_by_the_reports(user_id: UUID) -> list[dict]:
     """The income and spending that the reports count and that no row and no typed entry says: what a sale gained or
     lost against the cost of what was sold, and the tax that was withheld from a dividend. Both come from what the user
-    typed of the trade or the dividend. A loss goes "out" of the income."""
+    typed of the trade or the dividend. Each is on the side where the income statement counts it: a loss is less
+    income, so it is money "in" below zero and no spending."""
     books = await reporting.load(user_id, date.max)
     _, entries = await ledger.journal(user_id, until=date.max)
     booked = {(entry.id, line) for entry in entries for line in entry.lines}
     return [
         {
             "date": entry.day,
-            "direction": "out" if line.direction is ledger.Direction.DEBIT else "in",
-            "amount": line.amount,
+            "direction": "in" if books.accounts[line.account_id].type is ledger.AccountType.INCOME else "out",
+            # What takes away from its side is below zero there.
+            "amount": line.amount
+            if (line.direction is ledger.Direction.CREDIT)
+            == (books.accounts[line.account_id].type is ledger.AccountType.INCOME)
+            else -line.amount,
             "currency": line.currency,
             "text": entry.memo,
             "payer": entry.memo,
@@ -416,7 +421,8 @@ async def search_transactions(
     same `typed_entry`. `between_own_accounts` is money that only moved between what the user owns or owes, like a
     transfer, a loan repaid or an investment bought: it is neither income nor spending, and its totals are apart. Leave
     out what does not narrow the search. A row `worked_out_by_the_app` is what a sale gained or lost, or the tax
-    withheld from a dividend: income or spending that the reports count, of which no money moved on its own.
+    withheld from a dividend: income or spending that the reports count, of which no money moved on its own. A sale
+    that lost is income below zero, not spending.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.
@@ -474,7 +480,9 @@ async def get_payer_history(
     offset: int = 0,
 ) -> str:
     """Each payer with every one of its payments by day, the payer with the most money first: for what shows only over
-    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow.
+    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
+    `worked_out_by_the_app` is no payment and no bill: it is what a sale gained or lost, or the tax withheld from a
+    dividend before it arrived.
 
     Args:
         direction: money "in" or "out".
@@ -488,7 +496,8 @@ async def get_payer_history(
     by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
     for of in sorted(_narrowed(movements, text, direction, start_date, end_date), key=lambda of: of["date"]):
         # What only moved between own accounts is never added to what was paid or got.
-        by_payer[book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"]].append(of)
+        key = (book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"])
+        by_payer[*key, "worked_out_by_the_app" in of].append(of)
     payers = sorted(by_payer.items(), key=lambda item: (-sum(of["amount"] for of in item[1]), item[0]))
     return _json(
         {
@@ -502,12 +511,13 @@ async def get_payer_history(
                     "currency": currency,
                     "categories": sorted({each["category"] for each in of if each["category"]}),
                     "between_own_accounts": own,
+                    "worked_out_by_the_app": worked_out,
                     "payments": len(of),
                     "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
                     "total": sum((each["amount"] for each in of), Decimal(0)),
                     "by_day": [[each["date"], each["amount"]] for each in of],
                 }
-                for (_, way, currency, own), of in _page(payers, limit, offset)
+                for (_, way, currency, own, worked_out), of in _page(payers, limit, offset)
             ],
         }
     )

@@ -29,7 +29,8 @@ it, and its words still find the entry. A voided entry is not shown.
 
 The accounts and the movements are counted as the reports count them. What a person typed of a trade or a dividend can
 make the reports count income or spending that no row says: the gain or loss of a sale, and the tax withheld from a
-dividend. The movements have each of those as one of its own, marked as worked out by the app, and the balances of the
+dividend. The movements have each of those as one of its own, marked as worked out by the app and on the side where the
+income statement counts it (a loss is income below zero), and the balances of the
 accounts have the cost of what was sold taken out, not what the sale brought.
 
 The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the

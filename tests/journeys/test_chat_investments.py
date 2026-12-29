@@ -50,6 +50,7 @@ def test_the_chat_counts_a_sale_a_dividend_and_a_typed_value_as_the_reports_do(s
     model.turns = [
         [
             ("search_transactions", {}),
+            ("get_payer_history", {}),
             ("get_accounts", {"as_of_date": "2026-03-31"}),
             ("get_income_statement", PERIOD),
             ("get_balance_sheet", {"as_of_date": "2026-03-31"}),
@@ -65,17 +66,24 @@ def test_the_chat_counts_a_sale_a_dividend_and_a_typed_value_as_the_reports_do(s
         for of in got["search_transactions"]["totals"]
         if not of["between_own_accounts"]
     }
-    # 70 and the 30 withheld of the dividend, and the gain of 200; the tax of 30 and the loss of 120 take away.
-    assert totals == {"in": 300, "out": 150}
-    assert totals["in"] - totals["out"] == Decimal(income["net_income"]) == 150
+    # 70 and the 30 withheld of the dividend, and the 80 that the sales gained together; the tax of 30 is spent. The
+    # loss of 120 is less income, as the report has it, and no spending.
+    assert totals == {"in": 180, "out": 30}
+    assert totals == {"in": Decimal(income["total_income"]), "out": Decimal(income["total_expenses"])}
     assert Decimal(got["get_income_statement"]["net_income"]) == 150
     worked_out = [of for of in got["search_transactions"]["rows"] if of.get("worked_out_by_the_app")]
     assert sorted((of["date"], of["direction"], Decimal(of["amount"]), of["category"]) for of in worked_out) == [
         ("2026-02-10", "in", 200, "INVESTMENT_INCOME"),
-        ("2026-03-10", "out", 120, "INVESTMENT_INCOME"),
+        ("2026-03-10", "in", -120, "INVESTMENT_INCOME"),
         ("2026-03-20", "in", 30, "INVESTMENT_INCOME"),
         ("2026-03-20", "out", 30, "INCOME_TAX"),
     ]
+
+    # To the history of payers these are no payments: each is marked, and the totals by side are the same.
+    payers = [of for of in got["get_payer_history"]["items"] if not of["between_own_accounts"]]
+    marked = sorted((of["direction"], Decimal(of["total"])) for of in payers if of["worked_out_by_the_app"])
+    assert marked == [("in", 30), ("in", 80), ("out", 30)]  # the two sales are of one payer: 200 less 120
+    assert {way: sum(Decimal(of["total"]) for of in payers if of["direction"] == way) for way in totals} == totals
 
     # An account holds what the report says it holds: all the units are sold, so no cost is left in the investments.
     balances = {of["name"]: [Decimal(each["amount"]) for each in of["balances"]] for of in got["get_accounts"]["items"]}
