@@ -113,40 +113,41 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
           setTyped({ sell: said.get("side") === "SELL", symbol: upper("symbol"), currency: upper("currency") });
         }}
       >
+        {/* `grid-cols-1` on a label: its column is as wide as its cell, not as wide as the control would like to be. */}
         {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
         <fieldset disabled={disabled} className="contents">
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Side</span>
             <select name="side" className="input">
               <option value="BUY">Buy</option>
               <option value="SELL">Sell</option>
             </select>
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Security</span>
             <input name="symbol" required maxLength={200} className="input uppercase" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Day</span>
             <input type="date" name="day" required className="input" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Units</span>
             <input name="units" required inputMode="decimal" pattern="\d+(\.\d{1,6})?" className="input" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Price of one</span>
             <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Currency</span>
             <input name="currency" required maxLength={3} className="input uppercase" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Fees</span>
             <input name="fees" inputMode="decimal" pattern="\d+(\.\d{1,4})?" placeholder="0" className="input" />
           </label>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">A sale takes</span>
             <select name="method" className="input">
               <option value="FIFO">The oldest first (FIFO)</option>
@@ -155,7 +156,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
             </select>
           </label>
           {trades.accounts.length > 0 && (
-            <label className="col-span-2 grid gap-1">
+            <label className="col-span-2 grid grid-cols-1 gap-1">
               <span className="text-xs text-content-muted">{typed.sell ? "Sold from" : "Bought into"}</span>
               <select name="account_id" required={listed.length > 1} className="input">
                 <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
@@ -167,7 +168,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
               </select>
             </label>
           )}
-          <label className="col-span-2 grid gap-1">
+          <label className="col-span-2 grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">{typed.sell ? "Money received in" : "Money paid from"}</span>
             <select name="cash_account_id" className="input">
               <option value="">As a statement says</option>

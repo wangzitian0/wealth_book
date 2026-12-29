@@ -9,7 +9,15 @@ from test_dividends import EXPORT, a_model
 from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    PHONE,
+    assert_fields_stand_apart,
+    assert_no_sideways_scroll,
+    drop,
+    page,
+    sign_up,
+    web,
+)
 from test_trades import JANUARY_BANK, TEN, of_account
 from test_values_screen import type_value
 
@@ -113,6 +121,13 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     expect(lots).to_contain_text("QZX · 10 units held since Jan 5, 2026")
     expect(lots).to_contain_text("Cost SGD 1,000.00")
     assert_no_sideways_scroll(page)
+    # The fields of the form of a trade stand apart, on a wide screen and on a phone, which does not scroll sideways.
+    wide = page.viewport_size
+    assert_fields_stand_apart(form)
+    page.set_viewport_size(PHONE)
+    assert_fields_stand_apart(form)
+    assert_no_sideways_scroll(page)
+    page.set_viewport_size(wide)
 
     trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026").click()
     expect(typed).to_have_count(2)

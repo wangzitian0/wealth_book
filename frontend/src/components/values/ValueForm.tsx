@@ -21,7 +21,7 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
   return (
     <form
       aria-label="Add a value"
-      className="card grid gap-3 p-4 text-sm sm:grid-cols-2"
+      className="card grid grid-cols-1 gap-3 p-4 text-sm sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -37,7 +37,7 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
     >
       {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
       <fieldset disabled={disabled} className="contents">
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Kind</span>
           <select name="kind" required className="input">
             {kinds.map((of) => (
@@ -48,22 +48,22 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Name</span>
           <input name="name" required maxLength={200} placeholder="Which thing it is" className="input" />
         </label>
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Worth on</span>
           <input type="date" name="day" required className="input" />
         </label>
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Value or amount owed (0: it is gone)</span>
           <span className="flex gap-2">
             <input name="value" required inputMode="decimal" pattern="\d+(\.\d{1,4})?" className="input min-w-0 flex-1" />
             <input name="currency" required maxLength={3} aria-label="Currency" placeholder="SGD" className="input w-20 uppercase" />
           </span>
         </label>
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Worked out from</span>
           <select name="basis" className="input">
             <option value="">Not said</option>
@@ -74,7 +74,7 @@ export function ValueForm({ kinds, disabled, onSave }: Props) {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">Note</span>
           <input name="note" maxLength={500} className="input" />
         </label>

@@ -2,7 +2,14 @@
 
 import pytest
 from playwright.sync_api import Page, expect
-from test_screens import assert_no_sideways_scroll, page, sign_up, web  # noqa: F401 (the fixtures of the journeys)
+from test_screens import (  # noqa: F401 (the fixtures of the journeys)
+    PHONE,
+    assert_fields_stand_apart,
+    assert_no_sideways_scroll,
+    page,
+    sign_up,
+    web,
+)
 
 
 def type_value(screen: Page, kind: str, name: str, day: str, value: str) -> None:
@@ -26,6 +33,12 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
     listed = page.get_by_role("list", name="Typed values").get_by_role("listitem")
     expect(listed).to_have_count(4)
+    # The form fits a phone.
+    wide = page.viewport_size
+    page.set_viewport_size(PHONE)
+    assert_fields_stand_apart(page.get_by_role("form", name="Add a value"))
+    assert_no_sideways_scroll(page)
+    page.set_viewport_size(wide)
 
     page.goto("/?report=balance-sheet")
     assets = page.get_by_role("region", name="Assets")

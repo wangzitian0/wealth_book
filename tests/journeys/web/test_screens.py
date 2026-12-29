@@ -67,6 +67,18 @@ def money(value: Decimal) -> str:
     return f"{'-' if value < 0 else ''}SGD {abs(value):,.2f}"
 
 
+def assert_fields_stand_apart(form) -> None:
+    """No field or button of a form lies over another one, and none reaches out of the form."""
+    boxes = [each.bounding_box() for each in form.locator("input, select, button").all()]
+    frame = form.bounding_box()
+    for at, one in enumerate(boxes):
+        assert frame["x"] <= one["x"] and one["x"] + one["width"] <= frame["x"] + frame["width"], (one, frame)
+        for other in boxes[at + 1 :]:
+            beside = one["x"] + one["width"] <= other["x"] or other["x"] + other["width"] <= one["x"]
+            below = one["y"] + one["height"] <= other["y"] or other["y"] + other["height"] <= one["y"]
+            assert beside or below, f"{one} lies over {other}"
+
+
 def assert_above_the_bar(page: Page, what) -> None:
     """On a phone: the navigation is one row of tabs at the bottom, and this lies above it."""
     bar, box = page.get_by_role("navigation", name="Main").bounding_box(), what.bounding_box()
