@@ -17,6 +17,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
+| `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first |
 | `PUT /judgements` | a person's category for a row or for its payer; `null` takes it back |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |

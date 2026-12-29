@@ -1,8 +1,8 @@
-"""`/accounts`, `/journal-entries`, `/resolutions`, and what a person says back to the books."""
+"""`/accounts`, `/journal-entries`, `/resolutions`, `/to-confirm`, and what a person says back to the books."""
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -76,6 +76,37 @@ class ResolutionOut(BaseModel):
 
 class ResolutionList(BaseModel):
     items: list[ResolutionOut]
+
+
+class MovementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    row_id: UUID
+    file_id: UUID
+    day: date
+    text: str
+    amount: Decimal
+
+
+class PointOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: Literal["file", "difference", "payer"]
+    name: str
+    file_id: UUID | None
+    reason: str | None
+    money_in: bool | None
+    currency: str | None
+    amount: Decimal | None
+    base_amount: Decimal | None
+    day: date | None
+    gap_from: date | None
+    gap_to: date | None
+    movements: list[MovementOut]
+
+
+class PointList(BaseModel):
+    items: list[PointOut]
 
 
 class Word(BaseModel):
@@ -154,6 +185,11 @@ async def resolutions(
     offset: Offset = 0,
 ):
     return {"items": await book.resolutions(user_id, limit=limit, offset=offset)}
+
+
+@router.get("/to-confirm", response_model=PointList)
+async def to_confirm(user_id: CurrentUser):
+    return {"items": await book.to_confirm(user_id)}
 
 
 @router.put("/judgements", status_code=204)

@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
+import itertools
 import json
 import os
+import random
 import signal
 import socket
 import subprocess
@@ -30,6 +33,23 @@ from infra2_sdk.storage import S3
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "a long enough password"
+
+
+# The apps of one pytest process take their ports from a range of its own, below those that the kernel hands out by
+# itself. A port that is picked with bind(0) and let go can go to a second journey before the app binds it, and then
+# both talk to one app: one finds the other's user (409), and loses the app when the other ends. The random start keeps
+# two runs on one machine apart.
+_PORTS = itertools.count(
+    20000 + 2000 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw")) + random.randrange(1000)
+)
+
+
+def _own_port() -> int:
+    """The next port of this process's range that nothing holds."""
+    for port in _PORTS:
+        with socket.socket() as probe, contextlib.suppress(OSError):
+            probe.bind(("127.0.0.1", port))
+            return port
 
 
 def pytest_collection_modifyitems(items):
@@ -111,9 +131,7 @@ def start(database, tmp_path):
     started: list[tuple[subprocess.Popen, httpx.Client]] = []
 
     def _start(**settings: str) -> httpx.Client:
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
+        port = _own_port()
         log = tmp_path / f"app-{port}.log"
         with log.open("wb") as output:
             process = subprocess.Popen(

@@ -11,9 +11,11 @@ from wealth_book.book.books import (
     say,
 )
 from wealth_book.book.categories import Category
+from wealth_book.book.to_confirm import Point, to_confirm
 
 __all__ = [
     "Category",
+    "Point",
     "Resolution",
     "booked_files",
     "file_was_read",
@@ -22,4 +24,5 @@ __all__ = [
     "refresh_rates",
     "resolutions",
     "say",
+    "to_confirm",
 ]

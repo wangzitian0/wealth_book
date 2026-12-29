@@ -43,9 +43,15 @@ currency that a file does not name, which is taken to be the base currency.
 A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
 and is in no total of the base currency.
 
+## To confirm
+
+One list says what a person can still look at: the files that could not be read, then by the money, most first, the
+differences between printed balances and rows, and the payers that nobody knows, each with its movements. A payer that
+nobody has judged is not listed while a file of the user is still on its way into the books.
+
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`. The steps between the reads and writes
+`rebuild`, `refresh_rates`, `say`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`, `Point`. The steps between the reads and writes
 of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.
