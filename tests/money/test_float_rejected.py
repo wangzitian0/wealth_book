@@ -50,3 +50,11 @@ def test_money_is_not_multiplied_by_a_float() -> None:
 def test_a_price_is_not_multiplied_by_a_float() -> None:
     with pytest.raises(TypeError):
         UnitPrice(Decimal("1.00"), "SGD", "shares") * 0.1
+
+
+@pytest.mark.parametrize("text", ["NaN", "Infinity", "-Infinity"])
+def test_a_quantity_and_a_unit_price_are_finite(text):
+    with pytest.raises(FloatNotAllowedError):
+        Quantity(Decimal(text), "shares")
+    with pytest.raises(FloatNotAllowedError):
+        UnitPrice(Decimal(text), "USD", "shares")

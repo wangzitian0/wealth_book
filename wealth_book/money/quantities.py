@@ -8,7 +8,7 @@ from functools import total_ordering
 
 from wealth_book.money.amounts import Money
 from wealth_book.money.currency import Currency, as_currency
-from wealth_book.money.errors import InvalidUnitError, UndefinedRatioError, UnitMismatchError
+from wealth_book.money.errors import FloatNotAllowedError, InvalidUnitError, UndefinedRatioError, UnitMismatchError
 from wealth_book.money.exact import exact
 
 _SIX_PLACES = Decimal("0.000001")
@@ -45,7 +45,10 @@ def _as_unit(value: Unit | str) -> Unit:
 
 
 def _six_places(value: object) -> Decimal:
-    return exact(value).quantize(_SIX_PLACES, rounding=ROUND_HALF_UP)
+    number = exact(value)
+    if not number.is_finite():
+        raise FloatNotAllowedError("a quantity or a unit price is finite")
+    return number.quantize(_SIX_PLACES, rounding=ROUND_HALF_UP)
 
 
 @total_ordering
