@@ -25,6 +25,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8",
+    # `make journeys` runs the journeys side by side.
+    "pytest-xdist>=3.8",
     "ruff>=0.14",
 ]
 

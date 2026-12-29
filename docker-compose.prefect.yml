@@ -1,0 +1,17 @@
+# What this stack changes in the stand-ins of infra2-sdk: the Prefect server keeps its data in PostgreSQL. On its own
+# SQLite, which takes one writer at a time, it answers 503 when the journeys that run side by side queue jobs.
+services:
+  postgres:
+    configs:
+      - {source: prefect-database, target: /docker-entrypoint-initdb.d/prefect.sql}
+
+  prefect:
+    environment:
+      PREFECT_SERVER_DATABASE_CONNECTION_URL: postgresql+asyncpg://testkit:testkit-postgres@postgres:5432/prefect
+    depends_on:
+      postgres: {condition: service_healthy}
+
+configs:
+  # Run by PostgreSQL when it makes its data, before it is healthy.
+  prefect-database:
+    content: CREATE DATABASE prefect;

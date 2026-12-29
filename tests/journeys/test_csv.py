@@ -350,7 +350,7 @@ def test_an_upload_with_the_job_queue_down_records_nothing(start, sign_in):
 def test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it(stack, start, tmp_path):
     """The `worker` service of docker-compose.yml, on the database, bucket and queue of `make run`."""
     env = {**stack, "S3_BUCKET": "wealth-book"}
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True)
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, timeout=120)
     S3.from_env(env).ensure_bucket()
     app = start(DATABASE_URL=env["DATABASE_URL"], S3_BUCKET="wealth-book", JOBS_QUEUE="", REGISTRATION_OPEN="true")
     email = f"{uuid.uuid4().hex}@example.com"
