@@ -99,6 +99,14 @@ export default function PortfolioPage() {
       {dividends.data ? (
         <Dividends
           items={dividends.data}
+          securities={[
+            ...new Set([
+              ...(holdings.data?.holdings.map((of) => of.symbol || of.name) ?? []),
+              ...(trades.data?.items.map((of) => of.symbol) ?? []),
+            ]),
+          ]
+            .filter((of) => of !== null)
+            .sort()}
           disabled={save.isPending || remove.isPending}
           onSave={(withheld) => save.mutate(withheld)}
           onDelete={(id) => remove.mutate(id)}

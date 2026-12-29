@@ -104,6 +104,20 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
     found = report(app, "performance", start_date="2025-04-01", end_date="2026-01-01")
     assert Decimal(found["dividends"]) == 30
 
+    # What the bank does not name, a person does, with no tax to say: it counts. 30 and 60 on 2400.
+    said = {"day": "2025-10-02", "currency": "SGD", "net": "60"}
+    assert app.put("/dividends", json=said).status_code == 422  # nothing is said of it
+    assert app.put("/dividends", json={**said, "security": "QZK"}).status_code == 204
+    figures, notes = performance(app)
+    assert figures[2] == Decimal("3.75")
+    assert notes == ["1 dividend names no security that was bought or is held: it is in no figure of the investments."]
+    # The tax that is typed afterwards, with no name again, is of the same payment: 30 and 72.
+    assert app.put("/dividends", json={**said, "tax": "12"}).status_code == 204
+    named = [of for of in app.get("/dividends").json()["items"] if of["security"]]
+    assert [(of["security"], Decimal(of["gross"])) for of in named] == [("QZK", 72)]
+    assert performance(app)[0][2] == Decimal("4.25")
+    assert app.delete(f"/dividends/{named[0]['id']}").status_code == 204
+
     assert app.delete(f"/trades/{second}").status_code == 204
     assert performance(app)[0] == [None, None, Decimal("1.25")]
 

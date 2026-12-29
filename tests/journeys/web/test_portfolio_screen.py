@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 from test_dividends import EXPORT, a_model
 from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
+from test_reports import LAYOUT
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
 from test_values_screen import type_value
 
@@ -146,6 +147,24 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
 
     # 1000 became 1100 in 365 days.
     expect(performance.get_by_text("10.00%", exact=True)).to_be_visible()
+    assert_no_sideways_scroll(page)
+
+    # The bank names no security for a dividend: a person says which one it is of, and it is in the yield.
+    bank = (
+        f"Everyday account of,555-000-111\nFrom,{now - timedelta(days=30)},To,{now},Opening,5000.00,Closing,5022.00\n"
+        f"Date,Details,Amount\n{now - timedelta(days=10)},DIVIDEND PAYMENT 0001,22.00\n"
+    )
+    a_model(model)
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Files").click()
+    drop(page, {"bank.csv": bank.encode()})
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    dividends = page.get_by_role("region", name="Dividends")
+    dividends.get_by_label("Security that paid DIVIDEND PAYMENT 0001").select_option("QZK")
+    dividends.get_by_role("button", name="Save tax or security").click()
+    expect(dividends.get_by_text("of QZK")).to_be_visible()
+    expect(performance.get_by_text("2.00%", exact=True)).to_be_visible()
     assert_no_sideways_scroll(page)
 
 

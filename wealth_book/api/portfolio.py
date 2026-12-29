@@ -24,8 +24,8 @@ class Withheld(BaseModel):
     day: date  # of the payment, as a statement lists it
     currency: str
     net: Decimal = AMOUNT  # what arrived
-    tax: Decimal = AMOUNT  # what was withheld before it did
-    security: Text = Field(default="", max_length=200)  # that paid it
+    tax: Decimal | None = Field(default=None, gt=0, max_digits=19, decimal_places=4)  # None: not said here
+    security: Text = Field(default="", max_length=200)  # that paid it; one of the two is said
 
 
 class DividendOut(BaseModel):

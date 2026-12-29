@@ -1,7 +1,7 @@
 """Dividends and the tax that was withheld from them.
 
-A statement lists what arrived: a dividend less its tax. A person says what was withheld, from the advice that came
-with it. That word is its own record, and no row and no entry of the books is changed by it: the reports get one more
+A statement lists what arrived: a dividend less its tax, and not always of which security. A person says what was
+withheld, from the advice that came with it, or which security paid. That word is its own record, and no row and no entry of the books is changed by it: the reports get one more
 balanced entry, the tax as an expense and as that much more dividend income. So income is the gross dividend, and the
 cash is what arrived.
 
@@ -53,23 +53,34 @@ class Dividend:
         return self.net + self.tax
 
 
-async def put_withheld(user_id: UUID, day: date, currency: str, net: Decimal, tax: Decimal, security: str) -> None:
-    """Keep what a person says was withheld from a dividend. Said again of the same payment, it is corrected, also
-    where only the second time names the security."""
+async def put_withheld(
+    user_id: UUID, day: date, currency: str, net: Decimal, tax: Decimal | None, security: str
+) -> None:
+    """Keep what a person says of a dividend: what was withheld, which security paid it, or both. Said again of the
+    same payment, it is corrected, also where only the second time names the security."""
     try:
         currency = Currency(currency).code
     except InvalidCurrencyError as error:
         raise Invalid("currency is not an ISO 4217 currency code") from error
+    if tax is None and not security:
+        raise Invalid("say what was withheld from the dividend, or which security paid it")
     payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
     payment += (WithheldRow.net == net,)
     async with session() as db:
+        if not security:  # a tax that is typed without the name is of the payment that only has a name
+            untaxed = select(WithheldRow.security).where(*payment, WithheldRow.tax == 0).limit(1)
+            security = await db.scalar(untaxed) or ""
         # A name that is added to what was said of a payment is a correction of it, not word of a second payment.
-        if security and not await db.scalar(select(WithheldRow.id).where(*payment, WithheldRow.security == security)):
+        elif not await db.scalar(select(WithheldRow.id).where(*payment, WithheldRow.security == security)):
             await db.execute(update(WithheldRow).where(*payment, WithheldRow.security == "").values(security=security))
+        row = insert(WithheldRow).values(
+            id=uuid4(), user_id=user_id, day=day, currency=currency, net=net, tax=tax or 0, security=security
+        )
+        keys = ["user_id", "day", "currency", "net", "security"]
         await db.execute(
-            insert(WithheldRow)
-            .values(id=uuid4(), user_id=user_id, day=day, currency=currency, net=net, tax=tax, security=security)
-            .on_conflict_do_update(index_elements=["user_id", "day", "currency", "net", "security"], set_={"tax": tax})
+            row.on_conflict_do_update(index_elements=keys, set_={"tax": tax})
+            if tax
+            else row.on_conflict_do_nothing(index_elements=keys)
         )
 
 

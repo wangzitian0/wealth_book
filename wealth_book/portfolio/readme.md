@@ -2,7 +2,7 @@
 
 What each account holds, in units, what was paid for it, and the dividends that it pays. What is held follows from the lists of holdings
 that the files print (`extraction`), the account that each file is of (`book`) and the price of a unit (`pricing`).
-It stores what a person says was withheld from a dividend, and the trades that a person types.
+It stores what a person says of a dividend, the tax withheld and the security that paid it, and the trades that a person types.
 
 - On a day an account holds what its latest list up to that day says. An older list adds nothing to it, and a security
   that the latest list does not have is gone. So the order of upload does not matter.
@@ -31,9 +31,9 @@ It stores what a person says was withheld from a dividend, and the trades that a
 
 ## Dividends and withholding tax
 
-- A statement lists a dividend as what arrived. A person says what was withheld (`PUT /dividends`), naming the
-  payment by its day, currency and amount. It is kept in `withheld_taxes`, and no row or entry is changed. Said again
-  it is corrected, also where only the second time names the security.
+- A statement lists a dividend as what arrived. A person says what was withheld, which security paid it, or both
+  (`PUT /dividends`), naming the payment by its day, currency and amount. It is kept in `withheld_taxes`, and no row or
+  entry is changed. Said again it is corrected, also where only the second time names the security or the tax.
 - The reports get one more balanced entry for it: the tax as `Expense - Dividend Withholding Tax`, and as that much
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.

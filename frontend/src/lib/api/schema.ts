@@ -2675,7 +2675,7 @@ export interface components {
             /** Net */
             net: number | string;
             /** Tax */
-            tax: number | string;
+            tax?: number | string | null;
             /**
              * Security
              * @default

@@ -40,7 +40,7 @@ withheld from a dividend (`portfolio`).
   `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
   without a name.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
-  worth. A dividend counts where the person's word of its tax or the movement itself names a security that was bought
+  worth. A dividend counts where the person's word of it or the movement itself names a security that was bought
   by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
   `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
   gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
