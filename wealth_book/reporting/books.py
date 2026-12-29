@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger, portfolio, pricing
+from wealth_book import book, ledger, portfolio, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -42,6 +42,18 @@ async def load(user_id: UUID, until: date) -> Books:
     return Books(
         chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, await portfolio.load(user_id)
     )
+
+
+def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:
+    """Without a start: from the first of January of the last day's year. Without an end: to today."""
+    end = end_date or date.today()
+    return start_date or date(end.year, 1, 1), end
+
+
+async def books_for(user_id: UUID, until: date, *days: date) -> Books:
+    """The books of a report up to `until`, with the exchange rates of its days fetched first."""
+    await book.refresh_rates(user_id, until, *days)
+    return await load(user_id, until)
 
 
 def unrated(books: Books, entries: Iterable[ledger.Entry]) -> set[str]:

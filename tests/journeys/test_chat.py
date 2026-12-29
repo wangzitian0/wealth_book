@@ -1,0 +1,185 @@
+"""The chat over the books of the invented household. The stand-in model calls the tools that the test names, so what
+is asserted is what the app then gave it: the figures of the files that this user uploaded, and nothing of another's."""
+
+import json
+import uuid
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from chat_client import answered, ask, said, tool_results
+from household_books import (
+    CSV_FILES,
+    CSV_STATEMENTS,
+    LEDGER,
+    a_model_of_the_books,
+    booked,
+    books_without_ids,
+    report,
+)
+from test_csv import upload
+
+PERIOD = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
+AS_OF = {"as_of_date": "2026-03-31"}
+# Every tool, with nothing that narrows what it finds.
+EVERYTHING = [
+    ("get_balance_sheet", AS_OF),
+    ("get_income_statement", PERIOD),
+    ("get_cash_flow", PERIOD),
+    ("get_holdings", AS_OF),
+    ("get_statements_overview", {}),
+    ("get_open_points", {}),
+    ("search_transactions", {}),
+]
+DISCLAIMER = "The above analysis is for reference only."
+# What the exports of the household list: each movement once, however many of them list it.
+LISTED = {row: text for statement in CSV_STATEMENTS for row, text in LEDGER.listed(statement)}
+
+
+def paid_for(category: str) -> list:
+    return [row for row in LISTED if row.category == category]
+
+
+def money(rows) -> Decimal:
+    return sum((abs(row.amount) for row in rows), Decimal(0))
+
+
+@pytest.mark.uc("UC-50")
+def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, sign_in, work, model, read_files):
+    a_model_of_the_books(model)
+    owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings))
+    work(**model.settings)
+    for name, content in CSV_FILES.items():
+        upload(owner, name, content)
+    read_files(owner)
+    booked(owner)
+    before = books_without_ids(owner)
+
+    model.turns = [EVERYTHING, "You paid SGD 130.20 for groceries."]
+    events = ask(owner, "What did I spend on groceries?")
+    session = answered(events)
+    assert said(events) == f"You paid SGD 130.20 for groceries.\n\n{DISCLAIMER}"
+
+    first, second = model.chats
+    system, question = first["messages"]
+    assert question == {"role": "user", "content": "What did I spend on groceries?"}
+    assert f"Today is {date.today().isoformat()}. The reports are in SGD." in system["content"]
+    # It is offered what reads the books, and no more.
+    assert sorted(tool["function"]["name"] for tool in first["tools"]) == sorted(name for name, _ in EVERYTHING)
+
+    # What the model got is what the reports and the files say.
+    got = tool_results(second)
+    sheet = report(owner, "balance-sheet", **AS_OF)
+    income = report(owner, "income-statement", **PERIOD)
+    flow = report(owner, "cash-flow", **PERIOD)
+    for name in ("total_assets", "total_liabilities", "net_assets"):
+        assert got["get_balance_sheet"][name] == sheet[name], name
+    assert Decimal(sheet["total_assets"]) > 0
+    for name in ("total_income", "total_expenses", "net_income"):
+        assert got["get_income_statement"][name] == income[name], name
+    groceries = {line["name"]: line["amount"] for line in got["get_income_statement"]["expenses"]}[
+        "Expense - Groceries"
+    ]
+    assert Decimal(groceries) == money(paid_for("GROCERIES")) == Decimal("130.20")
+    assert got["get_cash_flow"]["summary"] == flow["summary"]
+    assert got["get_holdings"]["holdings"] == []
+
+    files = got["get_statements_overview"]
+    assert (files["files"], files["could_not_be_read"], files["not_yet_in_the_books"]) == (len(CSV_FILES), 0, 0)
+    assert {of["name"] for of in files["items"]} == set(CSV_FILES)
+    assert got["get_open_points"]["open_points"] == len(owner.get("/to-confirm").json()["items"])
+
+    rows = got["search_transactions"]
+    assert rows["matches"] == len(LISTED) < sum(len(LEDGER.listed(of)) for of in CSV_STATEMENTS)  # exports overlap
+    # What moved between own accounts is added up apart: it is no income and no spending.
+    assert [(of["direction"], of["between_own_accounts"], Decimal(of["total"])) for of in rows["totals"]] == [
+        ("in", True, money(paid_for("TRANSFER"))),
+        ("out", False, money(row for row in LISTED if row.category != "TRANSFER")),
+    ]
+    assert sorted((of["date"], of["text"], Decimal(of["amount"])) for of in rows["rows"]) == sorted(
+        (row.day.isoformat(), text, abs(row.amount)) for row, text in LISTED.items()
+    )
+
+    # The search narrows by payer, date, amount and category, and adds up everything that matches.
+    one = next(row for row, text in LISTED.items() if "NUR FARAH" in text)
+    model.turns = [
+        [("search_transactions", {"text": "nur farah"})],
+        "Once.",
+        [("search_transactions", {"direction": "out", "min_amount": 40, "max_amount": 100, "limit": 1})],
+        "Three.",
+        [("search_transactions", {"category": "GROCERIES", "start_date": one.day.isoformat(), "order": "largest"})],
+        "Some.",
+    ]
+    answered(ask(owner, "How often did I pay Nur Farah?", session))
+    found = tool_results(model.chats[-1])["search_transactions"]
+    assert [(of["date"], Decimal(of["amount"])) for of in found["rows"]] == [(one.day.isoformat(), abs(one.amount))]
+    # The earlier turn of the conversation goes with the question.
+    assert [(of["role"], of["content"]) for of in model.chats[-2]["messages"][1:]] == [
+        ("user", "What did I spend on groceries?"),
+        ("assistant", f"You paid SGD 130.20 for groceries.\n\n{DISCLAIMER}"),
+        ("user", "How often did I pay Nur Farah?"),
+    ]
+
+    answered(ask(owner, "Which payments were between 40 and 100?", session))
+    found = tool_results(model.chats[-1])["search_transactions"]
+    between = [row for row in LISTED if row.amount < 0 and 40 <= -row.amount <= 100]
+    assert (found["matches"], len(found["rows"])) == (len(between), 1) and len(between) > 1
+    assert [(of["direction"], Decimal(of["total"])) for of in found["totals"]] == [("out", money(between))]
+
+    answered(ask(owner, "And groceries since then?", session))
+    found = tool_results(model.chats[-1])["search_transactions"]
+    since = sorted((abs(row.amount) for row in paid_for("GROCERIES") if row.day >= one.day), reverse=True)
+    assert [Decimal(of["amount"]) for of in found["rows"]] == since
+
+    # The conversation is kept, to read and to delete. The books are what they were.
+    [listed] = owner.get("/chat/sessions").json()["items"]
+    assert (listed["id"], listed["title"]) == (session, "What did I spend on groceries?")
+    messages = owner.get(f"/chat/sessions/{session}").json()["items"]
+    assert [of["role"] for of in messages] == ["user", "assistant"] * 4
+    assert messages[-1]["content"] == f"Some.\n\n{DISCLAIMER}"
+    assert books_without_ids(owner) == before
+
+    # Another user asks for everything, and in the words of the first.
+    other = sign_in(start(REGISTRATION_OPEN="true", **model.settings), "other@example.com")
+    model.chats.clear()
+    model.turns = [EVERYTHING, "You have no records."]
+    answered(ask(other, "What did I spend on groceries?"))
+    theirs = tool_results(model.chats[-1])
+    assert theirs["get_balance_sheet"]["assets"] == theirs["get_balance_sheet"]["liabilities"] == []
+    assert Decimal(theirs["get_balance_sheet"]["total_assets"]) == 0
+    assert "total_expenses" not in theirs["get_income_statement"]
+    assert [theirs["get_cash_flow"][part] for part in ("operating", "investing", "financing")] == [[], [], []]
+    assert theirs["get_holdings"]["holdings"] == theirs["get_statements_overview"]["items"] == []
+    assert theirs["get_statements_overview"]["files"] == theirs["get_open_points"]["open_points"] == 0
+    assert (theirs["search_transactions"]["matches"], theirs["search_transactions"]["rows"]) == (0, [])
+    everything_sent = json.dumps(model.chats)
+    for of_the_first in [*LISTED.values(), *CSV_FILES]:
+        assert of_the_first not in everything_sent, of_the_first
+    # A conversation of the first is not there for it, to go on with or to read.
+    refused = other.post("/chat", json={"message": "What did they say?", "session_id": session})
+    nobodys = other.post("/chat", json={"message": "What did they say?", "session_id": str(uuid.uuid4())})
+    assert (refused.status_code, refused.json()["detail"]) == (404, nobodys.json()["detail"])
+    assert len(model.chats) == 2
+    assert session not in [of["id"] for of in other.get("/chat/sessions").json()["items"]]
+
+    assert owner.delete(f"/chat/sessions/{session}").status_code == 204
+    assert owner.get(f"/chat/sessions/{session}").status_code == 404
+    assert owner.get("/chat/sessions").json() == {"items": []}
+
+
+@pytest.mark.uc("UC-50")
+def test_the_model_is_told_of_an_argument_that_does_not_fit_and_asks_again(start, sign_in, model):
+    owner = sign_in(start(**model.settings))
+    model.turns = [
+        [("search_transactions", {"start_date": "2026-02-30"})],
+        [("search_transactions", {"start_date": "2026-02-28"})],
+        "没有记录。",
+    ]
+
+    events = ask(owner, "二月底以后有哪些支出？")
+
+    answered(events)
+    assert said(events) == "没有记录。\n\n以上分析仅供参考。"  # the reply to a question in Chinese
+    refused = model.chats[1]["messages"][-1]
+    assert refused["role"] == "tool" and "start_date" in refused["content"]
+    assert tool_results({"messages": model.chats[2]["messages"][-2:]})["search_transactions"]["matches"] == 0

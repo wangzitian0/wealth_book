@@ -1,7 +1,7 @@
 """How the reports are laid out. They add up the entries of the books and guess nothing."""
 
 from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
-from wealth_book.reporting.books import Books, load
+from wealth_book.reporting.books import Books, books_for, load, period_of
 from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
@@ -17,6 +17,7 @@ __all__ = [
     "as_zip",
     "balance_sheet",
     "behind",
+    "books_for",
     "cash_flow",
     "current_reports",
     "first_day",
@@ -27,6 +28,7 @@ __all__ = [
     "overview",
     "package",
     "packages",
+    "period_of",
     "quality",
     "unbalanced",
 ]

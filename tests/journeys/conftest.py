@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -216,12 +217,22 @@ def work(database, tmp_path):
             stop(process)
 
 
+@dataclass(frozen=True)
+class Breaks:
+    """A reply of the stand-in model that breaks off after these words."""
+
+    after: str
+
+
 class Model:
     """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
 
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
     string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead, and the
     question what payers are by `judges(payers)`, with each payer that the question lists.
+
+    A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a list of
+    `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those requests.
     """
 
     def __init__(self) -> None:
@@ -233,6 +244,8 @@ class Model:
         self.sees = lambda pictures: "I cannot tell."
         self.questions: list[str] = []  # the questions what payers are
         self.judges = lambda payers: "I cannot tell."
+        self.chats: list[dict] = []
+        self.turns: list[str | list | Breaks] = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -241,6 +254,10 @@ class Model:
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                if body.get("tools"):
+                    model.chats.append(body)
+                    self._chat(model.turns.pop(0) if model.turns else "I cannot tell.")
+                    return
                 content = body["messages"][-1]["content"]
                 prompt = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
                 if prompt.startswith("These are the payers"):  # asked by the books, not by the reading of a file
@@ -266,15 +283,38 @@ class Model:
 
             def _answer(self, reply: object) -> None:
                 reply = reply if isinstance(reply, str) else json.dumps(reply)
+                self._stream(({"role": "assistant", "content": reply}, None), ({}, "stop"))
+
+            def _chat(self, turn: str | list | Breaks) -> None:
+                if isinstance(turn, Breaks):
+                    self._stream(({"role": "assistant", "content": turn.after}, None), broken=True)
+                elif isinstance(turn, str):
+                    self._answer(turn)
+                else:
+                    calls = [
+                        {
+                            "index": index,
+                            "id": f"call-{len(model.chats)}-{index}",
+                            "type": "function",
+                            "function": {"name": name, "arguments": json.dumps(arguments)},
+                        }
+                        for index, (name, arguments) in enumerate(turn)
+                    ]
+                    self._stream(({"role": "assistant", "tool_calls": calls}, None), ({}, "tool_calls"))
+
+            def _stream(self, *deltas: tuple[dict, str | None], broken: bool = False) -> None:
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("connection", "close")
                 self.end_headers()
-                for delta, finish in (({"role": "assistant", "content": reply}, None), ({}, "stop")):
+                for delta, finish in deltas:
                     choice = {"index": 0, "delta": delta, "finish_reason": finish}
                     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m"}
                     self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
-                self.wfile.write(b"data: [DONE]\n\n")
+                if broken:
+                    self.wfile.write(b'data: {"error": {"message": "the stand-in broke off"}}\n\n')
+                else:
+                    self.wfile.write(b"data: [DONE]\n\n")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
@@ -283,6 +323,7 @@ class Model:
             "LLM_BASE_URL": f"http://127.0.0.1:{self.server.server_address[1]}/v1",
             "LLM_API_KEY": "stand-in-key",
             "LLM_SMALL_MODEL": "glm-5.3-flash",
+            "LLM_LARGE_MODEL": "glm-5.3",
             "LLM_MULTIMODAL_MODEL": "glm-5.3v-flash",
         }
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

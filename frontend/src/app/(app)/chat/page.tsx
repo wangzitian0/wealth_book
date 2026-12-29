@@ -1,0 +1,77 @@
+"use client";
+
+import { useState } from "react";
+
+import { Composer } from "@/components/chat/Composer";
+import { Messages } from "@/components/chat/Messages";
+import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
+import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/lib/api/queries";
+
+export default function ChatPage() {
+  // Not chosen yet: the newest conversation is open. `null`: a new one.
+  const [chosen, setChosen] = useState<string | null>();
+  const [draft, setDraft] = useState("");
+  const conversations = useConversations();
+  const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
+  const kept = useConversation(open);
+  const asking = useAsk(setChosen);
+  const remove = useDeleteConversation(() => setChosen(null));
+  const error = conversations.error ?? kept.error ?? asking.error ?? remove.error;
+
+  const messages = [...((open && kept.data) || [])];
+  if (asking.isPending) {
+    messages.push(
+      { role: "user", content: asking.variables.message, created_at: "" },
+      { role: "assistant", content: asking.reply, created_at: "" },
+    );
+  }
+
+  /** Another conversation: what went wrong in the last one is not said there. */
+  function show(session: string | null) {
+    asking.reset();
+    setChosen(session);
+  }
+
+  function send() {
+    asking.mutate({ message: draft.trim(), session: open });
+    setDraft("");
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Chat" description="Ask about your money. The assistant reads your books and changes nothing." />
+      {conversations.data && conversations.data.length > 0 && (
+        <div className="flex gap-2">
+          <select
+            aria-label="Conversation"
+            className="input min-w-0 flex-1 text-sm"
+            value={open ?? ""}
+            disabled={asking.isPending}
+            onChange={(event) => show(event.target.value || null)}
+          >
+            <option value="">New conversation</option>
+            {conversations.data.map((of) => (
+              <option key={of.id} value={of.id}>
+                {of.title}
+              </option>
+            ))}
+          </select>
+          {open && (
+            <button
+              type="button"
+              className="btn-secondary text-sm"
+              disabled={asking.isPending || remove.isPending}
+              onClick={() => remove.mutate(open)}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      )}
+      {!conversations.data && !conversations.error && <Loading label="Loading the conversations" />}
+      {messages.length > 0 && <Messages messages={messages} />}
+      {error && <ErrorAlert message={error.message} />}
+      <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
+    </div>
+  );
+}

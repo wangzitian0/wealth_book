@@ -1,0 +1,84 @@
+"""What was asked and answered. A question is kept with its answer, once the answer is complete: a question that got
+none leaves no trace, so asking it again does not say it twice."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import DateTime, Text, func, select
+from sqlalchemy import delete as remove
+from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.orm import Mapped, mapped_column
+
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, session
+from wealth_book.platform.errors import NotFound
+
+_TITLE_LENGTH = 60
+
+
+class ChatMessage(IdMixin, OwnedMixin, Base):
+    __tablename__ = "chat_messages"
+
+    session_id: Mapped[UUID] = mapped_column(index=True)  # of one conversation
+    role: Mapped[str]  # "user" or "assistant"
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+@dataclass(frozen=True)
+class Turn:
+    role: str
+    content: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class Conversation:
+    id: UUID
+    title: str  # how its first question begins
+    last_message_at: datetime
+
+
+async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> list[Turn]:
+    """The messages of one conversation of the user, the oldest first; with `last`, only the newest so many."""
+    query = (
+        select(ChatMessage)
+        .where(ChatMessage.user_id == user_id, ChatMessage.session_id == session_id)
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id)
+        .limit(last)
+    )
+    async with session() as db:
+        found = [Turn(of.role, of.content, of.created_at) for of in await db.scalars(query)]
+    if not found:
+        raise NotFound("Conversation not found")
+    return found[::-1]
+
+
+async def keep(user_id: UUID, session_id: UUID, question: str, asked_at: datetime, answer: str) -> None:
+    said = {"user_id": user_id, "session_id": session_id}
+    async with session() as db:
+        db.add(ChatMessage(**said, role="user", content=question, created_at=asked_at))
+        db.add(ChatMessage(**said, role="assistant", content=answer, created_at=now()))
+
+
+async def conversations(user_id: UUID, *, limit: int, offset: int) -> list[Conversation]:
+    """The conversations of the user, the one with the newest message first."""
+    first = func.array_agg(aggregate_order_by(ChatMessage.content, ChatMessage.created_at))[1]
+    last_at = func.max(ChatMessage.created_at)
+    query = (
+        select(ChatMessage.session_id, first, last_at)
+        .where(ChatMessage.user_id == user_id)
+        .group_by(ChatMessage.session_id)
+        .order_by(last_at.desc(), ChatMessage.session_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    async with session() as db:
+        return [Conversation(key, text[:_TITLE_LENGTH], at) for key, text, at in await db.execute(query)]
+
+
+async def delete(user_id: UUID, session_id: UUID) -> None:
+    query = remove(ChatMessage).where(ChatMessage.user_id == user_id, ChatMessage.session_id == session_id)
+    async with session() as db:
+        if not (await db.execute(query)).rowcount:
+            raise NotFound("Conversation not found")

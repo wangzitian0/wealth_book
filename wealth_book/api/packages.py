@@ -19,8 +19,6 @@ from wealth_book.api.reports import (
     IncomeStatement,
     Quality,
     ReportLine,
-    books_for,
-    period_of,
 )
 from wealth_book.platform.errors import Invalid
 
@@ -101,10 +99,10 @@ class Period(BaseModel):
 
 @router.post("", status_code=201, response_model=Package)
 async def freeze(body: Period, user_id: CurrentUser):
-    start, end = period_of(body.start_date, body.end_date)
+    start, end = reporting.period_of(body.start_date, body.end_date)
     if start > end:
         raise Invalid("start_date is after end_date")
-    books = await books_for(user_id, end, start)
+    books = await reporting.books_for(user_id, end, start)
     reports = await reporting.current_reports(user_id, books, start, end)
     document = Document.model_validate(reports).model_dump(mode="json")
     return await reporting.keep(user_id, start, end, books.base, document)

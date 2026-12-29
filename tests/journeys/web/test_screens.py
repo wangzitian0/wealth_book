@@ -28,11 +28,11 @@ PHONE = {"width": 390, "height": 844}
 
 
 @pytest.fixture
-def web(start, rates, tmp_path):
+def web(start, rates, model, tmp_path):
     """The web server in front of an app of its own. It gives the address of the pages."""
     server = ROOT / "frontend" / ".next" / "standalone" / "server.js"
     assert server.exists(), "the pages are not built: `make web-check`"
-    api = start(**rates.settings)
+    api = start(**rates.settings, **model.settings)  # the app asks a model only for the chat
     port = _own_port()
     log = tmp_path / "web.log"
     env = {**os.environ, "API_URL": str(api.base_url), "HOSTNAME": "127.0.0.1", "PORT": str(port)}

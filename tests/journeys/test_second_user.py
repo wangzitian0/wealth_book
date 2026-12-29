@@ -3,37 +3,43 @@
 import uuid
 
 import pytest
+from chat_client import answered, ask
 from household_books import booked, report
 from test_csv import upload
 from test_reports import HOME, LAYOUT, SAID
 
 
 @pytest.mark.uc("UC-01")
-def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
-    owner = sign_in(start(REGISTRATION_OPEN="true"))
+def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
+    model.turns = ["Hello."]
+    owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings))
     file_id = owner.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).json()["id"]
     assert owner.patch("/settings", json={"base_currency": "USD"}).status_code == 200
     package_id = owner.post("/reports/packages", json={}).json()["id"]
+    session_id = answered(ask(owner, "Hello?"))
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
     assert other.get("/settings").json()["base_currency"] == "SGD"
     assert other.get("/reports/packages").json() == {"items": []}
+    assert other.get("/chat/sessions").json() == {"items": []}
 
     # Every route that takes an id. A new one fails here until it is checked too.
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}", "/accounts/{account_id}/opening-balance"}
-    assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed
-    # What changes a file answers a stranger as it answers for a file that nobody has.
+    of_chat = {"/chat/sessions/{session_id}"}
+    assert by_id == {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
+    # What changes a thing answers a stranger as it answers for one that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
         ("POST", "/files/{file_id}/reading", None),
         ("POST", "/files/{file_id}/password", {"password": "not theirs"}),
+        ("DELETE", "/chat/sessions/{session_id}", None),
     ):
-        theirs = other.request(method, path.format(file_id=file_id), json=body)
-        nobodys = other.request(method, path.format(file_id=uuid.uuid4()), json=body)
+        theirs = other.request(method, path.format(file_id=file_id, session_id=session_id), json=body)
+        nobodys = other.request(method, path.format(file_id=uuid.uuid4(), session_id=uuid.uuid4()), json=body)
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     mine = {"type": "asset", "currency": "USD"}
@@ -58,10 +64,10 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in):
     assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
     assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]
     for path in by_id - only_changes - typed:
-        owned = path.format(file_id=file_id, package_id=package_id)
+        owned = path.format(file_id=file_id, package_id=package_id, session_id=session_id)
         assert owner.get(owned).status_code == 200
         theirs = other.get(owned)
-        nobodys = other.get(path.format(file_id=uuid.uuid4(), package_id=uuid.uuid4()))
+        nobodys = other.get(path.format(file_id=uuid.uuid4(), package_id=uuid.uuid4(), session_id=uuid.uuid4()))
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
 

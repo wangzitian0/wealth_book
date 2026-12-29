@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Target } from "@/components/reports/lines";
 
 import {
+  ask,
   changeAccount,
   get,
   patch,
@@ -13,6 +14,7 @@ import {
   put,
   readFileAgain,
   removeAccount,
+  removeConversation,
   removeFile,
   type Said,
   unlockFile,
@@ -38,6 +40,8 @@ export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
 export type NewAccount = components["schemas"]["NewAccount"];
 export type AccountChanges = components["schemas"]["AccountChanges"];
+export type Message = components["schemas"]["MessageOut"];
+export type Conversation = components["schemas"]["ConversationOut"];
 
 // --- who is signed in
 
@@ -371,5 +375,51 @@ export function useBehind(target?: Target) {
     queryKey: ["reports", "behind", target?.path, target?.query],
     queryFn: () => get(target!.path, target!.query),
     enabled: target !== undefined,
+  });
+}
+
+// --- the chat
+
+export function useConversations() {
+  return useQuery({ queryKey: ["chat"], queryFn: async () => (await get("/chat/sessions")).items });
+}
+
+const conversation = (id: string) => ({
+  queryKey: ["chat", id],
+  queryFn: async () => (await get(`/chat/sessions/${id}` as "/chat/sessions/{session_id}")).items,
+});
+
+export function useConversation(id: string | null) {
+  return useQuery({ ...conversation(id ?? ""), enabled: id !== null });
+}
+
+/** A question on its way. `reply` is what has come of the answer; `onAnswered` gets the conversation that kept it. */
+export function useAsk(onAnswered: (session: string) => void) {
+  const client = useQueryClient();
+  const [reply, setReply] = useState("");
+  const asking = useMutation({
+    mutationFn: ({ message, session }: { message: string; session: string | null }) => {
+      setReply("");
+      return ask(message, session, (text) => setReply((all) => all + text));
+    },
+    onSuccess: async (session) => {
+      // Both are there before the conversation is shown, so that the answer does not blink away in between.
+      await client.fetchQuery(conversation(session));
+      await client.invalidateQueries({ queryKey: ["chat"], exact: true });
+      onAnswered(session);
+    },
+  });
+  return { ...asking, reply };
+}
+
+export function useDeleteConversation(onDeleted: () => void) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeConversation,
+    onSuccess: async (_, id) => {
+      await client.invalidateQueries({ queryKey: ["chat"], exact: true });
+      onDeleted();
+      client.removeQueries({ queryKey: ["chat", id] });
+    },
   });
 }

@@ -1,0 +1,29 @@
+# assistant
+
+The chat: a person asks about their own money in plain words, and a model answers from what its tools read of the books
+of that person. It is a way to query all of the data, also what no page can show at once.
+
+`POST /chat` takes a question and gives the reply as it is written. The model has the instructions of `chat.py`, the
+last 20 messages of the conversation, the question and these tools:
+
+| Tool | What it reads |
+|---|---|
+| `get_balance_sheet` | what is owned and owed at the end of a day, a line for each account |
+| `get_income_statement` | income and spending of a period, by category and by month |
+| `get_cash_flow` | where the money of the bank accounts came from and went to |
+| `get_holdings` | the securities held at the end of a day |
+| `get_statements_overview` | the uploaded files: read or not and why, and for each account of a file its balances and whether its rows reach them |
+| `get_open_points` | what is still to confirm |
+| `search_transactions` | the rows, by words, direction, category, days and amounts; how many match and their totals, and a part of them |
+
+The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the
+code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
+addresses and account numbers masked.
+
+A reply is in Chinese when the question has Chinese characters, else in English, and ends with "The above analysis is
+for reference only." or "以上分析仅供参考。".
+
+A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.
+`/chat/sessions` lists the conversations, reads one and deletes one.
+
+Import from `wealth_book.assistant`: `ask`, `conversations`, `turns`, `delete`, `Conversation`, `Turn`.

@@ -9,12 +9,14 @@ its rows, printed balances and holdings can be fetched. The rows are then booked
 pressing anything, and the balance sheet, the income statement, the cash flow statement and the holdings add them up
 in the base currency, with exchange rates that are fetched. A person can type journal entries of their own and void
 them. The web pages show that: sign in, upload, the reports.
+A chat answers questions in plain words about the books, the files and their rows, also what no page shows at once.
 Receipts are not read yet, and no price of a security is asked of a market.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
 [`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),
 [`pricing`](wealth_book/pricing/readme.md), [`portfolio`](wealth_book/portfolio/readme.md),
-[`reporting`](wealth_book/reporting/readme.md) and
+[`reporting`](wealth_book/reporting/readme.md),
+[`assistant`](wealth_book/assistant/readme.md) and
 [`api`](wealth_book/api/readme.md). The web pages are in [`frontend`](frontend/readme.md).
 
 ## Run it

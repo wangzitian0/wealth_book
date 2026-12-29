@@ -269,6 +269,16 @@ def test_the_chat_sends_instructions_and_history_and_runs_a_tool(provider) -> No
     assert second["messages"][-1]["content"] == "Savings of the household: 12.50"
 
 
+def test_the_chat_runs_a_tool_that_is_called_after_some_words(provider) -> None:
+    provider.replies = [says("Let me ", "look.", call=("balance", {})), says("It is 12.50")]
+
+    def balance() -> str:
+        return "12.50"
+
+    assert chat_pieces(tools=[llm.Tool(balance)]) == ["Let me ", "look.", "\n\nIt is 12.50"]
+    assert provider.requests[1]["messages"][-1]["content"] == "12.50"
+
+
 def test_the_chat_can_be_read_on_by_another_task(provider) -> None:
     """A web server reads the first piece in the task of the request and the rest in another."""
     provider.replies = [says(*"abcde", pause=0.01)]
