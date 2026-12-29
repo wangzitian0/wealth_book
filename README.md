@@ -5,11 +5,12 @@ The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS
 
 **Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads it
 with the help of a model - a CSV export, or a bank or card statement in a PDF or a picture - and its rows and
-printed balances can be fetched. Broker holdings, locked PDFs and receipts are not read yet, and there are no
-reports yet.
+printed balances can be fetched. The rows of bank and card statements are then booked as balanced entries without
+anyone pressing anything. Broker holdings, locked PDFs and receipts are not read yet, and there are no reports yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
-[`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md) and
-[`api`](wealth_book/api/readme.md).
+[`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
+[`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),
+[`pricing`](wealth_book/pricing/readme.md) and [`api`](wealth_book/api/readme.md).
 
 ## Run it
 

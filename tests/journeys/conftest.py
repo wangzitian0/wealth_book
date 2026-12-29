@@ -165,7 +165,8 @@ class Model:
     """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
 
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
-    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead.
+    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead, and the
+    question what payers are by `judges(payers)`, with each payer that the question lists.
     """
 
     def __init__(self) -> None:
@@ -175,6 +176,8 @@ class Model:
         self.released = threading.Event()
         self.pictures: list[list[bytes]] = []  # the pictures of each request that had some
         self.sees = lambda pictures: "I cannot tell."
+        self.questions: list[str] = []  # the questions what payers are
+        self.judges = lambda payers: "I cannot tell."
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -185,6 +188,11 @@ class Model:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 content = body["messages"][-1]["content"]
                 prompt = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
+                if prompt.startswith("These are the payers"):  # asked by the books, not by the reading of a file
+                    model.questions.append(prompt)
+                    listed = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
+                    self._answer(model.judges(listed))
+                    return
                 model.prompts.append(prompt)
                 if model.holds:
                     model.holds -= 1
@@ -197,10 +205,12 @@ class Model:
                 ]
                 if pictures:
                     model.pictures.append(pictures)
-                    reply = model.sees(pictures)
-                    reply = reply if isinstance(reply, str) else json.dumps(reply)
+                    self._answer(model.sees(pictures))
                 else:
-                    reply = next((reply for text, reply in model.replies if text in prompt), "I cannot tell.")
+                    self._answer(next((reply for text, reply in model.replies if text in prompt), "I cannot tell."))
+
+            def _answer(self, reply: object) -> None:
+                reply = reply if isinstance(reply, str) else json.dumps(reply)
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("connection", "close")

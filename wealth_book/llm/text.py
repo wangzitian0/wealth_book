@@ -13,10 +13,10 @@ def _mask_email(word: str) -> str:
     return "<EMAIL>" if 0 < at < dot - 1 else word
 
 
-def clean_user_text(value: object) -> str:
-    """Text of a person or of a file, as data: one line, no control character, no e-mail address, 80 characters."""
+def clean_user_text(value: object, limit: int = USER_TEXT_LIMIT) -> str:
+    """Text of a person or of a file, as data: one line, no control character, no e-mail address, `limit` characters."""
     printable = "".join(" " if unicodedata.category(char).startswith("C") else char for char in str(value))
-    return " ".join(map(_mask_email, printable.split()))[:USER_TEXT_LIMIT]
+    return " ".join(map(_mask_email, printable.split()))[:limit]
 
 
 def json_objects(reply: str) -> list[dict]:

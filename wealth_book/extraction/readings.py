@@ -207,7 +207,7 @@ def _latest_readings(user_id: UUID):
     )
 
 
-async def rows(user_id: UUID, *, limit: int, offset: int) -> list[RowState]:
+async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowState]:
     """The source rows of a user: file by file in the order of upload, and line by line."""
     query = (
         select(SourceRow, Reading.file_id)

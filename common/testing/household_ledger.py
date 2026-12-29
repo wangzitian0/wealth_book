@@ -39,6 +39,8 @@ EXPENSE_CATEGORIES = frozenset(
 MOVE_CATEGORIES = frozenset({"TRANSFER", "CARD_REPAYMENT"})
 
 IN_TRANSIT = "money in transit"
+# The spending that is known only as the payment of a card whose statement was never uploaded.
+CARD_BILLS = "expense CARD_BILL"
 # How the household gets a statement of an account: the monthly PDF, or a CSV export.
 PDF, CSV = "pdf", "csv"
 # What the user does after every statement is in.
@@ -422,17 +424,25 @@ INCOME_STATEMENT = "income statement"
 CASH_FLOW = "cash flow"
 
 
+def is_card_bill(ledger: Ledger, row: Row) -> bool:
+    """A payment to a card whose statement was never uploaded. The card's debt is in no books, so it is spending."""
+    return row.category == "CARD_REPAYMENT" and row.event in ledger.external and row.amount < 0
+
+
 def in_transit(ledger: Ledger, on: date, *, between_uploaded: bool = False) -> Decimal:
     """Money that has left one place and not reached another the books know, in the base currency.
 
     ``between_uploaded`` keeps only the money whose other side is a statement of the household. It
-    leaves out money sent to an account whose statement was never uploaded.
+    leaves out money sent to an account whose statement was never uploaded. The bill of such a card is never in it.
     """
     return -sum(
         (
             ledger.base_amount(r)
             for r in ledger.rows
-            if r.category in MOVE_CATEGORIES and r.day <= on and not (between_uploaded and r.event in ledger.external)
+            if r.category in MOVE_CATEGORIES
+            and r.day <= on
+            and not is_card_bill(ledger, r)
+            and not (between_uploaded and r.event in ledger.external)
         ),
         Decimal("0"),
     )
@@ -470,7 +480,10 @@ def truth_lines(ledger: Ledger) -> Figures:
             figures[report, account.name] = account_figure(ledger, account, day)
         figures[report, IN_TRANSIT] = in_transit(ledger, day)
     for row in ledger.rows:
-        if row.category in INCOME_CATEGORIES:
+        if is_card_bill(ledger, row):
+            key = (INCOME_STATEMENT, CARD_BILLS)
+            figures[key] = figures.get(key, Decimal("0")) - ledger.base_amount(row)
+        elif row.category in INCOME_CATEGORIES:
             key = (INCOME_STATEMENT, f"income {row.category}")
             figures[key] = figures.get(key, Decimal("0")) + ledger.base_amount(row)
         elif row.category in EXPENSE_CATEGORIES:

@@ -8,8 +8,10 @@ from wealth_book.extraction.files import (
     add_file,
     discard,
     get_file,
+    is_reading,
     list_files,
     original,
+    owner_of,
 )
 from wealth_book.extraction.readings import BalanceState, Check, FileHeader, RowState, headers, read, rows
 
@@ -26,8 +28,10 @@ __all__ = [
     "discard",
     "get_file",
     "headers",
+    "is_reading",
     "list_files",
     "original",
+    "owner_of",
     "read",
     "rows",
 ]
