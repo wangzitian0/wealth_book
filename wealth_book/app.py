@@ -8,6 +8,7 @@ loads everything the server loads.
 import asyncio
 import logging
 import sys
+from datetime import date
 from uuid import UUID
 
 from fastapi import FastAPI
@@ -15,9 +16,9 @@ from infra2_sdk.service import init_service, serve
 from infra2_sdk.telemetry import Telemetry
 from sqlalchemy.exc import SQLAlchemyError
 
-from wealth_book import book, extraction, llm
+from wealth_book import book, extraction, llm, portfolio
 from wealth_book.api import errors, files, routers
-from wealth_book.platform import database, jobs
+from wealth_book.platform import database, jobs, users
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
 
@@ -89,10 +90,23 @@ async def _take_up_what_was_left() -> None:
             await jobs.enqueue(kind, {"file_id": str(file_id)})
 
 
+async def _price_each_day() -> None:
+    """Ask the market, when the worker starts and then once a day, for the price of what each user holds."""
+    while True:
+        try:
+            async with database.session() as db:
+                everyone = await users.every_id(db)
+            for user_id in everyone:
+                await portfolio.fetch_prices(user_id, date.today())
+        except (SQLAlchemyError, OSError) as error:  # as above: the database restarts when the app is deployed
+            logger.warning("no prices today: %s", type(error).__name__)
+        await asyncio.sleep(24 * 60 * 60)
+
+
 def run_worker() -> None:
     config()
     _worker_telemetry()
-    jobs.run({files.READ_JOB: _read_file, BOOK_JOB: _book_file}, at_start=_take_up_what_was_left)
+    jobs.run({files.READ_JOB: _read_file, BOOK_JOB: _book_file}, _take_up_what_was_left, beside=_price_each_day)
 
 
 if __name__ == "__main__":

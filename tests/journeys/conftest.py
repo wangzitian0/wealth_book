@@ -342,15 +342,16 @@ def model():
 
 
 class Rates:
-    """A stand-in for the rate provider: Yahoo Finance's daily chart of a currency pair.
+    """A stand-in for the rate provider: Yahoo Finance's daily chart of a currency pair, or of a security.
 
     `closes[pair]` is what one unit closed at: a string holds for every day, a dict says which days traded.
-    A pair that it does not know is not found.
+    A pair that it does not know is not found. `currencies[ticker]` is what a security is quoted in.
     """
 
     def __init__(self) -> None:
         self.closes: dict[str, str | dict[str, str]] = {}
         self.asked: list[str] = []
+        self.currencies: dict[str, str] = {}
         self.page: bytes | None = None  # set: every question is answered 200 with this web page
         rates = self
 
@@ -382,7 +383,8 @@ class Rates:
                     days = [day for day in days if day.isoformat() in closes]
                 stamps = [int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()) for day in days]
                 prices = [float(closes[day.isoformat()] if isinstance(closes, dict) else closes) for day in days]
-                chart = {"result": [{"timestamp": stamps, "indicators": {"quote": [{"close": prices}]}}]}
+                meta = {"currency": rates.currencies.get(pair)}
+                chart = {"result": [{"meta": meta, "timestamp": stamps, "indicators": {"quote": [{"close": prices}]}}]}
                 body = json.dumps({"chart": chart}).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")

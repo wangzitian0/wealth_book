@@ -17,6 +17,7 @@ from uuid import UUID
 
 from wealth_book import book, extraction, pricing
 from wealth_book.money import to_money
+from wealth_book.platform import users
 from wealth_book.platform.database import session
 from wealth_book.portfolio.trades import Booked, Side, Trade, lots_of, stated_trades
 
@@ -93,7 +94,7 @@ def lists_of(headers: Sequence[extraction.FileHeader], holders: Mapping[UUID, bo
 async def load(user_id: UUID) -> Holdings:
     lists = lists_of(await extraction.headers(user_id), await book.holders(user_id))
     async with session() as db:
-        return Holdings(lists, await pricing.stated_prices(db, user_id), await stated_trades(db, user_id))
+        return Holdings(lists, await pricing.stored_prices(db, user_id), await stated_trades(db, user_id))
 
 
 def _latest(lists: Iterable[Listed], day: date) -> list[list[Listed]]:
@@ -109,6 +110,15 @@ def _latest(lists: Iterable[Listed], day: date) -> list[list[Listed]]:
         else:
             of_holder[listed.holder.id] = [listed]
     return list(of_holder.values())
+
+
+async def fetch_prices(user_id: UUID, today: date) -> tuple[list[pricing.Price], list[str]]:
+    """Ask the market for the price of what is held today, in units. With the prices, the symbols that it has none of."""
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    held = await load(user_id)
+    symbols = {(of.symbol or of.name).upper() for of in positions(held, today, base) if of.units}
+    return await pricing.fetch_prices(user_id, sorted(symbols), today)
 
 
 def latest(held: Holdings, day: date) -> list[Listed]:

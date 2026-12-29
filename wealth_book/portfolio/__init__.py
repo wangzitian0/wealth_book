@@ -1,7 +1,17 @@
 """What is held, in units, what was paid for it, and the dividends that it pays."""
 
 from wealth_book.portfolio.dividends import Dividend, delete_withheld, dividends, put_withheld, with_withheld_tax
-from wealth_book.portfolio.holdings import Holdings, Listed, Position, latest, lists_of, load, positions, sold_since
+from wealth_book.portfolio.holdings import (
+    Holdings,
+    Listed,
+    Position,
+    fetch_prices,
+    latest,
+    lists_of,
+    load,
+    positions,
+    sold_since,
+)
 from wealth_book.portfolio.trades import (
     Booked,
     Lot,
@@ -35,6 +45,7 @@ __all__ = [
     "delete_trade",
     "delete_withheld",
     "dividends",
+    "fetch_prices",
     "latest",
     "listed_sales",
     "lists_of",

@@ -578,7 +578,7 @@ async def _fetch_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] |
         base = (await users.settings_of(db, user_id)).base_currency
     days: defaultdict[str, set[date]] = defaultdict(set)
     async with session() as db:
-        for price in await pricing.stated_prices(db, user_id):
+        for price in await pricing.stored_prices(db, user_id):
             days[price.currency].add(price.day)
         for of in await typed.hands(db, user_id):
             for line in of.lines:

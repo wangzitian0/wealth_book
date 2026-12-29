@@ -1,5 +1,6 @@
 """`/dividends`: the dividends of the books, and what a person says was withheld from them. `/trades`: what a person
-types of a purchase or a sale, with the lots that are open and what each sale gained."""
+types of a purchase or a sale, with the lots that are open and what each sale gained. `/prices/fetch`: the price of
+what is held, asked of the market."""
 
 from dataclasses import asdict
 from datetime import date
@@ -139,3 +140,21 @@ async def add_trade(body: TradeIn, user_id: CurrentUser):
 @router.delete("/trades/{trade_id}", status_code=204)
 async def delete_trade(trade_id: UUID, user_id: CurrentUser) -> None:
     await portfolio.delete_trade(user_id, trade_id)
+
+
+class FetchedPrice(BaseModel):
+    symbol: str
+    day: date  # of the close
+    currency: str
+    price: Decimal
+
+
+class FetchedPrices(BaseModel):
+    items: list[FetchedPrice]
+    not_found: list[str]  # held, and the market has no price of them: they keep what the list says
+
+
+@router.post("/prices/fetch", response_model=FetchedPrices)
+async def fetch_prices(user_id: CurrentUser):
+    found, missing = await portfolio.fetch_prices(user_id, date.today())
+    return {"items": [asdict(of) for of in found], "not_found": missing}

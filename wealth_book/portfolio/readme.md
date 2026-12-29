@@ -37,8 +37,8 @@ It stores what a person says was withheld from a dividend, and the trades that a
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
-Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `Holdings`, `Listed`,
-`Position`, `Booked`,
+Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `fetch_prices`,
+`Holdings`, `Listed`, `Position`, `Booked`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
 `load_trades`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

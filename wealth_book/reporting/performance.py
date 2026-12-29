@@ -69,15 +69,17 @@ def _unmatched(books: Books, day: date) -> str | None:
 
 def _price(books: Books, symbol: str, day: date) -> tuple[Decimal, str] | None:
     """What one unit was worth on a day, as far as the day itself says: the price that a person states for it, else
-    that of a list of that day, else that of a trade of that day."""
-    for of in books.holdings.prices:
-        if (of.symbol, of.day) == (symbol, day):
-            return of.price, of.currency
+    that of a list of that day, else the close that was fetched, else that of a trade of that day."""
+    of_day = next((of for of in books.holdings.prices if (of.symbol, of.day) == (symbol, day)), None)
+    if of_day and of_day.stated:
+        return of_day.price, of_day.currency
     for listed in books.holdings.lists:
         for of in listed.holdings if listed.on == day else ():
             price = of.price or (of.value / of.units if of.value and of.units else None)
             if price and (of.symbol or of.name).upper() == symbol:
                 return price, of.currency or books.base
+    if of_day:
+        return of_day.price, of_day.currency
     traded = [of for of in books.holdings.trades if (of.symbol, of.day) == (symbol, day)]
     return (traded[-1].price, traded[-1].currency) if traded else None
 

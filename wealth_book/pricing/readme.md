@@ -14,11 +14,14 @@ prices of securities, and what a person types that other things are worth.
 
 ## Prices
 
-- A statement says what a unit was worth on its day. A person can state a newer one (`PUT /prices`): the latest
-  stated price up to the day of a report wins when its day is not before the day of the list, and then the value is
-  the units times it.
-- Without a stated price the value is the printed one, else units times the printed price, else none.
-- No price is asked of a market.
+- A statement says what a unit was worth on its day. A person can state a newer one (`PUT /prices`), and the app
+  asks the market for one (Yahoo Finance's daily chart, at `FX_URL`): of what is held in units, when the worker starts
+  and then once a day, and when it is told to (`POST /prices/fetch`). It keeps the last close of the week.
+- The latest price up to the day of a report wins over the list when its day is after the day of the list; a price
+  that a person states wins on the day of the list too. Then the value is the units times it.
+- Without such a price the value is the printed one, else units times the printed price, else none.
+- The market is asked for a symbol that reads like a ticker, and a Hong Kong number as `.HK`: not for a fund that a
+  list names in words. A quote in a unit that is no ISO currency, such as `GBp` for pence, is not taken.
 
 ## Exchange rates
 
@@ -32,5 +35,5 @@ prices of securities, and what a person types that other things are worth.
   itself, and the reports list them and put them in no total.
 
 Tables: `exchange_rates`, `prices`, `valuations`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`,
-`stored_rates`, `rate_of`, `average_rate`, `put_price`, `stated_prices`, `worth`, `printed_value`, `put_valuation`,
+`stored_rates`, `rate_of`, `average_rate`, `put_price`, `fetch_prices`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
 `delete_valuation`, `stated_valuations`, `latest_valuations`, `KINDS`, `Kind`, `Basis`, `Liquidity`, `Valuation`.
