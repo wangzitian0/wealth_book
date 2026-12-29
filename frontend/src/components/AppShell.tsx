@@ -3,6 +3,8 @@ import Link from "next/link";
 export interface NavItem {
   href: string;
   label: string;
+  /** How many things wait there. */
+  count?: number;
 }
 
 interface Props {
@@ -24,18 +26,23 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
           aria-label="Main"
           className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:flex-nowrap md:gap-1 md:border-t-0"
         >
-          {nav.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={current === href ? "page" : undefined}
-              className={`grow basis-1/5 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
-                current === href ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
+          {nav.map(({ href, label, count }) => {
+            // A page under a screen, as that of one file, is of that screen.
+            const here = current === href || current.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={here ? "page" : undefined}
+                className={`grow basis-1/5 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
+                  here ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
+                }`}
+              >
+                {label}
+                {count ? <span className="badge-warning ml-1 px-1.5">{count}</span> : null}
+              </Link>
+            );
+          })}
         </nav>
         <div className="flex min-w-0 items-center gap-2 md:flex-col md:items-stretch">
           <span className="truncate text-xs text-content-muted">{email}</span>

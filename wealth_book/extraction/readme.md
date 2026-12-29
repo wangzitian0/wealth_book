@@ -98,6 +98,9 @@ header says of an account:
   that is owed at both ends;
 - the list of holdings it prints (`listed`), or nothing.
 
+A header also says the days that the file shows of the account (`start`, `end`): those of its printed balances, else
+of its first and last row, else that of its list of holdings.
+
 ## Whether it adds up
 
 For each account and each currency of which both the opening and the closing balance are printed, a file header

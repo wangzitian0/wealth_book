@@ -198,14 +198,15 @@ async def get_statements_overview(context: Context, limit: int = 50, offset: int
 
 
 async def get_open_points(context: Context, limit: int = 50, offset: int = 0) -> str:
-    """What is still to confirm, the most money first: files that could not be read, money that no row explains, and
-    payers of whom no file says what the money was for.
+    """What is still open: files that could not be read, then by the money, most first, money that no row explains
+    and payers of whom no file says what the money was for, then accounts of unknown kind and securities that have no
+    price, which are in no total.
 
     Args:
         limit: how many to list.
         offset: how many to skip.
     """
-    points = await book.to_confirm(context.deps)
+    points = await reporting.open_points(context.deps)
     return _json(
         {
             "open_points": len(points),

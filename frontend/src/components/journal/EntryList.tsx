@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 
 import type { Account, JournalEntry } from "@/lib/api/queries";
@@ -89,6 +90,19 @@ export function EntryList({ entries, accounts, busy, onVoid }: Props) {
               ))}
             </tbody>
           </table>
+          {entry.files.length > 0 && (
+            <p className="text-xs text-content-muted">
+              From{" "}
+              {entry.files.map((file, at) => (
+                <span key={file.id}>
+                  {at > 0 && ", "}
+                  <Link href={`/files/${file.id}`} className="break-all text-accent hover:underline">
+                    {file.name}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          )}
         </li>
       ))}
     </ul>

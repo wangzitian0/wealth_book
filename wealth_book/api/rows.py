@@ -1,4 +1,4 @@
-"""`/source-rows` and `/file-headers`: what the files of the user say."""
+"""`/source-rows` and `/file-headers`: what the files of the user say, all of them or one."""
 
 from datetime import date
 from decimal import Decimal
@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
-from wealth_book import extraction
+from wealth_book import book, extraction
 from wealth_book.api.deps import CurrentUser, Offset
 
 router = APIRouter(tags=["rows"])
@@ -81,6 +81,9 @@ class FileHeaderOut(BaseModel):
     balances: list[BalanceOut]
     checks: list[CheckOut]
     listed: HoldingListOut | None
+    start: date | None  # the first and the last day that the file shows of the account
+    end: date | None
+    book_account: str | None = None  # the name of the account of the books; None while the file is not in them
 
 
 class FileHeaderList(BaseModel):
@@ -92,10 +95,19 @@ async def source_rows(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
+    file_id: UUID | None = None,
 ):
-    return {"items": await extraction.rows(user_id, limit=limit, offset=offset)}
+    return {"items": await extraction.rows(user_id, limit=limit, offset=offset, file_id=file_id)}
 
 
 @router.get("/file-headers", response_model=FileHeaderList)
-async def file_headers(user_id: CurrentUser):
-    return {"items": await extraction.headers(user_id)}
+async def file_headers(user_id: CurrentUser, file_id: UUID | None = None):
+    holders = await book.holders(user_id)
+    return {
+        "items": [
+            FileHeaderOut.model_validate(of).model_copy(
+                update={"book_account": holders[of.account_id].name if of.account_id in holders else None}
+            )
+            for of in await extraction.headers(user_id, file_id=file_id)
+        ]
+    }

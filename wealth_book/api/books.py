@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from wealth_book import book, ledger, pricing
+from wealth_book import book, extraction, ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -43,6 +43,34 @@ class AccountList(BaseModel):
     items: list[AccountOut]
 
 
+class SpanOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    start: date
+    end: date
+
+
+class CoverageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    account_id: UUID
+    name: str
+    currency: str
+    months: list[str]  # "2026-01": those of which a file holds a day
+    missing: list[str]  # those of which none does, between the first and the last one held
+    gaps: list[SpanOut]
+    overlaps: list[SpanOut]
+    latest: date
+    days_old: int
+    stale: bool
+
+
+class CoverageList(BaseModel):
+    as_of_date: date
+    stale_after_days: int
+    items: list[CoverageOut]
+
+
 class LineOut(BaseModel):
     account_id: UUID
     direction: ledger.Direction
@@ -51,6 +79,11 @@ class LineOut(BaseModel):
     rate: Decimal | None
     base_amount: Decimal | None
     category: str | None
+
+
+class FileRef(BaseModel):
+    id: UUID
+    name: str
 
 
 class EntryOut(BaseModel):
@@ -64,6 +97,7 @@ class EntryOut(BaseModel):
     gap_to: date | None
     typed: bool  # True: a person typed it
     void_reason: str | None
+    files: list[FileRef]  # those that the entry is from; a typed one, those of the rows that it stands for
 
 
 class EntryList(BaseModel):
@@ -123,9 +157,10 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "difference", "payer"]
+    kind: Literal["file", "difference", "payer", "account", "holding"]
     name: str
     file_id: UUID | None
+    account_id: UUID | None
     reason: str | None
     money_in: bool | None
     currency: str | None
@@ -241,7 +276,19 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     }
 
 
-def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
+async def _files_of(user_id: UUID, entries: list[ledger.Entry]) -> dict[UUID, list[FileRef]]:
+    """The files that each entry is from: that of its source, and each other one that lists the same movement."""
+    listed = await book.rows_of_events(user_id, [entry.id for entry in entries])
+    of_entry = {entry.id: [entry.source_id, *listed.get(entry.id, [])] for entry in entries}
+    sources = await extraction.sources(user_id, {one for of in of_entry.values() for one in of})
+    found = {}
+    for entry_id, ids in of_entry.items():
+        files = {sources[one].file_id: sources[one].file_name for one in ids if one in sources}
+        found[entry_id] = [FileRef(id=key, name=name) for key, name in files.items()]
+    return found
+
+
+def _entry_out(entry: ledger.Entry, files: list[FileRef], void_reason: str | None = None) -> EntryOut:
     return EntryOut(
         id=entry.id,
         day=entry.day,
@@ -264,7 +311,15 @@ def _entry_out(entry: ledger.Entry, void_reason: str | None = None) -> EntryOut:
         gap_to=entry.gap_to,
         typed=entry.typed,
         void_reason=void_reason,
+        files=files,
     )
+
+
+@router.get("/accounts/coverage", response_model=CoverageList)
+async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
+    """What the files cover of each account that they are of, and how old the latest one is on `as_of_date`."""
+    day = as_of_date or date.today()
+    return {"as_of_date": day, "stale_after_days": book.STALE_AFTER_DAYS, "items": await book.coverage(user_id, day)}
 
 
 @router.post("/accounts", response_model=Created, status_code=201)
@@ -298,9 +353,11 @@ async def journal_entries(
 ):
     """The entries of the books, or the voided ones that a person typed."""
     if status == "void":
-        return {"items": [_entry_out(*of) for of in (await book.voided(user_id))[offset : offset + limit]]}
+        voided = (await book.voided(user_id))[offset : offset + limit]
+        return {"items": [_entry_out(entry, [], reason) for entry, reason in voided]}
     found = await ledger.entries(user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed)
-    return {"items": [_entry_out(entry) for entry in found]}
+    files = await _files_of(user_id, found)
+    return {"items": [_entry_out(entry, files[entry.id]) for entry in found]}
 
 
 @router.post("/journal-entries", response_model=Created, status_code=201)
@@ -353,7 +410,7 @@ async def payers(user_id: CurrentUser):
 
 @router.get("/to-confirm", response_model=PointList)
 async def to_confirm(user_id: CurrentUser):
-    return {"items": await book.to_confirm(user_id)}
+    return {"items": await reporting.open_points(user_id)}
 
 
 @router.put("/judgements", status_code=204)

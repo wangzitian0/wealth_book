@@ -26,6 +26,9 @@ import {
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
+export type FileHeader = components["schemas"]["FileHeaderOut"];
+export type SourceRow = components["schemas"]["SourceRowOut"];
+export type Coverage = components["schemas"]["CoverageList"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
@@ -91,6 +94,36 @@ export function useFiles() {
     queryFn: async () => (await get("/files", { limit: 500 })).items,
     refetchInterval: (query) => (query.state.data?.some(inProgress) ? 2000 : false),
   });
+}
+
+export function useFile(id: string) {
+  return useQuery({
+    queryKey: ["files", id],
+    queryFn: () => get(`/files/${id}` as "/files/{file_id}"),
+    refetchInterval: (query) => (query.state.data && inProgress(query.state.data) ? 2000 : false),
+  });
+}
+
+/** What was read from a file: its accounts and its rows. Asked anew when the file moves on. */
+export function useFileReading(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["reports", "reading", file?.id, file?.stage_at, file?.booked],
+    queryFn: async () => {
+      const of = { file_id: file!.id };
+      const [headers, rows] = await Promise.all([
+        get("/file-headers", of),
+        get("/source-rows", { ...of, limit: "5000" }),
+      ]);
+      return { headers: headers.items, rows: rows.items };
+    },
+    enabled: file !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What the files cover of each account. Its key is under "reports": what makes a report old makes this old. */
+export function useCoverage() {
+  return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage") });
 }
 
 /** The reports are read again when a file gets into the books, without a reload. */
@@ -218,7 +251,12 @@ function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+    // A form is emptied when the change is done. The count of what is open is asked anew beside it: it takes longer
+    // than the lists, and would empty the form under the hands of one who has gone on to the next.
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["reports", "to-confirm"] });
+      return client.invalidateQueries({ queryKey: ["reports"], predicate: ({ queryKey }) => queryKey[1] !== "to-confirm" });
+    },
   });
 }
 
@@ -252,8 +290,13 @@ export function useVoidEntry() {
 
 // --- payers and what is open. Their keys are under "reports": what makes a report old makes these lists old.
 
-export function useToConfirm() {
-  return useQuery({ queryKey: ["reports", "to-confirm"], queryFn: async () => (await get("/to-confirm")).items });
+/** The one list of what is open. The navigation counts it, Home names its first point, and its page shows it. */
+export function useToConfirm(enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "to-confirm"],
+    queryFn: async () => (await get("/to-confirm")).items,
+    enabled,
+  });
 }
 
 export function usePayers() {
