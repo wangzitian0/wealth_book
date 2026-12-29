@@ -43,6 +43,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
+| `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |

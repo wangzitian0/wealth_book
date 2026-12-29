@@ -163,6 +163,31 @@ class Holdings(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class AllocationLine(BaseModel):
+    name: str
+    value: Decimal  # below zero: owed
+
+
+class AllocationRow(BaseModel):
+    asset_class: str
+    liquidity: pricing.Liquidity
+    source_currency: str
+    value: Decimal  # in the base currency, below zero for what is owed
+    percent: Decimal | None  # of net worth; None where net worth is zero
+    lines: list[AllocationLine]
+
+
+class Allocation(BaseModel):
+    as_of_date: date
+    currency: str
+    include_restricted: bool
+    total_assets: Decimal
+    total_liabilities: Decimal
+    net_worth: Decimal
+    rows: list[AllocationRow]
+    fx_warnings: list[dict[str, str]]
+
+
 class Overview(BaseModel):
     balance_sheet: BalanceSheet  # at the end of the period
     income_statement: IncomeStatement
@@ -253,6 +278,13 @@ async def quality(user_id: CurrentUser, as_of_date: date | None = None):
 async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
     return reporting.balance_sheet(await reporting.books_for(user_id, day), day)
+
+
+@router.get("/allocation", response_model=Allocation)
+async def allocation(user_id: CurrentUser, as_of_date: date | None = None, include_restricted: bool = True):
+    """Without the restricted: without what is restricted or illiquid, and what is owed on it."""
+    day = as_of_date or date.today()
+    return reporting.allocation(await reporting.books_for(user_id, day), day, include_restricted)
 
 
 @router.get("/holdings", response_model=Holdings)

@@ -5,7 +5,6 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 
 from wealth_book import pricing
 from wealth_book.ledger import AccountType
@@ -49,15 +48,11 @@ def typed_values(books: Books, day: date) -> TypedValues:
     return TypedValues(lines, missing)
 
 
-def out_of_reach(typed: Sequence[dict], liabilities: Sequence[dict]) -> tuple[Decimal, Decimal]:
-    """What cannot be had, and what is owed on it: the two that net worth without the restricted leaves out."""
-    assets = [of for of in typed if of["type"] is AccountType.ASSET]
-    held = sum((of["amount"] for of in assets if of["liquidity"] in _OUT_OF_REACH), ZERO)
-    owed = ZERO
-    for debt in liabilities:
-        financed = _financed(debt, assets)
-        if financed and financed["liquidity"] in _OUT_OF_REACH:
-            owed += debt["amount"]
+def out_of_reach(assets: Sequence[dict], liabilities: Sequence[dict]) -> tuple[list[dict], list[dict]]:
+    """What cannot be had, and what is owed on it: what a figure without the restricted leaves out."""
+    typed = [of for of in assets if "typed" in of]
+    held = [of for of in typed if of["liquidity"] in _OUT_OF_REACH]
+    owed = [debt for debt in liabilities if (of := _financed(debt, typed)) and of["liquidity"] in _OUT_OF_REACH]
     return held, owed
 
 

@@ -83,7 +83,8 @@ def balance_sheet(books: Books, day: date) -> dict:
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     translation = income_booked - net_income
     difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
-    restricted, owed_on_it = out_of_reach(typed.lines, lines[AccountType.LIABILITY])
+    held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
+    restricted = sum((each["amount"] for each in held_back), ZERO)
     return {
         "as_of_date": day,
         "currency": books.base,
@@ -95,7 +96,10 @@ def balance_sheet(books: Books, day: date) -> dict:
         "total_equity": equity,
         "net_assets": assets - liabilities,
         "restricted_assets": restricted,  # of the total assets: restricted or illiquid
-        "net_assets_without_restricted": assets - liabilities - restricted + owed_on_it,
+        "net_assets_without_restricted": assets
+        - liabilities
+        - restricted
+        + sum((of["amount"] for of in owed_on_it), ZERO),
         "net_income": net_income,
         "unrealized_fx_gain_loss": unrealized,
         "cta_adjustment": translation,

@@ -1,22 +1,40 @@
 "use client";
 
+import { useState } from "react";
+
+import { Allocation } from "@/components/portfolio/Allocation";
 import { Dividends } from "@/components/portfolio/Dividends";
 import { Gains } from "@/components/portfolio/Gains";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useDeleteWithheld, useDividends, useHoldings, useSavePrice, useSaveWithheld } from "@/lib/api/queries";
+import {
+  useAllocation,
+  useDeleteWithheld,
+  useDividends,
+  useHoldings,
+  useSavePrice,
+  useSaveWithheld,
+} from "@/lib/api/queries";
 import { iso } from "@/lib/period";
 
 export default function PortfolioPage() {
-  const holdings = useHoldings(iso(new Date()));
+  const [include, setInclude] = useState(true);
+  const today = iso(new Date());
+  const allocation = useAllocation(today, include);
+  const holdings = useHoldings(today);
   const price = useSavePrice();
   const dividends = useDividends();
   const save = useSaveWithheld();
   const remove = useDeleteWithheld();
-  const error = holdings.error ?? dividends.error ?? price.error ?? save.error ?? remove.error;
+  const error = allocation.error ?? holdings.error ?? dividends.error ?? price.error ?? save.error ?? remove.error;
   return (
     <div className="space-y-4">
-      <PageHeader title="Portfolio" description="What your investments have gained and what they pay." />
+      <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and what they pay." />
       {error && <ErrorAlert message={error.message} />}
+      {allocation.data ? (
+        <Allocation report={allocation.data} include={include} onInclude={setInclude} />
+      ) : (
+        !error && <Loading label="Loading the allocation" />
+      )}
       {holdings.data ? (
         <Gains
           report={holdings.data}

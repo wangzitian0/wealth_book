@@ -49,6 +49,7 @@ export type Valuation = components["schemas"]["ValuationOut"];
 export type Dividend = components["schemas"]["DividendOut"];
 export type Withheld = components["schemas"]["Withheld"];
 export type Price = components["schemas"]["Price"];
+export type Allocation = components["schemas"]["Allocation"];
 
 // --- who is signed in
 
@@ -400,6 +401,14 @@ export function useQuality(asOf: string) {
   return useQuery({
     queryKey: ["reports", "quality", asOf],
     queryFn: () => get("/reports/quality", { as_of_date: asOf }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAllocation(asOf: string, includeRestricted: boolean) {
+  return useQuery({
+    queryKey: ["reports", "allocation", asOf, includeRestricted],
+    queryFn: () => get("/reports/allocation", { as_of_date: asOf, include_restricted: String(includeRestricted) }),
     placeholderData: keepPreviousData,
   });
 }

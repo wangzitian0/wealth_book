@@ -29,6 +29,10 @@ withheld from a dividend (`portfolio`).
   no movement; other equity that a person typed against cash is financing. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
+- **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
+  real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
+  share of net worth. What is owed is below zero. `include_restricted=false` leaves out what
+  `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
   is its value at the rate of the day less its cost at the rate of the day of its list. One without a recorded cost has
@@ -80,7 +84,7 @@ that two files list names both, and a balance that a file prints names that file
 A line has `confirmed: false` where the books do not know what it is. A currency without any rate keeps its lines,
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
-Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched), `period_of`
+Import from `wealth_book.reporting`: `load`, `allocation`, `books_for` (the same after the rates of its days are fetched), `period_of`
 (the days of a period that names none), `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
 `behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
 `package`, `as_csv`, `as_zip`, `ReportPackage`.

@@ -1,4 +1,4 @@
-"""The portfolio in a browser: a person reads what the holdings have gained, states a newer price, and types the tax
+"""The portfolio in a browser: a person reads what net worth is made of and what the holdings have gained, states a newer price, and types the tax
 that was withheld from a dividend that a file lists."""
 
 import pytest
@@ -7,6 +7,7 @@ from test_dividends import EXPORT, a_model
 from test_holdings import COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_values_screen import type_value
 
 
 @pytest.mark.uc("UC-34")
@@ -55,3 +56,24 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
     expect(fund).to_contain_text("+SGD 2,000.00 (50.00%)")
     expect(gains).to_contain_text("+SGD 1,900.00 (34.55%)")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-38")
+def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricted(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
+    type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "9000")
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    allocation = page.get_by_role("region", name="Allocation")
+    grant = allocation.get_by_role("listitem").filter(has_text="Restricted compensation")
+    expect(grant).to_contain_text("Orchard grant")
+    expect(grant).to_contain_text("75.00%")
+    expect(allocation).to_contain_text("SGD 12,000.00")
+    assert_no_sideways_scroll(page)
+
+    allocation.get_by_label("Include restricted and illiquid").uncheck()
+    expect(grant).to_have_count(0)
+    expect(allocation).to_contain_text("Liquid net worth")
+    expect(allocation.get_by_role("listitem").filter(has_text="Coin collection")).to_contain_text("100.00%")

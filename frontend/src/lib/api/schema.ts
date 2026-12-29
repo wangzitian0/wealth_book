@@ -512,6 +512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Allocation
+         * @description Without the restricted: without what is restricted or illiquid, and what is owed on it.
+         */
+        get: operations["allocation_reports_allocation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/holdings": {
         parameters: {
             query?: never;
@@ -868,6 +888,51 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** Allocation */
+        Allocation: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Currency */
+            currency: string;
+            /** Include Restricted */
+            include_restricted: boolean;
+            /** Total Assets */
+            total_assets: string;
+            /** Total Liabilities */
+            total_liabilities: string;
+            /** Net Worth */
+            net_worth: string;
+            /** Rows */
+            rows: components["schemas"]["AllocationRow"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** AllocationLine */
+        AllocationLine: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /** AllocationRow */
+        AllocationRow: {
+            /** Asset Class */
+            asset_class: string;
+            liquidity: components["schemas"]["Liquidity"];
+            /** Source Currency */
+            source_currency: string;
+            /** Value */
+            value: string;
+            /** Percent */
+            percent: string | null;
+            /** Lines */
+            lines: components["schemas"]["AllocationLine"][];
         };
         /** BalanceSheet */
         BalanceSheet: {
@@ -3417,6 +3482,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BalanceSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allocation_reports_allocation_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+                include_restricted?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allocation"];
                 };
             };
             /** @description Validation Error */

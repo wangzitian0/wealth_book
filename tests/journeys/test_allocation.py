@@ -1,0 +1,75 @@
+"""What net worth is made of: a bank statement, a broker's list and typed values go in, and the allocation adds them by
+class, by whether they can be had, and by currency. Every name and number is invented; the figures are their sums."""
+
+from decimal import Decimal
+
+import pytest
+from household_books import booked, report
+from test_csv import upload
+from test_holdings import COLUMNS, PAID
+from test_holdings import EXPORT as HOLDINGS
+from test_reports import HOME, LAYOUT, judges
+from test_valuations import typed
+
+
+def allocated(app, **asked) -> tuple[list, list[tuple]]:
+    found = report(app, "allocation", as_of_date="2026-03-31", **asked)
+    totals = [Decimal(found[key]) for key in ("total_assets", "total_liabilities", "net_worth")]
+    rows = [
+        (
+            row["asset_class"],
+            row["liquidity"],
+            row["source_currency"],
+            Decimal(row["value"]),
+            Decimal(row["percent"]),
+            sorted(of["name"] for of in row["lines"]),
+        )
+        for row in found["rows"]
+    ]
+    assert sum(row[3] for row in rows) == totals[2]
+    return totals, rows
+
+
+@pytest.mark.uc("UC-38")
+def test_the_allocation_adds_what_is_held_and_owed_by_class_liquidity_and_currency(
+    start, sign_in, work, model, rates, read_files
+):
+    model.judges = judges
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    rates.closes["USDSGD"] = "2"
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "home.csv", HOME)
+    upload(app, "paid.csv", PAID)
+    read_files(app)
+    booked(app)
+    said = {"day": "2026-03-01", "currency": "SGD"}
+    typed(app, kind="property_value", name="Harbour flat", value="500000", **said)
+    typed(app, kind="mortgage_balance", name="Harbour flat loan", value="300000", **said)
+    typed(app, kind="rsu", name="Orchard grant", value="42000", **said)
+    typed(app, kind="tax_payable", name="Income tax", value="900", **said)
+
+    # The bank account is 500 and the broker's list 6400: SGD 6000, and USD 200 at 2.
+    totals, rows = allocated(app)
+    assert totals == [548900, 300900, 248000]
+    flat_and_loan = [
+        ("liability", "liability", "SGD", -900, Decimal("-0.36"), ["Income tax (tax payable)"]),
+        ("public_equity", "liquid", "SGD", 6000, Decimal("2.42"), ["Harbour Brokers 3333 holdings"]),
+        ("public_equity", "liquid", "USD", 400, Decimal("0.16"), ["Harbour Brokers 3333 holdings"]),
+        ("real_estate", "illiquid", "SGD", 500000, Decimal("201.61"), ["Harbour flat (property)"]),
+        ("real_estate", "liability", "SGD", -300000, Decimal("-120.97"), ["Harbour flat loan (mortgage balance)"]),
+        ("restricted_comp", "restricted", "SGD", 42000, Decimal("16.94"), ["Orchard grant (restricted stock units)"]),
+    ]
+    assert [row for row in rows if row[0] != "cash"] == flat_and_loan
+    assert [row[:4] for row in rows if row[0] == "cash"] == [("cash", "liquid", "SGD", 500)]
+
+    # Without what cannot be had, and what is owed on it: the flat with its loan, and the grant.
+    totals, rows = allocated(app, include_restricted="false")
+    assert totals == [6900, 900, 6000]
+    assert [row[:4] for row in rows] == [
+        ("cash", "liquid", "SGD", 500),
+        ("liability", "liability", "SGD", -900),
+        ("public_equity", "liquid", "SGD", 6000),
+        ("public_equity", "liquid", "USD", 400),
+    ]
