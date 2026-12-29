@@ -45,8 +45,9 @@ export function useSignOut() {
 
 // --- files
 
-/** A file that is still on its way into the books. */
-export const inProgress = (file: FileState) => file.stage !== "failed" && !(file.stage === "read" && file.booked);
+/** A file that is still on its way into the books. One that failed is too, until the step that follows it has run:
+ * the last file of an upload is the one after which the payers are sorted. */
+export const inProgress = (file: FileState) => !file.booked;
 
 export function useFiles() {
   return useQuery({
