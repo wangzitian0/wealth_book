@@ -269,7 +269,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/accounts/{account_id}/opening-balance": {
+    "/accounts/kind-suggestions": {
         parameters: {
             query?: never;
             header?: never;
@@ -277,8 +277,28 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Opening Balance */
-        put: operations["set_opening_balance_accounts__account_id__opening_balance_put"];
+        put?: never;
+        /**
+         * Suggest Kinds
+         * @description Ask the model what kind the accounts are that nobody knows the kind of.
+         */
+        post: operations["suggest_kinds_accounts_kind_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Opening Balances */
+        put: operations["set_opening_balances_accounts_opening_balances_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -933,6 +953,12 @@ export interface components {
             kind?: ("bank" | "investment" | "card" | "loan") | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Active */
+            active?: boolean | null;
         };
         /** AccountList */
         AccountList: {
@@ -960,6 +986,12 @@ export interface components {
             parent_id: string | null;
             /** Made */
             made: boolean;
+            /** Code */
+            code: string | null;
+            /** Description */
+            description: string | null;
+            /** Active */
+            active: boolean;
             /** File Ids */
             file_ids: string[];
             /** Balances */
@@ -1022,6 +1054,13 @@ export interface components {
             percent: string | null;
             /** Lines */
             lines: components["schemas"]["AllocationLine"][];
+        };
+        /** AnswerLink */
+        AnswerLink: {
+            /** Label */
+            label: string;
+            /** Href */
+            href: string;
         };
         /** BalanceSheet */
         BalanceSheet: {
@@ -2009,6 +2048,13 @@ export interface components {
             label: string;
             liquidity: components["schemas"]["Liquidity"];
         };
+        /** KindSuggestions */
+        KindSuggestions: {
+            /** Asked */
+            asked: number;
+            /** Suggested */
+            suggested: number;
+        };
         /** LineOut */
         LineOut: {
             /**
@@ -2059,6 +2105,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Links */
+            links: components["schemas"]["AnswerLink"][];
         };
         /** Messages */
         Messages: {
@@ -2112,6 +2160,10 @@ export interface components {
             kind?: ("bank" | "investment" | "card" | "loan") | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Description */
+            description?: string | null;
         };
         /** OpenLots */
         OpenLots: {
@@ -2129,15 +2181,22 @@ export interface components {
              */
             since: string;
         };
-        /** OpeningBalance */
-        OpeningBalance: {
+        /** OpeningBalances */
+        OpeningBalances: {
             /**
              * Day
              * Format: date
              */
             day: string;
-            /** Amount */
-            amount: number | string;
+            /** Balances */
+            balances: {
+                [key: string]: number | string;
+            };
+            /**
+             * Memo
+             * @default Opening balance
+             */
+            memo: string;
         };
         /** Overview */
         Overview: {
@@ -3407,20 +3466,14 @@ export interface operations {
             };
         };
     };
-    set_opening_balance_accounts__account_id__opening_balance_put: {
+    suggest_kinds_accounts_kind_suggestions_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                account_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OpeningBalance"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3428,8 +3481,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Created"];
+                    "application/json": components["schemas"]["KindSuggestions"];
                 };
+            };
+        };
+    };
+    set_opening_balances_accounts_opening_balances_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningBalances"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

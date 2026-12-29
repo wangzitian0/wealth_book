@@ -60,6 +60,9 @@ class Account:
     confirmed: bool  # False: what is on it is to confirm
     category: str | None = None  # of the categories that the account is of, if any
     parent_id: UUID | None = None  # the account that a person put it under
+    code: str | None = None  # a short label of the person's own chart of accounts
+    description: str | None = None
+    active: bool = True  # False: the person deactivated it, so it is not offered for anything new
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,9 @@ class AccountRow(OwnedMixin, Base):
     confirmed: Mapped[bool]
     category: Mapped[str | None]
     parent_id: Mapped[UUID | None]
+    code: Mapped[str | None]
+    description: Mapped[str | None]
+    active: Mapped[bool]
 
 
 class EntryRow(OwnedMixin, Base):
@@ -210,7 +216,17 @@ def _line(row: LineRow) -> Line:
 def _account(row: AccountRow) -> Account:
     nature = None if row.nature is None else Nature(row.nature)
     return Account(
-        row.id, AccountType(row.type), nature, row.name, row.currency, row.confirmed, row.category, row.parent_id
+        id=row.id,
+        type=AccountType(row.type),
+        nature=nature,
+        name=row.name,
+        currency=row.currency,
+        confirmed=row.confirmed,
+        category=row.category,
+        parent_id=row.parent_id,
+        code=row.code,
+        description=row.description,
+        active=row.active,
     )
 
 

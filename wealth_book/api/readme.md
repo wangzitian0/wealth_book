@@ -17,11 +17,12 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists and its account of the books; with `file_id`, those of one file |
-| `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of |
+| `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of; `code`, `description`, and `active`: `false` after a person deactivated it |
 | `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, and how old the latest one is on `as_of_date` (today) |
-| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type) and `parent_id` |
-| `PATCH /accounts/{id}` | rename any account, say what kind it is, or put it under another; `null` takes back what was said |
-| `PUT /accounts/{id}/opening-balance` | what the account held, or what was owed on it, at the start of `day` (`amount`); it is a typed entry, and replaces the one typed before |
+| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type), `parent_id`, `code` and `description` |
+| `PATCH /accounts/{id}` | rename any account, give it a `code` or `description`, say what kind it is, put it under another, or deactivate it (`active`); `null` takes back what was said |
+| `POST /accounts/kind-suggestions` | ask the model what kind the accounts are that nobody knows the kind of (`asked`, `suggested`); its answers hold until a person says otherwise. `503` without a model |
+| `PUT /accounts/opening-balances` | what accounts held, or what was owed on them, at the start of `day` (`balances`: amount by account id; `memo` if wanted); each is a typed entry that replaces the one typed before for its account. All are kept, or none (`204`) |
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, and `typed=true` lists only those; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first |
 | `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422` |
@@ -59,7 +60,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period |
 | `POST /chat` | a question about the books (`message`, and `session_id` of the conversation that it goes on); the reply comes as server-sent events: `delta` with a piece of its `text`, then `done` with the `session_id`, or `error` with a `detail`, and then nothing is kept |
-| `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` | the conversations, the one with the newest message first (`limit`, `offset`), the messages of one, and its end |
+| `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` | the conversations, the one with the newest message first (`limit`, `offset`), the messages of one, and its end. An answer has `links` (`label`, `href`) to the pages that show what it was made from |
 
 An upload that cannot be queued answers `503` and records nothing; a second reading that cannot be queued leaves the
 file as it was.

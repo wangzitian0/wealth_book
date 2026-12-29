@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
+
 import { NewAccountForm } from "@/components/accounts/AccountForm";
 import { AccountList } from "@/components/accounts/AccountList";
+import { OpeningBalances } from "@/components/accounts/OpeningBalances";
+import { UnknownKinds } from "@/components/accounts/UnknownKinds";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   type Account,
@@ -9,8 +13,9 @@ import {
   useChangeAccount,
   useCreateAccount,
   useDeleteAccount,
-  useOpeningBalance,
+  useOpeningBalances,
   useSettings,
+  useSuggestKinds,
 } from "@/lib/api/queries";
 
 export default function AccountsPage() {
@@ -19,8 +24,10 @@ export default function AccountsPage() {
   const creation = useCreateAccount();
   const change = useChangeAccount();
   const deletion = useDeleteAccount();
-  const opening = useOpeningBalance();
-  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? opening.error;
+  const opening = useOpeningBalances();
+  const suggestion = useSuggestKinds();
+  const [isOpening, setIsOpening] = useState(false);
+  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error;
   const done = (action: Promise<unknown>) =>
     action.then(
       () => true,
@@ -40,6 +47,13 @@ export default function AccountsPage() {
       {failed && <ErrorAlert message={failed.message} />}
       {accounts.data && settings.data ? (
         <>
+          <UnknownKinds
+            accounts={accounts.data}
+            asking={suggestion.isPending}
+            answer={suggestion.data}
+            error={suggestion.error}
+            onAsk={() => suggestion.mutate()}
+          />
           <NewAccountForm
             accounts={accounts.data}
             base={settings.data.base_currency}
@@ -47,11 +61,26 @@ export default function AccountsPage() {
             error={creation.error}
             onCreate={(account) => done(creation.mutateAsync(account))}
           />
+          {isOpening ? (
+            <OpeningBalances
+              accounts={accounts.data}
+              saving={opening.isPending}
+              error={opening.error}
+              onRecord={(balances) => done(opening.mutateAsync(balances))}
+              onClose={() => {
+                opening.reset();
+                setIsOpening(false);
+              }}
+            />
+          ) : (
+            <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setIsOpening(true)}>
+              Set opening balances
+            </button>
+          )}
           <AccountList
             accounts={accounts.data}
-            saving={change.isPending || opening.isPending}
+            saving={change.isPending}
             onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
-            onOpen={(id, day, amount) => done(opening.mutateAsync({ id, day, amount }))}
             onDelete={confirmDelete}
           />
         </>

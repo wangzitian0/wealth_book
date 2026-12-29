@@ -9,9 +9,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from wealth_book import book, extraction, ledger, pricing, reporting
+from wealth_book import book, extraction, ledger, llm, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Offset
-from wealth_book.platform import users
+from wealth_book.platform import errors, users
 from wealth_book.platform.database import session
 
 router = APIRouter(tags=["books"])
@@ -35,6 +35,9 @@ class AccountOut(BaseModel):
     category: str | None
     parent_id: UUID | None  # the account that this one is part of
     made: bool  # True: a person made it, and can delete it while nothing is on it
+    code: str | None
+    description: str | None
+    active: bool  # False: deactivated by the person, and not offered for anything new
     file_ids: list[UUID]
     balances: list[BalanceOut]
 
@@ -121,6 +124,12 @@ class ResolutionList(BaseModel):
 
 # The database holds no zero byte in a text.
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$")]
+AccountCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50, pattern=r"^[^\x00]*$")
+]
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")
+]
 
 
 # What a person can say an account is.
@@ -133,6 +142,8 @@ class NewAccount(BaseModel):
     currency: Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
     kind: Kind | None = None
     parent_id: UUID | None = None
+    code: AccountCode | None = None
+    description: Description | None = None
 
 
 class AccountChanges(BaseModel):
@@ -141,6 +152,9 @@ class AccountChanges(BaseModel):
     name: AccountName | None = None
     kind: Kind | None = None
     parent_id: UUID | None = None
+    code: AccountCode | None = None
+    description: Description | None = None
+    active: bool | None = None  # False deactivates the account, True takes it into use again
 
 
 class MovementOut(BaseModel):
@@ -199,9 +213,16 @@ class TypedEntry(BaseModel):
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
 
 
-class OpeningBalance(BaseModel):
+class KindSuggestions(BaseModel):
+    asked: int  # the accounts whose kind nobody knew
+    suggested: int  # those of them that the model gave one
+
+
+class OpeningBalances(BaseModel):
     day: date
-    amount: Amount  # what the account held, or what was owed on it, at the start of that day
+    # By account: what it held, or what was owed on it, at the start of that day.
+    balances: dict[UUID, Amount] = Field(min_length=1, max_length=500)
+    memo: Memo = "Opening balance"
 
 
 class Created(BaseModel):
@@ -268,6 +289,9 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 category=account.category,
                 parent_id=account.parent_id,
                 made=account.id in made,
+                code=account.code,
+                description=account.description,
+                active=account.active,
                 file_ids=files.get(account.id, []),
                 balances=balances.get(account.id, []),
             )
@@ -324,12 +348,25 @@ async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
 
 @router.post("/accounts", response_model=Created, status_code=201)
 async def create_account(body: NewAccount, user_id: CurrentUser):
-    return {"id": await book.create_account(user_id, body.name, body.type, body.currency, body.kind, body.parent_id)}
+    said = (body.kind, body.parent_id, body.code, body.description)
+    return {"id": await book.create_account(user_id, body.name, body.type, body.currency, *said)}
 
 
-@router.put("/accounts/{account_id}/opening-balance", response_model=Created)
-async def set_opening_balance(account_id: UUID, body: OpeningBalance, user_id: CurrentUser):
-    return {"id": await book.set_opening_balance(user_id, account_id, body.day, body.amount)}
+@router.post("/accounts/kind-suggestions", response_model=KindSuggestions)
+async def suggest_kinds(user_id: CurrentUser):
+    """Ask the model what kind the accounts are that nobody knows the kind of."""
+    try:
+        asked, suggested = await book.suggest_kinds(user_id)
+    except llm.ModelCallFailed as error:
+        if error.kind is llm.ModelFailureKind.NOT_CONFIGURED:
+            raise errors.Unavailable("No AI model is set up, so it cannot be asked.") from error
+        raise errors.Unavailable("The AI could not be asked. Try again in a moment.") from error
+    return {"asked": asked, "suggested": suggested}
+
+
+@router.put("/accounts/opening-balances", status_code=204)
+async def set_opening_balances(body: OpeningBalances, user_id: CurrentUser) -> None:
+    await book.set_opening_balances(user_id, body.day, body.balances, body.memo)
 
 
 @router.patch("/accounts/{account_id}", status_code=204)

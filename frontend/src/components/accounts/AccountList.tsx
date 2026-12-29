@@ -14,66 +14,17 @@ const GROUPS = [
   ["expense", "Expenses"],
 ] as const;
 
-/** What an asset held, or what was owed on a liability, at the start of a day. */
-function OpeningBalanceForm(props: {
-  account: Account;
-  saving: boolean;
-  onSave: (day: string, amount: string) => void;
-  onCancel: () => void;
-}) {
-  const { account, saving, onSave, onCancel } = props;
-  const [day, setDay] = useState("");
-  const [amount, setAmount] = useState("");
-  return (
-    <form
-      aria-label={`Opening balance of ${account.name}`}
-      className="flex w-full flex-wrap items-end gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(day, amount);
-      }}
-    >
-      <span className="basis-full text-sm">
-        {account.type === "liability" ? "What was owed on" : "What was in"} {account.name} at the start of the day
-      </span>
-      <label className="flex flex-col gap-1 text-xs text-content-muted">
-        Date
-        <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-content-muted">
-        Amount in {account.currency}
-        <input
-          required
-          inputMode="decimal"
-          pattern="\d+(\.\d{1,4})?"
-          className="input w-32 py-1 text-right text-sm"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </label>
-      <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
-        Record
-      </button>
-      <button type="button" className="btn-secondary py-1 text-sm" onClick={onCancel}>
-        Cancel
-      </button>
-    </form>
-  );
-}
-
 interface Props {
   accounts: Account[];
   saving: boolean;
   /** True when what was said is in the books. */
   onChange: (id: string, changes: AccountChanges) => Promise<boolean>;
-  onOpen: (id: string, day: string, amount: string) => Promise<boolean>;
   onDelete: (account: Account) => void;
 }
 
 /** The accounts by their type, each under the one that it is part of. */
-export function AccountList({ accounts, saving, onChange, onOpen, onDelete }: Props) {
+export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
   const [editing, setEditing] = useState<string>();
-  const [opening, setOpening] = useState<string>();
   const rows = nested(
     accounts,
     (of) => of.id,
@@ -111,20 +62,16 @@ export function AccountList({ accounts, saving, onChange, onOpen, onDelete }: Pr
                         void onChange(account.id, changes).then((done) => done && setEditing(undefined))
                       }
                     />
-                  ) : opening === account.id ? (
-                    <OpeningBalanceForm
-                      account={account}
-                      saving={saving}
-                      onCancel={() => setOpening(undefined)}
-                      onSave={(day, amount) =>
-                        void onOpen(account.id, day, amount).then((done) => done && setOpening(undefined))
-                      }
-                    />
                   ) : (
                     <>
                       <span className="min-w-0 flex-1 break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
                         {account.name}
+                        {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
+                        {!account.active && <span className="badge-muted ml-2">Inactive</span>}
                         {!account.confirmed && <span className="badge-warning ml-2">To confirm</span>}
+                        {account.description && (
+                          <span className="block text-xs text-content-muted">{account.description}</span>
+                        )}
                       </span>
                       <span className="text-right tabular-nums">
                         {account.balances.length === 0
@@ -139,16 +86,6 @@ export function AccountList({ accounts, saving, onChange, onOpen, onDelete }: Pr
                       >
                         Edit
                       </button>
-                      {(account.type === "asset" || account.type === "liability") && (
-                        <button
-                          type="button"
-                          className="btn-secondary py-1 text-xs"
-                          aria-label={`Opening balance of ${account.name}`}
-                          onClick={() => setOpening(account.id)}
-                        >
-                          Opening balance
-                        </button>
-                      )}
                       {account.made && (
                         <button
                           type="button"

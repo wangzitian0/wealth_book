@@ -316,6 +316,29 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(page.get_by_label("Base currency")).to_have_value("USD")
     assert_no_sideways_scroll(page)
 
+    # The theme is the one of the device until the person chooses one by hand, and the choice holds.
+    ground, light, dark = page.locator("body"), "rgb(250, 250, 250)", "rgb(9, 9, 11)"
+    page.emulate_media(color_scheme="light")
+    expect(ground).to_have_css("background-color", light)
+    page.get_by_role("button", name="Dark mode").click()
+    expect(ground).to_have_css("background-color", dark)
+    page.reload()
+    expect(ground).to_have_css("background-color", dark)
+    page.emulate_media(color_scheme="dark")
+    page.get_by_role("button", name="Light mode").click()
+    page.reload()
+    expect(page.get_by_role("button", name="Dark mode")).to_be_visible()
+    expect(ground).to_have_css("background-color", light)
+
+    # A phone can put the app on its home screen: what it reads for that is there.
+    manifest = page.request.get(page.locator('link[rel="manifest"]').get_attribute("href")).json()
+    assert (manifest["name"], manifest["display"], manifest["start_url"]) == ("wealth_book", "standalone", "/")
+    assert {"192x192", "512x512"} <= {icon["sizes"] for icon in manifest["icons"]}
+    for icon in manifest["icons"]:
+        served = page.request.get(icon["src"])
+        assert (served.status, served.headers["content-type"]) == (200, icon["type"]), icon["src"]
+    assert page.request.get(page.locator('link[rel="apple-touch-icon"]').get_attribute("href")).ok
+
 
 @pytest.mark.uc("UC-12")
 def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, work, model):

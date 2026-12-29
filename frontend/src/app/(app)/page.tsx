@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { OpenLine } from "@/components/books/OpenLine";
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
 import { CashFlow } from "@/components/reports/CashFlow";
@@ -32,7 +33,7 @@ import {
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
 import { day, money } from "@/lib/format";
-import { readPeriod } from "@/lib/period";
+import { readPeriod, today } from "@/lib/period";
 
 const REPORTS = [
   ["overview", "Overview"],
@@ -172,6 +173,8 @@ function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const open = useToConfirm();
+  const held = useHoldings(today());
+  const ask = useAskAbout();
   const [target, setTarget] = useState<Target>();
   const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
   // `All` starts on the first day of the books, which only the server knows.
@@ -218,6 +221,9 @@ function Reports() {
           <Tab start={period.start} end={period.end} address={address} onOpen={setTarget} />
         ) : (
           <Loading label="Loading the report" />
+        )}
+        {shown === "overview" && open.data && held.data && (
+          <AdvisorBrief points={open.data} held={held.data} onAsk={ask} />
         )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}

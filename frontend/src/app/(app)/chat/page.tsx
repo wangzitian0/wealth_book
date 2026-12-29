@@ -2,17 +2,28 @@
 
 import { useEffect, useState } from "react";
 
+import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { Composer } from "@/components/chat/Composer";
 import { Messages } from "@/components/chat/Messages";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/lib/api/queries";
+import {
+  useAsk,
+  useConversation,
+  useConversations,
+  useDeleteConversation,
+  useHoldings,
+  useToConfirm,
+} from "@/lib/api/queries";
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
+import { today } from "@/lib/period";
 
-// Ways in for an empty conversation: what no page shows.
+// Ways in for an empty conversation.
 const SUGGESTIONS = [
-  "What did I spend the most on this year?",
-  "Which subscriptions and regular payments do I have?",
-  "Is anything unusual in my payments?",
+  "What are my expenses this month?",
+  "What is my current net worth?",
+  "Which categories grew the most this month?",
+  "What money still has no category?",
+  "Any unusual spending trends?",
 ];
 
 export default function ChatPage() {
@@ -22,6 +33,8 @@ export default function ChatPage() {
   const [draft, setDraft] = useState(waitingQuestion);
   useEffect(forgetQuestion, []);
   const conversations = useConversations();
+  const toConfirm = useToConfirm();
+  const held = useHoldings(today());
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
   const kept = useConversation(open);
   const asking = useAsk(setChosen);
@@ -31,8 +44,8 @@ export default function ChatPage() {
   const messages = [...((open && kept.data) || [])];
   if (asking.isPending) {
     messages.push(
-      { role: "user", content: asking.variables.message, created_at: "" },
-      { role: "assistant", content: asking.reply, created_at: "" },
+      { role: "user", content: asking.variables.message, created_at: "", links: [] },
+      { role: "assistant", content: asking.reply, created_at: "", links: [] },
     );
   }
 
@@ -92,6 +105,9 @@ export default function ChatPage() {
             </li>
           ))}
         </ul>
+      )}
+      {messages.length === 0 && toConfirm.data && held.data && (
+        <AdvisorBrief points={toConfirm.data} held={held.data} onAsk={setDraft} />
       )}
       {error && <ErrorAlert message={error.message} />}
       <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />

@@ -79,7 +79,7 @@ stands for one row, the closest first. Without the entry the row is booked again
 and stands for none.
 
 An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
-Typing one again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
+Those of many accounts can be typed at once. Typing one of an account again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
 already: the books make up the difference, so both are as said.
 
 Money that was typed and that no file lists moved all the same: it is counted when the books check the balances that a
@@ -90,10 +90,18 @@ gives rise to it now.
 ## Accounts that a person makes or changes
 
 Files and categories give rise to accounts; a person can make one too, of any type, and it is there with nothing on it.
-Of every account, a person can change the name, say what kind it is (a bank account, investments, a card or a loan) and
-put it under another one, never under itself. What they said is kept apart from the files and holds when the books are
+Of every account, a person can change the name, give it a code and a description, say what kind it is (a bank account,
+investments, a card or a loan) and put it under another one, never under itself. They can deactivate it: the pages then
+offer it for nothing new - no entry, opening balance, part or file - while what is on it stays in the books and in every
+report, and a file of it is still booked. What they said is kept apart from the files and holds when the books are
 worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
 that a person made, with nothing on it, is deleted; what was part of it moves to where it was.
+
+## The kind that the model suggests
+
+A person can ask for it when nobody knows the kind of some of what they have or owe. The model reads the name, type and
+currency of those accounts (`kinds.py`) and answers with a kind of the list or none. Its answer counts in the reports
+like a kind of a file, a person's word goes over it, and taking that word back leaves the suggestion.
 
 ## What the files do not say
 
@@ -125,7 +133,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
-`set_opening_balance`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
+`set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
 `not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

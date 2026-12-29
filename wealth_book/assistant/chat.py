@@ -7,7 +7,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from wealth_book import llm
-from wealth_book.assistant import conversations
+from wealth_book.assistant import conversations, links
 from wealth_book.assistant.tools import SKILLS, TOOLS
 from wealth_book.platform import users
 from wealth_book.platform.database import now, session
@@ -51,7 +51,7 @@ async def _instructions(user_id: UUID, disclaimer: str) -> str:
 async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[dict]) -> AsyncIterator[str]:
     asked_at = now()
     disclaimer = _DISCLAIMERS["zh" if re.search(r"[\u4e00-\u9fff]", question) else "en"]
-    pieces = []
+    pieces, read = [], []
     async for piece in llm.stream(
         llm.CallSite.ADVISOR_CHAT,
         "large",
@@ -61,13 +61,15 @@ async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[
         history=history,
         tools=TOOLS,
         deps=user_id,
+        on_tool=lambda tool, gave: read.append((tool, gave)),
     ):
         pieces.append(piece)
         yield piece
     if not "".join(pieces).rstrip().endswith(disclaimer):
         pieces.append(f"\n\n{disclaimer}")
         yield pieces[-1]
-    await conversations.keep(user_id, session_id, question, asked_at, "".join(pieces))
+    behind = await links.behind(user_id, read)
+    await conversations.keep(user_id, session_id, question, asked_at, "".join(pieces), behind)
 
 
 async def ask(user_id: UUID, session_id: UUID | None, question: str) -> tuple[UUID, AsyncIterator[str]]:

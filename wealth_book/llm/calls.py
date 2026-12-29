@@ -2,7 +2,7 @@
 
 import asyncio
 import random
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
@@ -11,12 +11,14 @@ from infra2_sdk.llm import DecodingSpec, LlmSettings, create_llm_agent
 from pydantic_ai import BinaryContent, Tool
 from pydantic_ai.exceptions import ModelRateLimitError, UserError
 from pydantic_ai.messages import (
+    FunctionToolResultEvent,
     ModelRequest,
     ModelResponse,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
     TextPartDelta,
+    ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.usage import RunUsage
@@ -137,11 +139,13 @@ async def stream(
     history: Sequence[Mapping[str, str]],
     tools: Sequence[Tool],
     deps: Any,
+    on_tool: Callable[[str, Any], None] = lambda name, gave: None,
 ) -> AsyncIterator[str]:
     """Chat: give the reply as it arrives. `history` is `{"role": "user" | "assistant", "content": text}` turns.
 
     Every tool that the model calls is run, also after it has written some words: what it writes after a tool is a
-    paragraph of its own. A person is watching, so a busy provider is not waited for.
+    paragraph of its own. `on_tool` gets the name of each tool that gave something back, and what it gave. A person is
+    watching, so a busy provider is not waited for.
     """
     agent = _agent(call_site, role, decoding, instructions=system, tools=tools)
     earlier = [_TURNS[turn["role"]](turn["content"]) for turn in history]
@@ -155,6 +159,9 @@ async def stream(
                         apart = said
                     case PartDeltaEvent(delta=TextPartDelta(content_delta=piece)):
                         pass
+                    case FunctionToolResultEvent(part=ToolReturnPart(tool_name=name, content=content)):
+                        on_tool(name, content)
+                        continue
                     case _:
                         continue
                 if piece:

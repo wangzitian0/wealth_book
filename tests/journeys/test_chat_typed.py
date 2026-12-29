@@ -70,8 +70,8 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         made[name] = new.json()["id"]
     wallet, jar, stalls, shares, payouts, loan = made.values()
     assert owner.patch(f"/accounts/{bank}", json={"name": "Household bank"}).status_code == 204
-    opening = {"day": "2026-01-01", "amount": "200"}
-    assert owner.put(f"/accounts/{wallet}/opening-balance", json=opening).status_code == 200
+    opening = {"day": "2026-01-01", "balances": {wallet: "200"}}
+    assert owner.put("/accounts/opening-balances", json=opening).status_code == 204
     type_entry(
         owner, "2026-01-09", "Dinner with the team", debit(dining, "40"), credit(bank, "40")
     )  # the 40 of the file

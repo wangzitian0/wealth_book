@@ -10,7 +10,7 @@ from test_to_confirm import FILES, a_model_of_these_files
 @pytest.mark.uc("UC-50")
 def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     model.turns = [
-        [("search_transactions", {"direction": "out"})],
+        [("search_transactions", {"direction": "out"}), ("get_balance_sheet", {"as_of_date": "2026-03-31"})],
         "Nothing is in your books yet.",
         "Upload a statement first.",
     ]
@@ -18,18 +18,31 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     sign_up(page)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
     messages = page.get_by_role("list", name="Messages")
-    question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask")
+    question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
     expect(ask).to_be_disabled()  # there is nothing to ask yet
-    page.get_by_role("button", name="Is anything unusual in my payments?").click()
-    expect(question).to_have_value("Is anything unusual in my payments?")  # to send or to change
+    brief = page.get_by_role("region", name="Advisor brief")
+    expect(brief).to_contain_text("Nothing needs your attention right now.")
+    brief.get_by_role("button", name="Ask AI").click()
+    expect(question).to_have_value("What needs my attention now, and what is the safest next step?")
+    question.fill("")
+    page.get_by_role("button", name="Any unusual spending trends?").click()
+    expect(question).to_have_value("Any unusual spending trends?")  # to send or to change
 
     question.fill("What did I spend?")
     expect(ask).to_be_enabled()  # the conversations are loaded
     question.press("Enter")
     answer = messages.get_by_role("listitem", name="Assistant")
-    expect(answer).to_have_text("Nothing is in your books yet.\n\nThe above analysis is for reference only.")
+    expect(answer).to_contain_text("Nothing is in your books yet.\n\nThe above analysis is for reference only.")
     expect(messages.get_by_role("listitem", name="You")).to_have_text("What did I spend?")
     expect(question).to_have_value("")
+
+    # Under the answer: the pages that show what it was made from.
+    behind = answer.get_by_role("navigation", name="Behind this answer")
+    expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "Journal"])
+    behind.get_by_role("link", name="Balance sheet, Mar 31, 2026").click()
+    expect(page).to_have_url("/?report=balance-sheet&end=2026-03-31")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
+    expect(page).to_have_url("/chat")
 
     # The conversation is there after a reload, and goes on.
     page.reload()
@@ -109,4 +122,15 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     page.get_by_role("button", name="Income - Salary").click()
     page.get_by_role("dialog").get_by_role("button", name="Ask about this figure").click()
     expect(question).to_have_value('What makes up "Income - Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
+
+    # Home says what needs attention, and each card leads to its page and to the chat.
+    nav.get_by_role("link", name="Reports").click()
+    brief = page.get_by_role("region", name="Advisor brief")
+    card = brief.get_by_role("listitem").filter(has_text="Needs review")
+    expect(card).to_contain_text("open. First: ")
+    expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/to-confirm")
+    card.get_by_role("button", name="Ask about this").click()
+    expect(page).to_have_url("/chat")
+    assert question.input_value().startswith("Explain this from my books: ")
+    assert_no_sideways_scroll(page)
     assert len(model.chats) == 2  # nothing was sent by itself

@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 
+import type { Message } from "@/lib/api/queries";
+
 /** What was asked and answered, the oldest first; the newest is kept in view. */
-export function Messages({ messages }: { messages: { role: "user" | "assistant"; content: string }[] }) {
+export function Messages({ messages }: { messages: Message[] }) {
   const end = useRef<HTMLDivElement>(null);
   const said = messages.at(-1)?.content;
   useEffect(() => {
@@ -21,6 +24,15 @@ export function Messages({ messages }: { messages: { role: "user" | "assistant";
             }`}
           >
             {message.content || "Reading your books…"}
+            {message.links.length > 0 && (
+              <nav aria-label="Behind this answer" className="mt-3 flex flex-wrap gap-2">
+                {message.links.map((link) => (
+                  <Link key={link.href} href={link.href} className="btn-secondary text-xs">
+                    {link.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </li>
         ))}
       </ol>

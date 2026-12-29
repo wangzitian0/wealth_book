@@ -325,16 +325,20 @@ def locate(
     return found
 
 
+def _nature(value: str | None) -> Nature | None:
+    return None if value is None else Nature(value)
+
+
 def _spoken_of(of: typed.Known, account_id: UUID) -> ledger.Account:
     """An account that a person spoke of and that no file gives rise to now."""
-    nature = None if of.nature is None else Nature(of.nature)
-    return ledger.Account(account_id, of.type, nature, of.known_as, of.currency, True, of.category)
+    return ledger.Account(account_id, of.type, _nature(of.nature), of.known_as, of.currency, True, of.category)
 
 
 def _as_said(
     accounts: dict[UUID, ledger.Account], known: Sequence[typed.Known], now: Mapping[UUID, UUID]
 ) -> list[ledger.Account]:
-    """The accounts with what a person said of them: their name, what they are and what they are part of."""
+    """The accounts with what a person said of them: their name, code and description, what they are and what they are
+    part of, and whether they are still in use."""
     for of in known:
         account = accounts.get(now[of.account_id])
         if account:
@@ -342,8 +346,12 @@ def _as_said(
             accounts[account.id] = replace(
                 account,
                 name=of.name or account.name,
-                nature=Nature(of.kind) if of.kind else account.nature,
+                # A person's word over what the file or the category says, and the model's only where neither says one.
+                nature=Nature(of.kind) if of.kind else account.nature or _nature(of.suggested_kind),
                 parent_id=parent if parent in accounts else None,
+                code=of.code or account.code,
+                description=of.description or account.description,
+                active=account.active if of.active is None else of.active,
             )
     return list(accounts.values())
 

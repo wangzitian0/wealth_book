@@ -39,7 +39,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
-    typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}", "/accounts/{account_id}/opening-balance"}
+    typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     of_chat = {"/chat/sessions/{session_id}"}
     taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
     taken_back["/trades/{trade_id}"] = trade_id
@@ -71,7 +71,6 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("POST", "/journal-entries/{entry_id}/void", {"reason": "not theirs"}, entry.json()["id"]),
         ("PATCH", "/accounts/{account_id}", {"name": "not theirs"}, first),
         ("DELETE", "/accounts/{account_id}", None, first),
-        ("PUT", "/accounts/{account_id}/opening-balance", {"day": "2026-01-01", "amount": "5"}, first),
     ):
         theirs = other.request(method, path.format(entry_id=of, account_id=of), json=body)
         nobodys = other.request(method, path.format(entry_id=uuid.uuid4(), account_id=uuid.uuid4()), json=body)
@@ -84,6 +83,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     theirs = {"day": "2026-01-05", "side": "SELL", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
+    assert (
+        other.put("/accounts/opening-balances", json={"day": "2026-01-01", "balances": {first: "5"}}).status_code == 404
+    )
     assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
     assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]
     for path in by_id - only_changes - typed - taken_back.keys():

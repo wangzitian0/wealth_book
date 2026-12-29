@@ -41,6 +41,37 @@ function within(accounts: Account[], id: string): Set<string> {
   return found;
 }
 
+/** A short label of one's own chart of accounts, and a sentence about the account. Both may stay empty. */
+function Details(props: {
+  code: string;
+  onCode: (code: string) => void;
+  description: string;
+  onDescription: (description: string) => void;
+}) {
+  return (
+    <>
+      <label className="flex w-28 flex-col gap-1 text-xs text-content-muted">
+        Code
+        <input
+          maxLength={50}
+          className="input py-1 text-sm"
+          value={props.code}
+          onChange={(e) => props.onCode(e.target.value)}
+        />
+      </label>
+      <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
+        Description
+        <input
+          maxLength={500}
+          className="input py-1 text-sm"
+          value={props.description}
+          onChange={(e) => props.onDescription(e.target.value)}
+        />
+      </label>
+    </>
+  );
+}
+
 interface FieldsProps {
   type: string;
   kind: string;
@@ -97,11 +128,25 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
   const [currency, setCurrency] = useState(base);
   const [kind, setKind] = useState("");
   const [parent, setParent] = useState("");
+  const [code, setCode] = useState("");
+  const [description, setDescription] = useState("");
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    const account = { name, type, currency, kind: (kind || null) as Kind | null, parent_id: parent || null };
-    if (await onCreate(account)) setName("");
+    const account = {
+      name,
+      type,
+      currency,
+      kind: (kind || null) as Kind | null,
+      parent_id: parent || null,
+      code: code.trim() || null,
+      description: description.trim() || null,
+    };
+    if (await onCreate(account)) {
+      setName("");
+      setCode("");
+      setDescription("");
+    }
   }
 
   return (
@@ -146,7 +191,15 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
             onChange={(e) => setCurrency(e.target.value)}
           />
         </label>
-        <Fields type={type} kind={kind} onKind={setKind} parent={parent} onParent={setParent} holders={accounts} />
+        <Fields
+          type={type}
+          kind={kind}
+          onKind={setKind}
+          parent={parent}
+          onParent={setParent}
+          holders={accounts.filter((of) => of.active)}
+        />
+        <Details code={code} onCode={setCode} description={description} onDescription={setDescription} />
       </div>
       {error && <ErrorAlert message={error.message} />}
       <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
@@ -169,6 +222,9 @@ export function EditAccountForm({ account, accounts, saving, onSave, onCancel }:
   const was = account.nature && KINDS[account.type]?.some(([value]) => value === account.nature) ? account.nature : "";
   const [kind, setKind] = useState<string>(was);
   const [parent, setParent] = useState(account.parent_id ?? "");
+  const [code, setCode] = useState(account.code ?? "");
+  const [description, setDescription] = useState(account.description ?? "");
+  const [active, setActive] = useState(account.active);
   const its = within(accounts, account.id);
 
   function save(event: React.FormEvent) {
@@ -178,6 +234,9 @@ export function EditAccountForm({ account, accounts, saving, onSave, onCancel }:
     if (name !== account.name) changes.name = name;
     if (kind !== was) changes.kind = (kind || null) as Kind | null;
     if (parent !== (account.parent_id ?? "")) changes.parent_id = parent || null;
+    if (code.trim() !== (account.code ?? "")) changes.code = code.trim() || null;
+    if (description.trim() !== (account.description ?? "")) changes.description = description.trim() || null;
+    if (active !== account.active) changes.active = active;
     onSave(changes);
   }
 
@@ -199,8 +258,13 @@ export function EditAccountForm({ account, accounts, saving, onSave, onCancel }:
         onKind={setKind}
         parent={parent}
         onParent={setParent}
-        holders={accounts.filter((of) => !its.has(of.id))}
+        holders={accounts.filter((of) => !its.has(of.id) && (of.active || of.id === account.parent_id))}
       />
+      <Details code={code} onCode={setCode} description={description} onDescription={setDescription} />
+      <label className="flex items-center gap-2 py-1 text-sm">
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+        Active
+      </label>
       <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
         Save
       </button>

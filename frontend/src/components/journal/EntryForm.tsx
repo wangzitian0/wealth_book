@@ -94,7 +94,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               <option value="" disabled>
                 Account
               </option>
-              {accounts.map((account) => (
+              {accounts.filter((of) => of.active).map((account) => (
                 <option key={account.id} value={account.id}>
                   {accountLabel(account)}
                 </option>

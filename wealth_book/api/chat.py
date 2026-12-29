@@ -39,12 +39,18 @@ class ConversationList(BaseModel):
     items: list[ConversationOut]
 
 
+class AnswerLink(BaseModel):
+    label: str
+    href: str  # of a page of the app
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+    links: list[AnswerLink]  # under an answer: the pages that show what it was made from
 
 
 class Messages(BaseModel):
