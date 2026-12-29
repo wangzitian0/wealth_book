@@ -75,7 +75,8 @@ Typing one again replaces it. Where it is of a day up to the first balance that 
 already: the books make up the difference, so both are as said.
 
 Money that was typed and that no file lists moved all the same: it is counted when the books check the balances that a
-file prints, so what a person typed can explain a difference. An account that a person typed on stays, also when no file
+file prints, so what a person typed can explain a difference. A few cents are written off with an entry of the account against a
+spending or an income, on the day that the list of what is open shows for the difference. An account that a person typed on stays, also when no file
 gives rise to it now.
 
 ## Accounts that a person makes or changes
