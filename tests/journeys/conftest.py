@@ -20,7 +20,6 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,17 +73,17 @@ def pytest_report_teststatus(report):
 
 
 @pytest.fixture(scope="session")
-def stack() -> dict[str, str]:
+def stack(testkit_env: dict[str, str]) -> dict[str, str]:
     """The settings of the app on the stack, with a bucket that exists."""
     values = {
-        "ENVIRONMENT": "local_test",
-        "DATABASE_URL": os.environ.get("DATABASE_URL", "postgresql://testkit:testkit-postgres@127.0.0.1:25432/testkit"),
-        "S3_ENDPOINT": os.environ.get("S3_ENDPOINT", "http://127.0.0.1:29000"),
-        "S3_ACCESS_KEY": os.environ.get("S3_ACCESS_KEY", "testkit-s3"),
-        "S3_SECRET_KEY": os.environ.get("S3_SECRET_KEY", "testkit-s3-secret"),
+        "ENVIRONMENT": testkit_env["ENVIRONMENT"],
+        "DATABASE_URL": testkit_env["DATABASE_URL"],
+        "S3_ENDPOINT": testkit_env["S3_ENDPOINT"],
+        "S3_ACCESS_KEY": testkit_env["S3_ACCESS_KEY"],
+        "S3_SECRET_KEY": testkit_env["S3_SECRET_KEY"],
         "S3_BUCKET": "journeys",
         "SECRET_KEY": "journeys-only-journeys-only-journeys-only",
-        "PREFECT_API_URL": os.environ.get("PREFECT_API_URL", "http://127.0.0.1:24200/api"),
+        "PREFECT_API_URL": testkit_env["PREFECT_API_URL"],
         "FX_URL": "http://127.0.0.1:9",  # no journey asks the real rate provider: nothing listens here
     }
     S3.from_env(values).ensure_bucket()
@@ -102,29 +101,22 @@ def _sql(url: str, statement: str) -> None:
     asyncio.run(run())
 
 
-def _on_database(stack: dict[str, str], name: str) -> dict[str, str]:
-    """The settings of the stack, with the database of this name."""
-    return {**stack, "DATABASE_URL": f"{stack['DATABASE_URL'].rsplit('/', 1)[0]}/{name}"}
-
-
 @pytest.fixture(scope="session")
-def migrated(stack):
-    """The name of a database that `alembic upgrade head` made, once in each pytest process. Journeys copy it."""
-    name = f"migrated_{uuid.uuid4().hex}"
-    _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name}")
-    env = _on_database(stack, name)
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, timeout=120)
-    yield name
-    _sql(stack["DATABASE_URL"], f"DROP DATABASE {name} WITH (FORCE)")
+def testkit_migration_command(stack: dict[str, str]):
+    """Run `alembic upgrade head` once per pytest process with the stack settings."""
+
+    def _migrate(database_url: str) -> None:
+        env = {**stack, "DATABASE_URL": database_url}
+        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, timeout=120)
+
+    return _migrate
 
 
 @pytest.fixture
-def database(stack, migrated):
+def database(stack: dict[str, str], database: str) -> dict[str, str]:
     """An empty, migrated database. It gives the settings that point at it."""
-    name = f"journey_{uuid.uuid4().hex}"
-    _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name} TEMPLATE {migrated}")
-    yield {**_on_database(stack, name), "JOBS_QUEUE": name}
-    _sql(stack["DATABASE_URL"], f"DROP DATABASE {name} WITH (FORCE)")
+    name = urlsplit(database).path.lstrip("/")
+    return {**stack, "DATABASE_URL": database, "JOBS_QUEUE": name}
 
 
 @pytest.fixture

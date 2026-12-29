@@ -10,7 +10,7 @@ dependencies = [
     "asyncpg>=0.30",
     "bcrypt>=4",
     # Health, request ids, logs, the S3 client, the config check and the stand-ins of docker-compose.yml.
-    "infra2-sdk[fastapi,llm,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.18.10/infra2_sdk-4.18.10-py3-none-any.whl",
+    "infra2-sdk[fastapi,llm,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.1/infra2_sdk-4.19.1-py3-none-any.whl",
     "pillow>=10",
     "prefect-client>=3.9,<4",
     "pydantic-settings>=2.7",
@@ -24,6 +24,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "psycopg[binary]>=3.2,<4",
     "pytest>=8",
     # `make journeys` runs the journeys side by side.
     "pytest-xdist>=3.8",
