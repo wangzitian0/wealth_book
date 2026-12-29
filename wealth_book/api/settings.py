@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from wealth_book import book
 from wealth_book.api.deps import CurrentUser
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -33,4 +34,7 @@ async def read(user_id: CurrentUser):
 @router.patch("", response_model=Settings)
 async def change(body: SettingsChanges, user_id: CurrentUser):
     async with session() as db:
-        return await users.update_settings(db, user_id, body.model_dump(exclude_unset=True, exclude_none=True))
+        changed = await users.update_settings(db, user_id, body.model_dump(exclude_unset=True, exclude_none=True))
+    if body.base_currency is not None:
+        await book.rebuild(user_id)  # every entry is worth something else in another base currency
+    return changed

@@ -5,11 +5,12 @@ The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS
 
 **Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads it
 with the help of a model - a CSV export, or a bank or card statement in a PDF or a picture - and its rows and
-printed balances can be fetched. Broker holdings, locked PDFs and receipts are not read yet, and there are no
-reports yet.
+printed balances can be fetched. The rows of bank and card statements are then booked as balanced entries without
+anyone pressing anything. Broker holdings, locked PDFs and receipts are not read yet, and there are no reports yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
-[`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md) and
-[`api`](wealth_book/api/readme.md).
+[`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md),
+[`ledger`](wealth_book/ledger/readme.md), [`book`](wealth_book/book/readme.md),
+[`pricing`](wealth_book/pricing/readme.md) and [`api`](wealth_book/api/readme.md).
 
 ## Run it
 
@@ -27,6 +28,10 @@ make down        # remove the stack and its data
 The server reads no file itself: the `worker` of the stack does. It takes the model provider from the `LLM_*`
 variables of the shell that runs `make up` ([`llm`](wealth_book/llm/readme.md)); run `make up` again after a change
 of the code or of those variables.
+
+After a change of a prompt, run `uv run --locked python -m common.testing.measure_books` with the `LLM_*` variables
+set. It puts the invented household through the real reader and booking, without a stack, and prints how far the books
+are from its ledger.
 
 Every name, amount and account number in the test data is invented. The layouts carry the names of
 institutions to vary the shape of a statement; no institution issued or endorsed them.

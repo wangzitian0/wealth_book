@@ -1,0 +1,42 @@
+# book
+
+Which own account a file is of, which rows are one event, which two events are one transfer, what each payer is, and
+the entry of each event. It all follows from all rows of all files, and is worked out again after each file that is
+read, each new exchange rate and each word of a person. So the order of upload does not matter.
+
+## Own accounts
+
+- A file that prints the number of its account says which it is. For the others the history says it: the file goes on
+  with an account that it continues or shares rows with, and is another one where it shows other rows on the same days.
+- An account that no file names - no number and no institution - is to confirm.
+
+## Events and transfers
+
+- Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
+- A transfer joins what left one own account with what reached another, 3 days before to 7 days after. One side says
+  that it is one, or neither says anything else. Across currencies the two values differ by at most 3%.
+- A side that is not read yet waits in transit for up to 45 days. Else the other side is an own account outside these
+  books: neither income nor spending. The bill of a card whose statements were not uploaded is spending, until they
+  are: then the card's own rows are in its place.
+
+## Payers
+
+The model judges each payer once, with all payers in front of it, when no file of the user still waits to be read. It
+is asked three times and the majority counts. A call that fails leaves the payers to confirm. A person's word, on one
+row or on its payer, wins and can be taken back.
+
+## What the files do not say
+
+It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment that names no party and no
+purpose; money between two printed balances that no row explains, on a statement or on days that no file covers; a
+currency that a file does not name, which is taken to be the base currency.
+
+A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
+and is in no total of the base currency.
+
+## Tables and interface
+
+Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
+`rebuild`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`. The steps between the reads and writes
+of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
+`common.testing.measure_books` runs them.

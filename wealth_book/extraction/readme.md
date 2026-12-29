@@ -66,4 +66,5 @@ file with a difference is read all the same.
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
 
 Import from `wealth_book.extraction`: `add_file`, `discard`, `list_files`, `get_file`, `original`,
-`read`, `rows`, `headers`. All but `read` take the user; `read` takes the file and runs in a worker.
+`read`, `rows`, `headers`, `is_reading`, `owner_of`, `accounts_in`. `read` and `owner_of` take the file and run in a
+worker; `accounts_in` takes the bytes of one file; the others take the user.

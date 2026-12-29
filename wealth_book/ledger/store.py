@@ -1,0 +1,251 @@
+"""The three tables of the ledger, how they are written and how they are added up.
+
+The entries of a user are derived, so they are replaced as a whole and never repaired.
+"""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
+
+from sqlalchemy import ForeignKey, Numeric, String, delete, insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from wealth_book.money import to_money
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
+from wealth_book.platform.errors import Invalid
+
+_TOLERANCE = Decimal("0.01")
+
+
+class AccountType(StrEnum):
+    ASSET = "asset"
+    LIABILITY = "liability"
+    EQUITY = "equity"
+    INCOME = "income"
+    EXPENSE = "expense"
+
+
+class Nature(StrEnum):
+    """What an asset or a liability is. The other types have none."""
+
+    BANK = "bank"
+    CARD = "card"
+    IN_TRANSIT = "in_transit"  # left one own account and not yet seen on the other
+    OUTSIDE = "outside"  # with own accounts that have no statements here
+    LOAN = "loan"
+    INVESTMENT = "investment"
+
+
+class Direction(StrEnum):
+    DEBIT = "debit"
+    CREDIT = "credit"
+
+
+_GROWS_WITH_DEBITS = (AccountType.ASSET, AccountType.EXPENSE)
+
+
+@dataclass(frozen=True)
+class Account:
+    id: UUID
+    type: AccountType
+    nature: Nature | None
+    name: str
+    currency: str
+    confirmed: bool  # False: what is on it is to confirm
+
+
+@dataclass(frozen=True)
+class Line:
+    account_id: UUID
+    direction: Direction
+    amount: Decimal  # without a sign
+    currency: str
+    rate: Decimal | None = None  # to the base currency; None in the base currency, and where no rate is stored
+    category: str | None = None
+
+
+@dataclass(frozen=True)
+class Entry:
+    id: UUID
+    day: date
+    memo: str
+    source_id: UUID  # the source row, or the account of a reading that prints the balance
+    base_currency: str
+    lines: tuple[Line, ...]
+    # The days that no file covers, where money that no row explains moved in them.
+    gap_from: date | None = None
+    gap_to: date | None = None
+
+
+@dataclass(frozen=True)
+class Balance:
+    """Of one account in one currency, above zero on the side by which its type grows."""
+
+    account_id: UUID
+    currency: str
+    amount: Decimal
+    base_amount: Decimal | None  # None where a line has no rate
+
+
+class AccountRow(OwnedMixin, Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    type: Mapped[str]
+    nature: Mapped[str | None]
+    name: Mapped[str]
+    currency: Mapped[str] = mapped_column(String(3))
+    confirmed: Mapped[bool]
+
+
+class EntryRow(OwnedMixin, Base):
+    __tablename__ = "journal_entries"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    day: Mapped[date]
+    memo: Mapped[str]
+    source_id: Mapped[UUID]
+    base_currency: Mapped[str] = mapped_column(String(3))
+    gap_from: Mapped[date | None]
+    gap_to: Mapped[date | None]
+
+
+class LineRow(IdMixin, Base):
+    __tablename__ = "journal_lines"
+
+    entry_id: Mapped[UUID] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int]
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    direction: Mapped[str]
+    amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    currency: Mapped[str] = mapped_column(String(3))
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(19, 6))
+    category: Mapped[str | None]
+
+
+def base_amount(line: Line, base: str) -> Decimal | None:
+    if line.currency == base:
+        return line.amount
+    return None if line.rate is None else to_money(line.amount * line.rate)
+
+
+def _check(entry: Entry) -> None:
+    """Debits equal credits: in the base currency, and in its own currency for a line that has no rate."""
+    sums: defaultdict[str, Decimal] = defaultdict(Decimal)
+    for line in entry.lines:
+        value = base_amount(line, entry.base_currency)
+        unit, value = (line.currency, to_money(line.amount)) if value is None else (entry.base_currency, value)
+        sums[unit] += value if line.direction is Direction.DEBIT else -value
+    if any(abs(difference) > _TOLERANCE for difference in sums.values()):
+        raise Invalid(f"The debits and credits of the entry of {entry.day} differ")
+
+
+async def replace(db: AsyncSession, user_id: UUID, new_accounts: Sequence[Account], new: Sequence[Entry]) -> None:
+    """Make these the accounts and entries of the user. An entry that does not balance is refused, and nothing changes."""
+    for entry in new:
+        _check(entry)
+    await db.execute(delete(EntryRow).where(EntryRow.user_id == user_id))
+    await db.execute(delete(AccountRow).where(AccountRow.user_id == user_id))
+    if new_accounts:
+        await db.execute(insert(AccountRow), [{**asdict(account), "user_id": user_id} for account in new_accounts])
+    if not new:
+        return
+    await db.execute(
+        insert(EntryRow),
+        [
+            {
+                "id": entry.id,
+                "user_id": user_id,
+                "day": entry.day,
+                "memo": entry.memo,
+                "source_id": entry.source_id,
+                "base_currency": entry.base_currency,
+                "gap_from": entry.gap_from,
+                "gap_to": entry.gap_to,
+            }
+            for entry in new
+        ],
+    )
+    await db.execute(
+        insert(LineRow),
+        [
+            {**asdict(line), "entry_id": entry.id, "position": position}
+            for entry in new
+            for position, line in enumerate(entry.lines, start=1)
+        ],
+    )
+
+
+def _line(row: LineRow) -> Line:
+    return Line(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, row.category)
+
+
+async def accounts(user_id: UUID) -> list[Account]:
+    query = select(AccountRow).where(AccountRow.user_id == user_id)
+    async with session() as db:
+        return [
+            Account(
+                row.id,
+                AccountType(row.type),
+                None if row.nature is None else Nature(row.nature),
+                row.name,
+                row.currency,
+                row.confirmed,
+            )
+            for row in await db.scalars(query.order_by(AccountRow.type, AccountRow.name, AccountRow.currency))
+        ]
+
+
+async def entries(user_id: UUID, *, limit: int, offset: int) -> list[Entry]:
+    """The entries of a user, day by day."""
+    query = select(EntryRow).where(EntryRow.user_id == user_id).order_by(EntryRow.day, EntryRow.id)
+    async with session() as db:
+        found = list(await db.scalars(query.limit(limit).offset(offset)))
+        lines: defaultdict[UUID, list[Line]] = defaultdict(list)
+        of_these = select(LineRow).where(LineRow.entry_id.in_([entry.id for entry in found]))
+        for row in await db.scalars(of_these.order_by(LineRow.position)):
+            lines[row.entry_id].append(_line(row))
+    return [
+        Entry(
+            row.id,
+            row.day,
+            row.memo,
+            row.source_id,
+            row.base_currency,
+            tuple(lines[row.id]),
+            row.gap_from,
+            row.gap_to,
+        )
+        for row in found
+    ]
+
+
+async def balances(user_id: UUID, *, as_of: date | None = None) -> list[Balance]:
+    """The balance of each account in each of its currencies, after every entry of that day or earlier."""
+    query = (
+        select(LineRow, EntryRow.base_currency, AccountRow.type)
+        .join(EntryRow, EntryRow.id == LineRow.entry_id)
+        .join(AccountRow, AccountRow.id == LineRow.account_id)
+        .where(EntryRow.user_id == user_id)
+    )
+    if as_of is not None:
+        query = query.where(EntryRow.day <= as_of)
+    sums: dict[tuple[UUID, str], Decimal] = {}
+    in_base: dict[tuple[UUID, str], Decimal | None] = {}
+    async with session() as db:
+        for row, base, kind in await db.execute(query):
+            key = (row.account_id, row.currency)
+            grows = (row.direction == Direction.DEBIT) == (AccountType(kind) in _GROWS_WITH_DEBITS)
+            sign = 1 if grows else -1
+            sums[key] = sums.get(key, Decimal(0)) + sign * row.amount
+            value, so_far = base_amount(_line(row), base), in_base.get(key, Decimal(0))
+            in_base[key] = None if value is None or so_far is None else so_far + sign * value
+    return [
+        Balance(account, currency, sums[account, currency], in_base[account, currency])
+        for account, currency in sorted(sums, key=str)
+    ]

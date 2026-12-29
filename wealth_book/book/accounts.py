@@ -1,0 +1,240 @@
+"""Which own account each file is of. All files of the user are read together.
+
+A file that prints the number of its account says it itself. For the others the history says it: a file that opens
+with what another one closes with, or that lists the same rows on the days that both cover, goes on with that account,
+and one that shows another balance on the same days is of another account. One more file can change what is known of
+the earlier ones, so the answer is worked out again from all of them.
+"""
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+# What a bank may round away between a balance and the rows.
+_TOLERANCE = Decimal("0.001")
+
+
+@dataclass(frozen=True)
+class Printed:
+    """The two balances that a file prints for one account and currency. An amount that is owed is below zero."""
+
+    start: date
+    end: date
+    opening: Decimal
+    closing: Decimal
+
+
+@dataclass(frozen=True)
+class Listing:
+    """What one file shows of one account in one currency."""
+
+    reading_account_id: UUID
+    currency: str
+    file_id: UUID
+    order: int  # the place of the file in the order of upload
+    number: str | None  # the last four of the account number
+    institution: str | None
+    card: bool
+    rows: tuple[tuple[date, Decimal], ...]  # day and amount, above zero when money came in
+    printed: Printed | None
+    currency_said: bool = True  # False: the file names no currency, so the base currency stands in
+
+
+@dataclass
+class OwnAccount:
+    key: str
+    listings: list[Listing] = field(default_factory=list)
+    how: str = "number"  # how its files are known to be of it: by the number, by history, or not for sure
+    confirmed: bool = True
+
+    @property
+    def number(self) -> str | None:
+        return next((of.number for of in self.listings if of.number), None)
+
+    @property
+    def institution(self) -> str | None:
+        return next((of.institution for of in self.listings if of.institution), None)
+
+    @property
+    def card(self) -> bool:
+        return any(of.card for of in self.listings)
+
+    @property
+    def currency(self) -> str:
+        return self.listings[0].currency
+
+
+_Keys = Counter[tuple[date, Decimal]]
+
+
+def _net(keys: _Keys) -> Decimal:
+    return sum((amount * count for (_, amount), count in keys.items()), Decimal(0))
+
+
+def _agree(one: Decimal, other: Decimal | int) -> bool:
+    return abs(one - other) <= _TOLERANCE
+
+
+def _is_whole(listing: Listing) -> bool:
+    printed = listing.printed
+    return (
+        printed is not None
+        and _agree(printed.opening + _net(Counter(listing.rows)), printed.closing)
+        and all(printed.start <= on <= printed.end for on, _ in listing.rows)
+    )
+
+
+def _rows_on_days_of_both(one: Listing, other: Listing) -> tuple[_Keys, _Keys]:
+    start = max(one.printed.start, other.printed.start)
+    end = min(one.printed.end, other.printed.end)
+    of_one, of_other = (Counter(row for row in of.rows if start <= row[0] <= end) for of in (one, other))
+    return of_one, of_other
+
+
+def _shared_events(first: Listing, second: Listing) -> _Keys | None:
+    """How many events of each day and amount both files list. `None`: they do not show one history.
+
+    The later file may go on in the middle of its first day, and either may have been saved in the middle of its
+    last day. On every other day that both cover they list the same rows.
+    """
+    early, late = sorted((first, second), key=lambda of: (of.printed.start, of.printed.end, of.order))
+    if late.printed.start > early.printed.end:
+        return Counter()
+    if not (_is_whole(early) and _is_whole(late)):
+        return None
+    of_early, of_late = _rows_on_days_of_both(early, late)
+    both = of_early & of_late
+    before = early.printed.opening + _net(Counter(row for row in early.rows if row[0] < late.printed.start))
+    opening = late.printed.opening
+    if _agree(opening, early.printed.closing) and not (both and _agree(opening, before)):
+        # It goes on where the earlier one stops, so an equal row on that day is another event.
+        return Counter() if all(on >= early.printed.end for on, _ in late.rows) else None
+    # What only the earlier one lists came before the later one begins, or after that one was saved.
+    only_early = of_early - both
+    came_before = Counter({key: count for key, count in only_early.items() if key[0] == late.printed.start})
+    if not _agree(opening, before + _net(came_before)):
+        if not _agree(opening, before):
+            return None
+        came_before = Counter()
+    ends_first = {day for day, _ in only_early - came_before}
+    ends_last = {day for day, _ in of_late - both}
+    if ends_first - {late.printed.end} or ends_last - {early.printed.end} or ends_first & ends_last:
+        return None
+    return both
+
+
+def _goes_on(one: Listing, other: Listing) -> bool:
+    """Whether both are certainly of one account. Two empty accounts prove nothing by both holding 0.00."""
+    if one.printed is None or other.printed is None:
+        return False
+    early, late = sorted((one, other), key=lambda of: (of.printed.start, of.printed.end))
+    if late.printed.start > early.printed.end:
+        ends_where_it_begins = _agree(early.printed.closing, late.printed.opening)
+        return _is_whole(early) and _is_whole(late) and ends_where_it_begins and not _agree(late.printed.opening, 0)
+    shared = _shared_events(early, late)
+    return shared is not None and (bool(shared) or not _agree(late.printed.opening, 0))
+
+
+def _is_another(one: Listing, other: Listing) -> bool:
+    """Whether they cannot be of one account: they cover the same days, and most of what they show there differs."""
+    if one.printed is None or other.printed is None:
+        return False
+    apart = one.printed.start > other.printed.end or other.printed.start > one.printed.end
+    if apart or not (_is_whole(one) and _is_whole(other)) or _shared_events(one, other) is not None:
+        return False
+    # One account whose files differ in a row, or in which date they print, still has most amounts on both.
+    of_one, of_other = (Counter(amount for _, amount in rows.elements()) for rows in _rows_on_days_of_both(one, other))
+    return (of_one & of_other).total() * 2 < max(1, min(of_one.total(), of_other.total()))
+
+
+def _bank(listing: Listing) -> str:
+    return (listing.institution or "").strip().casefold()
+
+
+def _same_bank(some: Sequence[Listing], account: OwnAccount) -> bool:
+    """Whether the institutions that the files name allow them to be one account. A file may name none."""
+    own = {_bank(of) for of in some} - {""}
+    their = {_bank(of) for of in account.listings} - {""}
+    return not own or not their or bool(own & their)
+
+
+def _any(test, some: Iterable[Listing], others: Iterable[Listing]) -> bool:
+    return any(test(one, other) for one in some for other in others)
+
+
+def _joined(listings: Sequence[Listing]) -> list[list[Listing]]:
+    """The files that certainly are of one account, however many files lie between them."""
+    groups: list[list[Listing]] = []
+    for listing in listings:
+        near = [
+            group
+            for group in groups
+            if _any(_goes_on, [listing], group) and _same_bank([listing], OwnAccount("", list(group)))
+        ]
+        groups = [group for group in groups if group not in near] + [[listing, *(of for group in near for of in group)]]
+    return groups
+
+
+def _place_in_time(listing: Listing) -> tuple:
+    printed = listing.printed
+    if printed is None:
+        return (1, listing.order)
+    return (0, printed.start, printed.end, printed.opening, printed.closing, listing.order)
+
+
+def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
+    """One account for each number, currency and kind that files print, apart where two institutions use it."""
+    of_number: dict[tuple, list[Listing]] = defaultdict(list)
+    for listing in listings:
+        of_number[(listing.number, listing.currency, listing.card)].append(listing)
+    accounts = []
+    for (number, currency, card), members in of_number.items():
+        banks = {_bank(of) for of in members} - {""}
+        of_bank: dict[str, list[Listing]] = defaultdict(list)
+        for listing in members:  # a file that names no institution is of the only one that uses the number
+            of_bank[_bank(listing) or (min(banks) if len(banks) == 1 else "")].append(listing)
+        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", of) for bank, of in of_bank.items()]
+    return accounts
+
+
+def _new(group: list[Listing], sure: bool) -> OwnAccount:
+    first = min(group, key=lambda of: of.order)
+    named = any(_bank(of) for of in group)
+    key = f"unnumbered:{first.file_id}:{first.reading_account_id}:{first.currency}"
+    return OwnAccount(key, group, how="history" if sure else "unsure", confirmed=sure and named)
+
+
+def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
+    """Sort the files by account. The order in which they came does not matter."""
+    listings = sorted(listings, key=_place_in_time)
+    accounts = _numbered([of for of in listings if of.number])
+    kinds: dict[tuple[str, bool], list[Listing]] = defaultdict(list)
+    for listing in listings:
+        if not listing.number:
+            kinds[(listing.currency, listing.card)].append(listing)
+    for (currency, card), of_kind in kinds.items():
+        known = [account for account in accounts if (account.currency, account.card) == (currency, card)]
+        left = []
+        for group in _joined(of_kind):
+            going_on = [a for a in known if _same_bank(group, a) and _any(_goes_on, group, a.listings)]
+            if len(going_on) == 1:
+                going_on[0].listings += group
+            elif going_on:
+                accounts.append(_new(group, sure=False))
+            else:
+                left.append(group)
+        for group in sorted(left, key=lambda group: min(map(_place_in_time, group))):
+            possible = [a for a in known if _same_bank(group, a) and not _any(_is_another, group, a.listings)]
+            if len(possible) == 1:
+                possible[0].listings += group
+                continue
+            made = _new(group, sure=not possible)
+            accounts.append(made)
+            if not possible:  # an account that nothing says more of does not draw later files to itself
+                known.append(made)
+    for account in accounts:
+        account.confirmed &= all(of.currency_said for of in account.listings)
+    return accounts

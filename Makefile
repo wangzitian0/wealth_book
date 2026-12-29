@@ -24,8 +24,10 @@ check:  ## Lint, format check, tests that need no stack. A stale uv.lock fails h
 	uv run --locked ruff format --check .
 	uv run --locked pytest -q tests --ignore=tests/journeys
 
+# Four side by side. Each journey is named when it starts, and again with its time when it ends; the slowest are
+# listed last. One that runs for 240 s has its stacks printed: it says where it hangs.
 journeys:  ## The HTTP journeys, against the stack of `make up`
-	uv run --locked pytest -q tests/journeys
+	uv run --locked pytest -v tests/journeys -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240
 
 statements:  ## Render the invented household's statements to tmp/statements
 	uv run --locked python -m common.testing.render_household tmp/statements

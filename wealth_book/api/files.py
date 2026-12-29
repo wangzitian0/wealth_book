@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 
-from wealth_book import extraction
+from wealth_book import book, extraction
 from wealth_book.api.deps import CurrentUser
 from wealth_book.platform import jobs
 from wealth_book.platform.errors import Unavailable
@@ -29,6 +29,7 @@ class FileOut(BaseModel):
     stage: extraction.Stage
     stage_at: datetime
     reason: str | None
+    booked: bool = False  # True: the books have taken this reading in
 
 
 class FileList(BaseModel):
@@ -48,18 +49,24 @@ async def upload(file: UploadFile, user_id: CurrentUser) -> Added:
     return Added(id=file_id)
 
 
+def _out(state: extraction.FileState, booked: set[UUID]) -> FileOut:
+    return FileOut.model_validate(state).model_copy(update={"booked": state.id in booked})
+
+
 @router.get("", response_model=FileList)
 async def list_files(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    return {"items": await extraction.list_files(user_id, limit=limit, offset=offset)}
+    booked = await book.booked_files(user_id)
+    return {"items": [_out(of, booked) for of in await extraction.list_files(user_id, limit=limit, offset=offset)]}
 
 
 @router.get("/{file_id}", response_model=FileOut)
 async def get_file(file_id: UUID, user_id: CurrentUser):
-    return await extraction.get_file(user_id, file_id)
+    state = await extraction.get_file(user_id, file_id)
+    return _out(state, await book.booked_files(user_id))
 
 
 @router.get("/{file_id}/content", response_class=Response)

@@ -1,4 +1,5 @@
 """The household's statements go in as PDF files and pictures, a worker reads them, and what they print comes back.
+The bank and card statements of the household are then in its books (`household_books`).
 
 The stand-in model is shown pictures of pages. It tells the page from the marker that each one carries, and answers
 with what that page prints (`common.testing.household_pdf`).
@@ -9,6 +10,7 @@ import time
 from datetime import date, timedelta
 from itertools import groupby
 
+import household_books as books
 import pypdfium2
 from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
@@ -126,10 +128,11 @@ def reading_of(markers) -> dict:
     }
 
 
-def test_a_worker_reads_every_statement_of_the_household(start, sign_in, work, model, read_files):
+def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, work, model, read_files):
     shown: list[list[tuple[int, int]]] = []
     model.sees = reader(lambda markers: shown.append(markers) or reading_of(markers))
-    app = sign_in(start())  # the server has no model: what is read, the worker reads
+    books.a_model_of_the_books(model)
+    app = sign_in(start(REGISTRATION_OPEN="true"))  # the server has no model: what is read, the worker reads
     for name, content in FILES.items():
         upload(app, f"{name}.pdf", content)
 
@@ -156,6 +159,34 @@ def test_a_worker_reads_every_statement_of_the_household(start, sign_in, work, m
         pages = len(pypdfium2.PdfDocument(content))
         read = sorted(number for markers in shown if statement_of(markers) == name for _, number in markers)
         assert read == [*range(1, pages + 1)]
+
+    # Without a rate for the dollar all is booked and balances in its own currency.
+    books.booked(app)
+    entries = books.entries_of(app)
+    books.assert_balanced(entries, "amount")
+    assert {line["base_amount"] for entry in entries for line in entry["lines"] if line["currency"] == "USD"} == {None}
+    books.put_rates(app)
+
+    # Another user uploads everything in the opposite order, while the owner's CSV exports arrive later.
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    model.sees = reader(reading_of)
+    books.put_rates(other)
+    everything = {f"{name}.pdf": content for name, content in FILES.items()} | books.CSV_FILES
+    for name in reversed(everything):
+        upload(other, name, everything[name])
+    for name, content in books.CSV_FILES.items():
+        upload(app, name, content)
+    read_files(app, timeout=180)
+    books.booked(app)
+    books.assert_the_books(app)
+
+    read_files(other, timeout=180)
+    books.booked(other)
+    assert books.books_without_ids(other) == books.books_without_ids(app)
+    books.assert_nobody_else_can_say_a_word(other, app)
+    books.assert_a_word_is_kept_and_taken_back(app)
+    books.assert_what_no_file_explains_is_to_confirm(app, read_files)
+    books.assert_a_card_statement_replaces_its_bill(app, read_files)
 
 
 def careless_reading_of(markers) -> dict:

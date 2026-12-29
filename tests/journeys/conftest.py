@@ -1,8 +1,8 @@
 """Journeys over HTTP against a running app, on the PostgreSQL, object store and Prefect server of `make up`.
 
 Each test starts its own app, and its own worker where it needs one, on an empty database with a job queue of its
-own. `DATABASE_URL`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `PREFECT_API_URL` point the journeys at
-another stack.
+own, so the journeys can run side by side. `DATABASE_URL`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and
+`PREFECT_API_URL` point the journeys at another stack.
 """
 
 from __future__ import annotations
@@ -30,6 +30,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "a long enough password"
 
 
+def pytest_report_teststatus(report):
+    """The line of a journey that ends says how long it ran, so that the log of a run shows the trend."""
+    if report.when == "call" and not report.skipped:
+        word = "PASSED" if report.passed else "FAILED"
+        return report.outcome, "." if report.passed else "F", f"{word} in {report.duration:.1f} s"
+
+
 @pytest.fixture(scope="session")
 def stack() -> dict[str, str]:
     """The settings of the app on the stack, with a bucket that exists."""
@@ -49,7 +56,7 @@ def stack() -> dict[str, str]:
 
 def _sql(url: str, statement: str) -> None:
     async def run() -> None:
-        connection = await asyncpg.connect(url)
+        connection = await asyncpg.connect(url, command_timeout=60)  # without one, a statement can wait for ever
         try:
             await connection.execute(statement)
         finally:
@@ -58,14 +65,28 @@ def _sql(url: str, statement: str) -> None:
     asyncio.run(run())
 
 
+def _on_database(stack: dict[str, str], name: str) -> dict[str, str]:
+    """The settings of the stack, with the database of this name."""
+    return {**stack, "DATABASE_URL": f"{stack['DATABASE_URL'].rsplit('/', 1)[0]}/{name}"}
+
+
+@pytest.fixture(scope="session")
+def migrated(stack):
+    """The name of a database that `alembic upgrade head` made, once in each pytest process. Journeys copy it."""
+    name = f"migrated_{uuid.uuid4().hex}"
+    _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name}")
+    env = _on_database(stack, name)
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True, timeout=120)
+    yield name
+    _sql(stack["DATABASE_URL"], f"DROP DATABASE {name} WITH (FORCE)")
+
+
 @pytest.fixture
-def database(stack):
+def database(stack, migrated):
     """An empty, migrated database. It gives the settings that point at it."""
     name = f"journey_{uuid.uuid4().hex}"
-    _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name}")
-    env = {**stack, "DATABASE_URL": f"{stack['DATABASE_URL'].rsplit('/', 1)[0]}/{name}", "JOBS_QUEUE": name}
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True)
-    yield env
+    _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name} TEMPLATE {migrated}")
+    yield {**_on_database(stack, name), "JOBS_QUEUE": name}
     _sql(stack["DATABASE_URL"], f"DROP DATABASE {name} WITH (FORCE)")
 
 
@@ -165,7 +186,8 @@ class Model:
     """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
 
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
-    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead.
+    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead, and the
+    question what payers are by `judges(payers)`, with each payer that the question lists.
     """
 
     def __init__(self) -> None:
@@ -175,6 +197,8 @@ class Model:
         self.released = threading.Event()
         self.pictures: list[list[bytes]] = []  # the pictures of each request that had some
         self.sees = lambda pictures: "I cannot tell."
+        self.questions: list[str] = []  # the questions what payers are
+        self.judges = lambda payers: "I cannot tell."
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -185,6 +209,11 @@ class Model:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 content = body["messages"][-1]["content"]
                 prompt = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
+                if prompt.startswith("These are the payers"):  # asked by the books, not by the reading of a file
+                    model.questions.append(prompt)
+                    listed = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
+                    self._answer(model.judges(listed))
+                    return
                 model.prompts.append(prompt)
                 if model.holds:
                     model.holds -= 1
@@ -197,10 +226,12 @@ class Model:
                 ]
                 if pictures:
                     model.pictures.append(pictures)
-                    reply = model.sees(pictures)
-                    reply = reply if isinstance(reply, str) else json.dumps(reply)
+                    self._answer(model.sees(pictures))
                 else:
-                    reply = next((reply for text, reply in model.replies if text in prompt), "I cannot tell.")
+                    self._answer(next((reply for text, reply in model.replies if text in prompt), "I cannot tell."))
+
+            def _answer(self, reply: object) -> None:
+                reply = reply if isinstance(reply, str) else json.dumps(reply)
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("connection", "close")

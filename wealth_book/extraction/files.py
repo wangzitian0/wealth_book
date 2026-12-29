@@ -126,6 +126,19 @@ async def get_file(user_id: UUID, file_id: UUID) -> FileState:
         return _state(await owned(db, File, file_id, user_id))
 
 
+async def is_reading(user_id: UUID) -> bool:
+    """Whether a file of the user still waits to be read or is being read."""
+    waiting = File.stage.in_([Stage.UPLOADED, Stage.READING])
+    async with session() as db:
+        return await db.scalar(select(File.id).where(File.user_id == user_id, waiting).limit(1)) is not None
+
+
+async def owner_of(file_id: UUID) -> UUID:
+    """Whose file a job is about."""
+    async with session() as db:
+        return (await db.get_one(File, file_id)).user_id
+
+
 async def original(user_id: UUID, file_id: UUID) -> Original:
     """The bytes as they were uploaded."""
     async with session() as db:

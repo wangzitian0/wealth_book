@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from infra2_sdk.service import init_service, serve
 from infra2_sdk.telemetry import Telemetry
 
-from wealth_book import extraction, llm
+from wealth_book import book, extraction, llm
 from wealth_book.api import errors, files, routers
 from wealth_book.platform import database, jobs
 from wealth_book.platform import files as store
@@ -47,7 +47,9 @@ def _worker_telemetry() -> Telemetry:
 async def _read_file(payload: dict[str, str]) -> None:
     telemetry = _worker_telemetry()  # a job runs in a process of its own
     try:
-        await extraction.read(UUID(payload["file_id"]))
+        file_id = UUID(payload["file_id"])
+        await extraction.read(file_id)
+        await book.file_was_read(await extraction.owner_of(file_id), file_id)  # nobody presses anything
     finally:
         await asyncio.to_thread(telemetry.force_flush)  # that process ends without the handlers of an exit
 

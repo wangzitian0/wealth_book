@@ -80,8 +80,8 @@ def test_an_unknown_email_takes_as_long_to_refuse_as_a_wrong_password(start):
         assert (refused.status_code, refused.json()["detail"]) == (401, "Invalid email or password")
         return refused.elapsed.total_seconds()
 
-    known = min(seconds(OWNER["email"]) for _ in range(2))
-    unknown = min(seconds("nobody@example.com") for _ in range(2))
+    # In turns, so that a busy moment of the machine slows both kinds.
+    known, unknown = map(min, zip(*((seconds(OWNER["email"]), seconds("nobody@example.com")) for _ in range(2))))
     assert unknown > known / 2, f"unknown {unknown:.3f}s, known {known:.3f}s"
 
 

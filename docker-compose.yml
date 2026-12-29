@@ -7,7 +7,9 @@
 name: wealth-book
 
 include:
-  - ${TESTKIT_COMPOSE:?run `make up` or `make down`}
+  - path:
+      - ${TESTKIT_COMPOSE:?run `make up` or `make down`}
+      - docker-compose.prefect.yml
 
 services:
   # Does the jobs that the server of `make run` queues, on the database and the bucket of that server.

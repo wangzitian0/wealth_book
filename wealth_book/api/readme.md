@@ -10,10 +10,15 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, token budget of a second look |
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading |
-| `GET /files` | the user's files, newest first, with stage and reason (`limit`, `offset`) |
+| `GET /files` | the user's files, newest first, with stage, reason and whether they are in the books (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, and whether its rows add up to them |
+| `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |
+| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`) |
+| `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
+| `PUT /judgements` | a person's category for a row or for its payer; `null` takes it back |
+| `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 
 An upload that cannot be queued answers `503` and records nothing.
 
