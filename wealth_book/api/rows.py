@@ -19,6 +19,7 @@ class SourceRowOut(BaseModel):
 
     id: UUID
     file_id: UUID
+    account_id: UUID
     position: int
     date: date | None
     direction: Literal["in", "out"] | None
@@ -53,7 +54,10 @@ class FileHeaderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     file_id: UUID
+    account_id: UUID
     account: str | None
+    institution: str | None
+    card: bool
     balances: list[BalanceOut]
     checks: list[CheckOut]
 

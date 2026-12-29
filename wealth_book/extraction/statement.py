@@ -1,6 +1,7 @@
 """A bank or card statement: a model writes down what the pictures of its pages print, and arithmetic checks it.
 
 The model never computes. Signs, years and directions that it got wrong are put right from what the pages print.
+One file may hold several accounts, and one account may run over pages that different calls read.
 """
 
 from collections.abc import Sequence
@@ -8,15 +9,16 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import combinations
 
 from pydantic import BaseModel, ValidationError
 
 from wealth_book import llm
-from wealth_book.extraction.cells import amount_of, currency_of, date_of
-from wealth_book.extraction.table import Balance, Row, Table, moved
+from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4
+from wealth_book.extraction.table import Account, Balance, Row, moved, named_as_card, owes_at_both_ends
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v1"
+PROMPT_VERSION = "extraction.statement.v2"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -24,30 +26,35 @@ _DIRECTIONS = {
 }
 _BEFORE_PERIOD = timedelta(days=7)  # a bank may book a row of the last days before the period
 
-_PROMPT = """The pictures are pages of a statement of a bank account or a card.
+_PROMPT = """The pictures are pages of a statement of a bank or a card issuer.
 Write down what the pages print. Never compute, adjust or invent an amount, a date or a balance.
-Leave out the holder's name, address and identity numbers.
+Leave out the holder's name, address, identity numbers and full account numbers.
 
 Return ONLY one JSON object, no other text (null where the pages print nothing of the kind):
 {
-  "account": the number of the account or card of this statement, as printed,
-  "card": true for the statement of a credit card,
-  "currency": the ISO 4217 code of the account,
+  "institution": the name of the bank or card issuer, as printed,
   "period_start": "YYYY-MM-DD",
   "period_end": "YYYY-MM-DD",
-  "opening_balance": "10000.00",
-  "closing_balance": "12500.00",
-  "balances": only for one account that holds several currencies:
-      [{"currency": "USD", "opening": "2000.00", "closing": "3500.00"}],
-  "transactions": [
-    {"date": "YYYY-MM-DD", "description": "as printed", "reference": "as printed", "amount": "5000.00",
-     "direction": "IN" or "OUT", "currency": "SGD", "balance_after": "15000.00"}
+  "accounts": [one entry for each account or card that the pages show:
+    {
+      "account_last4": the last 4 letters or digits of its number, never more of it,
+      "card": true for a credit card,
+      "currency": its ISO 4217 code,
+      "opening_balance": "10000.00",
+      "closing_balance": "12500.00",
+      "balances": only for one account that holds several currencies:
+          [{"currency": "USD", "opening": "2000.00", "closing": "3500.00"}],
+      "transactions": [
+        {"date": "YYYY-MM-DD", "description": "as printed", "reference": "as printed", "amount": "5000.00",
+         "direction": "IN" or "OUT", "currency": "SGD", "balance_after": "15000.00"}
+      ]
+    }
   ]
 }
 
 Rules:
 1. Include EVERY transaction of the pages, in the order printed, also in a long statement. Two rows that look the
-   same are two transactions. When a second section only mirrors a movement of this account that a row already
+   same are two transactions. When a second section only mirrors a movement of an account that a row already
    states, report the movement once.
 2. A line that only states a balance ("Balance brought forward", "Balance carried forward", "B/F", "C/F", an
    opening or closing balance) is NOT a transaction.
@@ -61,16 +68,19 @@ Rules:
    before the month unless the page shows otherwise. A date printed without a year takes the year of the statement
    period.
 6. "balance_after" is the running balance printed on the row of the transaction. NEVER compute it.
-7. "opening_balance" and "closing_balance": only as printed. On the last page, a "Balance Carried Forward", "C/F"
-   or "Ending Balance" of the whole period is the closing balance. An amount carried from one page to the next is
-   neither.
+7. "opening_balance" and "closing_balance": only as printed. On the last page of an account, a "Balance Carried
+   Forward", "C/F" or "Ending Balance" of the whole period is the closing balance. An amount carried from one page
+   to the next is neither.
 8. An overdrawn account has a balance with a minus sign. On a card, an amount that the holder owes is written
    without a sign, and a balance in the holder's favour with a minus sign.
 9. "currency" of a transaction is the one that moved on this statement. Of a conversion, keep the other currency,
    the rate and a fee in "description"; a fee printed on its own line is its own transaction.
 10. A list of securities held (symbol, quantity, price, market value) is not money: its lines are no transactions,
     and a market value or a total portfolio value is no balance.
-11. Where unsure of a field, use null and keep the transaction."""
+11. Accounts or cards with different numbers (a savings account and a card, two accounts in one currency) are
+    entries of their own, each with its own balances and transactions. One account that holds several currencies is
+    one entry with "balances".
+12. Where unsure of a field, use null and keep the transaction."""
 
 _CONTEXT = (
     "The first picture is page 1, shown only for its column headings and currency: report no transaction of it. "
@@ -78,8 +88,9 @@ _CONTEXT = (
 )
 _PART = """These are pages {first} to {last} of {total} pages.
 {context}
-Report the transactions of pages {first} to {last} only. Report "opening_balance" and "closing_balance" only where
-these pages print them for the whole statement: a page total or an amount carried forward is not one."""
+Report the transactions of pages {first} to {last} only, each under its account. Report "opening_balance" and
+"closing_balance" only where these pages print them for the whole statement: a page total or an amount carried
+forward is not one."""
 
 # A number of a reply arrives as `Decimal` (`llm.json_objects`), never as `float`.
 Said = str | int | Decimal | None
@@ -101,18 +112,25 @@ class _Ends(BaseModel):
     closing: Said = None
 
 
-class _Part(BaseModel):
-    """What the model read on some pages. Only `transactions` must be there: a reply without it is not one."""
+class _Entry(BaseModel):
+    """What the model read of one account on some pages."""
 
-    account: Said = None
+    account_last4: Said = None
     card: bool | None = None
     currency: str | None = None
-    period_start: str | None = None
-    period_end: str | None = None
     opening_balance: Said = None
     closing_balance: Said = None
     balances: list[_Ends] | None = None
-    transactions: list[_Line]
+    transactions: list[_Line] = []
+
+
+class _Part(BaseModel):
+    """A reply. Only `accounts` must be there: a part of a broken reply, as one account or one row, has none."""
+
+    institution: str | None = None
+    period_start: str | None = None
+    period_end: str | None = None
+    accounts: list[_Entry]
 
 
 def _prompts(pages: Sequence[llm.Part]) -> list[list[str | llm.Part]]:
@@ -147,21 +165,114 @@ def _amount(said: Said) -> Decimal | None:
     return None if said is None else amount_of(str(said))
 
 
-def _first(parts: Sequence[_Part], name: str):
-    return next((said for part in parts if (said := getattr(part, name)) not in (None, "")), None)
-
-
-def _row(position: int, line: _Line, currency: str | None) -> Row:
+def _direction(line: _Line) -> str | None:
+    said = _DIRECTIONS.get((line.direction or "").strip().upper())
     amount = _amount(line.amount)
-    direction = _DIRECTIONS.get((line.direction or "").strip().upper())
-    if direction is None and amount is not None and amount < 0:
-        direction = "out"
+    return said or ("out" if amount is not None and amount < 0 else None)
+
+
+# --- Which entries are one account --------------------------------------------------------------
+
+
+def _currencies(entries: list[_Entry]) -> set[str]:
+    said = [word for entry in entries for word in (entry.currency, *(line.currency for line in entry.transactions))]
+    return {currency_of(word) for word in said} - {None}
+
+
+def _says_balances(entries: list[_Entry]) -> bool:
+    return any(entry.opening_balance or entry.closing_balance or entry.balances for entry in entries)
+
+
+def _has_both_ends(entries: list[_Entry]) -> bool:
+    ends = [(entry.opening_balance, entry.closing_balance) for entry in entries]
+    ends += [(balance.opening, balance.closing) for entry in entries for balance in entry.balances or []]
+    return any(opening is not None for opening, _ in ends) and any(closing is not None for _, closing in ends)
+
+
+def _runs_on(before: list[_Entry], after: list[_Entry]) -> bool:
+    """Whether the running balance of the last row of `before` leads to that of the first row of `after`."""
+    earlier = [line for entry in before for line in entry.transactions]
+    later = [line for entry in after for line in entry.transactions]
+    if not (earlier and later):
+        return False
+    start, end, amount = _amount(earlier[-1].balance_after), _amount(later[0].balance_after), _amount(later[0].amount)
+    way = _direction(later[0])
+    if start is None or end is None or amount is None or way is None:
+        return False
+    return start + (abs(amount) if way == "in" else -abs(amount)) == end
+
+
+def _one_read_twice(number: object, entries: list[_Entry], other: object, others: list[_Entry]) -> bool:
+    """Whether two groups from different calls are one account, of which a call misread the number or saw none."""
+    own, their = _currencies(entries), _currencies(others)
+    if (len(own) == 1 and len(their) == 1 and own != their) or (_has_both_ends(entries) and _has_both_ends(others)):
+        return False
+    near = isinstance(number, str) and isinstance(other, str) and len(number) == len(other) == 4
+    return _runs_on(entries, others) or (near and number[-3:] == other[-3:] and len(own) == 1 and own == their)
+
+
+def _within(entries: list[_Entry], others: list[_Entry]) -> bool:
+    """Whether `entries` say no currency that `others` do not have."""
+    own, their = _currencies(entries), _currencies(others)
+    return not own or not their or own <= their
+
+
+def _by_account(parts: Sequence[_Part], institution: str | None) -> list[tuple[str | None, list[_Entry]]]:
+    """The entries of all calls, one group for each account, with its number."""
+    groups: dict[object, list[_Entry]] = {}
+    side_by_side: set[frozenset] = set()  # one reply listed both: they are two accounts
+    last: object = None
+    for part in parts:
+        keys = []
+        for entry in part.accounts:
+            key: object = last4(str(entry.account_last4 or ""))
+            if key is None:  # a later page that prints no number goes on with the account before it
+                alone = len(part.accounts) == 1 and last is not None
+                key = last if alone else ("unnumbered", currency_of(entry.currency))
+            groups.setdefault(key, []).append(entry)
+            keys.append(key)
+            last = key
+        side_by_side.update(frozenset(pair) for pair in combinations(set(keys), 2))
+
+    for first, second in combinations(list(groups), 2):
+        if first not in groups or second not in groups or frozenset((first, second)) in side_by_side:
+            continue
+        if _one_read_twice(first, groups[first], second, groups[second]):
+            # A number is kept before none, and else the number of the pages with more rows.
+            weight = {
+                key: (isinstance(key, str), sum(len(entry.transactions) for entry in groups[key]))
+                for key in (first, second)
+            }
+            kept, gone = (second, first) if weight[second] > weight[first] else (first, second)
+            groups[kept] = groups[first] + groups[second]
+            del groups[gone]
+
+    numbered = [key for key in groups if isinstance(key, str)]
+    if len(numbered) == 1:  # first pages that print no number are of the one account that has one
+        for key in [key for key in groups if not isinstance(key, str)]:
+            if frozenset((key, numbered[0])) not in side_by_side and _within(groups[key], groups[numbered[0]]):
+                groups[numbered[0]] = groups.pop(key) + groups[numbered[0]]
+
+    # A supplementary card has a number of its own and no balance: its rows are of the card that has the balances.
+    holders = [key for key in groups if _says_balances(groups[key])]
+    if len(holders) == 1 and (named_as_card(institution) or any(entry.card for entry in groups[holders[0]])):
+        for key in [key for key in groups if key != holders[0]]:
+            if _within(groups[key], groups[holders[0]]):
+                groups[holders[0]] += groups.pop(key)
+    return [(key if isinstance(key, str) else None, entries) for key, entries in groups.items()]
+
+
+# --- One account --------------------------------------------------------------------------------
+
+
+def _row(line: _Line, currency: str | None) -> Row:
+    amount = _amount(line.amount)
     text = (line.description or "").strip()
     reference = "" if line.reference is None else str(line.reference).strip()
     return Row(
-        position=position,
+        position=0,  # given when all accounts are read
         date=date_of(line.date or ""),
-        direction=direction,
+        direction=_direction(line),
         amount=None if amount is None else abs(amount),
         currency=currency_of(line.currency) or currency,
         text=text if reference in text else f"{text} {reference}".strip(),
@@ -178,16 +289,16 @@ class _Currency:
     closing: Decimal | None = None
 
 
-def _ends(parts: Sequence[_Part], currency: str | None) -> dict[str | None, _Currency]:
+def _ends(entries: list[_Entry], currency: str | None) -> dict[str | None, _Currency]:
     """Per currency: the opening of the first pages that print one, and the closing of the last."""
     ends: dict[str | None, _Currency] = {}
-    for part in parts:
-        said = [_Ends(currency=currency, opening=part.opening_balance, closing=part.closing_balance)]
-        for entry in [*said, *(part.balances or [])]:
-            opening, closing = _amount(entry.opening), _amount(entry.closing)
+    for entry in entries:
+        said = [_Ends(currency=currency, opening=entry.opening_balance, closing=entry.closing_balance)]
+        for balance in [*said, *(entry.balances or [])]:
+            opening, closing = _amount(balance.opening), _amount(balance.closing)
             if opening is None and closing is None:
                 continue
-            found = ends.setdefault(currency_of(entry.currency) or currency, _Currency())
+            found = ends.setdefault(currency_of(balance.currency) or currency, _Currency())
             found.opening = opening if found.opening is None else found.opening
             found.closing = found.closing if closing is None else closing
     return ends
@@ -203,17 +314,14 @@ def _without_balance_lines(rows: list[Row], ends: dict[str | None, _Currency]) -
                 continue
             known[row.currency] = row.balance_after
         kept.append(row)
-    return [replace(row, position=position) for position, row in enumerate(kept, start=1)]
+    return kept
 
 
-def _within_period(rows: list[Row], start: date | None, end: date | None) -> list[Row]:
+def _within_period(rows: list[Row], start: date, end: date) -> list[Row]:
     """A page may print a day and a month and no year, and the model then writes any year.
 
-    A date outside the period that is inside it with the year of its start or end gets that year. Not where no row
-    at all is inside the period: there the period may be what was misread.
+    A date outside the period that is inside it with the year of its start or end gets that year.
     """
-    if not (start and end and any(row.date and start <= row.date <= end for row in rows)):
-        return rows
 
     def moved_in(day: date | None) -> date | None:
         if day is None or start - _BEFORE_PERIOD <= day <= end:
@@ -269,35 +377,57 @@ def _proven_directions(rows: list[Row], opening: Decimal | None) -> list[Row]:
     return [replace(row, direction=wrong.get(place, row.direction)) for place, row in enumerate(rows)]
 
 
-def _currency_of_file(parts: Sequence[_Part], lines: Sequence[_Line]) -> str | None:
-    """The currency that the pages state for the account, else the one that every row with a currency is in."""
+def _account(
+    number: str | None,
+    entries: list[_Entry],
+    institution: str | None,
+    period: tuple[date | None, date | None],
+    fix: bool,
+) -> Account:
+    lines = [line for entry in entries for line in entry.transactions]
     of_rows = {currency_of(line.currency) for line in lines} - {None}
-    return currency_of(_first(parts, "currency")) or (of_rows.pop() if len(of_rows) == 1 else None)
-
-
-def _table(parts: Sequence[_Part]) -> Table:
-    start, end = (date_of(_first(parts, name) or "") for name in ("period_start", "period_end"))
-    lines = [line for part in parts for line in part.transactions]
-    currency = _currency_of_file(parts, lines)
-    ends = _ends(parts, currency)
-    rows = [_row(position, line, currency) for position, line in enumerate(lines, start=1)]
-    rows = _within_period(_without_balance_lines(rows, ends), start, end)
-    card = any(part.card for part in parts)
+    stated = next(filter(None, (currency_of(entry.currency) for entry in entries)), None)
+    currency = stated or (of_rows.pop() if len(of_rows) == 1 else None)
+    ends = _ends(entries, currency)
+    rows = _without_balance_lines([_row(line, currency) for line in lines], ends)
+    if fix:
+        rows = _within_period(rows, *period)
+    card = named_as_card(institution) or any(entry.card for entry in entries)
     balances = []
     for code in dict.fromkeys([*ends, *(row.currency for row in rows)]):
         places = [place for place, row in enumerate(rows) if row.currency == code]
         own, found = _signed([rows[place] for place in places], ends.get(code, _Currency()), card)
         for place, row in zip(places, _proven_directions(own, found.opening), strict=True):
             rows[place] = row
-        for kind, amount, on in (("opening", found.opening, start), ("closing", found.closing, end)):
+        for kind, amount, on in (("opening", found.opening, period[0]), ("closing", found.closing, period[1])):
             if amount is not None:
                 balances.append(Balance(kind, amount, code, on))
-    if not rows and not balances:
+    return Account(number, institution, card or owes_at_both_ends(balances), rows, balances)
+
+
+def _accounts(parts: Sequence[_Part]) -> list[Account]:
+    def first(name: str) -> str:
+        return next((said for part in parts if (said := (getattr(part, name) or "").strip())), "")
+
+    institution = first("institution") or None
+    start, end = date_of(first("period_start")), date_of(first("period_end"))
+    days = [date_of(line.date or "") for part in parts for entry in part.accounts for line in entry.transactions]
+    # Years are only moved where some row is inside the period: else the period may be what was misread.
+    fix = bool(start and end and any(day and start <= day <= end for day in days))
+    accounts = [
+        _account(number, entries, institution, (start, end), fix) for number, entries in _by_account(parts, institution)
+    ]
+    accounts = [account for account in accounts if account.rows or account.balances]
+    if not accounts:
         raise Invalid("No transaction and no balance was found in this file.")
-    account = str(_first(parts, "account") or "").strip()
-    return Table(account or None, rows, balances)
+    position = 0
+    for account in accounts:
+        for place, row in enumerate(account.rows):
+            position += 1
+            account.rows[place] = replace(row, position=position)
+    return accounts
 
 
-async def read_statement(pages: Sequence[llm.Part]) -> Table:
-    """One row for each transaction of the pages. A row keeps what could not be read as `None`."""
-    return _table([await _ask(content) for content in _prompts(pages)])
+async def read_statement(pages: Sequence[llm.Part]) -> list[Account]:
+    """The accounts of the pages, each with a row for each transaction. What could not be read is `None`."""
+    return _accounts([await _ask(content) for content in _prompts(pages)])

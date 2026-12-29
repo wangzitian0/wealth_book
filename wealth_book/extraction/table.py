@@ -1,9 +1,21 @@
-"""What a read gives, from a CSV export or from the pages of a statement, and the check that it adds up."""
+"""What a read gives, from a CSV export or from the pages of a statement, and what both say of an account."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+
+# Words in the name of an institution that say that the account is a card.
+_CARD_NAMES = (
+    "credit card",
+    "credit_card",
+    "card statement",
+    "mastercard",
+    "visa",
+    "amex",
+    "american express",
+    "discover card",
+)
 
 
 @dataclass(frozen=True)
@@ -27,10 +39,27 @@ class Balance:
 
 
 @dataclass(frozen=True)
-class Table:
-    account: str | None
+class Account:
+    """One account of a file, with its rows and the balances that the file prints of it."""
+
+    number: str | None  # the last four letters or digits: nothing else of the number is kept
+    institution: str | None  # as printed
+    card: bool
     rows: list[Row]
     balances: list[Balance]
+
+
+def named_as_card(institution: str | None) -> bool:
+    return any(word in (institution or "").casefold() for word in _CARD_NAMES)
+
+
+def owes_at_both_ends(balances: Iterable[Balance]) -> bool:
+    """An account that opens below zero and does not close above it is taken for a card."""
+    ends = {(balance.currency, balance.kind): balance.amount for balance in balances}
+    return any(
+        kind == "opening" and amount < 0 and ends.get((currency, "closing"), 1) <= 0
+        for (currency, kind), amount in ends.items()
+    )
 
 
 def moved(rows: Iterable) -> Decimal:

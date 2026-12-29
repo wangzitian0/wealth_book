@@ -31,7 +31,10 @@ _CURRENCY_MARKS = re.compile(r"\s|US\$|S\$|HK\$|[$¥￥元]|人民币|^[A-Z]{3}|
 # database column holds.
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{2,3}){0,3},\d{3}|\d{1,15})(?:\.\d+)?")
 _NUMBER_IN_TEXT = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
-_ACCOUNT_NUMBER = re.compile(r"(?<![\w.])[\dx*•]+(?:[ -][\dx*•]+)*(?!\w|\.\d)", re.IGNORECASE)
+# Groups joined by a space or a hyphen: each ends in a digit, or is mask marks only. A separator between two groups
+# is needed, so that a long run of digits is matched in one way and never by trial and error.
+_GROUP = r"(?:[A-Za-z0-9*•]*\d|[Xx*•]+)"
+_ACCOUNT_NUMBER = re.compile(rf"(?<![A-Za-z0-9])(?<!\d\.){_GROUP}(?:[ -]{_GROUP})*(?![A-Za-z0-9]|\.\d)")
 _CURRENCY_WORDS = {"人民币": "CNY"}
 
 
@@ -78,7 +81,18 @@ def currency_of(word: str | None, said: dict[str, str] | None = None) -> str | N
     return code if code in ISO_4217_CODES else None
 
 
+def last4(number: str) -> str | None:
+    """The last four letters or digits of an account number: all that is kept of it."""
+    return re.sub(r"[^A-Za-z0-9]", "", number)[-4:] or None
+
+
+def account_numbers_in(text: str) -> list[str]:
+    """The account numbers that a cell shows, as printed. Each ends in four digits and may be masked."""
+    found = _ACCOUNT_NUMBER.findall(_DATE.sub("/", text))
+    return [number for number in found if re.search(r"\d{4}$", re.sub(r"[ -]", "", number))]
+
+
 def account_in(text: str) -> str | None:
-    """The last account number that a cell shows, as printed. It ends in four digits and may be masked."""
-    found = [number for number in _ACCOUNT_NUMBER.findall(_DATE.sub("/", text)) if re.search(r"\d{4}$", number)]
-    return found[-1] if found else None
+    """The last four digits of the last account number that a cell shows."""
+    found = account_numbers_in(text)
+    return last4(found[-1]) if found else None

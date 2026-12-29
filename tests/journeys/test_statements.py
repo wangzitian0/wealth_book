@@ -7,11 +7,12 @@ with what that page prints (`common.testing.household_pdf`).
 import io
 import time
 from datetime import date, timedelta
+from itertools import groupby
 
 import pypdfium2
 from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
-from test_csv import headers_of, rows_of, upload
+from test_csv import headers_of, rows_by_account, rows_of, upload
 
 from common.testing.household_ledger import PDF, load_ledger
 from common.testing.household_pdf import document, read_marker, render
@@ -48,24 +49,43 @@ def expected_header(statement_id: str) -> tuple:
         )
         for kind, day in ends.items()
     ]
-    return account.number, balances
+    return last_four(account.number), account.institution, account.card, balances
+
+
+def last_four(number: str) -> str:
+    return number.replace("-", "")[-4:]
 
 
 def checks_of(app) -> dict[str, list[tuple]]:
     names = {item["id"]: item["name"] for item in app.get("/files").json()["items"]}
-    return {
-        names[header["file_id"]]: [(check["currency"], check["difference"]) for check in header["checks"]]
-        for header in app.get("/file-headers").json()["items"]
-    }
+    found: dict[str, list[tuple]] = {}
+    for header in app.get("/file-headers").json()["items"]:
+        checks = [(check["currency"], check["difference"]) for check in header["checks"]]
+        found.setdefault(names[header["file_id"]], []).extend(checks)
+    return found
 
 
-def pages_shown(pictures) -> tuple[str, list[int]]:
-    """The statement of the pictures, and the pages of it that are to be read."""
-    markers = [read_marker(picture) for picture in pictures]
-    index, numbers = markers[0][0], [page for _, page in markers]
-    if numbers[0] == 1 and numbers[1:] and numbers[1] != 2:
-        numbers = numbers[1:]  # page 1 is shown again for its headings
-    return LEDGER.statements[index].id, numbers
+def assert_no_whole_number_is_kept(app) -> None:
+    kept = app.get("/source-rows").text + app.get("/file-headers").text
+    for account in LEDGER.accounts.values():
+        assert not account.number or account.number not in kept
+
+
+def reader(answer):
+    """A model that looks at the markers of the pages it is to read, and answers `answer(markers)`."""
+    first_pictures = set()
+
+    def sees(pictures):
+        if len(pictures) > 1 and pictures[0] in first_pictures:  # page 1 is shown again for its headings
+            pictures = pictures[1:]
+        first_pictures.add(pictures[0])
+        return answer([read_marker(picture) for picture in pictures])
+
+    return sees
+
+
+def statement_of(markers) -> str:
+    return LEDGER.statements[markers[0][0]].id
 
 
 def line(row, currency: str) -> dict:
@@ -79,29 +99,36 @@ def line(row, currency: str) -> dict:
     }
 
 
-def reading_of(pictures) -> dict:
-    """What a model that reads well answers: what the pages in the pictures print."""
-    statement_id, numbers = pages_shown(pictures)
-    statement = LEDGER.statements[read_marker(pictures[0])[0]]
-    printed = document(LEDGER, statement)
-    shown = [printed.pages[number - 1] for number in numbers]
-    reply = {
-        "account": printed.account_number,
-        "card": printed.debt,
-        "currency": printed.currency,
-        "period_start": statement.start.isoformat(),
-        "period_end": statement.end.isoformat(),
-        "transactions": [line(row, printed.currency) for page in shown for row in page.rows],
+def reading_of(markers) -> dict:
+    """What a model that reads well answers: what the pages print. It gives more of each number than it is asked."""
+    accounts = []
+    for index, shown in groupby(markers, key=lambda marker: marker[0]):
+        statement = LEDGER.statements[index]
+        printed = document(LEDGER, statement)
+        pages = [printed.pages[number - 1] for _, number in shown]
+        entry = {
+            "account_last4": printed.account_number,
+            "card": printed.debt,
+            "currency": printed.currency,
+            "transactions": [line(row, printed.currency) for page in pages for row in page.rows],
+        }
+        for end in ("opening", "closing"):
+            for page in pages:
+                if (amount := getattr(page, end)) is not None:
+                    entry[f"{end}_balance"] = f"{amount:.2f}"
+        accounts.append(entry)
+    first = LEDGER.statements[markers[0][0]]
+    return {
+        "institution": LEDGER.accounts[first.account].institution,
+        "period_start": first.start.isoformat(),
+        "period_end": first.end.isoformat(),
+        "accounts": accounts,
     }
-    for end in ("opening", "closing"):
-        for page in shown:
-            if (amount := getattr(page, end)) is not None:
-                reply[f"{end}_balance"] = f"{amount:.2f}"
-    return reply
 
 
 def test_a_worker_reads_every_statement_of_the_household(start, sign_in, work, model, read_files):
-    model.sees = reading_of
+    shown: list[list[tuple[int, int]]] = []
+    model.sees = reader(lambda markers: shown.append(markers) or reading_of(markers))
     app = sign_in(start())  # the server has no model: what is read, the worker reads
     for name, content in FILES.items():
         upload(app, f"{name}.pdf", content)
@@ -118,30 +145,30 @@ def test_a_worker_reads_every_statement_of_the_household(start, sign_in, work, m
         f"{name}.pdf": ("read", None) for name in FILES
     }
     assert rows_of(app) == {f"{name}.pdf": expected_rows(name) for name in FILES}
-    assert headers_of(app) == {f"{name}.pdf": expected_header(name) for name in FILES}
+    assert headers_of(app) == {f"{name}.pdf": [expected_header(name)] for name in FILES}
+    assert_no_whole_number_is_kept(app)
     assert checks_of(app) == {
         f"{name}.pdf": [(LEDGER.accounts[STATEMENTS[name].account].currency, "0.0000")] for name in FILES
     }
     # Every page of every file was shown, a few at a time.
-    shown = [pages_shown(pictures) for pictures in model.pictures]
-    assert max(len(numbers) for _, numbers in shown) <= 3
+    assert max(len(markers) for markers in shown) <= 3
     for name, content in FILES.items():
         pages = len(pypdfium2.PdfDocument(content))
-        assert sorted(number for found, numbers in shown if found == name for number in numbers) == [
-            *range(1, pages + 1)
-        ]
+        read = sorted(number for markers in shown if statement_of(markers) == name for _, number in markers)
+        assert read == [*range(1, pages + 1)]
 
 
-def careless_reading_of(pictures) -> dict:
+def careless_reading_of(markers) -> dict:
     """What a model answers that makes the mistakes that the pages show to be mistakes. One row it loses for good."""
-    reply = reading_of(pictures)
-    statement_id, numbers = pages_shown(pictures)
-    rows = reply["transactions"]
+    reply = reading_of(markers)
+    statement_id = statement_of(markers)
+    entry = reply["accounts"][0]
+    rows = entry["transactions"]
     turned = {"IN": "OUT", "OUT": "IN"}
     if statement_id == "dbs-current-2026-01":
         printed = document(LEDGER, STATEMENTS[statement_id])
         with_lines = []
-        for page in (printed.pages[number - 1] for number in numbers):
+        for page in (printed.pages[number - 1] for _, number in markers):
             own = [line(row, printed.currency) for row in page.rows]
             if page.brought_forward is not None:  # the lines that only state a balance, as rows
                 brought, carried = f"{page.brought_forward:.2f}", f"{page.carried_forward:.2f}"
@@ -153,29 +180,37 @@ def careless_reading_of(pictures) -> dict:
             if row["description"] == "UOB CARD PAYMENT":  # one direction against the running balance
                 row["direction"] = "IN"
                 break
-        reply["transactions"] = with_lines
-    elif statement_id == "uob-credit-card-2026-01":  # purchases printed without a sign, taken as money in
-        for row in rows:
+        entry["transactions"] = with_lines
+    elif statement_id == "dbs-current-2026-02":  # the number is seen on the later pages only
+        if markers[0][1] == 1:
+            del entry["account_last4"]
+    elif statement_id == "uob-credit-card-2026-01":
+        for row in rows:  # purchases printed without a sign, taken as money in
             row["direction"] = turned[row["direction"]]
+        # the last rows as those of a supplementary card, which has a number of its own and no balance
+        entry["transactions"] = rows[:-2]
+        supplement = {"account_last4": "9999", "card": True, "currency": "SGD", "transactions": rows[-2:]}
+        reply["accounts"].append(supplement)
     elif statement_id == "uob-credit-card-2026-02":  # not seen to be a card: what is owed looks like money held
-        reply.update(card=False, currency=None)  # and its currency is said beside the rows only
+        entry.update(card=False, currency=None)  # and its currency is said beside the rows only
     elif statement_id == "uob-credit-card-2026-03":  # "06 Mar" prints no year
         rows[0]["date"] = rows[0]["date"].replace("2026", "2024")
     elif statement_id == "citibank-usd-2026-01":  # JSON numbers with a sign, and no direction
         for row, printed_row in zip(rows, LEDGER.listed(STATEMENTS[statement_id]), strict=True):
             row.update(amount=float(printed_row[0].amount), direction=None, balance_after=float(row["balance_after"]))
-        reply.update(opening_balance=float(reply["opening_balance"]), closing_balance=float(reply["closing_balance"]))
+        entry.update(opening_balance=float(entry["opening_balance"]), closing_balance=float(entry["closing_balance"]))
     elif statement_id == "ocbc-savings-2026-01":
         del rows[-1]
     return reply
 
 
 def test_what_the_pages_show_to_be_wrong_is_put_right_and_what_is_lost_is_said(start, sign_in, work, model, read_files):
-    model.sees = careless_reading_of
+    model.sees = reader(careless_reading_of)
     app = sign_in(start())
     work(**model.settings)
     careless = [
         "dbs-current-2026-01",
+        "dbs-current-2026-02",
         "uob-credit-card-2026-01",
         "uob-credit-card-2026-02",
         "uob-credit-card-2026-03",
@@ -190,12 +225,56 @@ def test_what_the_pages_show_to_be_wrong_is_put_right_and_what_is_lost_is_said(s
     expected = {f"{name}.pdf": expected_rows(name) for name in careless}
     expected["ocbc-savings-2026-01.pdf"] = expected_rows("ocbc-savings-2026-01")[:-1]
     assert rows_of(app) == expected
-    assert headers_of(app) == {f"{name}.pdf": expected_header(name) for name in careless}
+    assert headers_of(app) == {f"{name}.pdf": [expected_header(name)] for name in careless}
     gap = f"-{lost[3]}" if lost[2] == "out" else lost[3]
     assert checks_of(app) == {
         f"{name}.pdf": [(expected_rows(name)[0][4], gap if name == "ocbc-savings-2026-01" else "0.0000")]
         for name in careless
     }
+
+
+def bound_together(*names: str) -> bytes:
+    """One PDF of the pages of several statements, as a bank sends a consolidated statement."""
+    together = pypdfium2.PdfDocument.new()
+    for name in names:
+        together.import_pages(pypdfium2.PdfDocument(FILES[name]))
+    out = io.BytesIO()
+    together.save(out)
+    return out.getvalue()
+
+
+def test_the_accounts_of_one_file_keep_their_own_rows_and_balances(start, sign_in, work, model, read_files):
+    # A card and two bank accounts, five pages: the last account's balances and rows are read by different calls.
+    names = ["uob-credit-card-2026-01", "ocbc-savings-2026-01", "dbs-savings-2026-01"]
+    calls: list[list[tuple[int, int]]] = []
+
+    def consolidated(markers) -> dict:
+        reply = reading_of(markers) | {"institution": "Sample Bank"}
+        entry = reply["accounts"][-1]
+        if not calls:  # the first page of the last account, with no row on it: a digit of its number is misread
+            entry["account_last4"] = entry["account_last4"].replace("082-3", "882-3")
+        else:  # no balance is reported of its later pages
+            del entry["opening_balance"], entry["closing_balance"]
+        calls.append(markers)
+        return reply
+
+    model.sees = reader(consolidated)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "all.pdf", bound_together(*names))
+    assert read_files(app)["all.pdf"]["stage"] == "read"
+    assert len(calls) == 2
+
+    headers = [expected_header(name) for name in names]
+    assert headers_of(app) == {"all.pdf": [(number, "Sample Bank", card, ends) for number, _, card, ends in headers]}
+    assert rows_by_account(app) == {
+        ("all.pdf", expected_header(name)[0]): [row[1:] for row in expected_rows(name)] for name in names
+    }
+    assert [row["position"] for row in app.get("/source-rows").json()["items"]] == [
+        *range(1, sum(len(expected_rows(name)) for name in names) + 1)
+    ]
+    assert checks_of(app) == {"all.pdf": [("SGD", "0.0000")] * 3}
+    assert_no_whole_number_is_kept(app)
 
 
 def page_picture(name: str, page: int = 1) -> Image.Image:
@@ -217,28 +296,23 @@ def scan_of(name: str) -> bytes:
 
 
 def test_pictures_and_scans_are_read_like_pages(start, sign_in, work, model, read_files):
+    lines = [
+        {"date": "2026-04-03", "description": "CORNER SHOP", "amount": "20.00", "direction": "OUT", "currency": "SGD"},
+        {"date": "09/04/2026", "description": "CONVERSION", "reference": "REF 12", "amount": "25.00",
+         "direction": "CR", "currency": "USD"},
+    ]  # fmt: skip
+    balances = [
+        {"currency": "SGD", "opening": "100.00", "closing": "80.00"},
+        {"currency": "USD", "opening": "50.00", "closing": "75.00"},
+    ]
     two_currencies = {
-        "account": "901-22-7",
         "period_start": "2026-04-01",
         "period_end": "2026-04-30",
-        "balances": [
-            {"currency": "SGD", "opening": "100.00", "closing": "80.00"},
-            {"currency": "USD", "opening": "50.00", "closing": "75.00"},
-        ],
-        "transactions": [
-            {"date": "2026-04-03", "description": "CORNER SHOP", "amount": "20.00", "direction": "OUT",
-             "currency": "SGD"},
-            {"date": "09/04/2026", "description": "CONVERSION", "reference": "REF 12", "amount": "25.00",
-             "direction": "CR", "currency": "USD"},
-        ],
-    }  # fmt: skip
+        "accounts": [{"account_last4": "901-22-7", "balances": balances, "transactions": lines}],
+    }
     marked = "dbs-savings-2026-01"  # its page of notices stands for a page that the ledger does not print
 
-    def sees(pictures):
-        statement_id, numbers = pages_shown(pictures)
-        return two_currencies if statement_id == marked else reading_of(pictures)
-
-    model.sees = sees
+    model.sees = reader(lambda markers: two_currencies if statement_of(markers) == marked else reading_of(markers))
     app = sign_in(start())
     work(**model.settings)
     upload(app, "photo.png", saved(page_picture("citibank-usd-2026-01"), "PNG"))
@@ -259,18 +333,16 @@ def test_pictures_and_scans_are_read_like_pages(start, sign_in, work, model, rea
         ],
     }
     start_day, end_day = date(2026, 4, 1).isoformat(), date(2026, 4, 30).isoformat()
-    assert headers_of(app)["currencies.png"] == (
-        "901-22-7",
-        [
-            ("closing", "80.0000", "SGD", end_day),
-            ("closing", "75.0000", "USD", end_day),
-            ("opening", "100.0000", "SGD", start_day),
-            ("opening", "50.0000", "USD", start_day),
-        ],
-    )
+    ends = [
+        ("closing", "80.0000", "SGD", end_day),
+        ("closing", "75.0000", "USD", end_day),
+        ("opening", "100.0000", "SGD", start_day),
+        ("opening", "50.0000", "USD", start_day),
+    ]
+    assert headers_of(app)["currencies.png"] == [("1227", None, False, ends)]
     assert checks_of(app)["currencies.png"] == [("SGD", "0.0000"), ("USD", "0.0000")]
     # A scan is drawn larger than a page of text, and as a JPEG when it is too heavy as a PNG.
-    drawn = {pages_shown(pictures)[0]: pictures[0] for pictures in model.pictures}
+    drawn = {statement_of([read_marker(pictures[0])]): pictures[0] for pictures in model.pictures}
     scan, text = drawn["citibank-usd-2026-02"], drawn["citibank-usd-2026-03"]
     assert Image.open(io.BytesIO(scan)).width > Image.open(io.BytesIO(text)).width
     assert (Image.open(io.BytesIO(scan)).format, Image.open(io.BytesIO(text)).format) == ("JPEG", "PNG")
@@ -294,12 +366,12 @@ NOTHING = "No transaction and no balance was found in this file."
 def test_a_statement_that_cannot_be_read_ends_with_a_reason(start, sign_in, work, model, read_files):
     notices = saved(page_picture("dbs-current-2026-01", page=4), "PNG")
     replies = {
-        "dbs-current-2026-01": {"transactions": []},
+        "dbs-current-2026-01": {"accounts": []},
         "dbs-current-2026-02": "I cannot tell.",
-        # The reply ends early: a whole row inside it is not the statement.
-        "dbs-current-2026-03": '{"transactions": [{"date": "2026-03-01", "amount": "1.00"},',
+        # The reply ends early: a whole account inside it is not the statement.
+        "dbs-current-2026-03": '{"accounts": [{"account_last4": "4175", "transactions": []},',
     }
-    model.sees = lambda pictures: replies[pages_shown(pictures)[0]]
+    model.sees = reader(lambda markers: replies[statement_of(markers)])
     unreadable = {
         "broken.pdf": (b"%PDF-1.7 invented", CANNOT_OPEN),
         "locked.pdf": (made(encrypt="invented password"), CANNOT_OPEN),

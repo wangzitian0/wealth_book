@@ -7,15 +7,27 @@ from decimal import Decimal
 from pydantic import BaseModel, NonNegativeInt, ValidationError
 
 from wealth_book import llm
-from wealth_book.extraction.cells import account_in, amount_in, amount_of, currency_of, date_of
-from wealth_book.extraction.table import Balance, Row, Table
+from wealth_book.extraction.cells import (
+    account_in,
+    account_numbers_in,
+    amount_in,
+    amount_of,
+    currency_of,
+    date_of,
+    last4,
+)
+from wealth_book.extraction.table import Account, Balance, Row, named_as_card, owes_at_both_ends
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.csv_mapping.v1"
+PROMPT_VERSION = "extraction.csv_mapping.v2"
+# Column names that hold the number of an account, whether or not the model points at the column.
+_ACCOUNT_COLUMNS = frozenset(
+    {"account number", "account no", "account #", "bank account", "card number", "card no", "账号", "卡号"}
+)
 _EMPTY_AMOUNT = frozenset({"", "-", "--", "/"})
 _BALANCE_KINDS = ("opening", "closing", "ledger", "available")  # anything else is not a balance
 
-_PROMPT = """The lines below are a CSV export of one account from a bank, a card or a payment app.
+_PROMPT = """The lines below are a CSV export from a bank, a card or a payment app.
 Say where things are. Never write an amount or a date: the program reads them from the cells that you point at.
 
 Each line is shown as `L<line>: [<column>] "<cell>" ...`. Lines and columns are counted from 0.
@@ -37,7 +49,9 @@ Return ONLY one JSON object with these keys (null where the file has nothing of 
   "currency_column": column of the currency of each row,
   "currencies": {each word of that column: its ISO 4217 code},
   "currency": ISO 4217 code of the account, only when the file states it,
-  "account_column": column that holds the number of the account of this file, never of the other party,
+  "institution": the name of the bank, card issuer or app, only as the file states it,
+  "card": true when the file is of a credit card,
+  "account_column": column that holds, on each row, the number of the account that the row is of, never the other party's,
   "account_cell": [line, column] of the cell above the table that holds the number of the account of this file,
   "balances": [each balance that the file prints outside the table, as
       {"kind": "opening" | "closing" | "ledger" | "available",
@@ -77,6 +91,8 @@ class _Layout(BaseModel):
     currency_column: Column = None
     currencies: dict[str, str] | None = None
     currency: str | None = None
+    institution: str | None = None
+    card: bool | None = None
     account_column: Column = None
     account_cell: Cell | None = None
     balances: list[_Balance] | None = None
@@ -178,14 +194,30 @@ def _at(lines: list[list[str]], where: tuple[int, int] | None) -> str:
     return _cell(lines[where[0]], where[1]) if where and where[0] < len(lines) else ""
 
 
-def _account(lines: list[list[str]], layout: _Layout, table_from: int) -> str | None:
+def _account(lines: list[list[str]], layout: _Layout, table_from: int, column: int | None) -> str | None:
     """The account that the file says it is of: in a cell above the table, else one and the same in a column."""
     # Only above the table: a cell inside it may be the other party's account.
     if layout.account_cell and layout.account_cell[0] < table_from:
         if number := account_in(_at(lines, layout.account_cell)):
             return number
-    found = {account_in(_cell(cells, layout.account_column)) for cells in lines[table_from:]} - {None}
+    found = {account_in(_cell(cells, column)) for cells in lines[table_from:]} - {None}
     return found.pop() if len(found) == 1 else None
+
+
+def _account_columns(lines: list[list[str]], layout: _Layout) -> list[int]:
+    """The column that the model points at, and each column that is named as one of account numbers."""
+    header = lines[layout.header_line] if layout.header_line is not None and layout.header_line < len(lines) else []
+    named = [at for at, name in enumerate(header) if name.strip(" .:\t").casefold() in _ACCOUNT_COLUMNS]
+    return list(dict.fromkeys([*([] if layout.account_column is None else [layout.account_column]), *named]))
+
+
+def _masked(lines: list[list[str]], layout: _Layout, columns: list[int]) -> list[list[str]]:
+    """The lines with each account number of the file cut to its last four, wherever it is repeated."""
+    held = [_cell(cells, column) for cells in lines for column in columns]
+    numbers = {number for text in [*held, _at(lines, layout.account_cell)] for number in account_numbers_in(text)}
+    for number in sorted(numbers, key=len, reverse=True):
+        lines = [[cell.replace(number, last4(number)) for cell in cells] for cells in lines]
+    return lines
 
 
 def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:
@@ -197,7 +229,7 @@ def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:
     return stated
 
 
-async def read_csv(content: bytes) -> Table:
+async def read_csv(content: bytes) -> list[Account]:
     """One row for each line below the column names. A line keeps what it does not say as `None`."""
     lines = _lines(content)
     layout = await _layout(lines)
@@ -206,11 +238,20 @@ async def read_csv(content: bytes) -> Table:
     if layout.amount is None and layout.debit is None and layout.credit is None:
         raise Invalid("No column with an amount was found in this file.")
     table_from = 0 if layout.header_line is None else layout.header_line + 1
-    rows = [
-        _row(number, cells, layout)
-        for number, cells in enumerate(lines)
-        if number >= table_from and any(cell.strip() for cell in cells)
-    ]
-    if not any(row.date and row.amount is not None for row in rows):
+    columns = _account_columns(lines, layout)
+    column = columns[0] if columns else None
+    own = _account(lines, layout, table_from, column)
+    numbers = [account_in(_cell(cells, column)) for cells in lines]  # read before the numbers are cut
+    lines_kept = _masked(lines, layout, columns)
+    of: dict[str | None, list[Row]] = {}
+    for number, cells in enumerate(lines_kept):
+        if number >= table_from and any(cell.strip() for cell in cells):
+            of.setdefault(numbers[number] or own, []).append(_row(number, cells, layout))
+    if not any(row.date and row.amount is not None for rows in of.values() for row in rows):
         raise Invalid("No line of this file has both a date and an amount that can be read.")
-    return Table(_account(lines, layout, table_from), rows, _balances(lines, layout))
+    institution = (layout.institution or "").strip() or None
+    balances = _balances(lines, layout)
+    card = bool(layout.card) or named_as_card(institution) or owes_at_both_ends(balances)
+    if balances:  # what a file prints beside its table is of the account that it says it is of
+        of.setdefault(own, [])
+    return [Account(number, institution, card, rows, balances if number == own else []) for number, rows in of.items()]
