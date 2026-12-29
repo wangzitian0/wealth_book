@@ -93,6 +93,13 @@ def show(page: Page, **days: str) -> None:
     page.get_by_role("button", name="Show").click()
 
 
+def custom_report(page: Page, tab: str) -> None:
+    """One report of the reports page, ready for two days of one's own."""
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    page.get_by_role("navigation", name="Reports").get_by_role("link", name=tab).click()
+    page.get_by_role("button", name="Custom period").click()
+
+
 def total(page: Page, label: str):
     """The amount of the line of a report that starts with these words: all of it, so that no sign goes unseen."""
     return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
@@ -243,7 +250,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Reports").click()
+    custom_report(page, "Balance sheet")
     show(page, As_of="2026-01-31")
     expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
 
@@ -257,7 +264,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
 
-    nav.get_by_role("link", name="Reports").click()
+    custom_report(page, "Balance sheet")
     show(page, As_of="2026-01-31")
     expect(page.get_by_text("At the end of Jan 31, 2026, in USD")).to_be_visible()
     expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
@@ -297,8 +304,7 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
         expect(listed.get_by_text("In the books", exact=True)).to_have_count(taken, timeout=120_000)
     assert_no_sideways_scroll(page)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
-    page.get_by_role("link", name="Income statement").click()
+    custom_report(page, "Income statement")
     show(page, From="2026-01-01", To="2026-01-31")
     expect(total(page, "Total expenses")).to_have_text("SGD 61.10")
     expect(page.get_by_text("Expense - Dining")).to_be_visible()
