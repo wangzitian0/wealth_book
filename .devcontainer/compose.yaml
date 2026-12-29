@@ -1,4 +1,5 @@
 # Development container for wealth_book beside the infra2-sdk stand-ins.
+name: wealth-book-devcontainer
 include:
   - path:
       - oci://ghcr.io/wangzitian0/infra2-testkit-app:v4.19.1
@@ -7,6 +8,12 @@ include:
     env_file: devcontainer.env
 
 services:
+  openpanel:
+    profiles: !reset []
+  llm:
+    profiles: !reset []
+  prefect:
+    profiles: !reset []
   dev:
     image: ghcr.io/wangzitian0/infra2-devenv:v4.19.1
     init: true
@@ -38,6 +45,6 @@ services:
       redis: {condition: service_healthy}
       s3: {condition: service_healthy}
       otlp-signals: {condition: service_healthy}
-      openpanel: {condition: service_healthy, required: false}
-      llm: {condition: service_healthy, required: false}
-      prefect: {condition: service_healthy, required: false}
+      openpanel: {condition: service_healthy}
+      llm: {condition: service_healthy}
+      prefect: {condition: service_healthy}

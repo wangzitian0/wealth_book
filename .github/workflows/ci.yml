@@ -176,11 +176,9 @@ jobs:
           node-version: 22
 
       - name: Install devcontainer CLI
-        run: npm install -g @devcontainers/cli
+        run: npm install -g @devcontainers/cli@0.93.0
 
       - name: Start devcontainer and stand-ins
-        env:
-          COMPOSE_PROFILES: openpanel,llm,prefect
         run: devcontainer up --workspace-folder .
 
       - name: Run journeys inside devcontainer
@@ -188,14 +186,11 @@ jobs:
           devcontainer exec --workspace-folder . env \
             -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
             -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
-            bash -euo pipefail -c '
-              uv run --locked alembic upgrade head
-              uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
-              PREFECT_HOME=/tmp/prefect uv run --locked python -m wealth_book.app worker >/tmp/worker.log 2>&1 &
-              worker_pid=$!
-              trap "kill $worker_pid 2>/dev/null || true; wait $worker_pid 2>/dev/null || true" EXIT
-              uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-devcontainer.xml
-            '
+            bash -euo pipefail -s <<'EOF'
+          uv run --locked alembic upgrade head
+          uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
+          uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-devcontainer.xml
+          EOF
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -206,12 +201,9 @@ jobs:
       - name: Tear down devcontainer and stand-ins
         if: always()
         run: |
-          project="$(docker ps -a --filter "label=devcontainer.local_folder=${GITHUB_WORKSPACE}" --format '{{.Label "com.docker.compose.project"}}' | head -n1)"
-          if [ -n "$project" ]; then
-            docker compose -p "$project" -f .devcontainer/compose.yaml --profile openpanel --profile llm --profile prefect down --volumes --remove-orphans
-          else
-            docker compose -f .devcontainer/compose.yaml --profile openpanel --profile llm --profile prefect down --volumes --remove-orphans
-          fi
+          docker compose -p wealth-book-devcontainer -f .devcontainer/compose.yaml \
+            --profile openpanel --profile llm --profile prefect \
+            down --volumes --remove-orphans
 
   finish:
     name: finish
