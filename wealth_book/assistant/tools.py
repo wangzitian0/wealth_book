@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from wealth_book import book, extraction, llm, reporting
+from wealth_book import book, extraction, ledger, llm, reporting
 
 Context = llm.RunContext[UUID]
 _ITEMS = 200  # the most that one answer of a tool lists; `offset` gives the rest
@@ -225,10 +225,69 @@ async def get_open_points(context: Context, limit: int = 50, offset: int = 0) ->
     )
 
 
+async def _typed_entries(user_id: UUID) -> list[ledger.Entry]:
+    """The entries of the books that the user typed. A voided one is not among them."""
+    return await ledger.entries(user_id, limit=sys.maxsize, offset=0, typed=True)
+
+
+def _is_opening(entry: ledger.Entry, accounts: dict[UUID, ledger.Account]) -> bool:
+    return any(accounts[line.account_id].nature is ledger.Nature.OPENING for line in entry.lines)
+
+
+def _is_what_for(account: ledger.Account) -> bool:
+    """Whether the account says what money was for, and is not one that money is kept in or owed on."""
+    kept = account.type in (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
+    return not kept or account.category is not None or account.nature in (ledger.Nature.LOAN, ledger.Nature.INVESTMENT)
+
+
+async def _typed_movements(user_id: UUID) -> list[dict]:
+    """What the user typed, as movements: a line for each thing that the money of an entry was for, and, where money
+    moved between own accounts, a line for what each of those gave or got. An opening balance moves nothing."""
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    entries = [of for of in await _typed_entries(user_id) if not _is_opening(of, accounts)]
+    stands = await book.rows_of_events(user_id, [of.id for of in entries])
+    texts = {row.id: row.text for row in await extraction.rows(user_id, limit=None, offset=0)}
+    found = []
+    for entry in entries:
+        lines = [(line, accounts[line.account_id]) for line in entry.lines]
+        what_for = [(line, account) for line, account in lines if _is_what_for(account)]
+        own = [(line, account) for line, account in lines if not _is_what_for(account)]
+        # One own account gave and another got, also where the entry says what a part of it was for: a fee.
+        moved = not what_for or {line.direction for line, _ in own} == set(ledger.Direction)
+        for line, account in what_for + (own if moved else []):
+            is_own = not _is_what_for(account)
+            to_it = line.direction is ledger.Direction.DEBIT
+            found.append(
+                {
+                    "date": entry.day,
+                    # Money that goes to what it was for is out; money that comes to an own account is in.
+                    "direction": "out" if to_it != is_own else "in",
+                    "amount": line.amount,
+                    "currency": line.currency,
+                    "text": entry.memo,
+                    "payer": entry.memo,
+                    "category": line.category or account.category,
+                    "account": account.name,
+                    "through": [account.name] if is_own else [of.name for _, of in own],
+                    "between_own_accounts": is_own,
+                    "typed_by_the_user": True,
+                    "rows_it_stands_for": sorted({texts[row_id] for row_id in stands.get(entry.id, [])}),
+                }
+            )
+    return found
+
+
 async def _movements(user_id: UUID) -> list[dict]:
-    """Each movement of money of the books once, however many files list it, with its payer and category."""
+    """Each movement of money of the books once, however many files list it, with its payer and category. A row that
+    a typed entry stands for is not listed beside that entry."""
     names = {of.id: of.name for of in await extraction.list_files(user_id, limit=sys.maxsize, offset=0)}
-    return [
+    accounts = {of.id: of.name for of in await ledger.accounts(user_id)}
+    resolved = await book.resolutions(user_id, limit=sys.maxsize, offset=0)
+    event_of = {of.row_id: of.event_id for of in resolved}
+    listed_in: defaultdict[UUID, set[str]] = defaultdict(set)  # the own accounts whose files list each event
+    for of in resolved:
+        listed_in[of.event_id].add(accounts[of.account_id])
+    return await _typed_movements(user_id) + [
         {
             "date": of.day,
             "direction": "in" if point.money_in else "out",
@@ -238,12 +297,31 @@ async def _movements(user_id: UUID) -> list[dict]:
             "payer": point.name,
             "category": point.category,
             "account_named_by_the_user": point.account,
+            "through": sorted(listed_in[event_of[of.row_id]]),
             "between_own_accounts": point.transfer or point.category is book.Category.TRANSFER,
             "file": names.get(of.file_id),
         }
         for point in await book.payer_list(user_id)
         for of in point.movements
     ]
+
+
+# The fields of a movement that hold text of a file or of the user.
+_TEXTS = ("text", "payer", "account", "account_named_by_the_user", "file")
+_LISTS = ("through", "rows_it_stands_for")
+
+
+def _named(movement: dict) -> list[str]:
+    """What a search by words looks into."""
+    found = [movement.get(field) for field in _TEXTS if field != "file"]
+    found += [value for field in _LISTS for value in movement.get(field, [])]
+    return [value for value in found if value]
+
+
+def _shown(movement: dict) -> dict:
+    cleaned = {field: _clean(movement[field]) for field in _TEXTS if field in movement}
+    cleaned |= {field: [_clean(value) for value in movement[field]] for field in _LISTS if field in movement}
+    return movement | cleaned
 
 
 def _narrowed(
@@ -253,7 +331,7 @@ def _narrowed(
     return [
         of
         for of in movements
-        if (wanted in of["text"].casefold() or wanted in of["payer"].casefold())
+        if wanted in " \n".join(_named(of)).casefold()
         and direction in (None, of["direction"])
         and (start_date is None or of["date"] >= start_date)
         and (end_date is None or of["date"] <= end_date)
@@ -269,21 +347,25 @@ async def search_transactions(
     end_date: date | None = None,
     min_amount: Decimal | None = None,
     max_amount: Decimal | None = None,
+    typed_only: bool = False,
     order: Literal["newest", "largest"] = "newest",
     limit: int = 50,
     offset: int = 0,
 ) -> str:
-    """Search the rows of the statements. Each movement of money is found once, also when two files list it. The answer
-    counts and adds up everything that matches, and lists a part of it. Leave out what does not narrow the search.
+    """Search the movements of money: the rows of the statements, and what the user typed by hand. Each is found once,
+    also when two files list it or a typed entry stands for a row. The answer counts and adds up everything that
+    matches, and lists a part of it. `through` names the own accounts that the money went through. Leave out what does
+    not narrow the search.
 
     Args:
-        text: words of the row or of the payer, in any case.
+        text: words of the row, the payer, the memo or an account, in any case.
         direction: money "in" or "out".
         category: what the money was.
         start_date: the first day.
         end_date: the last day.
         min_amount: the smallest amount, in the currency of the row.
         max_amount: the largest amount, in the currency of the row.
+        typed_only: only what the user typed by hand.
         order: the newest first, or the largest first.
         limit: how many rows to list.
         offset: how many rows to skip.
@@ -292,6 +374,7 @@ async def search_transactions(
         of
         for of in _narrowed(await _movements(context.deps), text, direction, start_date, end_date)
         if category in (None, of["category"])
+        and (not typed_only or "typed_by_the_user" in of)
         and (min_amount is None or of["amount"] >= min_amount)
         and (max_amount is None or of["amount"] <= max_amount)
     ]
@@ -313,16 +396,7 @@ async def search_transactions(
                 }
                 for (way, currency, own), amounts in sorted(totals.items())
             ],
-            "rows": [
-                of
-                | {
-                    "text": _clean(of["text"]),
-                    "payer": _clean(of["payer"]),
-                    "account_named_by_the_user": _clean(of["account_named_by_the_user"]),
-                    "file": _clean(of["file"]),
-                }
-                for of in _page(found, limit, offset)
-            ],
+            "rows": [_shown(of) for of in _page(found, limit, offset)],
         }
     )
 
@@ -350,7 +424,8 @@ async def get_payer_history(
     movements = await _movements(context.deps)
     by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
     for of in sorted(_narrowed(movements, text, direction, start_date, end_date), key=lambda of: of["date"]):
-        by_payer[book.payer(of["payer"]), of["direction"], of["currency"]].append(of)
+        # What only moved between own accounts is never added to what was paid or got.
+        by_payer[book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"]].append(of)
     payers = sorted(by_payer.items(), key=lambda item: (-sum(of["amount"] for of in item[1]), item[0]))
     return _json(
         {
@@ -362,13 +437,67 @@ async def get_payer_history(
                     "payer": _clean(of[-1]["payer"]),
                     "direction": way,
                     "currency": currency,
-                    "categories": sorted({each["category"] for each in of}),
-                    "between_own_accounts": any(each["between_own_accounts"] for each in of),
+                    "categories": sorted({each["category"] for each in of if each["category"]}),
+                    "between_own_accounts": own,
                     "payments": len(of),
+                    "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
                     "total": sum((each["amount"] for each in of), Decimal(0)),
                     "by_day": [[each["date"], each["amount"]] for each in of],
                 }
-                for (_, way, currency), of in _page(payers, limit, offset)
+                for (_, way, currency, own), of in _page(payers, limit, offset)
+            ],
+        }
+    )
+
+
+async def _opening_balances(user_id: UUID, accounts: dict[UUID, ledger.Account]) -> dict[UUID, dict]:
+    """What the user typed that an account held, or owed, at the start of a day."""
+    found = {}
+    for entry in await _typed_entries(user_id):
+        if _is_opening(entry, accounts):
+            for line in entry.lines:
+                account = accounts[line.account_id]
+                if account.nature is not ledger.Nature.OPENING:
+                    amount = ledger.sign(line, account.type) * line.amount
+                    found[account.id] = {"day": entry.day, "amount": amount, "currency": line.currency}
+    return found
+
+
+async def get_accounts(context: Context, as_of_date: date | None = None, limit: int = 100, offset: int = 0) -> str:
+    """Every account of the books, also one that the user made and nothing is on: the name that it has for the user,
+    its type and kind, what it is part of, its balances at the end of a day, and the opening balance that the user
+    typed for it.
+
+    Args:
+        as_of_date: the day of the balances; left out, today.
+        limit: how many accounts to list.
+        offset: how many to skip.
+    """
+    user_id = context.deps
+    day = as_of_date or date.today()
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    made = await book.made_accounts(user_id)
+    openings = await _opening_balances(user_id, accounts)
+    balances: defaultdict[UUID, list] = defaultdict(list)
+    for of in await ledger.balances(user_id, as_of=day):
+        balances[of.account_id].append({"amount": of.amount, "currency": of.currency})
+    return _json(
+        {
+            "as_of_date": day,
+            "accounts": len(accounts),
+            "items": [
+                {
+                    "name": _clean(of.name),
+                    "type": of.type,
+                    "kind": of.nature,
+                    "currency": of.currency,
+                    "made_by_the_user": of.id in made,
+                    "part_of": _clean(accounts[of.parent_id].name) if of.parent_id in accounts else None,
+                    "balances": balances[of.id],
+                    "opening_balance_typed": openings.get(of.id),
+                    "to_confirm": not of.confirmed,
+                }
+                for of in _page(list(accounts.values()), limit, offset)
             ],
         }
     )
@@ -393,6 +522,7 @@ TOOLS = tuple(
         get_holdings,
         get_statements_overview,
         get_open_points,
+        get_accounts,
         search_transactions,
         get_payer_history,
         read_skill,

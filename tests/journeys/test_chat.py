@@ -30,6 +30,7 @@ EVERYTHING = [
     ("get_holdings", AS_OF),
     ("get_statements_overview", {}),
     ("get_open_points", {}),
+    ("get_accounts", AS_OF),
     ("search_transactions", {}),
     ("get_payer_history", {}),
 ]
@@ -86,6 +87,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert Decimal(groceries) == money(paid_for("GROCERIES")) == Decimal("130.20")
     assert got["get_cash_flow"]["summary"] == flow["summary"]
     assert got["get_holdings"]["holdings"] == []
+    assert got["get_accounts"]["accounts"] == len(owner.get("/accounts").json()["items"]) > 0
 
     files = got["get_statements_overview"]
     assert (files["files"], files["could_not_be_read"], files["not_yet_in_the_books"]) == (len(CSV_FILES), 0, 0)
@@ -154,6 +156,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert [theirs["get_cash_flow"][part] for part in ("operating", "investing", "financing")] == [[], [], []]
     assert theirs["get_holdings"]["holdings"] == theirs["get_statements_overview"]["items"] == []
     assert theirs["get_statements_overview"]["files"] == theirs["get_open_points"]["open_points"] == 0
+    assert theirs["get_accounts"]["items"] == []
     assert (theirs["search_transactions"]["matches"], theirs["search_transactions"]["rows"]) == (0, [])
     assert (theirs["get_payer_history"]["payers"], theirs["get_payer_history"]["items"]) == (0, [])
     everything_sent = json.dumps(model.chats)

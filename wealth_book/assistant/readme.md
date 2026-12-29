@@ -14,9 +14,16 @@ last 20 messages of the conversation, the question and these tools:
 | `get_holdings` | the securities held at the end of a day |
 | `get_statements_overview` | the uploaded files: read or not and why, and for each account of a file its balances and whether its rows reach them |
 | `get_open_points` | what is still to confirm |
-| `search_transactions` | the rows, by words, direction, category, days and amounts; how many match and their totals, and a part of them |
+| `get_accounts` | every account, also one made by hand with nothing on it: its name, kind, balances and typed opening balance |
+| `search_transactions` | the movements of money, by words, direction, category, days and amounts, or only the typed ones; how many match and their totals, and a part of them |
 | `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
 | `read_skill` | the instructions of a skill |
+
+Each movement names the own accounts that it went through, by the names that the person gave them. What a person typed
+is part of the books, so the tools show it. A typed entry is a movement for each thing that its
+money was for, with the accounts that it went through, and, where money moved between own accounts, a movement for what
+each of those gave or got; a row of a file that the entry stands for is not listed beside
+it, and its words still find the entry. A voided entry is not shown.
 
 The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the
 code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
