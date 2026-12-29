@@ -70,3 +70,4 @@ def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, 
         nobodys = other.get(path, params={"currency": "SGD", **params, "account_id": uuid.uuid4(), "line_id": "x"})
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert other.get("/reports/coverage", params={"as_of_date": days["end_date"]}).json() == {"first_day": None}

@@ -124,6 +124,8 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
 
     truth, last = expected_reports(LEDGER), LEDGER.end.isoformat()
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    page.get_by_role("navigation", name="Reports").get_by_role("link", name="Balance sheet").click()
+    page.get_by_role("button", name="Custom period").click()
     show(page, As_of=last)
     sheet = balance_sheet_key(LEDGER.end)
     expect(total(page, "Total assets")).to_have_text(money(truth[sheet, "total assets"]))
@@ -151,7 +153,8 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(total(page, "Total value")).to_have_text(money(held))
 
     page.set_viewport_size(PHONE)
-    for address in ("/files", "/", "/?report=income-statement", "/?report=cash-flow", "/?report=holdings"):
+    tabs = ("balance-sheet", "income-statement", "cash-flow", "holdings")
+    for address in ("/files", "/", *(f"/?report={tab}" for tab in tabs)):
         page.goto(address)
         expect(page.get_by_role("status")).to_have_count(0)
         expect(page.get_by_role("heading", level=1)).to_be_visible()

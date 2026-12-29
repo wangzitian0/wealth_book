@@ -62,6 +62,7 @@ def balance_sheet(books: Books, day: date) -> dict:
         "total_assets": assets,
         "total_liabilities": liabilities,
         "total_equity": equity,
+        "net_assets": assets - liabilities,
         "net_income": net_income,
         "unrealized_fx_gain_loss": unrealized,
         "cta_adjustment": translation,

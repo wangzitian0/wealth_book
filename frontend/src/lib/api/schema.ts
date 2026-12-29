@@ -387,6 +387,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage */
+        get: operations["coverage_reports_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_reports_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet": {
         parameters: {
             query?: never;
@@ -569,6 +603,8 @@ export interface components {
             total_liabilities: string;
             /** Total Equity */
             total_equity: string;
+            /** Net Assets */
+            net_assets: string;
             /** Net Income */
             net_income: string;
             /** Unrealized Fx Gain Loss */
@@ -740,6 +776,11 @@ export interface components {
             currency: string | null;
             /** Difference */
             difference: string;
+        };
+        /** Coverage */
+        Coverage: {
+            /** First Day */
+            first_day: string | null;
         };
         /** Credentials */
         Credentials: {
@@ -1081,6 +1122,18 @@ export interface components {
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        /** Overview */
+        Overview: {
+            balance_sheet: components["schemas"]["BalanceSheet"];
+            income_statement: components["schemas"]["IncomeStatement"];
+            cash_flow: components["schemas"]["CashFlow"];
+            /** Change Since */
+            change_since: string | null;
+            /** Change In Net Assets */
+            change_in_net_assets: string | null;
+            /** Savings Rate */
+            savings_rate: string | null;
+        };
         /** Password */
         Password: {
             /**
@@ -2115,6 +2168,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_reports_coverage_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coverage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_reports_overview_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -1,5 +1,5 @@
-"""`/reports`: the three statements and the holdings in the base currency of the user, and what each line of them is
-made of."""
+"""`/reports`: the three statements and the holdings in the base currency of the user, the statements side by side for
+one period, and what each line of them is made of."""
 
 from collections.abc import Callable
 from datetime import date
@@ -42,6 +42,7 @@ class BalanceSheet(BaseModel):
     total_assets: Decimal
     total_liabilities: Decimal
     total_equity: Decimal
+    net_assets: Decimal
     net_income: Decimal
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal
@@ -149,6 +150,19 @@ class Holdings(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class Overview(BaseModel):
+    balance_sheet: BalanceSheet  # at the end of the period
+    income_statement: IncomeStatement
+    cash_flow: CashFlow
+    change_since: date | None  # None where the books hold nothing up to the end of the period
+    change_in_net_assets: Decimal | None
+    savings_rate: Decimal | None  # net income in percent of income; None without income
+
+
+class Coverage(BaseModel):
+    first_day: date | None  # of the books; None where they hold nothing up to the day asked for
+
+
 class Source(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -193,6 +207,18 @@ async def _behind(user_id: UUID, lines: list[dict], matches: Callable[[dict], bo
 def _of_account(account_id: UUID, currency: str, holdings: bool = False) -> Callable[[dict], bool]:
     wanted = (account_id, currency, holdings)
     return lambda line: (line["account_id"], line["source_currency"], line.get("holdings", False)) == wanted
+
+
+@router.get("/coverage", response_model=Coverage)
+async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
+    day = as_of_date or date.today()
+    return {"first_day": reporting.first_day(await reporting.load(user_id, day), day)}
+
+
+@router.get("/overview", response_model=Overview)
+async def overview(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+    start, end = _period(start_date, end_date)
+    return reporting.overview(await _books(user_id, end, start), start, end)
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)

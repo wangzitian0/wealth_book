@@ -10,88 +10,95 @@ import { Holdings } from "@/components/reports/Holdings";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
 import type { Target } from "@/components/reports/lines";
-import { PeriodForm } from "@/components/reports/PeriodForm";
+import { Overview } from "@/components/reports/Overview";
+import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useBalanceSheet, useBehind, useCashFlow, useHoldings, useIncomeStatement } from "@/lib/api/queries";
+import {
+  useBalanceSheet,
+  useBehind,
+  useCashFlow,
+  useFirstDay,
+  useHoldings,
+  useIncomeStatement,
+  useOverview,
+} from "@/lib/api/queries";
+import { readPeriod } from "@/lib/period";
 
 const REPORTS = [
+  ["overview", "Overview"],
   ["balance-sheet", "Balance sheet"],
   ["income-statement", "Income statement"],
   ["cash-flow", "Cash flow"],
   ["holdings", "Holdings"],
 ] as const;
 
-type Show = (days: { from?: string; to: string }) => void;
 interface TabProps {
-  from?: string;
-  to?: string;
-  onShow: Show;
+  start: string;
+  end: string;
+  address: (changes: Record<string, string | undefined>) => string;
   onOpen: (target: Target) => void;
 }
 
-/** Around one report: the choice of its days, and what there is to show while it is not there. */
-function Frame(props: {
-  days?: { from?: string; to: string };
-  error: Error | null;
-  /** The report of the days asked for before is still shown. */
-  stale: boolean;
-  onShow: Show;
-  children: React.ReactNode;
-}) {
-  const { days, error, stale, onShow, children } = props;
+/** Around one report: what there is to show while it is not there. */
+function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; children: React.ReactNode }) {
+  const { loaded, error, stale, children } = props;
+  if (error) return <ErrorAlert message={error.message} />;
+  if (!loaded) return <Loading label="Loading the report" />;
   return (
-    <div className="space-y-4">
-      {days && <PeriodForm key={`${days.from} ${days.to}`} {...days} onShow={onShow} />}
-      {error ? (
-        <ErrorAlert message={error.message} />
-      ) : days ? (
-        <div aria-busy={stale} className={stale ? "opacity-40" : ""}>
-          {children}
-        </div>
-      ) : (
-        <Loading label="Loading the report" />
-      )}
+    // The report of the days asked for before is still shown while `stale`.
+    <div aria-busy={stale} className={stale ? "opacity-40" : ""}>
+      {children}
     </div>
   );
 }
 
-function BalanceSheetTab({ to, onShow, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useBalanceSheet(to);
+function OverviewTab({ start, end, address, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useOverview(start, end);
   return (
-    <Frame days={data && { to: data.as_of_date }} error={error} stale={isPlaceholderData} onShow={onShow}>
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+      {data && <Overview report={data} address={(report) => address({ report })} onOpen={onOpen} />}
+    </Frame>
+  );
+}
+
+function BalanceSheetTab({ end, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useBalanceSheet(end);
+  return (
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <BalanceSheet report={data} onOpen={onOpen} />}
     </Frame>
   );
 }
 
-function IncomeStatementTab({ from, to, onShow, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useIncomeStatement(from, to);
+function IncomeStatementTab({ start, end, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useIncomeStatement(start, end);
   return (
-    <Frame days={data && { from: data.start_date, to: data.end_date }} error={error} stale={isPlaceholderData} onShow={onShow}>
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <IncomeStatement report={data} onOpen={onOpen} />}
     </Frame>
   );
 }
 
-function CashFlowTab({ from, to, onShow, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useCashFlow(from, to);
+function CashFlowTab({ start, end, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useCashFlow(start, end);
   return (
-    <Frame days={data && { from: data.start_date, to: data.end_date }} error={error} stale={isPlaceholderData} onShow={onShow}>
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <CashFlow report={data} onOpen={onOpen} />}
     </Frame>
   );
 }
 
-function HoldingsTab({ to, onShow, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useHoldings(to);
+function HoldingsTab({ end, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useHoldings(end);
   return (
-    <Frame days={data && { to: data.as_of_date }} error={error} stale={isPlaceholderData} onShow={onShow}>
+    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <Holdings report={data} onOpen={onOpen} />}
     </Frame>
   );
 }
 
 const TABS = {
+  overview: OverviewTab,
   "balance-sheet": BalanceSheetTab,
   "income-statement": IncomeStatementTab,
   "cash-flow": CashFlowTab,
@@ -107,15 +114,25 @@ function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const [target, setTarget] = useState<Target>();
-  const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "balance-sheet";
-  const from = params.get("from") ?? undefined;
-  const to = params.get("to") ?? undefined;
-  // The report and its days stand in the URL, so that a reload and a link show the same.
+  const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
+  // `All` starts on the first day of the books, which only the server knows.
+  const now = new Date();
+  const asked = readPeriod(params, now);
+  const firstDay = useFirstDay(asked.end, asked.preset === "All");
+  const ready = asked.preset !== "All" || !firstDay.isPending;
+  const period = readPeriod(params, now, firstDay.data?.first_day);
+
+  // The report and its period stand in the URL, so that a reload and a link show the same.
   const address = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
-    for (const [name, value] of Object.entries(changes)) if (value) next.set(name, value);
-    return `/?${next}`;
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    const query = next.toString();
+    return query ? `/?${query}` : "/";
   };
+  const change = (to: PeriodChange) => router.push(address(to));
   const Tab = TABS[shown];
   return (
     <>
@@ -135,7 +152,12 @@ function Reports() {
             </Link>
           ))}
         </nav>
-        <Tab onOpen={setTarget} from={from} to={to} onShow={(days) => router.push(address(days))} />
+        <PeriodBar period={period} ready={ready} oneDay={shown === "balance-sheet" || shown === "holdings"} onChange={change} />
+        {ready ? (
+          <Tab start={period.start} end={period.end} address={address} onOpen={setTarget} />
+        ) : (
+          <Loading label="Loading the report" />
+        )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
       {target && <Behind target={target} onClose={() => setTarget(undefined)} />}

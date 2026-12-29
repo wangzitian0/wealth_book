@@ -1,11 +1,13 @@
-"""From a figure of a report to where it is from: the line, its entries, the source rows, and the file as it was sent.
+"""Home with the three statements of a period, and from a figure of them to where it is from: the line, its entries,
+the source rows, and the file as it was sent.
 
 The household uploads its statements and its export, which overlap. Every expected row and file is one of the ledger
 (`common.testing.household_ledger`).
 """
 
 import io
-from decimal import Decimal
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 import household_books as books
 import pytest
@@ -15,6 +17,8 @@ from test_holdings import STATEMENTS as BROKER
 from test_holdings import judges as broker_judges
 from test_holdings import picture
 from test_statements import FILES, reader, reading_of
+
+from common.testing.household_ledger import balance_sheet_key, expected_reports
 
 LEDGER = books.LEDGER
 SENT = {f"{name}.pdf": content for name, content in FILES.items()} | books.CSV_FILES
@@ -62,7 +66,36 @@ def behind(app, report: str, line: dict, days: dict) -> list[dict]:
     return found["items"]
 
 
-@pytest.mark.uc("UC-48")
+def assert_home_shows_the_period(app) -> None:
+    """The three statements of March are those of their own pages. Net assets changed by what the ledger says."""
+    march, end_of_february = {"start_date": "2026-03-01", "end_date": END}, date(2026, 2, 28)
+    home = app.get("/reports/overview", params=march)
+    assert home.status_code == 200, home.text
+    home = home.json()
+    assert home["balance_sheet"] == books.report(app, "balance-sheet", as_of_date=END)
+    assert home["income_statement"] == books.report(app, "income-statement", **march)
+    assert home["cash_flow"] == books.report(app, "cash-flow", **march)
+
+    truth = expected_reports(LEDGER)
+    worth, before = (truth[balance_sheet_key(day), "net worth"] for day in (LEDGER.end, end_of_february))
+    assert Decimal(home["balance_sheet"]["net_assets"]) == worth
+    assert home["change_since"] == end_of_february.isoformat()
+    assert Decimal(home["change_in_net_assets"]) == worth - before
+    made, income = (Decimal(home["income_statement"][key]) for key in ("net_income", "total_income"))
+    assert Decimal(home["savings_rate"]) == (made * 100 / income).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+    # "All" starts on the first day of the books. What they open with is no change.
+    first = app.get("/reports/coverage", params={"as_of_date": END}).json()["first_day"]
+    assert first == LEDGER.start.isoformat()
+    assert app.get("/reports/overview", params={"start_date": first, "end_date": END}).json()["change_since"] == first
+
+    # Before the books begin there is nothing to compare.
+    assert app.get("/reports/coverage", params={"as_of_date": "2025-01-31"}).json() == {"first_day": None}
+    empty = app.get("/reports/overview", params={"start_date": "2025-01-01", "end_date": "2025-01-31"}).json()
+    assert (empty["change_since"], empty["change_in_net_assets"], empty["savings_rate"]) == (None, None, None)
+
+
+@pytest.mark.uc("UC-40", "UC-48")
 def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
     start, sign_in, work, model, read_files, rates
 ):
@@ -75,6 +108,7 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
         upload(app, name, content)
     read_files(app, timeout=240)
     books.booked(app)
+    assert_home_shows_the_period(app)
 
     sheet = books.report(app, "balance-sheet", as_of_date=END)
     income = books.report(app, "income-statement", **PERIOD)
