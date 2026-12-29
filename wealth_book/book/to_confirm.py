@@ -83,7 +83,7 @@ async def _events(user_id: UUID, base: str) -> tuple[list[tuple[Event, bool]], d
     ]
     judged = await _judgements(user_id)
     words = _payer_words(judged)
-    judge((event for event, _ in events), words, _row_words(judged))
+    judge((event for event, _ in events), words, _row_words(judged, read.rows))
     return events, words
 
 
