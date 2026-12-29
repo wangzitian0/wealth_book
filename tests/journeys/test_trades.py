@@ -242,3 +242,34 @@ def test_what_is_sold_after_a_list_is_in_the_net_worth_as_money_and_not_as_a_hol
     booked(app)
     assert net_worth() == [5500, 5500, 5080]
     assert held("2026-02-28") == [("QZM", 6, 900, 600)]
+
+
+@pytest.mark.uc("UC-33")
+def test_what_was_paid_in_another_currency_is_said_at_the_rate_of_each_day_it_was_paid(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    for day, rate in (("2026-01-05", "2"), ("2026-02-05", "3")):
+        assert app.put("/exchange-rates", json={"currency": "USD", "day": day, "rate": rate}).status_code == 204
+    upload(
+        app,
+        "dollars.csv",
+        b"Holdings of,555-000-8888,As of,2026-03-31\n"
+        b"Symbol,Name,Units,Price,Market Value,Currency\n"
+        b"QZN,Quartz Ridge Fund,20,30.00,600.00,USD\n",
+    )
+    read_files(app)
+    booked(app)
+    trade(app, "QZN", "BUY", "2026-01-05", "10", "10", currency="USD")  # 100 dollars at 2
+    trade(app, "QZN", "BUY", "2026-02-05", "10", "20", currency="USD")  # 200 dollars at 3
+
+    [held] = report(app, "holdings", as_of_date="2026-03-31")["holdings"]
+    assert [Decimal(held[name]) for name in ("units", "value", "amount", "cost", "cost_amount")] == [
+        20,
+        600,
+        1800,
+        300,
+        800,
+    ]
