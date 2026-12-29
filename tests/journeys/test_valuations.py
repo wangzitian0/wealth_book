@@ -1,6 +1,8 @@
 """A person types what things are worth, and the balance sheet has each from its day until a newer one. Every name and
 figure is invented; the expected totals are their arithmetic."""
 
+import csv
+import io
 from decimal import Decimal
 
 import pytest
@@ -98,6 +100,13 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     typed(app, kind="other_asset", name="Lake cabin", day="2026-06-01", currency="EUR", value="2000")
     june = sheet_of(app, "2026-06-30")
     assert figures(june, "total_assets") == [503000] and june["fx_warnings"] == []
+
+    # A frozen package has what was typed, and says in its export what that comes to.
+    package = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-06-30"}).json()
+    export = app.get(f"/reports/packages/{package['id']}/export", params={"format": "csv"}).text
+    rows = {of["line"]: of["amount"] for of in csv.DictReader(io.StringIO(export))}
+    assert Decimal(rows["Harbour flat (property)"]) == 500000
+    assert Decimal(rows["Typed values, less what is typed as owed"]) == 203000
 
     for wrong in ({"value": "-1"}, {"currency": "SGX"}, {"kind": "spaceship"}, {"name": "  "}):
         said = app.put("/valuations", json={**FLAT, "day": "2026-05-01", "value": "1", **wrong})
