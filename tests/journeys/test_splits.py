@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from household_books import report
 from test_accounts import make
-from test_journal import account, bank_account, on_day, type_entry
+from test_journal import account, bank_account, journal, on_day, type_entry
 from test_to_confirm import LAYOUT, export, open_points, upload_all
 
 ACCOUNT = ("Everyday account of", "111-222-333")
@@ -56,4 +56,44 @@ def test_a_payslip_splits_the_net_pay_into_gross_tax_and_retirement(start, sign_
     assert (sheet["is_balanced"], amounts(sheet["assets"])) == (True, {"2333": 5000, "Retirement fund": 1000})
     summary = report(app, "cash-flow", **period)["summary"]
     assert [Decimal(summary[f"{of}_activities"]) for of in ("operating", "investing")] == [5000, -1000]
+    assert not [of for of in open_points(app) if of["kind"] == "difference"]
+
+
+@pytest.mark.uc("UC-25")
+def test_a_loan_instalment_is_split_into_principal_and_interest(start, sign_in, work, model, read_files):
+    a_model(model)
+    app = sign_in(start())
+    work(**model.settings)
+    months = {
+        "may.csv": export(*ACCOUNT, "2026-05-01", "2026-05-31", "5000.00", "3000.00", "2026-05-03,LOAN 7781,-2000.00"),
+        "june.csv": export(*ACCOUNT, "2026-06-01", "2026-06-30", "3000.00", "1000.00", "2026-06-03,LOAN 7781,-2000.00"),
+    }
+    upload_all(app, read_files, months)
+    bank = bank_account(app)["id"]
+    loan = account(app, "Loans Payable")["id"]
+    interest = make(app, "Loan interest", "expense")
+    opened = app.put(f"/accounts/{loan}/opening-balance", json={"day": "2026-05-01", "amount": "300000"})
+    assert opened.status_code == 200, opened.text
+
+    def split(day: str, principal: str, paid: str):
+        lines = ((loan, "debit", principal), (interest, "debit", paid), (bank, "credit", "2000"))
+        return type_entry(app, day, "Instalment", *lines)
+
+    assert split("2026-05-03", "1200", "799").status_code == 422  # it does not add up to what was paid
+    assert split("2026-05-03", "1200", "800").status_code == 201
+    wrong = split("2026-06-03", "1302.30", "697.70")
+    assert app.post(f"/journal-entries/{wrong.json()['id']}/void", json={"reason": "Misread"}).status_code == 204
+    assert split("2026-06-03", "1203.20", "796.80").status_code == 201
+
+    assert [of["typed"] for of in journal(app) if of["day"] in ("2026-05-03", "2026-06-03")] == [True, True]
+    sheet = report(app, "balance-sheet", as_of_date="2026-06-30")
+    assert (sheet["is_balanced"], amounts(sheet["liabilities"])) == (True, {"Loans Payable": Decimal("297596.80")})
+    assert amounts(sheet["assets"]) == {"2333": 1000}
+    period = {"start_date": "2026-05-01", "end_date": "2026-06-30"}
+    assert amounts(report(app, "income-statement", **period)["expenses"]) == {"Loan interest": Decimal("1596.80")}
+    summary = report(app, "cash-flow", **period)["summary"]
+    assert [Decimal(summary[f"{of}_activities"]) for of in ("operating", "financing")] == [
+        Decimal("-1596.80"),
+        Decimal("-2403.20"),
+    ]
     assert not [of for of in open_points(app) if of["kind"] == "difference"]
