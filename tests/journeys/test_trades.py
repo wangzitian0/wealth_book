@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
-from test_holdings import COLUMNS
+from test_holdings import COLUMNS, UNNAMED
 from test_holdings import EXPORT as HOLDINGS
 from test_journal import account, bank_account, journal, type_entry
 from test_reports import LAYOUT, lines_of
@@ -399,3 +399,46 @@ def test_units_bought_and_sold_between_two_lists_are_taken_from_no_other_account
     # The oldest units are sold, which the second account's list knows too: it keeps them all the same.
     for day in ("2026-02-20", "2026-02-28"):
         assert units_on(app, day) == {"QZM": 20}
+
+
+# A list that prints no number of an account.
+UNNUMBERED = (
+    b"Positions on,2026-01-31\nSymbol,Name,Units,Price,Market Value\nQZM,Quartz Meadow Fund,10,150.00,1500.00\n"
+)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_keeps_its_account_when_a_list_without_a_number_is_read_again(start, sign_in, work, model, read_files):
+    model.says("Positions on", UNNAMED)
+    app = broker_books(
+        start,
+        sign_in,
+        work,
+        model,
+        b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4500.00\n"
+        b"Date,Details,Amount\n"
+        b"2026-01-05,HARBOUR BROKERS BUY QZM,-2000.00\n"
+        b"2026-02-10,HARBOUR BROKERS SELL QZM,1500.00\n",
+    )
+    file_id = upload(app, "positions.csv", UNNUMBERED)
+    upload(app, "b.csv", of_account("2222", "2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"))
+    read_files(app)
+    booked(app)
+
+    def said() -> str:
+        return next(of["id"] for of in app.get("/trades").json()["accounts"] if "2222" not in of["name"])
+
+    def units() -> list[str]:
+        found = report(app, "holdings", as_of_date="2026-02-28")["holdings"]
+        return ["2222" if "2222" in of["account"] else "positions" for of in found if Decimal(of["units"]) == 10]
+
+    before = said()
+    trade(app, "QZM", "BUY", "2026-01-05", "20", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "10", "150", account_id=before)
+    assert units() == ["2222"]
+
+    assert app.post(f"/files/{file_id}/reading").status_code == 202
+    read_files(app)
+    booked(app)
+    assert said() != before  # the account of the list has another id now
+    assert units() == ["2222"]  # and it is still the one that sold

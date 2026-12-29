@@ -16,7 +16,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid5
 
-from sqlalchemy import Numeric, String, select
+from sqlalchemy import ARRAY, Numeric, String, Uuid, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,6 +51,7 @@ class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
     fees: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     method: Mapped[str]  # of a sale
     account_id: Mapped[UUID | None]  # of the ledger, that bought or sold; None: not said
+    account_files: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)  # of that account, when it was said
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class Trade:
     fees: Decimal
     method: Method
     account_id: UUID | None = None
+    account_files: tuple[UUID, ...] = ()
 
     @property
     def amount(self) -> Decimal:
@@ -156,6 +158,7 @@ async def stated_trades(db: AsyncSession, user_id: UUID) -> list[Trade]:
             row.fees,
             Method(row.method),
             row.account_id,
+            tuple(row.account_files),
         )
         for row in await db.scalars(query)
     ]
@@ -194,6 +197,7 @@ async def add_trade(
         raise Invalid("currency is not an ISO 4217 currency code") from error
     row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
     row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
+    row.account_files = (await book.files_of_accounts(user_id)).get(account_id, []) if account_id else []
     async with session() as db:
         db.add(row)
         await db.flush()

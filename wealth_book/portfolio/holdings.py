@@ -168,6 +168,19 @@ def _covered(booked: Booked, lists: Sequence[Listed]) -> bool:
     return any(booked.line.account_id in of.holder.account_ids.values() and booked.entry.day <= of.on for of in lists)
 
 
+def _seller(held: Holdings, trade: Trade, base: str) -> UUID | None:
+    """The account that a sale says, of those whose lists show the security; None: it says none. An account of a list
+    without a number has another id once its file is read again: then it is the account of the files that the said one
+    had."""
+    if trade.account_id is None:
+        return None
+    security = (trade.symbol, trade.currency)
+    showing = [of for of in held.lists if any(_security(line, base) == security for line in of.holdings)]
+    found = {of.holder.id for of in showing if trade.account_id in of.holder.account_ids.values()}
+    found = found or {of.holder.id for of in showing if of.file_id in trade.account_files}
+    return found.pop() if len(found) == 1 else None
+
+
 def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
     """What the sales that the books have by a day take from the lists, and from what the books carry beside them.
 
@@ -180,8 +193,8 @@ def sold_since(held: Holdings, day: date, base: str) -> list[Sold]:
         if booked is None or booked.entry.day > day:
             continue
         security, left = (trade.symbol, trade.currency), trade.units
-        if trade.account_id:  # said: no other account loses units
-            candidates = [of for of in lists if trade.account_id in of.holder.account_ids.values()]
+        if seller := _seller(held, trade, base):  # said: no other account loses units
+            candidates = [of for of in lists if of.holder.id == seller]
         else:
             touched = {line.account_id for line in booked.entry.lines}
             older = [of for of in lists if of.on < booked.entry.day]
