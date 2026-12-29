@@ -1,10 +1,12 @@
 "use client";
 
+import { Coverage } from "@/components/files/Coverage";
 import { FileList } from "@/components/files/FileList";
 import { FileUploader } from "@/components/files/FileUploader";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   type FileState,
+  useCoverage,
   useDeleteFile,
   useFiles,
   useReadFileAgain,
@@ -14,6 +16,7 @@ import {
 
 export default function FilesPage() {
   const files = useFiles();
+  const coverage = useCoverage();
   const { uploads, add, resend, remove } = useUploads();
   const deletion = useDeleteFile();
   const reading = useReadFileAgain();
@@ -28,6 +31,7 @@ export default function FilesPage() {
       <PageHeader title="Files" description="Statements of your banks and cards. Each one is read and booked by itself." />
       <FileUploader uploads={uploads} onFiles={add} onResend={resend} onRemove={remove} />
       {files.error && <ErrorAlert message={files.error.message} />}
+      {coverage.error && <ErrorAlert message={coverage.error.message} />}
       {failed && <ErrorAlert message={failed.message} />}
       {files.data ? (
         <FileList
@@ -39,6 +43,7 @@ export default function FilesPage() {
       ) : (
         !files.error && <Loading label="Loading files" />
       )}
+      {coverage.data && <Coverage report={coverage.data} />}
     </div>
   );
 }

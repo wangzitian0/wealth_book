@@ -25,6 +25,7 @@ import type { components } from "./schema";
 export type FileState = components["schemas"]["FileOut"];
 export type FileHeader = components["schemas"]["FileHeaderOut"];
 export type SourceRow = components["schemas"]["SourceRowOut"];
+export type Coverage = components["schemas"]["CoverageList"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
@@ -106,6 +107,11 @@ export function useFileReading(file: FileState | undefined) {
     enabled: file !== undefined,
     placeholderData: keepPreviousData,
   });
+}
+
+/** What the files cover of each account. Its key is under "reports": what makes a report old makes this old. */
+export function useCoverage() {
+  return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage") });
 }
 
 /** The reports are read again when a file gets into the books, without a reload. */

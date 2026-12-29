@@ -43,6 +43,34 @@ class AccountList(BaseModel):
     items: list[AccountOut]
 
 
+class SpanOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    start: date
+    end: date
+
+
+class CoverageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    account_id: UUID
+    name: str
+    currency: str
+    months: list[str]  # "2026-01": those of which a file holds a day
+    missing: list[str]  # those of which none does, between the first and the last one held
+    gaps: list[SpanOut]
+    overlaps: list[SpanOut]
+    latest: date
+    days_old: int
+    stale: bool
+
+
+class CoverageList(BaseModel):
+    as_of_date: date
+    stale_after_days: int
+    items: list[CoverageOut]
+
+
 class LineOut(BaseModel):
     account_id: UUID
     direction: ledger.Direction
@@ -284,6 +312,13 @@ def _entry_out(entry: ledger.Entry, files: list[FileRef], void_reason: str | Non
         void_reason=void_reason,
         files=files,
     )
+
+
+@router.get("/accounts/coverage", response_model=CoverageList)
+async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
+    """What the files cover of each account that they are of, and how old the latest one is on `as_of_date`."""
+    day = as_of_date or date.today()
+    return {"as_of_date": day, "stale_after_days": book.STALE_AFTER_DAYS, "items": await book.coverage(user_id, day)}
 
 
 @router.post("/accounts", response_model=Created, status_code=201)

@@ -31,6 +31,14 @@ The opening and closing balance that a file prints are used as printed. A file t
 only, as many bank exports do, gives the missing one by working back from those, when at least half of the steps from
 one printed balance to the next add up.
 
+## What the files cover
+
+For each account that files are of, `coverage` says from the days that each file shows of it: the months of which a
+file holds a day, and those of which none does between the first and the last; the days that no file covers, unless one
+file ends with the balance that the next opens with, as no money moved in them; the days that two files both show,
+which count once; the last day shown, and whether it is more than 45 days old. A statement may open on the day that the
+one before it ends: that is no overlap. A list of holdings of one day covers no stretch, and a receipt covers nothing.
+
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
@@ -115,7 +123,7 @@ nobody has judged is not listed while a file of the user is still on its way int
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
-`set_opening_balance`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
+`set_opening_balance`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
 `not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

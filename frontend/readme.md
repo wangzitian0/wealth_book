@@ -8,7 +8,7 @@ the server says and do no money arithmetic.
 | Page | What it does |
 |---|---|
 | `/login` | sign in, or create the first account |
-| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted; a locked PDF asks for its password; an account, a currency or a note can be said with an upload or a new reading. The original of every file opens and downloads, read or not |
+| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted; a locked PDF asks for its password; an account, a currency or a note can be said with an upload or a new reading. The original of every file opens and downloads, read or not. Below the files, for each account: the months that are held and missing, the days that no file covers or that two show, and how old the latest one is |
 | `/files/[id]` | one file: its stage or why it failed, its original, and what was read from it, account by account: institution, number, account of the books, period, printed balances, whether the rows reach them, the rows and the holdings. An entry of the journal and a file in the open list lead here |
 | `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments, each with the choice of its category and if wanted an account of one's own under it; the choices are saved together |
 | `/payers` | every payer and what it is; the category of a payer or of one payment is changed here, or the answer taken back |

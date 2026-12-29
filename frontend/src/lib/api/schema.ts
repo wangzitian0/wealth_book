@@ -249,6 +249,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coverage
+         * @description What the files cover of each account that they are of, and how old the latest one is on `as_of_date`.
+         */
+        get: operations["coverage_accounts_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}/opening-balance": {
         parameters: {
             query?: never;
@@ -1018,6 +1038,47 @@ export interface components {
         Coverage: {
             /** First Day */
             first_day: string | null;
+        };
+        /** CoverageList */
+        CoverageList: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Stale After Days */
+            stale_after_days: number;
+            /** Items */
+            items: components["schemas"]["CoverageOut"][];
+        };
+        /** CoverageOut */
+        CoverageOut: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Months */
+            months: string[];
+            /** Missing */
+            missing: string[];
+            /** Gaps */
+            gaps: components["schemas"]["SpanOut"][];
+            /** Overlaps */
+            overlaps: components["schemas"]["SpanOut"][];
+            /**
+             * Latest
+             * Format: date
+             */
+            latest: string;
+            /** Days Old */
+            days_old: number;
+            /** Stale */
+            stale: boolean;
         };
         /** Created */
         Created: {
@@ -2036,6 +2097,19 @@ export interface components {
             /** Cells */
             cells: string[];
         };
+        /** SpanOut */
+        SpanOut: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+        };
         /**
          * Stage
          * @enum {string}
@@ -2708,6 +2782,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_accounts_coverage_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageList"];
                 };
             };
             /** @description Validation Error */

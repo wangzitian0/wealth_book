@@ -17,6 +17,15 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     # The last file to end asks what the payers are, before it says that it is in the books.
     drop(page, FILES)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    # Under the files: which months of each account they hold. February of the one is in no file.
+    covered = page.get_by_role("region", name="Statement coverage")
+    everyday = covered.get_by_role("listitem", name="2333", exact=True)
+    expect(everyday.get_by_role("list", name="Months of 2333").get_by_role("listitem")).to_have_text(
+        ["Jan 2026", "Feb 2026 missing", "Mar 2026"]
+    )
+    expect(everyday).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
+    expect(everyday).to_contain_text("The latest file reaches Mar 31, 2026")
+    expect(covered.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="To confirm").click()
     open_points = page.get_by_role("list", name="To confirm").locator(":scope > li")

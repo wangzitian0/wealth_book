@@ -18,6 +18,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists and its account of the books; with `file_id`, those of one file |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of |
+| `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, and how old the latest one is on `as_of_date` (today) |
 | `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type) and `parent_id` |
 | `PATCH /accounts/{id}` | rename any account, say what kind it is, or put it under another; `null` takes back what was said |
 | `PUT /accounts/{id}/opening-balance` | what the account held, or what was owed on it, at the start of `day` (`amount`); it is a typed entry, and replaces the one typed before |
