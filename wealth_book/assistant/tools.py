@@ -248,7 +248,7 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
     stands = await book.rows_of_events(user_id, [of.id for of in entries])
     texts = {row.id: row.text for row in await extraction.rows(user_id, limit=None, offset=0)}
     found = []
-    for entry in entries:
+    for number, entry in enumerate(entries, start=1):
         lines = [(line, accounts[line.account_id]) for line in entry.lines]
         what_for = [(line, account) for line, account in lines if _is_what_for(account)]
         own = [(line, account) for line, account in lines if not _is_what_for(account)]
@@ -271,6 +271,7 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
                     "through": [account.name] if is_own else [of.name for _, of in own],
                     "between_own_accounts": is_own,
                     "typed_by_the_user": True,
+                    "typed_entry": number,  # an entry of several movements has one
                     "rows_it_stands_for": sorted({texts[row_id] for row_id in stands.get(entry.id, [])}),
                 }
             )
@@ -354,8 +355,9 @@ async def search_transactions(
 ) -> str:
     """Search the movements of money: the rows of the statements, and what the user typed by hand. Each is found once,
     also when two files list it or a typed entry stands for a row. The answer counts and adds up everything that
-    matches, and lists a part of it. `through` names the own accounts that the money went through. Leave out what does
-    not narrow the search.
+    matches, and lists a part of it. `through` names the own accounts that the money went through. `matches` counts
+    movements, and `typed_entries` what the user typed: one entry, like a transfer, can be several movements with the
+    same `typed_entry`. Leave out what does not narrow the search.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.
@@ -365,7 +367,8 @@ async def search_transactions(
         end_date: the last day.
         min_amount: the smallest amount, in the currency of the row.
         max_amount: the largest amount, in the currency of the row.
-        typed_only: only what the user typed by hand.
+        typed_only: only what the user typed by hand. A typed opening balance moves no money and is not here:
+            get_accounts has it.
         order: the newest first, or the largest first.
         limit: how many rows to list.
         offset: how many rows to skip.
@@ -386,6 +389,7 @@ async def search_transactions(
     return _json(
         {
             "matches": len(found),
+            "typed_entries": len({of["typed_entry"] for of in found if "typed_entry" in of}),
             "totals": [
                 {
                     "direction": way,

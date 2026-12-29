@@ -93,6 +93,10 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
         "PAY ACME": ["Household bank"],
         "XK 4471": ["Household bank"],
     }
+    # Four entries were typed that are in the books, also where one of them is several movements.
+    assert got["search_transactions"]["typed_entries"] == 4
+    assert len({of["typed_entry"] for of in rows if of["text"] == "Coins put aside"}) == 1
+    assert len({of["typed_entry"] for of in rows if "typed_entry" in of}) == 4
     dinner = next(of for of in rows if of["text"] == "Dinner with the team")
     assert dinner["typed_by_the_user"] is True
     assert (dinner["through"], dinner["rows_it_stands_for"]) == (["Household bank"], ["QR 7F3K"])
