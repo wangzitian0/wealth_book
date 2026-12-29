@@ -29,7 +29,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
               key={href}
               href={href}
               aria-current={current === href ? "page" : undefined}
-              className={`flex-1 px-3 py-3 text-center text-sm md:flex-none md:rounded-md md:py-2 md:text-left ${
+              className={`flex-1 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
                 current === href ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
               }`}
             >

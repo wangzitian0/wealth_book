@@ -17,6 +17,7 @@ import pytest
 from conftest import PASSWORD, ROOT
 from playwright.sync_api import Page, expect, sync_playwright
 from test_files import PRINTED, locked_statement
+from test_reports import DOLLARS, HOME, a_model_of_both_accounts
 from test_statements import FILES, reader, reading_of
 
 from common.testing.household_ledger import CASH_FLOW, INCOME_STATEMENT, balance_sheet_key, expected_reports
@@ -228,3 +229,40 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
         page.once("dialog", lambda dialog: dialog.accept())
         listed.get_by_role("button", name=f"Delete {file}").click()
     expect(page.get_by_text("No files yet.")).to_be_visible()
+
+
+@pytest.mark.uc("UC-02")
+def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, rates):
+    a_model_of_both_accounts(model)
+    rates.closes |= {"USDSGD": "1.25", "SGDUSD": "0.8"}
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"dollars.csv": DOLLARS, "home.csv": HOME})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Reports").click()
+    show(page, As_of="2026-01-31")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
+
+    nav.get_by_role("link", name="Settings").click()
+    currency = page.get_by_label("Base currency")
+    expect(currency).to_have_value("SGD")
+    currency.fill("xxq")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("alert").filter(has_text="not an ISO 4217 currency code")).to_be_visible()
+    currency.fill("usd")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
+
+    nav.get_by_role("link", name="Reports").click()
+    show(page, As_of="2026-01-31")
+    expect(page.get_by_text("At the end of Jan 31, 2026, in USD")).to_be_visible()
+    expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
+    expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
+
+    page.set_viewport_size(PHONE)
+    page.goto("/settings")
+    expect(page.get_by_label("Base currency")).to_have_value("USD")
+    assert_no_sideways_scroll(page)

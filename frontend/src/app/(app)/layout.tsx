@@ -12,6 +12,7 @@ const NAV: NavItem[] = [
   { href: "/to-confirm", label: "To confirm" },
   { href: "/payers", label: "Payers" },
   { href: "/", label: "Reports" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {

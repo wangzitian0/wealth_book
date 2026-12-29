@@ -161,6 +161,57 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]
 
 
+def a_model_of_both_accounts(model) -> None:
+    model.judges = judges
+    model.says("Dollar account of", LAYOUT | {"currency": "USD"})
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+
+
+@pytest.mark.uc("UC-02")
+def test_the_reports_add_up_in_the_base_currency_that_the_user_chooses(start, sign_in, work, model, read_files, rates):
+    a_model_of_both_accounts(model)
+    rates.closes |= {"USDSGD": "1.25", "SGDUSD": "0.8"}
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+
+    def read() -> tuple[dict, dict, dict]:
+        flow = report(app, "cash-flow", **JANUARY)
+        assert flow["cash_bridge"]["reconciles"] and flow["proof_state"] == "proven"
+        return sheet_of(app), report(app, "income-statement", **JANUARY), flow
+
+    sheet, income, flow = read()
+    assert (sheet["currency"], *figures(sheet, "total_assets", "total_equity", "net_income")) == (
+        "SGD",
+        1725,
+        1760,
+        -35,
+    )
+
+    assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    sheet, income, flow = read()
+    assert {of["currency"] for of in (sheet, income, flow)} == {"USD"}
+    assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [1380, 1408, -28]
+    assert lines_of(income["income"]) == [("Income - Interest", "USD", 10, 10)]
+    assert lines_of(income["expenses"]) == [("Expense - Fees", "SGD", 8, 10), ("Expense - Fees", "USD", 30, 30)]
+    assert figures(income, "total_income", "total_expenses", "net_income") == [10, 38, -28]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1408, 1380, -28]
+    assert {entry["base_currency"] for entry in app.get("/journal-entries").json()["items"]} == {"USD"}
+
+    assert app.patch("/settings", json={"base_currency": "SGD"}).status_code == 200
+    sheet, *_ = read()
+    assert (sheet["currency"], *figures(sheet, "total_assets", "total_equity", "net_income")) == (
+        "SGD",
+        1725,
+        1760,
+        -35,
+    )
+
+
 # Exports that print the balance beside each row and nothing above the table. One lists the oldest row first, one the
 # newest first, and a card prints what is owed.
 OLDEST_FIRST = (
