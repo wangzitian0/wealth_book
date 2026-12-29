@@ -14,4 +14,5 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 
 The app does not start unless these are set: `ENVIRONMENT`, `DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SECRET_KEY`. The database and the bucket exist already. `REGISTRATION_OPEN` lets
-more accounts register after the first. `TRUST_PROXY` reads the client address from the CDN header.
+more accounts register after the first. `TRUST_PROXY` reads the client address from the CDN header. The `LLM_*`
+variables of the model provider are optional; [`llm`](../llm/readme.md) says what they do.
