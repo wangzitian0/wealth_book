@@ -1,0 +1,197 @@
+"""Report packages: the reports of one period, frozen. What a package holds is kept as it was made and never worked
+out again, so it stays the same while the books change. Each of its lines names the files that it is from.
+"""
+
+import csv
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import date, datetime
+from io import StringIO
+from uuid import UUID
+
+from sqlalchemy import DateTime, String, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from wealth_book import extraction
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, owned, session
+from wealth_book.reporting.balance_sheet import balance_sheet
+from wealth_book.reporting.books import Books
+from wealth_book.reporting.cash_flow import cash_flow
+from wealth_book.reporting.holdings import holdings
+from wealth_book.reporting.income_statement import income_statement
+from wealth_book.reporting.quality import quality
+from wealth_book.reporting.trace import behind
+
+# The reports of a package that are tables, by the name that its document gives them.
+STATEMENTS = ("balance_sheet", "income_statement", "cash_flow", "holdings")
+_COLUMNS = (
+    "statement",
+    "section",
+    "line",
+    "amount",
+    "currency",
+    "native_amount",
+    "native_currency",
+    "units",
+    "price",
+    "to_confirm",
+    "files",
+)
+
+
+class ReportPackage(IdMixin, OwnedMixin, Base):
+    __tablename__ = "report_packages"
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    start_date: Mapped[date]
+    end_date: Mapped[date]
+    currency: Mapped[str] = mapped_column(String(3))
+    document: Mapped[dict] = mapped_column(JSONB)  # written once
+
+
+async def _name_files(user_id: UUID, lines: Sequence[dict]) -> None:
+    for line in lines:
+        items = await behind(user_id, line)
+        line["files"] = sorted({source.file_name for item in items for source in item["sources"]})
+
+
+async def current_reports(user_id: UUID, books: Books, start: date, end: date) -> dict:
+    """What a package of a period holds if it is made now."""
+    sheet = balance_sheet(books, end)
+    income = income_statement(books, start, end)
+    flow = cash_flow(books, start, end)
+    held = holdings(books, end)
+    await _name_files(user_id, [*sheet["assets"], *sheet["liabilities"], *sheet["equity"]])
+    await _name_files(user_id, [*income["income"], *income["expenses"]])
+    await _name_files(user_id, [*flow["operating"], *flow["investing"], *flow["financing"]])
+    lists = await extraction.sources(user_id, {of["file_id"] for of in held["holdings"]})
+    for of in held["holdings"]:
+        of["files"] = [lists[of["file_id"]].file_name] if of["file_id"] in lists else []
+    return {
+        "reporting_standard": books.standard,
+        "balance_sheet": sheet,
+        "income_statement": income,
+        "cash_flow": flow,
+        "holdings": held,
+        "quality": await quality(user_id, books, end),
+    }
+
+
+async def keep(user_id: UUID, start: date, end: date, currency: str, document: Mapping) -> ReportPackage:
+    package = ReportPackage(user_id=user_id, start_date=start, end_date=end, currency=currency, document=dict(document))
+    async with session() as db:
+        db.add(package)
+    return package
+
+
+async def packages(user_id: UUID, *, limit: int, offset: int) -> list[ReportPackage]:
+    """The packages of a user, the newest first."""
+    query = select(ReportPackage).where(ReportPackage.user_id == user_id)
+    query = query.order_by(ReportPackage.created_at.desc(), ReportPackage.id).limit(limit).offset(offset)
+    async with session() as db:
+        return list(await db.scalars(query))
+
+
+async def package(user_id: UUID, package_id: UUID) -> ReportPackage:
+    async with session() as db:
+        return await owned(db, ReportPackage, package_id, user_id)
+
+
+def _line(section: str, of: Mapping, name: str = "name") -> dict:
+    return {
+        "section": section,
+        "line": of[name],
+        "amount": of["amount"],
+        "native_amount": of["native_amount"],
+        "native_currency": of["source_currency"],
+        "to_confirm": "" if of["confirmed"] else "yes",
+        "files": "; ".join(of["files"]),
+    }
+
+
+def _totals(section: str, of: Mapping, *fields: tuple[str, str]) -> Iterator[dict]:
+    for label, field in fields:
+        yield {"section": section, "line": label, "amount": of[field]}
+
+
+def _balance_sheet(of: Mapping) -> Iterator[dict]:
+    for side in ("assets", "liabilities", "equity"):
+        yield from (_line(side.capitalize(), line) for line in of[side])
+    yield from _totals(
+        "Totals",
+        of,
+        ("Total assets", "total_assets"),
+        ("Total liabilities", "total_liabilities"),
+        ("Total equity", "total_equity"),
+        ("Net assets", "net_assets"),
+        ("Net income", "net_income"),
+        ("Holdings above what was paid for them", "investment_gain_loss"),
+        ("Unrealized exchange gain or loss", "unrealized_fx_gain_loss"),
+        ("Translation adjustment", "cta_adjustment"),
+        ("Difference", "equation_delta"),
+    )
+
+
+def _income_statement(of: Mapping) -> Iterator[dict]:
+    for side in ("income", "expenses"):
+        yield from (_line(side.capitalize(), line) for line in of[side])
+    yield from _totals(
+        "Totals",
+        of,
+        ("Total income", "total_income"),
+        ("Total expenses", "total_expenses"),
+        ("Net income", "net_income"),
+    )
+
+
+def _cash_flow(of: Mapping) -> Iterator[dict]:
+    for activity in ("operating", "investing", "financing"):
+        yield from (_line(activity.capitalize(), line, "description") for line in of[activity])
+        total = (f"Net from {activity} activities", f"{activity}_activities")
+        yield from _totals(activity.capitalize(), of["summary"], total)
+    yield from _totals(
+        "Cash", of["summary"], ("Cash at the start", "beginning_cash"), ("Net cash flow", "net_cash_flow")
+    )
+    yield from _totals(
+        "Cash",
+        of["cash_bridge"],
+        ("Of which from exchange rates", "fx_effect"),
+        ("Difference to stated balances", "opening_stock_adjustment"),
+    )
+    yield from _totals("Cash", of["summary"], ("Cash at the end", "ending_cash"))
+    for each in of["unconverted_cash"]:  # in no total, so in its own currency only
+        for label, field in (("Cash at the start", "beginning_cash"), ("Cash at the end", "ending_cash")):
+            row = {"section": "Cash without a rate", "line": label, "native_amount": each[field]}
+            yield row | {"native_currency": each["currency"]}
+
+
+def _holdings(of: Mapping) -> Iterator[dict]:
+    for each in of["holdings"]:
+        yield {
+            "section": each["account"],
+            "line": each["symbol"] or each["name"],
+            "amount": each["amount"],
+            "native_amount": each["value"],
+            "native_currency": each["currency"],
+            "units": each["units"],
+            "price": each["price"],
+            "to_confirm": "" if each["confirmed"] else "yes",
+            "files": "; ".join(each["files"]),
+        }
+    yield from _totals("Totals", of, ("Total value", "total"))
+
+
+_ROWS = dict(zip(STATEMENTS, (_balance_sheet, _income_statement, _cash_flow, _holdings), strict=True))
+
+
+def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
+    """These reports of a document as one table, with what a report warns of under it."""
+    out = StringIO()
+    writer = csv.DictWriter(out, _COLUMNS)
+    writer.writeheader()
+    for statement in statements:
+        of = document[statement]
+        warnings = [{"section": "Warning", "line": each["message"]} for each in of["fx_warnings"]]
+        for row in (*_ROWS[statement](of), *warnings):
+            writer.writerow({"statement": statement, "currency": of["currency"], **row})
+    return out.getvalue()

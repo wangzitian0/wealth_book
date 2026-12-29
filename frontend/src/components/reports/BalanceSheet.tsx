@@ -4,12 +4,13 @@ import { day, money } from "@/lib/format";
 import { balanceLine, causes, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
-export function BalanceSheet({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
+/** Without `onOpen`, as in a frozen package, a line opens nothing. */
+export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
   const rows = (lines: Report["assets"]) =>
     lines.map((line) => ({
       ...accountRow(line, currency, fx_warnings),
-      onOpen: () => onOpen(balanceLine(line, report.as_of_date)),
+      onOpen: onOpen && (() => onOpen(balanceLine(line, report.as_of_date))),
     }));
   return (
     <div className="space-y-4">
@@ -20,13 +21,15 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen: (targ
         ) : (
           <>
             <span className="badge-error">Off by {money(report.equation_delta, currency)}</span>
-            <button type="button" onClick={() => onOpen(causes(report.as_of_date))} className="font-medium text-accent hover:underline">
-              Why it is off
-            </button>
+            {onOpen && (
+              <button type="button" onClick={() => onOpen(causes(report.as_of_date))} className="font-medium text-accent hover:underline">
+                Why it is off
+              </button>
+            )}
           </>
         )}
       </p>
-      {!report.is_balanced && (
+      {onOpen && !report.is_balanced && (
         <p className="text-sm text-content-muted">
           Some entries have debits and credits that differ. Reading a file of one of them again, on the Files page, works
           the books out anew.

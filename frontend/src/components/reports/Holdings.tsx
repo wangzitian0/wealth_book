@@ -18,7 +18,7 @@ function row(of: Report["holdings"][number], base: string): Row {
   };
 }
 
-export function Holdings({ report, onOpen }: { report: Report; onOpen: (target: Target) => void }) {
+export function Holdings({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, holdings } = report;
   const accounts = [...new Set(holdings.map((of) => of.account))];
   return (
@@ -35,7 +35,7 @@ export function Holdings({ report, onOpen }: { report: Report; onOpen: (target: 
           currency={currency}
           rows={holdings
             .filter((of) => of.account === account)
-            .map((of) => ({ ...row(of, currency), onOpen: () => onOpen(holdingLine(of, report.as_of_date)) }))}
+            .map((of) => ({ ...row(of, currency), onOpen: onOpen && (() => onOpen(holdingLine(of, report.as_of_date))) }))}
         />
       ))}
       {accounts.length > 0 && (

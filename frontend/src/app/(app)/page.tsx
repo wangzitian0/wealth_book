@@ -11,6 +11,7 @@ import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
 import type { Target } from "@/components/reports/lines";
 import { Overview } from "@/components/reports/Overview";
+import { Packages } from "@/components/reports/Packages";
 import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
 import { Quality } from "@/components/reports/Quality";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
@@ -19,9 +20,12 @@ import {
   useBehind,
   useCashFlow,
   useFirstDay,
+  useFreeze,
   useHoldings,
   useIncomeStatement,
   useOverview,
+  usePackage,
+  usePackages,
   useQuality,
 } from "@/lib/api/queries";
 import { readPeriod } from "@/lib/period";
@@ -33,6 +37,7 @@ const REPORTS = [
   ["cash-flow", "Cash flow"],
   ["holdings", "Holdings"],
   ["quality", "Data quality"],
+  ["packages", "Packages"],
 ] as const;
 
 /** The reports that are of one day, the end of the period. */
@@ -112,6 +117,29 @@ function QualityTab({ end, address }: TabProps) {
   );
 }
 
+function PackagesTab({ start, end, address }: TabProps) {
+  const router = useRouter();
+  const chosen = useSearchParams().get("package");
+  const listed = usePackages();
+  const shown = usePackage(chosen);
+  const freeze = useFreeze((id) => router.push(address({ package: id })));
+  const error = listed.error ?? shown.error ?? freeze.error;
+  return (
+    <div className="space-y-4">
+      {error && <ErrorAlert message={error.message} />}
+      <Packages
+        start={start}
+        end={end}
+        packages={listed.data}
+        chosen={shown.data}
+        freezing={freeze.isPending}
+        address={(id) => address({ package: id })}
+        onFreeze={() => freeze.mutate({ start_date: start, end_date: end })}
+      />
+    </div>
+  );
+}
+
 const TABS = {
   overview: OverviewTab,
   "balance-sheet": BalanceSheetTab,
@@ -119,6 +147,7 @@ const TABS = {
   "cash-flow": CashFlowTab,
   holdings: HoldingsTab,
   quality: QualityTab,
+  packages: PackagesTab,
 };
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {

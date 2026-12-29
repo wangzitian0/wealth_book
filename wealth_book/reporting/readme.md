@@ -2,7 +2,7 @@
 
 Balance sheet, income statement, cash flow statement and holdings in the base currency. They add up the entries of
 the books and what `portfolio` says is held, and search for nothing: what is a transfer or one event is `book`'s word.
-They write nothing.
+They write nothing; only a package keeps what they said.
 
 ## The reports
 
@@ -44,6 +44,13 @@ is from. The parts add up to `equation_delta`. Reading one of those files again 
 Books with nothing in them have 70. The grade is A from 95, B from 80, C from 60 and D below. The score is shown and
 changes nothing: every report is there whatever it says.
 
+## Packages
+
+A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
+the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
+names the files that it is from. It is exported as CSV, one table with the lines and totals of the four reports and
+their warnings, or as JSON, the whole document.
+
 ## Home, and what a line is made of
 
 `overview` puts the three statements of one period side by side, with what net assets changed by from the day before it.
@@ -61,4 +68,5 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `balance_sheet`, `income_statement`, `cash_flow`, `holdings`, `overview`,
-`behind`, `unbalanced`, `quality`, `first_day`, `Books`.
+`behind`, `unbalanced`, `quality`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`,
+`package`, `as_csv`, `ReportPackage`.
