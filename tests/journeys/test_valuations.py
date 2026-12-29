@@ -32,8 +32,8 @@ def lines(sheet: dict, side: str) -> list[tuple]:
 
 
 @pytest.mark.uc("UC-36")
-def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(start, sign_in):
-    app = sign_in(start())
+def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(start, sign_in, rates):
+    app = sign_in(start(**rates.settings))
     assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-15", "rate": "1.35"}).status_code == 204
     typed(app, **FLAT, day="2026-01-15", value="500000")
     typed(app, **LOAN, day="2026-01-15", value="300000")
@@ -92,6 +92,12 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     april = sheet_of(app, "2026-04-30")
     assert [of[0] for of in lines(april, "assets")] == ["Harbour flat (property)"]
     assert figures(april, "total_assets") == [500000]
+
+    # The rate of a currency that only a typed value has is fetched, as that of a row is.
+    rates.closes["EURSGD"] = "1.5"
+    typed(app, kind="other_asset", name="Lake cabin", day="2026-06-01", currency="EUR", value="2000")
+    june = sheet_of(app, "2026-06-30")
+    assert figures(june, "total_assets") == [503000] and june["fx_warnings"] == []
 
     for wrong in ({"value": "-1"}, {"currency": "SGX"}, {"kind": "spaceship"}, {"name": "  "}):
         said = app.put("/valuations", json={**FLAT, "day": "2026-05-01", "value": "1", **wrong})
