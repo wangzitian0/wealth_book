@@ -23,6 +23,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     tax = {"day": "2026-01-20", "currency": "SGD", "net": "7", "tax": "3"}
     assert owner.put("/dividends", json=tax).status_code == 204
     withheld_id = owner.get("/dividends").json()["items"][0]["id"]
+    trade = {"day": "2026-01-05", "side": "BUY", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
+    trade_id = owner.post("/trades", json=trade).json()["id"]
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
@@ -30,6 +32,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/reports/packages").json() == {"items": []}
     assert other.get("/chat/sessions").json() == {"items": []}
     assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
+    assert other.get("/trades").json() == {"items": [], "open": []}
     assert other.get("/reports/balance-sheet", params={"as_of_date": "2026-01-31"}).json()["assets"] == []
 
     # Every route that takes an id. A new one fails here until it is checked too.
@@ -39,6 +42,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}", "/accounts/{account_id}/opening-balance"}
     of_chat = {"/chat/sessions/{session_id}"}
     taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
+    taken_back["/trades/{trade_id}"] = trade_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
     assert by_id == of_every | taken_back.keys()
     for path, record in taken_back.items():
@@ -46,6 +50,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
+    assert len(owner.get("/trades").json()["items"]) == 1
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),

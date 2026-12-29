@@ -96,7 +96,7 @@ def holdings(books: Books, day: date) -> dict:
     """The holdings report of a day.
 
     The unrealized gain of a holding is its value at the rate of the day less what was paid for it at the rate of the
-    day of its list. Without a recorded cost there is none, and then there is none of the total either.
+    day of its list, or of the first purchase whose lot is open. Without a recorded cost there is none, and then there is none of the total either.
     """
     held = portfolio.positions(books.holdings, day, books.base)
     items, missing, total = [], set(), ZERO
@@ -108,10 +108,10 @@ def holdings(books: Books, day: date) -> dict:
             amount = closing(books, of.value, of.currency, day)
             total += amount
         if of.cost is not None:
-            if not _rated(books, of.cost_currency, of.listed_on):
+            if not _rated(books, of.cost_currency, of.cost_day):
                 missing.add(of.cost_currency)
             else:
-                cost = closing(books, of.cost, of.cost_currency, of.listed_on)
+                cost = closing(books, of.cost, of.cost_currency, of.cost_day)
         if amount is not None and cost is not None:
             gain = amount - cost
             percent = _percent(gain, cost)

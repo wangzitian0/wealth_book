@@ -41,8 +41,9 @@ async def load(user_id: UUID, until: date) -> Books:
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
         typed = await pricing.stated_valuations(db, user_id)
     accounts, entries = await ledger.journal(user_id, until=until)
-    accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
     held = await portfolio.load(user_id)
+    accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
+    accounts, entries = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
 
 
@@ -54,7 +55,7 @@ def period_of(start_date: date | None, end_date: date | None) -> tuple[date, dat
 
 async def books_for(user_id: UUID, until: date, *days: date) -> Books:
     """The books of a report up to `until`, with the exchange rates of its days fetched first."""
-    await book.refresh_rates(user_id, until, *days)
+    await book.refresh_rates(user_id, until, *days, also=await portfolio.trade_days(user_id))
     return await load(user_id, until)
 
 

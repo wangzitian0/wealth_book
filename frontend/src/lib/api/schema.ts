@@ -829,6 +829,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trades */
+        get: operations["trades_trades_get"];
+        put?: never;
+        /** Add Trade */
+        post: operations["add_trade_trades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{trade_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Trade */
+        delete: operations["delete_trade_trades__trade_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1856,6 +1891,12 @@ export interface components {
             /** Items */
             items: components["schemas"]["MessageOut"][];
         };
+        /**
+         * Method
+         * @description Which units a sale takes.
+         * @enum {string}
+         */
+        Method: "FIFO" | "LIFO" | "AvgCost";
         /** MovementOut */
         MovementOut: {
             /**
@@ -1897,6 +1938,22 @@ export interface components {
             kind?: ("bank" | "investment" | "card" | "loan") | null;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /** OpenLots */
+        OpenLots: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
         };
         /** OpeningBalance */
         OpeningBalance: {
@@ -2197,6 +2254,11 @@ export interface components {
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
         };
+        /**
+         * Side
+         * @enum {string}
+         */
+        Side: "BUY" | "SELL";
         /** Source */
         Source: {
             /**
@@ -2261,6 +2323,82 @@ export interface components {
              * @default bearer
              */
             token_type: string;
+        };
+        /** TradeId */
+        TradeId: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** TradeIn */
+        TradeIn: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            side: components["schemas"]["Side"];
+            /** Symbol */
+            symbol: string;
+            /** Units */
+            units: number | string;
+            /** Price */
+            price: number | string;
+            /** Currency */
+            currency: string;
+            /**
+             * Fees
+             * @default 0
+             */
+            fees: number | string;
+            /** @default FIFO */
+            method: components["schemas"]["Method"];
+        };
+        /** TradeList */
+        TradeList: {
+            /** Items */
+            items: components["schemas"]["TradeOut"][];
+            /** Open */
+            open: components["schemas"]["OpenLots"][];
+        };
+        /** TradeOut */
+        TradeOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            side: components["schemas"]["Side"];
+            /** Symbol */
+            symbol: string;
+            /** Units */
+            units: string;
+            /** Price */
+            price: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Fees
+             * @default 0
+             */
+            fees: string;
+            /** @default FIFO */
+            method: components["schemas"]["Method"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Amount */
+            amount: string;
+            /** Cost */
+            cost: string | null;
+            /** Gain */
+            gain: string | null;
+            /** In Reports */
+            in_reports: boolean;
         };
         /** Trend */
         Trend: {
@@ -4147,6 +4285,88 @@ export interface operations {
             header?: never;
             path: {
                 record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trades_trades_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeList"];
+                };
+            };
+        };
+    };
+    add_trade_trades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeId"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trade_trades__trade_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trade_id: string;
             };
             cookie?: never;
         };

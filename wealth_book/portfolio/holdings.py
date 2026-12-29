@@ -1,16 +1,21 @@
 """What each account holds on a day: what its latest list up to that day says. An older list adds nothing to it, and
 a security that the latest one does not have is gone. It all follows from all lists, whatever their order of upload.
+
+What was paid for a holding is what the lots of the typed trades cost, where they cover the units that are held, and
+else what the list says.
 """
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import book, extraction, pricing
+from wealth_book.money import to_money
 from wealth_book.platform.database import session
+from wealth_book.portfolio.trades import Trade, lots_of, stated_trades
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,7 @@ class Holdings:
 
     lists: Sequence[Listed] = ()
     prices: Sequence[pricing.Price] = ()
+    trades: Sequence[Trade] = ()
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class Position:
     value: Decimal | None  # in `currency`
     cost: Decimal | None  # what was paid for them, in `cost_currency`
     cost_currency: str  # of the list: a price that a person states can be in another
+    cost_day: date  # whose rate the cost is taken at
     listed_on: date
     file_id: UUID
     confirmed: bool  # False: the value, the currency, the day or the account is to confirm
@@ -72,7 +79,7 @@ def lists_of(headers: Sequence[extraction.FileHeader], holders: Mapping[UUID, bo
 async def load(user_id: UUID) -> Holdings:
     lists = lists_of(await extraction.headers(user_id), await book.holders(user_id))
     async with session() as db:
-        return Holdings(lists, await pricing.stated_prices(db, user_id))
+        return Holdings(lists, await pricing.stated_prices(db, user_id), await stated_trades(db, user_id))
 
 
 def _latest(lists: Iterable[Listed], day: date) -> list[list[Listed]]:
@@ -127,6 +134,7 @@ def positions(held: Holdings, day: date, base: str) -> list[Position]:
                     value=now.value,
                     cost=_sum([line.cost for line in of]),
                     cost_currency=currency or base,
+                    cost_day=first.on,
                     listed_on=first.on,
                     file_id=first.file_id,
                     confirmed=(
@@ -134,4 +142,22 @@ def positions(held: Holdings, day: date, base: str) -> list[Position]:
                     ),
                 )
             )
-    return found
+    return _with_recorded_cost(found, held.trades)
+
+
+def _with_recorded_cost(found: Sequence[Position], trades: Sequence[Trade]) -> list[Position]:
+    """The cost of the lots that are open on the day of a list, for the holdings that they cover: the units of one
+    security in all accounts. More open units than are held cost each their share."""
+    keys = [((of.symbol or of.name).upper(), of.cost_currency) for of in found]
+    held: defaultdict[tuple[str, str], Decimal] = defaultdict(Decimal)
+    for key, of in zip(keys, found, strict=True):
+        held[key] += of.units or 0
+    result = []
+    for key, of in zip(keys, found, strict=True):
+        lots = lots_of(trades, of.listed_on).open.get(key)
+        units = sum((lot.units for lot in lots or ()), Decimal(0))
+        if of.units and lots and units >= held[key]:
+            cost = sum((lot.units * lot.unit_cost for lot in lots), Decimal(0))
+            of = replace(of, cost=to_money(cost * of.units / units), cost_day=lots[0].day)
+        result.append(of)
+    return result

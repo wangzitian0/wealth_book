@@ -91,6 +91,10 @@ export function removeValuation(id: string) {
   return send<undefined>(`/valuations/${id}`, { method: "DELETE" });
 }
 
+export function removeTrade(id: string) {
+  return send<undefined>(`/trades/${id}`, { method: "DELETE" });
+}
+
 export function removeWithheld(id: string) {
   return send<undefined>(`/dividends/${id}`, { method: "DELETE" });
 }

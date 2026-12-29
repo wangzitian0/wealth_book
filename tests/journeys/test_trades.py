@@ -1,0 +1,130 @@
+"""A person types purchases and sales; the lots that they leave say what a holding cost and what a sale gained, and
+the reports have the gain where a statement lists the money. Every name, symbol and number is invented; the figures
+are the arithmetic of the trades below."""
+
+from decimal import Decimal
+
+import pytest
+from household_books import booked, report
+from test_csv import upload
+from test_holdings import COLUMNS
+from test_holdings import EXPORT as HOLDINGS
+from test_reports import LAYOUT, lines_of
+
+BANK = (
+    b"Everyday account of,555-000-111\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,4484.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,BUY QZA,-1010.00\n"
+    b"2026-02-05,BUY QZA,-1300.00\n"
+    b"2026-03-05,SELL QZA,1794.00\n"
+)
+# What a broker lists at the end of March. QZA, QZB and QZC have their cost from the trades, QZD from the list.
+HELD = (
+    b"Holdings of,555-000-3333,As of,2026-03-31\n"
+    b"Symbol,Name,Units,Price,Market Value,Currency,Cost\n"
+    b"QZA,Quartz Index Fund,8,150.00,1200.00,SGD,\n"
+    b"QZB,Quartz Bond Fund,4,150.00,600.00,SGD,999.00\n"
+    b"QZC,Quartz Harbour Fund,4,150.00,600.00,SGD,\n"
+    b"QZD,Quartz Warrant,5,100.00,500.00,SGD,400.00\n"
+)
+
+
+def trade(app, symbol: str, side: str, day: str, units: str, price: str, **more) -> str:
+    said = {"symbol": symbol, "side": side, "day": day, "units": units, "price": price, "currency": "SGD", **more}
+    sent = app.post("/trades", json=said)
+    assert sent.status_code == 201, sent.text
+    return sent.json()["id"]
+
+
+def sales(app) -> dict[tuple[str, str], tuple]:
+    """Each sale: what its units cost, what it gained, and whether the reports have that."""
+    return {
+        (of["symbol"], of["day"]): (
+            None if of["cost"] is None else Decimal(of["cost"]),
+            None if of["gain"] is None else Decimal(of["gain"]),
+            of["in_reports"],
+        )
+        for of in app.get("/trades").json()["items"]
+        if of["side"] == "SELL"
+    }
+
+
+def open_lots(app) -> dict[str, tuple]:
+    found = app.get("/trades").json()["open"]
+    return {of["symbol"]: (Decimal(of["units"]), Decimal(of["cost"]), of["since"]) for of in found}
+
+
+def books(app) -> tuple[dict, list[tuple]]:
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31")
+    assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-03-31")["income"]
+    return {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}, lines_of(income)
+
+
+@pytest.mark.uc("UC-33")
+def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_have_the_gain(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS | {"holdings": COLUMNS | {"date_cell": [0, 3], "cost": 6}})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv", BANK)
+    read_files(app)
+    booked(app)
+    # Without the units, the investments are what was paid less what a sale brought.
+    assert books(app) == ({"0111": 4484, "Investments": 516}, [])
+
+    # One history for three securities, each sold by its own method: 10 at 100 with a fee of 10, then 10 at 130.
+    for symbol, method, sold in (("qza", "FIFO", "05"), ("QZB", "LIFO", "10"), ("QZC", "AvgCost", "11")):
+        trade(app, symbol, "BUY", "2026-01-05", "10", "100", fees="10")
+        trade(app, symbol, "BUY", "2026-02-05", "10", "130")
+        trade(app, symbol, "SELL", f"2026-03-{sold}", "12", "150", fees="6", method=method)
+    # A second sale at the mean cost: what is left costs the mean too, not the price of the last purchase.
+    trade(app, "QZC", "SELL", "2026-03-12", "4", "150", method="AvgCost")
+    trade(app, "QZD", "BUY", "2026-01-05", "3", "10")
+    oversold = trade(app, "QZE", "SELL", "2026-03-13", "2", "10")
+
+    assert sales(app) == {
+        ("QZA", "2026-03-05"): (1270, 524, True),  # 10 of the first lot and 2 of the second
+        ("QZB", "2026-03-10"): (1502, 292, False),  # 10 of the second and 2 of the first
+        ("QZC", "2026-03-11"): (1386, 408, False),  # 12 at 115.50
+        ("QZC", "2026-03-12"): (462, 138, False),  # 4 at 115.50
+        ("QZE", "2026-03-13"): (None, None, False),  # more than is recorded as bought: the cost is not known
+    }
+    assert open_lots(app) == {
+        "QZA": (8, 1040, "2026-02-05"),
+        "QZB": (8, 808, "2026-01-05"),
+        "QZC": (4, 462, "2026-02-05"),
+        "QZD": (3, 30, "2026-01-05"),
+    }
+    # The bank lists the sale of QZA: the investments keep the cost of the 8 that are left, and the rest is income.
+    assert books(app) == ({"0111": 4484, "Investments": 1040}, [("Income - Realized Capital Gains", "SGD", 524, 524)])
+
+    # A holding costs what its open lots cost, its share of them where fewer units are held; where the lots do not
+    # cover it, what the list says.
+    upload(app, "held.csv", HELD)
+    read_files(app)
+    booked(app)
+    held = report(app, "holdings", as_of_date="2026-03-31")["holdings"]
+    assert [(of["symbol"], Decimal(of["cost"]), Decimal(of["gain"])) for of in held] == [
+        ("QZA", 1040, 160),
+        ("QZB", 404, 196),  # 4 of the 8 that are open
+        ("QZC", 462, 138),
+        ("QZD", 400, 100),
+    ]
+
+    # A trade typed wrong is deleted, and the books follow.
+    for of in app.get("/trades").json()["items"]:
+        if (of["symbol"], of["side"]) == ("QZA", "SELL"):
+            assert app.delete(f"/trades/{of['id']}").status_code == 204
+    assert app.delete(f"/trades/{oversold}").status_code == 204
+    assert books(app)[1] == []
+
+    wrong = {"symbol": "QZA", "side": "BUY", "day": "2026-01-05", "units": "1", "price": "1", "currency": "SGD"}
+    for field, value in (("units", "0"), ("currency", "SGX"), ("side", "LEND"), ("symbol", " "), ("method", "HIFO")):
+        assert app.post("/trades", json=wrong | {field: value}).status_code == 422, field

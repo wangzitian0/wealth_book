@@ -77,3 +77,39 @@ def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricte
     expect(grant).to_have_count(0)
     expect(allocation).to_contain_text("Liquid net worth")
     expect(allocation.get_by_role("listitem").filter(has_text="Coin collection")).to_contain_text("100.00%")
+
+
+@pytest.mark.uc("UC-33")
+def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    trades = page.get_by_role("region", name="Trades")
+    form = trades.get_by_role("form", name="Record a trade")
+    typed = trades.get_by_role("list", name="Typed trades").get_by_role("listitem")
+    for count, (side, day, price, method) in enumerate(
+        [
+            ("Buy", "2026-01-05", "100", "FIFO"),
+            ("Buy", "2026-02-05", "130", "FIFO"),
+            ("Sell", "2026-03-05", "150", "LIFO"),
+        ],
+        start=1,
+    ):
+        form.get_by_label("Side").select_option(label=side)
+        form.get_by_label("Security").fill("qzx")
+        form.get_by_label("Day").fill(day)
+        form.get_by_label("Units").fill("10")
+        form.get_by_label("Price of one").fill(price)
+        form.get_by_label("Currency").fill("sgd")
+        form.get_by_label("A sale takes").select_option(value=method)
+        form.get_by_role("button", name="Save trade").click()
+        expect(typed).to_have_count(count)
+
+    expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,300.00, gain +SGD 200.00")
+    lots = trades.get_by_role("list", name="Open lots")
+    expect(lots).to_contain_text("QZX · 10 units held since Jan 5, 2026")
+    expect(lots).to_contain_text("Cost SGD 1,000.00")
+    assert_no_sideways_scroll(page)
+
+    trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026").click()
+    expect(typed).to_have_count(2)
+    expect(lots).to_contain_text("QZX · 20 units")

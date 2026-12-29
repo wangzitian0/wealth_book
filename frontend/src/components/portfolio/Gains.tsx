@@ -71,45 +71,47 @@ export function Gains({ report, disabled, onPrice }: Props) {
             onPrice(price, () => form.reset());
           }}
         >
-          <label className="grid gap-1">
-            <span className="text-xs text-content-muted">Price of</span>
-            <select
-              name="symbol"
-              required
-              className="input"
-              onChange={(event) => {
-                const field = event.currentTarget.form?.elements.namedItem("currency") as HTMLInputElement;
-                field.value = symbols.get(event.currentTarget.value) ?? "";
-              }}
-            >
-              {[...symbols.keys()].map((symbol) => (
-                <option key={symbol} value={symbol}>
-                  {symbol}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs text-content-muted">One unit</span>
-            <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input w-28" />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs text-content-muted">Currency</span>
-            <input
-              name="currency"
-              required
-              maxLength={3}
-              defaultValue={[...symbols.values()][0]}
-              className="input w-20 uppercase"
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs text-content-muted">On</span>
-            <input type="date" name="day" required defaultValue={report.as_of_date} className="input" />
-          </label>
-          <button type="submit" disabled={disabled} className="btn-secondary">
-            Save price
-          </button>
+          <fieldset disabled={disabled} className="contents">
+            <label className="grid gap-1">
+              <span className="text-xs text-content-muted">Price of</span>
+              <select
+                name="symbol"
+                required
+                className="input"
+                onChange={(event) => {
+                  const field = event.currentTarget.form?.elements.namedItem("currency") as HTMLInputElement;
+                  field.value = symbols.get(event.currentTarget.value) ?? "";
+                }}
+              >
+                {[...symbols.keys()].map((symbol) => (
+                  <option key={symbol} value={symbol}>
+                    {symbol}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-content-muted">One unit</span>
+              <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input w-28" />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-content-muted">Currency</span>
+              <input
+                name="currency"
+                required
+                maxLength={3}
+                defaultValue={[...symbols.values()][0]}
+                className="input w-20 uppercase"
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-content-muted">On</span>
+              <input type="date" name="day" required defaultValue={report.as_of_date} className="input" />
+            </label>
+            <button type="submit" className="btn-secondary">
+              Save price
+            </button>
+          </fieldset>
         </form>
       )}
     </section>

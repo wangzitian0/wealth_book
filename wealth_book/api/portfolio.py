@@ -1,5 +1,7 @@
-"""`/dividends`: the dividends of the books, and what a person says was withheld from them."""
+"""`/dividends`: the dividends of the books, and what a person says was withheld from them. `/trades`: what a person
+types of a purchase or a sale, with the lots that are open and what each sale gained."""
 
+from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -8,7 +10,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from wealth_book import ledger, portfolio
-from wealth_book.api.deps import CurrentUser, Text
+from wealth_book.api.deps import CurrentUser, Name, Text
+from wealth_book.money import to_money
 
 router = APIRouter(tags=["portfolio"])
 
@@ -67,3 +70,72 @@ async def put_withheld(body: Withheld, user_id: CurrentUser) -> None:
 @router.delete("/dividends/{record_id}", status_code=204)
 async def delete_withheld(record_id: UUID, user_id: CurrentUser) -> None:
     await portfolio.delete_withheld(user_id, record_id)
+
+
+class TradeIn(BaseModel):
+    day: date
+    side: portfolio.Side
+    symbol: Name  # or the name of a security that has no symbol
+    units: Decimal = Field(gt=0, max_digits=23, decimal_places=6)
+    price: Decimal = Field(gt=0, max_digits=23, decimal_places=8)  # of one unit
+    currency: str
+    fees: Decimal = Field(default=Decimal(0), ge=0, max_digits=19, decimal_places=4)
+    method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
+
+
+class TradeId(BaseModel):
+    id: UUID
+
+
+class TradeOut(TradeIn):
+    id: UUID
+    symbol: str
+    amount: Decimal  # what a purchase cost with its fees, or what a sale brought less them
+    cost: Decimal | None  # of the units that a sale took; None for a purchase, and where too few are recorded
+    gain: Decimal | None
+    in_reports: bool  # a sale that a row of the books is: the reports have its gain
+
+
+class OpenLots(BaseModel):
+    symbol: str
+    currency: str
+    units: Decimal
+    cost: Decimal
+    since: date  # of the oldest lot
+
+
+class TradeList(BaseModel):
+    items: list[TradeOut]  # the newest day first
+    open: list[OpenLots]  # what the purchases leave after the sales
+
+
+@router.get("/trades", response_model=TradeList)
+async def trades(user_id: CurrentUser):
+    typed = await portfolio.load_trades(user_id)
+    lots = portfolio.lots_of(typed)
+    sales = {sale.trade.id: sale for sale in lots.sales}
+    accounts, entries = await ledger.journal(user_id, until=date.max)
+    listed = portfolio.listed_sales(accounts, entries, lots.sales)
+    items = []
+    for of in sorted(typed, key=lambda of: of.day, reverse=True):
+        sale = sales.get(of.id)
+        cost, gain = (sale.cost, sale.gain) if sale else (None, None)
+        said = {**asdict(of), "amount": of.amount, "cost": cost, "gain": gain, "in_reports": of.id in listed}
+        items.append(said)
+    found = []
+    for (symbol, currency), of in sorted(lots.open.items()):
+        if of:
+            units = sum((lot.units for lot in of), Decimal(0))
+            cost = to_money(sum((lot.units * lot.unit_cost for lot in of), Decimal(0)))
+            found.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
+    return {"items": items, "open": found}
+
+
+@router.post("/trades", response_model=TradeId, status_code=201)
+async def add_trade(body: TradeIn, user_id: CurrentUser):
+    return {"id": await portfolio.add_trade(user_id, **body.model_dump())}
+
+
+@router.delete("/trades/{trade_id}", status_code=204)
+async def delete_trade(trade_id: UUID, user_id: CurrentUser) -> None:
+    await portfolio.delete_trade(user_id, trade_id)
