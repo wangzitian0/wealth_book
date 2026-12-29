@@ -64,6 +64,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file may hold several accounts, each in one currency or several. The pages of one account that different calls
   read are put together by the number, or by the running balance when a call misread it. The rows of a
   supplementary card are of the card that has the balances.
+- A picture may be a receipt or a slip of one payment. The model says so, and it gives one row, with the shop or the
+  payee as its text, of an account without a number, an institution or balances (`receipt`): the shop is not the bank
+  of the account that paid. A screen of a banking app is read as a statement.
 - A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
   be used.
 

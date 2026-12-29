@@ -7,7 +7,7 @@ transfer: nothing later looks for one again.
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -96,8 +96,9 @@ def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word
     return payers.get((payer(row.text), row.money_in))
 
 
-def events_of(rows: Iterable[Row]) -> list[Event]:
-    """Rows of two files that say the same of one account and day are one event. Two in one file are two."""
+def events_of(rows: Iterable[Row], apart: Container[UUID] = ()) -> list[Event]:
+    """Rows of two files that say the same of one account and day are one event. Two in one file are two. In the
+    accounts `apart`, where each file is a receipt of one payment, two are one only with the same wording."""
     alike: dict[tuple, dict[UUID, list[Row]]] = defaultdict(lambda: defaultdict(list))
     for row in sorted(rows, key=lambda row: (row.on, str(row.file_id), row.position)):
         alike[(row.account_id, row.currency, row.on, row.money_in, row.amount)][row.file_id].append(row)
@@ -114,7 +115,7 @@ def events_of(rows: Iterable[Row]) -> list[Event]:
                     same.append(row)
                     free = [group for group in free if group is not same]
             for row in late:
-                if free:
+                if free and row.account_id not in apart:
                     free.pop(0).append(row)
                 else:
                     found.append([row])

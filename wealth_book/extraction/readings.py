@@ -8,7 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, func, select
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, false, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -62,6 +62,7 @@ class ReadingAccount(IdMixin, Base):
     card: Mapped[bool]
     lists_holdings: Mapped[bool] = mapped_column(default=False)
     holdings_on: Mapped[date | None]  # the day that the list is of
+    receipt: Mapped[bool] = mapped_column(server_default=false())
 
 
 def _account_id() -> Mapped[UUID]:
@@ -163,6 +164,7 @@ class FileHeader:
     listed: HoldingList | None = None  # what the file says that the account holds
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
+    receipt: bool = False
 
 
 async def accounts_in(content: bytes, content_type: str, note: str | None = None) -> tuple[list[Account], str, str]:
@@ -170,7 +172,8 @@ async def accounts_in(content: bytes, content_type: str, note: str | None = None
     if content_type == "text/csv":
         return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
     pictures = await pictures_of(content, content_type)
-    return await statement.read_statement(pictures, note), config().llm_multimodal_model, statement.PROMPT_VERSION
+    accounts = await statement.read_statement(pictures, note, picture=content_type.startswith("image/"))
+    return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
 async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> None:
@@ -195,6 +198,7 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
                 card=account.card,
                 lists_holdings=account.listed is not None,
                 holdings_on=account.listed.on if account.listed else None,
+                receipt=account.receipt,
             )
         )
     await db.flush()  # the rows, the balances and the holdings name them
@@ -377,6 +381,7 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             listed=HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None,
             uploaded_at=uploaded_at,
             beside=beside,
+            receipt=account.receipt,
         )
         for account, file_id, uploaded_at, _, beside in accounts
     ]

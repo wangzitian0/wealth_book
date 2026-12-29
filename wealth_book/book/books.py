@@ -168,6 +168,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
                     holds=header.listed is not None,
+                    receipt=header.receipt,
                 )
             )
     return Read(listings, rows)
@@ -244,6 +245,8 @@ def _walk(
 
 
 def _name(account: OwnAccount) -> str:
+    if account.receipts:
+        return "Receipts"
     kind = "card" if account.card else "account"
     return " ".join(filter(None, (account.institution, account.number))) or f"Unnamed {kind}"
 
@@ -380,7 +383,7 @@ def books_of(
             of_listing[(listing.reading_account_id, listing.currency)] = key
     rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
 
-    events = events_of(rows)
+    events = events_of(rows, apart={key for key, account in own.items() if account.receipts})
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.

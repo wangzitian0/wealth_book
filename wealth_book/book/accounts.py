@@ -53,6 +53,7 @@ class Listing:
     currency_said: bool = True  # False: the file names no currency, so the base currency stands in
     holds: bool = False  # the file lists securities that the account holds
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of
+    receipt: bool = False  # a photo of one payment, which names no account
 
 
 @dataclass
@@ -78,6 +79,11 @@ class OwnAccount:
     @property
     def currency(self) -> str:
         return self.listings[0].currency
+
+    @property
+    def receipts(self) -> bool:
+        """Whether it holds nothing but receipts that no statement lists."""
+        return all(of.receipt for of in self.listings)
 
 
 _Keys = Counter[tuple[date, Decimal]]
@@ -260,9 +266,32 @@ def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:
     return [account for account in accounts if account.listings]
 
 
+def _with_receipts(accounts: list[OwnAccount], receipts: Sequence[Listing]) -> list[OwnAccount]:
+    """A receipt is of the one account that lists its payment, which then counts once. No statement of another account
+    takes it: its balances would be off. The others are kept apart, one account for each currency, to confirm."""
+    apart: dict[str, OwnAccount] = {}
+    for receipt in receipts:
+        paid = [
+            account
+            for account in accounts
+            if account.currency == receipt.currency
+            and not Counter(receipt.rows) - Counter(row for of in account.listings if not of.receipt for row in of.rows)
+        ]
+        if len(paid) == 1:
+            paid[0].listings.append(receipt)
+        else:
+            key = f"receipts:{receipt.currency}"
+            apart.setdefault(receipt.currency, OwnAccount(key, key, how="unsure", confirmed=False)).listings.append(
+                receipt
+            )
+    return [*accounts, *apart.values()]
+
+
 def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
     """Sort the files by account. The order in which they came does not matter."""
     listings = sorted(listings, key=_place_in_time)
+    receipts = [of for of in listings if of.receipt]
+    listings = [of for of in listings if not of.receipt]
     accounts = _numbered([of for of in listings if of.number])
     kinds: dict[tuple[str, bool], list[Listing]] = defaultdict(list)
     for listing in listings:
@@ -288,7 +317,8 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             accounts.append(made)
             if not possible:  # an account that nothing says more of does not draw later files to itself
                 known.append(made)
-    accounts = _as_told(accounts)
+    accounts = _as_told(_with_receipts(accounts, receipts))  # what a person said holds for a receipt too
     for account in accounts:
-        account.confirmed &= all(of.currency_said for of in account.listings)
+        # A receipt that names no currency leaves no doubt about the account that lists its payment.
+        account.confirmed &= all(of.currency_said or of.receipt for of in account.listings)
     return accounts

@@ -17,6 +17,7 @@ import pytest
 from conftest import PASSWORD, ROOT
 from playwright.sync_api import Page, expect, sync_playwright
 from test_files import PRINTED, locked_statement
+from test_receipts import a_model_of_the_photos, photo, receipt
 from test_reports import DOLLARS, HOME, a_model_of_both_accounts
 from test_statements import FILES, reader, reading_of
 
@@ -265,4 +266,47 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.set_viewport_size(PHONE)
     page.goto("/settings")
     expect(page.get_by_label("Base currency")).to_have_value("USD")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-12")
+def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, work, model):
+    screen = {
+        "institution": "Sample Bank",
+        "accounts": [
+            {
+                "account_number": "4821",
+                "currency": "SGD",
+                "transactions": [
+                    {"date": "2026-01-23", "description": "GREENLEAF MARKET", "amount": "42.10", "direction": "OUT"}
+                ],
+            }
+        ],
+    }
+    a_model_of_the_photos(model, {300: receipt("LANTERN NOODLE HOUSE", "2026-01-19", "19.00"), 310: screen})
+    work(**model.settings)
+    page.set_viewport_size(PHONE)
+    sign_up(page)
+
+    listed = page.get_by_role("list", name="Files", exact=True)
+    for taken, width in enumerate((300, 310), start=1):
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Take a picture").click()
+        assert chooser.value.element.get_attribute("capture") == "environment"  # the camera opens, not the files
+        chooser.value.set_files({"name": f"photo-{taken}.png", "mimeType": "image/png", "buffer": photo(width)})
+        expect(listed.get_by_text("In the books", exact=True)).to_have_count(taken, timeout=120_000)
+    assert_no_sideways_scroll(page)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    page.get_by_role("link", name="Income statement").click()
+    show(page, From="2026-01-01", To="2026-01-31")
+    expect(total(page, "Total expenses")).to_have_text("SGD 61.10")
+    expect(page.get_by_text("Expense - Dining")).to_be_visible()
+    expect(page.get_by_text("Expense - Groceries")).to_be_visible()
+
+    page.get_by_role("link", name="Balance sheet").click()
+    show(page, As_of="2026-01-31")
+    assets = page.get_by_role("region", name="Assets")
+    expect(assets).to_contain_text("Sample Bank 4821")
+    expect(assets.get_by_role("listitem").filter(has_text="Receipts")).to_contain_text("To confirm")
     assert_no_sideways_scroll(page)
