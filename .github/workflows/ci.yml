@@ -179,6 +179,8 @@ jobs:
         run: npm install -g @devcontainers/cli
 
       - name: Start devcontainer and stand-ins
+        env:
+          COMPOSE_PROFILES: openpanel,llm,prefect
         run: devcontainer up --workspace-folder .
 
       - name: Run journeys inside devcontainer

@@ -1,11 +1,10 @@
 # Development container for wealth_book beside the infra2-sdk stand-ins.
-# Placeholders target infra2-sdk v4.19.1 (bump once v4.19.1 is published).
 include:
   - path:
       - oci://ghcr.io/wangzitian0/infra2-testkit-app:v4.19.1
       - ../docker-compose.prefect.yml
     project_directory: ..
-    env_file: .env
+    env_file: devcontainer.env
 
 services:
   dev:
