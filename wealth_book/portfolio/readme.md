@@ -18,12 +18,15 @@ It stores what a person says was withheld from a dividend, and the trades that a
   names: FIFO, LIFO, or the average cost, after which every unit left has cost that average. It gains what it brought,
   less its fees, over that cost. The purchases of a day come before its sales. A sale of more units than are recorded
   as bought is kept, and its cost and gain are not known.
-- A holding of a list costs what the lots that are open on the day of the list cost, where they cover the units held
-  in all accounts, and its share where they are more; else what the list says.
+- A holding of a list costs what the lots that the list shows and that are still open cost, where they cover the units
+  held in all accounts, and its share where they are more; else what the list says.
 - A sale that a movement of the books is, of a row or typed (currency and amount, within three days), is split in the
   reports: the investments give up the cost of the lots, and the rest is `Income - Realized Capital Gains`. A sale that
   no movement is changes no report.
-- The units of a holding follow from the lists alone: a typed trade does not move them.
+- A sale that is in the books and is newer than a list takes its units out of what that list shows, so they are not
+  there as money and as a holding. What the books credit for them goes with what the list takes the place of, unless
+  the books have their purchase beside the list.
+- Else the units of a holding follow from the lists: a purchase, and a sale that the books do not have, change none.
 
 ## Dividends and withholding tax
 
@@ -33,7 +36,8 @@ It stores what a person says was withheld from a dividend, and the trades that a
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
-Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `Holdings`, `Listed`, `Position`,
+Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `Holdings`, `Listed`,
+`Position`, `Booked`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
 `load_trades`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

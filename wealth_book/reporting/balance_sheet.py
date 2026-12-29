@@ -10,8 +10,10 @@ The lines after net income hold what the rates, the holdings and the typed value
 entries whose debits and credits differ: `unbalanced` names them.
 """
 
+from collections import Counter
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
@@ -46,8 +48,15 @@ def balance_sheet(books: Books, day: date) -> dict:
     for key, of in securities.replaced.items():
         found[key].native -= of.native
         found[key].booked -= of.booked
-        gone = {entry.id for entry, _ in of.entries}
-        found[key].entries = [each for each in found[key].entries if each[0].id not in gone]
+        replaced: Counter[UUID] = Counter()
+        for entry, amount in of.entries:
+            replaced[entry.id] += amount
+        left: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
+        for entry, amount in found[key].entries:
+            left[entry.id] = entry, amount + left.get(entry.id, (entry, ZERO))[1]
+        found[key].entries = [
+            (entry, amount - replaced[entry.id]) for entry, amount in left.values() if amount != replaced[entry.id]
+        ]
         paid += of.booked
     for (account_id, currency), of in found.items():
         account = books.accounts[account_id]

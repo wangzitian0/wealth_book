@@ -171,3 +171,74 @@ def test_a_sale_that_is_typed_in_the_journal_and_listed_by_the_bank_counts_once(
     assert typed.status_code == 201, typed.text
     once()  # the typed entry stands for the row: the money and the gain are there once
     assert [of["memo"] for of in journal(app)].count("SELL QZF") == 0
+
+
+# The bank names the broker, so the money of each trade goes to the account that the broker's list is of.
+BROKERED = (
+    b"Everyday account of,555-000-333\n"
+    b"From,2026-01-01,To,2026-03-31,Opening,5000.00,Closing,5080.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,HARBOUR BROKERS BUY QZM,-1000.00\n"
+    b"2026-02-10,HARBOUR BROKERS SELL QZM,600.00\n"
+    b"2026-03-10,HARBOUR BROKERS SELL QZM,480.00\n"
+)
+
+
+def listed(day: str, units: int, value: str) -> bytes:
+    return (
+        f"Holdings of,555-000-6666,As of,{day}\n"
+        "Symbol,Name,Units,Price,Market Value,Currency\n"
+        f"QZM,Quartz Meadow Fund,{units},150.00,{value},SGD\n"
+    ).encode()
+
+
+@pytest.mark.uc("UC-33")
+def test_what_is_sold_after_a_list_is_in_the_net_worth_as_money_and_not_as_a_holding_too(
+    start, sign_in, work, model, read_files
+):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "brokered.csv", BROKERED)
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "4", "150")  # a gain of 200
+    trade(app, "QZM", "SELL", "2026-03-10", "6", "80")  # a loss of 120
+
+    def net_worth() -> list[Decimal]:
+        """At the end of January, of February and of March."""
+        found = []
+        for day in ("2026-01-31", "2026-02-28", "2026-03-31"):
+            sheet = report(app, "balance-sheet", as_of_date=day)
+            assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+            found.append(Decimal(sheet["net_assets"]))
+        return found
+
+    def held(day: str) -> list[tuple]:
+        found = report(app, "holdings", as_of_date=day)["holdings"]
+        return [(of["symbol"], Decimal(of["units"]), Decimal(of["amount"]), Decimal(of["cost"])) for of in found]
+
+    # No list: the securities are at what was paid for what is left of them.
+    assert net_worth() == [5000, 5200, 5080]
+
+    # A list of the end of January, at 150 a unit. Each sale after it takes its units out of it.
+    upload(app, "january.csv", listed("2026-01-31", 10, "1500.00"))
+    read_files(app)
+    booked(app)
+    assert net_worth() == [5500, 5500, 5080]
+    assert held("2026-02-28") == [("QZM", 6, 900, 600)]
+    assert held("2026-03-31") == []
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-03-31")["income"]
+    assert lines_of(income) == [("Income - Realized Capital Gains", "SGD", 80, 80)]
+
+    # A list that is dated after a sale shows it already.
+    upload(app, "february.csv", listed("2026-02-28", 6, "900.00"))
+    read_files(app)
+    booked(app)
+    assert net_worth() == [5500, 5500, 5080]
+    assert held("2026-02-28") == [("QZM", 6, 900, 600)]

@@ -4,7 +4,8 @@ A statement lists the money of a trade, not the units. So the units are typed, a
 entry of the books is changed. A purchase opens a lot at its cost, fees included. A sale takes units from the open
 lots by the method that it names, and gains what it brought, less its fees, over their cost. Where a movement of
 the books is that money, of a row or typed (currency and amount, within the days in which a bank books late), the
-reports take the lots' cost out of the investments and have the rest as a realized gain.
+reports take the lots' cost out of the investments and have the rest as a realized gain. A purchase is such a
+movement too.
 """
 
 from collections import defaultdict
@@ -72,8 +73,9 @@ class Trade:
 
 @dataclass(frozen=True)
 class Lot:
-    """Units of one purchase that are not sold."""
+    """Units of one purchase: those that are not sold, or those that a sale took."""
 
+    purchase: UUID
     day: date
     units: Decimal
     unit_cost: Decimal
@@ -82,7 +84,12 @@ class Lot:
 @dataclass(frozen=True)
 class Sale:
     trade: Trade
-    cost: Decimal | None  # of the units that it took; None: more were sold than are recorded as bought
+    taken: tuple[Lot, ...] | None  # None: more were sold than are recorded as bought
+
+    @property
+    def cost(self) -> Decimal | None:
+        """Of the units that it took."""
+        return None if self.taken is None else to_money(sum((of.units * of.unit_cost for of in self.taken), Decimal(0)))
 
     @property
     def gain(self) -> Decimal | None:
@@ -95,8 +102,8 @@ class Lots:
     sales: Sequence[Sale]  # in the order of their days
 
 
-def _take(lots: list[Lot], units: Decimal, method: Method) -> Decimal | None:
-    """Take units out of the lots, and say what they cost. None, and nothing is left, where there are not enough."""
+def _take(lots: list[Lot], units: Decimal, method: Method) -> tuple[Lot, ...] | None:
+    """Take units out of the lots, and say which. None, and nothing is left, where there are not enough."""
     held = sum((lot.units for lot in lots), Decimal(0))
     if held < units:
         lots.clear()
@@ -104,17 +111,17 @@ def _take(lots: list[Lot], units: Decimal, method: Method) -> Decimal | None:
     if method is Method.AVERAGE:  # from then on every unit that is left has cost the mean
         mean = sum((lot.units * lot.unit_cost for lot in lots), Decimal(0)) / held
         lots[:] = [replace(lot, unit_cost=mean) for lot in lots]
-    cost, at = Decimal(0), -1 if method is Method.LIFO else 0
+    taken, at = [], -1 if method is Method.LIFO else 0
     while units:
         lot = lots[at]
-        taken = min(lot.units, units)
-        cost += taken * lot.unit_cost
-        units -= taken
-        if taken == lot.units:
+        part = min(lot.units, units)
+        taken.append(replace(lot, units=part))
+        units -= part
+        if part == lot.units:
             del lots[at]
         else:
-            lots[at] = replace(lot, units=lot.units - taken)
-    return to_money(cost)
+            lots[at] = replace(lot, units=lot.units - part)
+    return tuple(taken)
 
 
 def lots_of(trades: Sequence[Trade], until: date = date.max) -> Lots:
@@ -126,7 +133,7 @@ def lots_of(trades: Sequence[Trade], until: date = date.max) -> Lots:
             continue
         lots = open_[of.symbol, of.currency]
         if of.side is Side.BUY:
-            lots.append(Lot(of.day, of.units, of.amount / of.units))
+            lots.append(Lot(of.id, of.day, of.units, of.amount / of.units))
         else:
             sales.append(Sale(of, _take(lots, of.units, of.method)))
     return Lots(open_, sales)
@@ -192,26 +199,33 @@ async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
         await db.delete(await owned(db, TradeRow, trade_id, user_id))
 
 
-def _proceeds(
-    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
+@dataclass(frozen=True)
+class Booked:
+    """The movement of the books that a trade is: its entry, and the line of it that puts the money into the
+    investments or takes it out of them."""
+
+    entry: ledger.Entry
+    line: ledger.Line
+
+
+def _movements(
+    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], trades: Sequence[Trade]
 ) -> dict[UUID, tuple[int, ledger.Line]]:
-    """For each sale that a movement of the books is: the place of its entry, and the line that takes the money out of
-    the investments. The nearest day first, within `book.NEAR` as for any two records of one movement; an entry answers
-    one sale."""
+    """For each trade that a movement of the books is: the place of its entry, and its line of the investments. The
+    nearest day first, within `book.NEAR` as for any two records of one movement; an entry answers one trade."""
     found: dict[UUID, tuple[int, ledger.Line]] = {}
     taken: set[int] = set()
-    for sale in sales:
-        of = sale.trade
+    for of in sorted(trades, key=lambda of: of.day):
+        way = ledger.Direction.DEBIT if of.side is Side.BUY else ledger.Direction.CREDIT
         near = sorted((abs(entry.day - of.day), at) for at, entry in enumerate(entries) if at not in taken)
         for apart, at in near:
             if apart > book.NEAR:
                 break
-            entry = entries[at]
             line = next(
                 (
                     line
-                    for line in entry.lines
-                    if line.direction is ledger.Direction.CREDIT
+                    for line in entries[at].lines
+                    if line.direction is way
                     and accounts[line.account_id].nature is ledger.Nature.INVESTMENT
                     and (line.currency, line.amount) == (of.currency, of.amount)
                 ),
@@ -228,7 +242,7 @@ def listed_sales(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
 ) -> set[UUID]:
     """The sales that a movement of the books is, so that the reports have their gain."""
-    return set(_proceeds(accounts, entries, sales))
+    return set(_movements(accounts, entries, [sale.trade for sale in sales]))
 
 
 def with_realized_gains(
@@ -236,13 +250,13 @@ def with_realized_gains(
     accounts: Mapping[UUID, ledger.Account],
     entries: Sequence[ledger.Entry],
     trades: Sequence[Trade],
-) -> tuple[dict[UUID, ledger.Account], list[ledger.Entry]]:
-    """The accounts and entries of the books, with each sale split into the cost of what was sold and its gain."""
+) -> tuple[dict[UUID, ledger.Account], list[ledger.Entry], dict[UUID, Booked]]:
+    """The accounts and entries of the books, with each sale split into the cost of what was sold and its gain; and
+    the movement of each trade that the books have."""
     accounts, entries = dict(accounts), list(entries)
-    sales = [sale for sale in lots_of(trades).sales if sale.gain]
-    found = _proceeds(accounts, entries, sales)
-    for sale in sales:
-        if sale.trade.id not in found:
+    found = _movements(accounts, entries, trades)
+    for sale in lots_of(trades).sales:
+        if not sale.gain or sale.trade.id not in found:
             continue
         at, proceeds = found[sale.trade.id]
         key = uuid5(user_id, f"realized {proceeds.currency}")
@@ -251,6 +265,8 @@ def with_realized_gains(
         way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
         income = book.Category.INVESTMENT_INCOME.value
         gain = ledger.Line(key, way, abs(sale.gain), proceeds.currency, proceeds.rate, income)
-        lines = [replace(line, amount=sale.cost) if line is proceeds else line for line in entries[at].lines]
+        cost = replace(proceeds, amount=sale.cost)
+        found[sale.trade.id] = at, cost
+        lines = [cost if line is proceeds else line for line in entries[at].lines]
         entries[at] = replace(entries[at], lines=(*lines, gain))
-    return accounts, entries
+    return accounts, entries, {trade: Booked(entries[at], line) for trade, (at, line) in found.items()}

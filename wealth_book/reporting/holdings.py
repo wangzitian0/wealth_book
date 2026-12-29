@@ -2,12 +2,13 @@
 
 The books carry what the rows of a broker paid for securities. A list of holdings says what they are worth, so on the
 balance sheet the list takes the place of what was paid up to its day, and what was paid since stands beside it, at
-cost. So everything that is held is there once.
+cost. A typed sale of listed units after the list takes them out of it, and the cost that the books credit for them
+goes with what the list replaces. So everything that is held is there once.
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -81,7 +82,15 @@ def valuation(books: Books, day: date) -> Valuation:
             }
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.
-    return Valuation(lines, _paid(books, portfolio.latest(books.holdings, day)), missing)
+    replaced = _paid(books, portfolio.latest(books.holdings, day))
+    for of in portfolio.sold_since(books.holdings, day, books.base):
+        line, entry = of.booked.line, of.booked.entry
+        if of.replaced:
+            into = replaced[line.account_id, line.currency]
+            into.native -= of.replaced
+            into.booked -= ledger.base_amount(replace(line, amount=of.replaced), books.base) or ZERO
+            into.entries.append((entry, -of.replaced))
+    return Valuation(lines, replaced, missing)
 
 
 def _percent(gain: Decimal, cost: Decimal) -> Decimal | None:
@@ -91,8 +100,9 @@ def _percent(gain: Decimal, cost: Decimal) -> Decimal | None:
 def holdings(books: Books, day: date) -> dict:
     """The holdings report of a day.
 
-    The unrealized gain of a holding is its value at the rate of the day less what was paid for it at the rate of the
-    day of its list, or of the first purchase whose lot is open. Without a recorded cost there is none, and then there is none of the total either.
+    The unrealized gain of a holding is its value at the rate of the day less what was paid for it, each part at the
+    rate of its day: of the list, or of the purchases whose lots are open. Without a recorded cost there is none, and
+    then there is none of the total either.
     """
     held = portfolio.positions(books.holdings, day, books.base)
     items, missing, total = [], set(), ZERO
@@ -103,11 +113,11 @@ def holdings(books: Books, day: date) -> dict:
         elif of.value is not None:
             amount = closing(books, of.value, of.currency, day)
             total += amount
-        if of.cost is not None:
-            if not rated(books, of.cost_currency, of.cost_day):
+        if of.paid is not None:
+            if not all(rated(books, of.cost_currency, day) for day, _ in of.paid):
                 missing.add(of.cost_currency)
             else:
-                cost = closing(books, of.cost, of.cost_currency, of.cost_day)
+                cost = sum((closing(books, part, of.cost_currency, day) for day, part in of.paid), ZERO)
         if amount is not None and cost is not None:
             gain = amount - cost
             percent = _percent(gain, cost)
@@ -123,7 +133,7 @@ def holdings(books: Books, day: date) -> dict:
                 "currency": of.currency,
                 "value": of.value,
                 "amount": amount,
-                "cost": of.cost,
+                "cost": None if of.paid is None else sum((part for _, part in of.paid), ZERO),
                 "cost_amount": cost,
                 "gain": gain,
                 "gain_percent": percent,

@@ -1,7 +1,7 @@
 """What a report reads: the accounts, the entries and the rates. And the sums that all three reports take."""
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -43,7 +43,8 @@ async def load(user_id: UUID, until: date) -> Books:
     accounts, entries = await ledger.journal(user_id, until=until)
     held = await portfolio.load(user_id)
     accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
-    accounts, entries = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
+    accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
+    held = replace(held, booked=booked)
     return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
 
 
