@@ -19,16 +19,21 @@ def _epoch(day: date) -> int:
 
 
 async def daily_closes(url: str, currency: str, quote: str, start: date, end: date) -> dict[date, Decimal]:
-    """What one unit of `currency` closed at in `quote` on each day of the range. Nothing when no answer comes."""
+    """What one unit of `currency` closed at in `quote` on each day of the range. Nothing when no answer comes, or one
+    that is no chart, such as a web page that says to ask later: the books must not wait for the provider."""
     params = {"period1": str(_epoch(start)), "period2": str(_epoch(end + timedelta(days=1))), "interval": "1d"}
     try:
         async with create_async_http_client(timeout=_TIMEOUT, user_agent="wealth-book") as client:
             response = await client.get(f"{url}/{url_part(currency + quote, safe='')}=X", params=params)
             response.raise_for_status()
-    except httpx.HTTPError as error:
+        return _rates(response.json(parse_float=Decimal), start, end)
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, ArithmeticError) as error:
         logger.warning("no exchange rate: pair=%s%s error=%s", currency, quote, type(error).__name__)
         return {}
-    found = (response.json(parse_float=Decimal).get("chart") or {}).get("result") or [{}]
+
+
+def _rates(answer: dict, start: date, end: date) -> dict[date, Decimal]:
+    found = (answer.get("chart") or {}).get("result") or [{}]
     closes = ((found[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
     rates = {}
     for stamp, close in zip(found[0].get("timestamp") or [], closes, strict=False):
