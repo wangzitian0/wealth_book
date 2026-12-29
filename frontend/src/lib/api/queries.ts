@@ -30,14 +30,11 @@ export function useSignIn(onSignedIn: () => void) {
   });
 }
 
-export function useSignOut(onSignedOut: () => void) {
-  const client = useQueryClient();
+export function useSignOut() {
   return useMutation({
     mutationFn: () => post("/auth/logout"),
-    onSuccess: () => {
-      client.clear(); // the next person at this browser sees nothing of this one
-      onSignedOut();
-    },
+    // A new document, once: the next person at this browser finds nothing of this one in memory.
+    onSuccess: () => window.location.assign("/login"),
   });
 }
 

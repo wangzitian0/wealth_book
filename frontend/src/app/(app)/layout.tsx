@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 import { AppShell, type NavItem } from "@/components/AppShell";
 import { ErrorAlert, Loading } from "@/components/ui";
@@ -15,10 +15,9 @@ const NAV: NavItem[] = [
 ];
 
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const pathname = usePathname();
   const user = useUser(); // a visitor without a session is sent to /login by the client
-  const signOut = useSignOut(() => router.push("/login"));
+  const signOut = useSignOut();
   useRefreshReportsWhenFilesFinish();
 
   if (!user.data) {
