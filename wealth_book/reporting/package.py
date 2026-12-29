@@ -8,6 +8,7 @@ import json
 import zipfile
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime
+from decimal import Decimal
 from io import BytesIO, StringIO
 from uuid import UUID
 
@@ -120,6 +121,7 @@ def _totals(section: str, of: Mapping, *fields: tuple[str, str]) -> Iterator[dic
 def _balance_sheet(of: Mapping) -> Iterator[dict]:
     for side in ("assets", "liabilities", "equity"):
         yield from (_line(side.capitalize(), line) for line in of[side])
+    typed = ("Typed values, less what is typed as owed", "valuation_adjustment")
     yield from _totals(
         "Totals",
         of,
@@ -129,6 +131,7 @@ def _balance_sheet(of: Mapping) -> Iterator[dict]:
         ("Net assets", "net_assets"),
         ("Net income", "net_income"),
         ("Holdings above what was paid for them", "investment_gain_loss"),
+        *((typed,) if Decimal(of.get(typed[1], 0)) else ()),  # only where something is typed
         ("Unrealized exchange gain or loss", "unrealized_fx_gain_loss"),
         ("Translation adjustment", "cta_adjustment"),
         ("Difference", "equation_delta"),

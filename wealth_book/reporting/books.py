@@ -22,6 +22,7 @@ class Books:
     entries: Sequence[ledger.Entry]  # in the order of their days
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
     holdings: portfolio.Holdings = portfolio.Holdings()
+    valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
 
 
 @dataclass
@@ -38,10 +39,10 @@ async def load(user_id: UUID, until: date) -> Books:
     async with session() as db:
         chosen = await users.settings_of(db, user_id)
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
+        typed = await pricing.stated_valuations(db, user_id)
     accounts, entries = await ledger.journal(user_id, until=until)
-    return Books(
-        chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, await portfolio.load(user_id)
-    )
+    held = await portfolio.load(user_id)
+    return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

@@ -10,8 +10,9 @@ from wealth_book.reporting.income_statement import income_statement
 
 
 def first_day(books: Books, until: date) -> date | None:
-    """The day of the first entry or list of holdings, if there is one on or before `until`."""
+    """The day of the first entry, list of holdings or typed value, if there is one on or before `until`."""
     days = [entry.day for entry in books.entries[:1]] + [listed.on for listed in books.holdings.lists]
+    days += [typed.day for typed in books.valuations]
     return min((day for day in days if day <= until), default=None)
 
 

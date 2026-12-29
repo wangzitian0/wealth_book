@@ -1,0 +1,41 @@
+"""Typed values in a browser: a person says what a flat, a loan and a grant are worth, and reads the balance sheet."""
+
+import pytest
+from playwright.sync_api import Page, expect
+from test_screens import assert_no_sideways_scroll, page, sign_up, web  # noqa: F401 (the fixtures of the journeys)
+
+
+def type_value(screen: Page, kind: str, name: str, day: str, value: str) -> None:
+    form = screen.get_by_role("form", name="Add a value")
+    form.get_by_label("Kind").select_option(label=kind)
+    form.get_by_label("Name").fill(name)
+    form.get_by_label("Worth on").fill(day)
+    form.get_by_role("textbox", name="Value or amount owed").fill(value)
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save value").click()
+    expect(screen.get_by_role("list", name="Typed values").get_by_text(name, exact=True)).to_be_visible()
+
+
+@pytest.mark.uc("UC-36")
+def test_typed_values_are_in_the_balance_sheet(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    type_value(page, "Property", "Harbour flat", "2026-01-15", "500000")
+    type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-01-15", "300000")
+    type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "42000")
+    listed = page.get_by_role("list", name="Typed values").get_by_role("listitem")
+    expect(listed).to_have_count(3)
+
+    page.goto("/?report=balance-sheet")
+    assets = page.get_by_role("region", name="Assets")
+    expect(assets).to_contain_text("Harbour flat (property)")
+    expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
+
+    assets.get_by_role("button", name="Harbour flat (property)").click()
+    expect(page.get_by_role("dialog")).to_contain_text("Harbour flat, typed")
+    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    assert_no_sideways_scroll(page)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026").click()
+    expect(listed).to_have_count(2)

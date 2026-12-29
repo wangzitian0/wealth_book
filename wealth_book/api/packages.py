@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from wealth_book import reporting
 from wealth_book.api.deps import CurrentUser, Offset
@@ -48,6 +48,12 @@ class FrozenBalanceSheet(BalanceSheet):
     assets: list[FrozenLine]
     liabilities: list[FrozenLine]
     equity: list[FrozenLine]
+
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_without_typed_values(cls, said: dict) -> dict:
+        """A package from before a person could type what things are worth has nothing of it."""
+        return {"valuation_adjustment": 0} | said
 
 
 class FrozenIncomeStatement(IncomeStatement):

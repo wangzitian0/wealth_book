@@ -13,6 +13,7 @@ const NAV: NavItem[] = [
   { href: "/payers", label: "Payers" },
   { href: "/journal", label: "Journal" },
   { href: "/accounts", label: "Accounts" },
+  { href: "/values", label: "Values" },
   { href: "/", label: "Reports" },
   { href: "/chat", label: "Chat" },
   { href: "/settings", label: "Settings" },

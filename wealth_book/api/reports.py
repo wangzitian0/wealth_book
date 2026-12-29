@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
-from wealth_book import ledger, reporting
+from wealth_book import ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser
 from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
@@ -29,6 +29,7 @@ class ReportLine(BaseModel):
     source_currency: str
     native_amount: Decimal
     holdings: bool = False  # True: the line of what an account holds, beside that of its money
+    liquidity: pricing.Liquidity | None = None  # of a thing whose value a person typed
 
 
 class IncomeLine(ReportLine):
@@ -49,6 +50,7 @@ class BalanceSheet(BaseModel):
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal
     investment_gain_loss: Decimal
+    valuation_adjustment: Decimal  # what the typed values add to net assets
     fx_warnings: list[dict[str, str]]
     equation_delta: Decimal
     is_balanced: bool

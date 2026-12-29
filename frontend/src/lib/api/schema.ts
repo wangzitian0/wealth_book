@@ -739,6 +739,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/valuations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Valuations */
+        get: operations["valuations_valuations_get"];
+        /** Put Valuation */
+        put: operations["put_valuation_valuations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/valuations/{valuation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Valuation */
+        delete: operations["delete_valuation_valuations__valuation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -830,6 +865,8 @@ export interface components {
             cta_adjustment: string;
             /** Investment Gain Loss */
             investment_gain_loss: string;
+            /** Valuation Adjustment */
+            valuation_adjustment: string;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -839,6 +876,12 @@ export interface components {
             /** Is Balanced */
             is_balanced: boolean;
         };
+        /**
+         * Basis
+         * @description What the person worked the value out from.
+         * @enum {string}
+         */
+        Basis: "market_appraisal" | "broker_statement" | "employer_grant_document" | "bank_statement" | "government_statement" | "insurer_statement" | "self_estimate";
         /** Behind */
         Behind: {
             /** Currency */
@@ -1194,6 +1237,8 @@ export interface components {
             cta_adjustment: string;
             /** Investment Gain Loss */
             investment_gain_loss: string;
+            /** Valuation Adjustment */
+            valuation_adjustment: string;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1351,6 +1396,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Category */
             category: string | null;
             /** Files */
@@ -1413,6 +1459,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Files */
             files: string[];
         };
@@ -1555,6 +1602,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
             /** Category */
             category: string | null;
         };
@@ -1589,6 +1637,18 @@ export interface components {
             /** Trends */
             trends: components["schemas"]["Trend"][];
         };
+        /**
+         * Kind
+         * @enum {string}
+         */
+        Kind: "property_value" | "mortgage_balance" | "cpf_balance" | "retirement_account" | "social_security_personal_account" | "long_term_benefit_asset" | "long_term_savings" | "insurance_cash_value" | "esop" | "rsu" | "stock_options" | "tax_refund" | "tax_payable" | "other_asset" | "other_liability";
+        /** KindOut */
+        KindOut: {
+            kind: components["schemas"]["Kind"];
+            /** Label */
+            label: string;
+            liquidity: components["schemas"]["Liquidity"];
+        };
         /** LineOut */
         LineOut: {
             /**
@@ -1608,6 +1668,11 @@ export interface components {
             /** Category */
             category: string | null;
         };
+        /**
+         * Liquidity
+         * @enum {string}
+         */
+        Liquidity: "liquid" | "restricted" | "illiquid" | "liability";
         /** MessageOut */
         MessageOut: {
             /**
@@ -1908,6 +1973,7 @@ export interface components {
              * @default false
              */
             holdings: boolean;
+            liquidity?: components["schemas"]["Liquidity"] | null;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -2077,6 +2143,24 @@ export interface components {
             /** Rate */
             rate?: number | string | null;
         };
+        /** TypedValue */
+        TypedValue: {
+            kind: components["schemas"]["Kind"];
+            /** Name */
+            name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: number | string;
+            basis?: components["schemas"]["Basis"] | null;
+            /** Note */
+            note?: string | null;
+        };
         /** UnconvertedCash */
         UnconvertedCash: {
             /** Currency */
@@ -2115,6 +2199,36 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ValuationList */
+        ValuationList: {
+            /** Items */
+            items: components["schemas"]["ValuationOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["KindOut"][];
+        };
+        /** ValuationOut */
+        ValuationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["Kind"];
+            /** Name */
+            name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string;
+            basis: components["schemas"]["Basis"] | null;
+            /** Note */
+            note: string | null;
         };
         /** Voiding */
         Voiding: {
@@ -3659,6 +3773,86 @@ export interface operations {
             header?: never;
             path: {
                 session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    valuations_valuations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationList"];
+                };
+            };
+        };
+    };
+    put_valuation_valuations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TypedValue"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_valuation_valuations__valuation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                valuation_id: string;
             };
             cookie?: never;
         };

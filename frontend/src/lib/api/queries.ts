@@ -16,6 +16,7 @@ import {
   removeAccount,
   removeConversation,
   removeFile,
+  removeValuation,
   type Said,
   unlockFile,
   upload,
@@ -42,6 +43,8 @@ export type NewAccount = components["schemas"]["NewAccount"];
 export type AccountChanges = components["schemas"]["AccountChanges"];
 export type Message = components["schemas"]["MessageOut"];
 export type Conversation = components["schemas"]["ConversationOut"];
+export type Valuations = components["schemas"]["ValuationList"];
+export type Valuation = components["schemas"]["ValuationOut"];
 
 // --- who is signed in
 
@@ -281,6 +284,28 @@ export function useSaveBaseCurrency() {
       client.setQueryData(["settings"], saved);
       return client.invalidateQueries({ queryKey: ["reports"] });
     },
+  });
+}
+
+// --- typed values
+
+export function useValuations() {
+  return useQuery({ queryKey: ["reports", "valuations"], queryFn: () => get("/valuations") });
+}
+
+export function useSaveValuation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (typed: Omit<Valuation, "id">) => put("/valuations", typed),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+export function useDeleteValuation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removeValuation,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
 

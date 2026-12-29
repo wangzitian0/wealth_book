@@ -582,6 +582,8 @@ async def _fetch_rates(user_id: UUID, *on: date) -> bool:
         for of in await typed.hands(db, user_id):
             for line in of.lines:
                 days[line.currency].add(of.day)
+        for of in await pricing.stated_valuations(db, user_id):
+            days[of.currency].add(of.day)
     for header in await extraction.headers(user_id):
         for balance in header.balances:
             if balance.on:

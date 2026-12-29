@@ -1,7 +1,16 @@
 # pricing
 
-What a unit is worth: the exchange rates of a user, one unit of a currency in the base currency on a day, and the
-prices of securities.
+What a unit is worth: the exchange rates of a user, one unit of a currency in the base currency on a day, the
+prices of securities, and what a person types that other things are worth.
+
+## Typed values
+
+- What no statement says - property, a loan, a pension, restricted stock - a person types (`PUT /valuations`): a kind,
+  a name, a day and a value, and if wanted what it was worked out from.
+- A thing is its kind and its name. Its newest value up to the day of a report counts, so it holds from its day until
+  a newer one. Typed again for the same day it is corrected; a value of zero says the thing is gone.
+- The kind says whether it is a thing of the person or owed, and whether it can be had: liquid, restricted or
+  illiquid. Restricted stock, options and pensions are restricted.
 
 ## Prices
 
@@ -22,5 +31,6 @@ prices of securities.
 - Where the provider does not answer and no rate is stored, the currency has none. The books keep its amounts in
   itself, and the reports list them and put them in no total.
 
-Tables: `exchange_rates`, `prices`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`, `stored_rates`,
-`rate_of`, `average_rate`, `put_price`, `stated_prices`, `worth`, `printed_value`.
+Tables: `exchange_rates`, `prices`, `valuations`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`,
+`stored_rates`, `rate_of`, `average_rate`, `put_price`, `stated_prices`, `worth`, `printed_value`, `put_valuation`,
+`delete_valuation`, `stated_valuations`, `latest_valuations`, `KINDS`, `Kind`, `Basis`, `Liquidity`, `Valuation`.

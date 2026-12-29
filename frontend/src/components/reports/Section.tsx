@@ -74,7 +74,14 @@ export function Section({ title, currency, rows, total }: Props) {
 
 /** A line of the balance sheet or of the income statement, as a row. */
 export function accountRow(
-  line: { account_id: string; name: string; amount: string; source_currency: string; native_amount: string; confirmed: boolean },
+  line: {
+    account_id: string;
+    name: string;
+    amount: string;
+    source_currency: string;
+    native_amount: string;
+    confirmed: boolean;
+  },
   base: string,
   warnings: Record<string, string>[],
 ): Row {
