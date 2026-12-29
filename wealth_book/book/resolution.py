@@ -73,8 +73,8 @@ def payer(text: str) -> str:
     return " ".join(word for word in words if not re.search(r"\d{3,}", word))[:_PAYER_LENGTH] or "?"
 
 
-def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word | None:
-    """What the payer of a movement is.
+def speaker(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Row:
+    """The row whose wording names the payer of a movement.
 
     Files word one movement differently. A wording that a person judged counts for all of them, then one that the model
     could judge.
@@ -85,7 +85,12 @@ def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word
         known = word is not None and word.category is not Category.TO_CONFIRM
         return not (word and word.by_person), not known, payer(row.text)
 
-    row = min(rows, key=rank)
+    return min(rows, key=rank)
+
+
+def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word | None:
+    """What the payer of a movement is."""
+    row = speaker(rows, payers)
     return payers.get((payer(row.text), row.money_in))
 
 

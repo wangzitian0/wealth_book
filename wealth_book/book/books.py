@@ -288,6 +288,13 @@ async def _judgements(user_id: UUID) -> list[Judgement]:
         return list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
 
 
+def _row_words(judged: Sequence[Judgement]) -> dict[UUID, Category]:
+    """What a person said of single movements, by the id of the row."""
+    return {
+        UUID(of.subject.removeprefix("row ")): Category(of.category) for of in judged if of.subject.startswith("row ")
+    }
+
+
 def _payer_words(judged: Sequence[Judgement]) -> dict[tuple[str, bool], Word]:
     words = {}
     for of in judged:
@@ -369,12 +376,7 @@ async def rebuild(user_id: UUID) -> None:
         rates = await pricing.stored_rates(db, user_id, base)
         read = await _read(user_id, base)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
-        said = {
-            UUID(of.subject.removeprefix("row ")): Category(of.category)
-            for of in judged
-            if of.subject.startswith("row ")
-        }
-        books = books_of(user_id, base, read, _payer_words(judged), said, rates)
+        books = books_of(user_id, base, read, _payer_words(judged), _row_words(judged), rates)
 
         await ledger.replace(db, user_id, books.accounts, books.entries)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))

@@ -1,13 +1,14 @@
 # frontend
 
-The web pages: Next.js with React, Tailwind and TanStack Query. A person signs in, drops statement files and reads
-the balance sheet, the income statement and the cash flow statement. The pages show what the server says and do no
+The web pages: Next.js with React, Tailwind and TanStack Query. A person signs in, drops statement files, reads
+the balance sheet, the income statement and the cash flow statement, and sees what is still open. The pages show what the server says and do no
 money arithmetic.
 
 | Page | What it does |
 |---|---|
 | `/login` | sign in, or create the first account |
 | `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed |
+| `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments |
 | `/` | the three reports, in the base currency; the report and its days stand in the URL |
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`

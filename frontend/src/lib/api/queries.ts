@@ -10,6 +10,7 @@ export type FileState = components["schemas"]["FileOut"];
 export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
+export type Point = components["schemas"]["PointOut"];
 
 // --- who is signed in
 
@@ -41,7 +42,7 @@ export function useSignOut(onSignedOut: () => void) {
 // --- files
 
 /** A file that is still on its way into the books. */
-const inProgress = (file: FileState) => file.stage !== "failed" && !(file.stage === "read" && file.booked);
+export const inProgress = (file: FileState) => file.stage !== "failed" && !(file.stage === "read" && file.booked);
 
 export function useFiles() {
   return useQuery({
@@ -116,6 +117,12 @@ export function useUploads() {
     },
     remove,
   };
+}
+
+// --- what is open. Its key is under "reports": what makes a report old makes this list old.
+
+export function useToConfirm() {
+  return useQuery({ queryKey: ["reports", "to-confirm"], queryFn: async () => (await get("/to-confirm")).items });
 }
 
 // --- reports. Without a day, the server takes today and the start of that year.

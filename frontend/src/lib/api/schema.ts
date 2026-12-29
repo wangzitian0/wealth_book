@@ -247,6 +247,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/to-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** To Confirm */
+        get: operations["to_confirm_to_confirm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/judgements": {
         parameters: {
             query?: never;
@@ -727,12 +744,69 @@ export interface components {
             /** Category */
             category: string | null;
         };
+        /** MovementOut */
+        MovementOut: {
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Text */
+            text: string;
+            /** Amount */
+            amount: string;
+        };
         /**
          * Nature
          * @description What an asset or a liability is. The other types have none.
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        /** PointList */
+        PointList: {
+            /** Items */
+            items: components["schemas"]["PointOut"][];
+        };
+        /** PointOut */
+        PointOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "file" | "difference" | "payer";
+            /** Name */
+            name: string;
+            /** File Id */
+            file_id: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Money In */
+            money_in: boolean | null;
+            /** Currency */
+            currency: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Base Amount */
+            base_amount: string | null;
+            /** Day */
+            day: string | null;
+            /** Gap From */
+            gap_from: string | null;
+            /** Gap To */
+            gap_to: string | null;
+            /** Movements */
+            movements: components["schemas"]["MovementOut"][];
+        };
         /** Rate */
         Rate: {
             /** Currency */
@@ -1422,6 +1496,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    to_confirm_to_confirm_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointList"];
                 };
             };
         };
