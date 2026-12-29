@@ -4,16 +4,11 @@ include:
   - path:
       - oci://ghcr.io/wangzitian0/infra2-testkit-app:v4.19.1
       - ../docker-compose.prefect.yml
+      - standins.override.yaml
     project_directory: ..
     env_file: devcontainer.env
 
 services:
-  openpanel:
-    profiles: !reset []
-  llm:
-    profiles: !reset []
-  prefect:
-    profiles: !reset []
   dev:
     image: ghcr.io/wangzitian0/infra2-devenv:v4.19.1
     init: true

@@ -1,0 +1,10 @@
+# Enable the optional stand-ins of infra2-testkit-app by default in the devcontainer.
+# Kept in `include[].path` rather than `compose.yaml` because Docker Compose < 5.0 (2.38 on
+# ubuntu-24.04) forbids redefining an included service in the file that declares `include`.
+services:
+  openpanel:
+    profiles: !reset []
+  llm:
+    profiles: !reset []
+  prefect:
+    profiles: !reset []
