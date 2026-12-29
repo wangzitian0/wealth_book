@@ -70,7 +70,9 @@ CATEGORIES: dict[Category, Definition] = {
     Category.GRANTS: _income("donations, grants and sponsorship received", "Grants and Donations"),
     Category.INTEREST: _income("interest earned on deposits or on money lent", "Interest"),
     Category.INVESTMENT_INCOME: _income("dividends, fund distributions and coupons", "Investment"),
-    Category.REFUND: _income("money back for an earlier expense, a reimbursement, tax paid in excess", "Refunds"),
+    Category.REFUND: _income(
+        "money back that no money-out category of the list describes: a reimbursement, tax paid in excess", "Refunds"
+    ),
     Category.OTHER_INCOME: _income("income that is stated and that no other category describes", "Other"),
     Category.DINING: _expense("restaurants, cafes, food stalls, food delivery", "Dining"),
     Category.GROCERIES: _expense("food and household supplies to use at home", "Groceries"),
@@ -94,14 +96,16 @@ CATEGORIES: dict[Category, Definition] = {
     ),
     Category.INTEREST_EXPENSE: _expense("interest paid on a loan, mortgage, overdraft or card balance", "Interest"),
     Category.INCOME_TAX: _expense("tax paid on income", "Income Tax"),
-    Category.OTHER_EXPENSE: _expense("an expense that is stated and that no other category describes", "Other"),
+    Category.OTHER_EXPENSE: _expense(
+        "an expense whose purpose is stated and that no other category describes", "Other"
+    ),
     Category.TRANSFER: Definition(
         "money moved between the owner's own accounts, only when the text itself shows that the other side is the "
         "owner's own"
     ),
     Category.CARD_REPAYMENT: Definition(
-        "payment of the bill of the owner's own credit card: money out of a bank account, and money into the card, "
-        "where it reads like 'payment, thank you'"
+        "payment of the bill of the owner's own credit card: money out of a bank account, also to a card whose "
+        "statements are not among the accounts, and money into the card, where it reads like 'payment, thank you'"
     ),
     Category.LOAN_PRINCIPAL: Definition(
         "the amount of a loan or mortgage itself, borrowed or paid back; its interest is not principal",
@@ -116,7 +120,8 @@ CATEGORIES: dict[Category, Definition] = {
         Nature.INVESTMENT,
     ),
     Category.TO_CONFIRM: Definition(
-        "the text names no party and no purpose: a cheque number, 'deposit', 'wire', 'miscellaneous'"
+        "the text does not say what the money was for: a cheque number, 'deposit', 'wire', 'miscellaneous', or only "
+        "the name of a person"
     ),
 }
 
@@ -125,6 +130,6 @@ OWN_MOVE = frozenset({Category.TRANSFER, Category.CARD_REPAYMENT})
 
 
 def fits(category: Category, money_in: bool) -> bool:
-    """Income needs money in, spending needs money out. Everything else goes either way."""
-    side = CATEGORIES[category].type
-    return side not in (AccountType.INCOME, AccountType.EXPENSE) or (side is AccountType.INCOME) == money_in
+    """Income needs money in. Spending is money out; money in with a spending category is money given back, and lowers
+    that spending. Everything else goes either way."""
+    return money_in or CATEGORIES[category].type is not AccountType.INCOME

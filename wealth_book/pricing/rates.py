@@ -2,10 +2,10 @@
 
 from collections.abc import Collection, Mapping
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Numeric, String, UniqueConstraint, select
+from sqlalchemy import Numeric, String, UniqueConstraint, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,6 +18,7 @@ from wealth_book.pricing.yahoo import daily_closes
 
 # How old a stored rate may be for a day before one is fetched: the markets close over weekends and holidays.
 _RATE_AGE = timedelta(days=7)
+_STEP = Decimal("0.000001")  # as a rate is stored
 
 
 class ExchangeRateRow(IdMixin, OwnedMixin, Base):
@@ -47,12 +48,20 @@ async def put_rate(user_id: UUID, currency: str, quote: str, day: date, rate: De
 
 
 async def stored_rates(db: AsyncSession, user_id: UUID, quote: str) -> dict[str, dict[date, Decimal]]:
-    """The rates of each currency. Where a person stated one, their rates of that currency are the only ones."""
+    """The rates of each currency into ``quote``. One stored the other way round, as before a change of the base
+    currency, serves turned round, where the day has none of its own. Where a person stated a rate of a currency,
+    stated ones are the only ones that count."""
     stated: dict[str, dict[date, Decimal]] = {}
     fetched: dict[str, dict[date, Decimal]] = {}
-    query = select(ExchangeRateRow).where(ExchangeRateRow.user_id == user_id, ExchangeRateRow.quote == quote)
-    for row in await db.scalars(query):
-        (stated if row.stated else fetched).setdefault(row.currency, {})[row.day] = row.rate
+    of_pair = or_(ExchangeRateRow.quote == quote, ExchangeRateRow.currency == quote)
+    query = select(ExchangeRateRow).where(ExchangeRateRow.user_id == user_id, of_pair)
+    # The turned ones come first, so that a rate of the pair itself takes their place.
+    for row in sorted(await db.scalars(query), key=lambda row: row.quote == quote):
+        currency, rate = row.currency, row.rate
+        if row.quote != quote:
+            currency, rate = row.quote, (1 / row.rate).quantize(_STEP, rounding=ROUND_HALF_UP)
+        if rate:  # turned round, a rate can be too small to say
+            (stated if row.stated else fetched).setdefault(currency, {})[row.day] = rate
     return fetched | stated
 
 
@@ -63,7 +72,11 @@ async def fetch_missing(user_id: UUID, quote: str, days: Mapping[str, Collection
     async with session() as db:
         query = select(ExchangeRateRow.currency, ExchangeRateRow.day, ExchangeRateRow.stated)
         stored = list(await db.execute(query.where(ExchangeRateRow.user_id == user_id, ExchangeRateRow.quote == quote)))
-    by_person = {currency for currency, _, stated in stored if stated}
+        turned = select(ExchangeRateRow.quote).where(
+            ExchangeRateRow.user_id == user_id, ExchangeRateRow.currency == quote, ExchangeRateRow.stated
+        )
+        by_person = set(await db.scalars(turned))
+    by_person |= {currency for currency, _, stated in stored if stated}
     added = False
     for currency, wanted in days.items():
         if currency == quote or currency in by_person:

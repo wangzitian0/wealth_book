@@ -14,7 +14,7 @@ type Query<Operation> = Operation extends { parameters: { query?: infer Params }
 type Body<Operation> = Operation extends { requestBody: { content: { "application/json": infer Sent } } }
   ? Sent
   : never;
-type PathWith<Method extends "get" | "post" | "put"> = {
+type PathWith<Method extends "get" | "post" | "put" | "patch"> = {
   [Path in keyof paths]: paths[Path][Method] extends { responses: unknown } ? Path : never;
 }[keyof paths];
 
@@ -72,6 +72,14 @@ export function removeFile(id: string) {
 export function put<Path extends PathWith<"put">>(path: Path, body: Body<paths[Path]["put"]>) {
   return send<Answer<paths[Path]["put"]>>(path, {
     method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function patch<Path extends PathWith<"patch">>(path: Path, body: Body<paths[Path]["patch"]>) {
+  return send<Answer<paths[Path]["patch"]>>(path, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

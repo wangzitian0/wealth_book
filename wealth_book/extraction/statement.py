@@ -29,7 +29,7 @@ from wealth_book.extraction.table import (
 )
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v4"
+PROMPT_VERSION = "extraction.statement.v5"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -100,6 +100,12 @@ Rules:
     one entry with "balances".
 12. Where unsure of a field, use null and keep the transaction."""
 
+# Added for a picture only: a photo may be of a receipt, which is a statement of no account.
+_RECEIPT = """This file is a picture. If it shows a receipt or a slip of one purchase or payment, and not a statement
+or a screen of an account, add "receipt": true to the JSON and give the payment as one transaction of one account:
+"date" and "amount" as printed (the total that was paid), "direction" "OUT", and the shop or the payee as its
+"description". Set "institution" and "account_number" to null: the shop is not the bank of the account that paid."""
+
 _CONTEXT = (
     "The first picture is page 1, shown only for its column headings and currency: report no transaction, no "
     "balance and no holding of it, and no account that the pages after it do not show. The pictures after it are the "
@@ -161,10 +167,11 @@ class _Part(BaseModel):
     institution: str | None = None
     period_start: str | None = None
     period_end: str | None = None
+    receipt: bool | None = None
     accounts: list[_Entry]
 
 
-def _prompts(pages: Sequence[llm.Part], note: str | None) -> list[list[str | llm.Part]]:
+def _prompts(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list[list[str | llm.Part]]:
     """The content of each call: a few pages, and page 1 again before the later ones."""
     total, calls = len(pages), []
     for start in range(0, total, _PAGES_PER_CALL):
@@ -176,6 +183,8 @@ def _prompts(pages: Sequence[llm.Part], note: str | None) -> list[list[str | llm
             prompt = f"{_PROMPT}\n\n{words}"
             if start:
                 part = [pages[0], *part]
+        if picture:
+            prompt = f"{prompt}\n\n{_RECEIPT}"
         calls.append([prompt + guidance(note), *part])
     return calls
 
@@ -481,6 +490,8 @@ def _accounts(parts: Sequence[_Part]) -> list[Account]:
     accounts = [
         _account(number, entries, institution, (start, end), fix) for number, entries in _by_account(parts, institution)
     ]
+    if any(part.receipt for part in parts):  # its shop is no bank, and what it shows as totals are no balances
+        accounts = [Account(None, None, False, account.rows, [], receipt=True) for account in accounts]
     accounts = [account for account in accounts if account.rows or account.balances or account.listed]
     if not accounts:
         raise Invalid("No transaction and no balance was found in this file.")
@@ -492,6 +503,6 @@ def _accounts(parts: Sequence[_Part]) -> list[Account]:
     return accounts
 
 
-async def read_statement(pages: Sequence[llm.Part], note: str | None) -> list[Account]:
+async def read_statement(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list[Account]:
     """The accounts of the pages, each with a row for each transaction. What could not be read is `None`."""
-    return _accounts([await _ask(content) for content in _prompts(pages, note)])
+    return _accounts([await _ask(content) for content in _prompts(pages, note, picture)])

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
 
-import { get, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
+import { get, patch, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -45,8 +45,9 @@ export function useSignOut() {
 
 // --- files
 
-/** A file that is still on its way into the books. */
-export const inProgress = (file: FileState) => file.stage !== "failed" && !(file.stage === "read" && file.booked);
+/** A file that is still on its way into the books. One that failed is too, until the step that follows it has run:
+ * the last file of an upload is the one after which the payers are sorted. */
+export const inProgress = (file: FileState) => !file.booked;
 
 export function useFiles() {
   return useQuery({
@@ -181,6 +182,24 @@ export function useSay() {
         client.invalidateQueries({ queryKey: ["reports"] }),
         client.invalidateQueries({ queryKey: ["categories"] }),
       ]),
+  });
+}
+
+// --- settings
+
+export function useSettings() {
+  return useQuery({ queryKey: ["settings"], queryFn: () => get("/settings") });
+}
+
+/** Another base currency: the server works the books out anew before it answers. */
+export function useSaveBaseCurrency() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (base_currency: string) => patch("/settings", { base_currency }),
+    onSuccess: (saved) => {
+      client.setQueryData(["settings"], saved);
+      return client.invalidateQueries({ queryKey: ["reports"] });
+    },
   });
 }
 

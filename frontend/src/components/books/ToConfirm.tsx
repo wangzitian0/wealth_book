@@ -43,6 +43,14 @@ function CategoryChoice(props: ChoiceProps) {
   const [naming, setNaming] = useState(false);
   const known = useId();
   const chosen = categories.find((of) => of.code === value);
+  const fitting = categories.filter((of) => of.side === side || of.side === "either" || of.code === value);
+  // Money that came back from a seller lowers the spending that it came from.
+  const givenBack = moneyIn ? categories.filter((of) => of.side === "out" && of.code !== value) : [];
+  const option = (of: Category) => (
+    <option key={of.code} value={of.code} title={of.meaning}>
+      {of.label}
+    </option>
+  );
   const select = (
     <select
       aria-label={label}
@@ -54,13 +62,8 @@ function CategoryChoice(props: ChoiceProps) {
       <option value="TO_CONFIRM" disabled>
         To confirm
       </option>
-      {categories
-        .filter((of) => of.side === side || of.side === "either" || of.code === value)
-        .map((of) => (
-          <option key={of.code} value={of.code} title={of.meaning}>
-            {of.label}
-          </option>
-        ))}
+      {fitting.map(option)}
+      {givenBack.length > 0 && <optgroup label="Money back for spending">{givenBack.map(option)}</optgroup>}
       {byPerson && <option value={TAKE_BACK}>Take my answer back</option>}
     </select>
   );

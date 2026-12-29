@@ -161,6 +161,79 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]
 
 
+def a_model_of_both_accounts(model) -> None:
+    model.judges = judges
+    model.says("Dollar account of", LAYOUT | {"currency": "USD"})
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+
+
+@pytest.mark.uc("UC-02")
+def test_the_reports_add_up_in_the_base_currency_that_the_user_chooses(start, sign_in, work, model, read_files, rates):
+    a_model_of_both_accounts(model)
+    rates.closes |= {"USDSGD": "1.25", "SGDUSD": "0.8"}
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+
+    def read() -> tuple[dict, dict, dict]:
+        flow = report(app, "cash-flow", **JANUARY)
+        assert flow["cash_bridge"]["reconciles"] and flow["proof_state"] == "proven"
+        return sheet_of(app), report(app, "income-statement", **JANUARY), flow
+
+    sheet, income, flow = read()
+    assert (sheet["currency"], *figures(sheet, "total_assets", "total_equity", "net_income")) == (
+        "SGD",
+        1725,
+        1760,
+        -35,
+    )
+
+    assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    sheet, income, flow = read()
+    assert {of["currency"] for of in (sheet, income, flow)} == {"USD"}
+    assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [1380, 1408, -28]
+    assert lines_of(income["income"]) == [("Income - Interest", "USD", 10, 10)]
+    assert lines_of(income["expenses"]) == [("Expense - Fees", "SGD", 8, 10), ("Expense - Fees", "USD", 30, 30)]
+    assert figures(income, "total_income", "total_expenses", "net_income") == [10, 38, -28]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1408, 1380, -28]
+    assert {entry["base_currency"] for entry in app.get("/journal-entries").json()["items"]} == {"USD"}
+
+    assert app.patch("/settings", json={"base_currency": "SGD"}).status_code == 200
+    sheet, *_ = read()
+    assert (sheet["currency"], *figures(sheet, "total_assets", "total_equity", "net_income")) == (
+        "SGD",
+        1725,
+        1760,
+        -35,
+    )
+
+
+@pytest.mark.uc("UC-02")
+def test_a_stated_rate_serves_the_other_way_round_after_the_base_currency_changes(
+    start, sign_in, work, model, read_files, rates
+):
+    a_model_of_both_accounts(model)
+    app = sign_in(start(**rates.settings))  # the provider knows no rate
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+    stated = {"currency": "USD", "day": "2026-01-01", "rate": "1.25"}  # in Singapore dollars, the base then
+    assert app.put("/exchange-rates", json=stated).status_code == 204
+    assert figures(sheet_of(app), "total_assets", "total_equity", "net_income") == [1725, 1760, -35]
+
+    # One Singapore dollar is 0.8 of a dollar: nothing more has to be said.
+    assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    sheet = sheet_of(app)
+    assert figures(sheet, "total_assets", "total_equity", "net_income") == [1380, 1408, -28]
+    assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
+
+
 # Exports that print the balance beside each row and nothing above the table. One lists the oldest row first, one the
 # newest first, and a card prints what is owed.
 OLDEST_FIRST = (
@@ -276,3 +349,166 @@ def test_a_rate_provider_that_answers_something_else_leaves_the_books(
     sheet = sheet_of(app)
     assert figures(sheet, "total_assets", "total_equity", "net_income") == [500, 510, -10]
     assert [of["type"] for of in sheet["fx_warnings"]] == ["missing_fx_rate"]
+
+
+# A year's first month with everything that moves cash: pay and rent, a loan taken out and paid back with its interest,
+# fund units bought, their dividend, and a part of them sold again.
+MONEY_BOOK = (
+    b"Money account of,777-888-999\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,10000.00,Closing,27543.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,SALARY ACME,5000.00\n"
+    b"2026-01-06,LOAN DRAWDOWN CEDAR LENDING,20000.00\n"
+    b"2026-01-08,BUY UNITS QZFUND,-8000.00\n"
+    b"2026-01-10,RENT,-1500.00\n"
+    b"2026-01-15,QZFUND DIVIDEND,120.00\n"
+    b"2026-01-20,LOAN REPAYMENT CEDAR LENDING,-1000.00\n"
+    b"2026-01-20,LOAN INTEREST CEDAR LENDING,-80.00\n"
+    b"2026-01-25,INTEREST CREDIT,3.00\n"
+    b"2026-01-28,SELL UNITS QZFUND,3000.00\n"
+)
+MONEY_SAID = {
+    "SALARY ACME": "SALARY",
+    "LOAN DRAWDOWN CEDAR LENDING": "LOAN_PRINCIPAL",
+    "BUY UNITS QZFUND": "INVESTMENT_TRADE",
+    "RENT": "HOUSING",
+    "QZFUND DIVIDEND": "INVESTMENT_INCOME",
+    "LOAN REPAYMENT CEDAR LENDING": "LOAN_PRINCIPAL",
+    "LOAN INTEREST CEDAR LENDING": "INTEREST_EXPENSE",
+    "INTEREST CREDIT": "INTEREST",
+    "SELL UNITS QZFUND": "INVESTMENT_TRADE",
+}
+
+
+def activities(flow: dict) -> dict[str, list[tuple]]:
+    """The lines of each section as their account and amount."""
+    return {
+        section: sorted((of["subcategory"], Decimal(of["amount"])) for of in flow[section])
+        for section in ("operating", "investing", "financing")
+    }
+
+
+@pytest.mark.uc("UC-42", "UC-45")
+def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": MONEY_SAID[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Money account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "money.csv", MONEY_BOOK)
+    read_files(app)
+    booked(app)
+
+    flow = report(app, "cash-flow", **JANUARY)
+    assert activities(flow) == {
+        "operating": [
+            ("Expense - Housing", -1500),
+            ("Expense - Interest", -80),
+            ("Income - Interest", 3),
+            ("Income - Salary", 5000),
+        ],
+        "investing": [("Income - Investment", 120), ("Investments", -8000), ("Investments", 3000)],
+        "financing": [("Loans Payable", -1000), ("Loans Payable", 20000)],
+    }
+    totals = ("operating_activities", "investing_activities", "financing_activities", "net_cash_flow")
+    assert figures(flow["summary"], *totals) == [3423, -4880, 19000, 17543]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [10000, 27543]
+    bridge = flow["cash_bridge"]
+    assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
+    assert (bridge["reconciles"], flow["proof_state"]) == (True, "proven")
+
+    # A loan and the units are no income and no spending: they stand on the balance sheet.
+    income = report(app, "income-statement", **JANUARY)
+    assert figures(income, "total_income", "total_expenses") == [5123, 1580]
+    sheet = sheet_of(app)
+    assert {of["name"]: Decimal(of["amount"]) for of in sheet["assets"] + sheet["liabilities"]} == {
+        "8999": 27543,  # the export names no institution: the account is its number
+        "Investments": 5000,
+        "Loans Payable": 19000,
+    }
+
+    # Under the other standard the interest earned is investing and the interest paid is financing.
+    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
+    flow = report(app, "cash-flow", **JANUARY)
+    assert figures(flow["summary"], *totals) == [3500, -4877, 18920, 17543]
+    assert flow["cash_bridge"]["reconciles"]
+
+
+# A month on a card that the bank pays: a pair of shoes goes back to the shop, a grocer gives a credit that the model
+# calls a refund, and an airline gives back a fare that no file here shows. The bank pays the card the same amount as
+# the shoes' refund, on the same day.
+CARD_MONTH = (
+    b"Card account of,4000-0000-0000-1207\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,0.00,Closing,-85.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,STRIDEWELL SHOES,-210.00\n"
+    b"2026-01-08,GREENLEAF MARKET,-40.00\n"
+    b"2026-01-09,GREENLEAF CREDIT NOTE,10.00\n"
+    b"2026-01-12,SKYWAYS FARE REFUND,25.00\n"
+    b"2026-01-26,STRIDEWELL SHOES REFUND,65.00\n"
+    b"2026-01-26,PAYMENT RECEIVED - THANK YOU,65.00\n"
+)
+PAYING_BANK = (
+    b"Paying account of,222-333-444\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,1000.00,Closing,935.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-26,STRIDEWELL CARD PAYMENT,-65.00\n"
+)
+CARD_SAID = {
+    "STRIDEWELL SHOES": "SHOPPING",
+    "STRIDEWELL SHOES REFUND": "SHOPPING",
+    "GREENLEAF MARKET": "GROCERIES",
+    "GREENLEAF CREDIT NOTE": "REFUND",
+    "SKYWAYS FARE REFUND": "TRAVEL",
+    "PAYMENT RECEIVED - THANK YOU": "CARD_REPAYMENT",
+    "STRIDEWELL CARD PAYMENT": "CARD_REPAYMENT",
+}
+
+
+@pytest.mark.uc("UC-29", "UC-42")
+def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": CARD_SAID[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Card account of", LAYOUT | {"currency": "SGD", "card": True})
+    model.says("Paying account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "card.csv", CARD_MONTH)
+    upload(app, "bank.csv", PAYING_BANK)
+    read_files(app)
+    booked(app)
+
+    def spent() -> tuple[list[tuple], list[tuple]]:
+        income = report(app, "income-statement", **JANUARY)
+        return lines_of(income["income"]), lines_of(income["expenses"])
+
+    # The shoes cost what did not come back. What the model calls a refund alone is income, and so is a fare that comes
+    # back where nothing was spent on travel.
+    assert spent() == (
+        [("Income - Refunds", "SGD", 35, 35)],
+        [("Expense - Groceries", "SGD", 40, 40), ("Expense - Shopping", "SGD", 145, 145)],
+    )
+    # A person says that the credit was for groceries: it is no income then.
+    refund = next(of for of in app.get("/payers").json()["items"] if of["name"] == "GREENLEAF CREDIT NOTE")
+    word = {"row_id": refund["row_id"], "category": "GROCERIES"}
+    assert app.put("/judgements", json={"items": [word]}).status_code == 204
+    assert spent() == (
+        [("Income - Refunds", "SGD", 25, 25)],
+        [("Expense - Groceries", "SGD", 30, 30), ("Expense - Shopping", "SGD", 145, 145)],
+    )
+
+    # The payment left the bank and reached the card: neither spending nor money on its way, and the refund of the
+    # same amount is not taken for it.
+    sheet = sheet_of(app)
+    assert {of["name"]: Decimal(of["amount"]) for of in sheet["assets"] + sheet["liabilities"]} == {
+        "3444": 935,
+        "1207": 85,
+    }
+    assert figures(sheet, "total_assets", "total_liabilities", "net_income") == [935, 85, -150]
+    flow = report(app, "cash-flow", **JANUARY)
+    assert activities(flow)["financing"] == [("1207", -65)]  # by the other side: the card
+    assert flow["operating"] == flow["investing"] == []
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1000, 935]
+    assert flow["cash_bridge"]["reconciles"]
