@@ -1,0 +1,74 @@
+# wealth_book: goal and design
+
+This page is the top-level design, and it is fixed. A fault in one place becomes an issue and is patched there. A reason to change this page is talked over with the owner first, as a whole.
+
+## Goal
+
+**Upload a pile of files, get right reports. Spend more tokens, get reports that are more right.**
+
+- The files are statements of all accounts of one household or one small organisation: banks, cards and brokers, as PDF, picture or CSV, in any order, with days in common.
+- The reports are one set of books: balance sheet, income statement, cash flow and holdings.
+- The first pass gives reports. Nobody has to press a button or answer a question for them.
+
+Work that does not serve this waits.
+
+## Four steps, one way
+
+| Step | Reads | Writes |
+|---|---|---|
+| 1. Reading | one file | **Source rows**: every line of the file, with its own ID, and the balances and holdings that the file prints |
+| 2. Resolution | the rows of all files | **Resolutions**: which account a file is of, which rows are one event, which two events are one transfer between own accounts |
+| 3. Accounts | the events | **Judgements**: what each payer is, said by the model or by a person; and one balanced entry for each event |
+| 4. Reports | the entries, prices and rates | Nothing. They add up |
+
+A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload.
+
+What no row says is booked and marked `to confirm`. It never stops a report.
+
+## One owner for each decision
+
+A package exists because it owns a decision. A second place that takes the same decision is a defect, even when both give the same answer today.
+
+| Decision | Owner |
+|---|---|
+| What does the file say? | `extraction` |
+| Which own account is this file of? Which rows are one event? Which events are one own transfer? | `book` |
+| What is this payer? Which account does it go to? | `book` (one list of categories) |
+| What did a person say? | `book` (a judgement by a person wins) |
+| What should a person look at next? | `book` (one list, most money first) |
+| Does an entry balance? What is the balance of an account? | `ledger` |
+| What is held, in units? | `portfolio` |
+| What is a unit worth? What is the rate of a day? | `pricing` |
+| How is it laid out? | `reporting` |
+
+The other packages carry these and decide nothing about money.
+
+## More tokens, more right
+
+One loop, run after the first pass and only while there is budget:
+
+1. Take the largest amount that is not certain: a statement whose rows do not reach its printed balance, or a payer to confirm.
+2. Get **more evidence** for it. Read the page again, larger. Read what the row leaves out: the picture of the cheque, the deposit slip, the other pages of the same file.
+3. Write a source row or a judgement, like the first pass does. The books follow.
+4. Stop when the budget is spent or when a round gains nothing.
+
+Thinking longer over the same rows is not evidence. What does help is to look at the same evidence in another way: read a page whole and cut down to its pictures, and judge a payer more than once, each time without the other answers.
+
+## What is measured
+
+The [four numbers](AGENTS.md#main-line), on real public statements against the reports that their owners published. They are shown, not enforced. The household book asks the same of an invented household with many accounts. Any other check that asks the same question is merged into these two.
+
+## How to choose
+
+1. A right number comes before more kinds of files.
+2. The model reads and judges, because that needs generalisation. Code owns every sum: `Decimal`, balanced, the same input gives the same output.
+3. What a source said is never changed. What was worked out from it always can be.
+4. Bend and mark it, do not stop. What the code may refuse is in [AGENTS.md](AGENTS.md#what-the-code-may-refuse).
+5. Delete a special case before you guard it. Simple beats complete.
+6. Machine time is cheap, the person's attention is not.
+7. Data stays with the person: self-hosted, and no weak link far worse than the rest. A statement page may go to a trusted model.
+8. A running system reports its own faults. An alarm that nobody can act on is a fault.
+
+## Not this
+
+A regulated filing, an audit opinion, tax or investment advice, a budgeting app on bank connections, automated trading.
