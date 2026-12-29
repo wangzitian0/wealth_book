@@ -10,7 +10,8 @@ one is rounded. It decides nothing about where money goes, and it imports only t
 | `Quantity`, `UnitPrice` | 6 places | half up |
 | Percentage (`Ratio.to_percent`) | 2 places | half up |
 
-A `float` or a `bool` never becomes a number here: use `Decimal` or `int`. Two currencies never add; `convert`
-with a given `ExchangeRate` is the only way from one to the other. Which rate applies on a day is not decided here.
+A `float` or a `bool` never becomes a number here: use `Decimal` or `int`. An amount, a quantity, a unit price and
+an exchange rate are finite: `NaN` and `Infinity` are refused. Two currencies never add; `convert` with a given
+`ExchangeRate` is the only way from one to the other. Which rate applies on a day is not decided here.
 
 Import from `wealth_book.money`.

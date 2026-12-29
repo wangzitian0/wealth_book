@@ -1,17 +1,21 @@
 """Text that goes into a prompt, and JSON that comes out of a reply."""
 
 import json
-import re
 import unicodedata
 
 USER_TEXT_LIMIT = 80
-_EMAIL = re.compile(r"\S+@\S+\.\S+")
+
+
+def _mask_email(word: str) -> str:
+    """A word with an `@` after its start, then a `.` with something on both sides, is an e-mail address."""
+    at, dot = word.find("@", 1), word.rfind(".", 0, -1)
+    return "<EMAIL>" if 0 < at < dot - 1 else word
 
 
 def clean_user_text(value: object) -> str:
     """Text of a person or of a file, as data: one line, no control character, no e-mail address, 80 characters."""
     printable = "".join(" " if unicodedata.category(char).startswith("C") else char for char in str(value))
-    return _EMAIL.sub("<EMAIL>", " ".join(printable.split()))[:USER_TEXT_LIMIT]
+    return " ".join(map(_mask_email, printable.split()))[:USER_TEXT_LIMIT]
 
 
 def json_objects(reply: str) -> list[dict]:

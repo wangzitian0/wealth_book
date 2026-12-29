@@ -65,6 +65,23 @@ def test_the_same_bytes_twice_are_a_conflict(start, sign_in, statements):
     assert [item["name"] for item in app.get("/files").json()["items"]] == [name]
 
 
+@pytest.mark.parametrize("chunked", [False, True], ids=["content-length", "chunked"])
+def test_a_body_over_the_bound_is_refused_before_the_login_check(start, chunked):
+    app = start()
+    head = b'--edge\r\nContent-Disposition: form-data; name="file"; filename="large.pdf"\r\n\r\n'
+    parts = [head, *[b"x" * 1024 * 1024] * 11, b"\r\n--edge--\r\n"]
+    refused = app.post(
+        "/files",
+        content=iter(parts) if chunked else b"".join(parts),  # an iterator is sent without Content-Length
+        headers={"Content-Type": "multipart/form-data; boundary=edge"},
+    )
+    assert ("content-length" in refused.request.headers) is not chunked
+    assert (refused.status_code, refused.json()["error_id"]) == (413, "content_too_large"), refused.text
+    assert refused.json()["request_id"] == refused.headers["x-request-id"]
+    # A body within the bound gets as far as the login check.
+    assert upload(app, "full.pdf", b"x" * TEN_MB).status_code == 401
+
+
 def test_the_type_and_the_size_are_bounded(start, sign_in):
     app = sign_in(start())
     for name in ("notes.txt", "statement", "statement.pdf.exe"):

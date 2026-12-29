@@ -71,6 +71,20 @@ def test_the_operator_can_open_registration_and_an_email_is_taken_once(start):
     assert (again.status_code, again.json()["error_id"]) == (409, "conflict")
 
 
+def test_an_unknown_email_takes_as_long_to_refuse_as_a_wrong_password(start):
+    app = start()
+    assert app.post("/auth/register", json=OWNER).status_code == 201
+
+    def seconds(email: str) -> float:
+        refused = app.post("/auth/login", json={"email": email, "password": "not the password"})
+        assert (refused.status_code, refused.json()["detail"]) == (401, "Invalid email or password")
+        return refused.elapsed.total_seconds()
+
+    known = min(seconds(OWNER["email"]) for _ in range(2))
+    unknown = min(seconds("nobody@example.com") for _ in range(2))
+    assert unknown > known / 2, f"unknown {unknown:.3f}s, known {known:.3f}s"
+
+
 def test_the_sixth_login_of_a_minute_waits(start):
     app = start()
     wrong = {**OWNER, "password": "not the password"}
