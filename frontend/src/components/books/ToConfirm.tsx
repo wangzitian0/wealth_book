@@ -280,7 +280,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
         ))}
       </ul>
       {count > 0 && (
-        <div className="card sticky bottom-16 flex items-center justify-end gap-2 p-3 md:bottom-3">
+        <div className="card sticky bottom-14 flex items-center justify-end gap-2 p-3 md:bottom-3">
           <button type="button" className="btn-secondary text-sm" onClick={() => setChosen({})}>
             Discard
           </button>

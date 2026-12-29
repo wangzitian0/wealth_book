@@ -67,6 +67,13 @@ def money(value: Decimal) -> str:
     return f"{'-' if value < 0 else ''}SGD {abs(value):,.2f}"
 
 
+def assert_above_the_bar(page: Page, what) -> None:
+    """On a phone: the navigation is one row of tabs at the bottom, and this lies above it."""
+    bar, box = page.get_by_role("navigation", name="Main").bounding_box(), what.bounding_box()
+    assert bar["height"] <= 60, f"the navigation is {bar['height']} high: more than one row"
+    assert box["y"] + box["height"] <= bar["y"], f"{box} lies under the navigation, {bar}"
+
+
 def sign_up(page: Page) -> None:
     served = page.goto("/").all_headers()
     assert "frame-ancestors 'none'" in served["content-security-policy"] and "x-powered-by" not in served

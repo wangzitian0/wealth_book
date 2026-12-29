@@ -7,7 +7,12 @@ export interface NavItem {
   label: string;
   /** How many things wait there. */
   count?: number;
+  /** A tab of the bar of a phone. The others are under More there. */
+  tab?: boolean;
 }
+
+// The way of a phone to the screens that its bar has no room for.
+const MORE: NavItem = { href: "/more", label: "More" };
 
 interface Props {
   nav: NavItem[];
@@ -18,7 +23,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-/** The frame of every screen: a sidebar on a wide screen, a bar at the bottom on a phone, in two rows. */
+/** The frame of every screen: a sidebar on a wide screen, one row of tabs at the bottom on a phone. */
 export function AppShell({ nav, current, email, onSignOut, error, children }: Props) {
   return (
     <div className="min-h-dvh md:pl-56">
@@ -26,22 +31,27 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
         <span className="font-semibold">wealth_book</span>
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:flex-nowrap md:gap-1 md:border-t-0"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
         >
-          {nav.map(({ href, label, count }) => {
+          {[...nav, MORE].map(({ href, label, count, tab }) => {
             // A page under a screen, as that of one file, is of that screen.
             const here = current === href || current.startsWith(`${href}/`);
+            const shown = href === MORE.href ? "md:hidden" : tab ? "" : "hidden md:block";
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={here ? "page" : undefined}
-                className={`grow basis-1/5 px-1 py-3 text-center text-sm md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left ${
+                className={`relative min-w-0 grow basis-0 px-1 py-4 text-center text-xs md:flex-none md:rounded-md md:px-3 md:py-2 md:text-left md:text-sm ${shown} ${
                   here ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
                 }`}
               >
                 {label}
-                {count ? <span className="badge-warning ml-1 px-1.5">{count}</span> : null}
+                {count ? (
+                  <span className="badge-warning absolute right-1 top-0 px-1 py-0 md:static md:ml-1 md:px-1.5 md:py-0.5">
+                    {count}
+                  </span>
+                ) : null}
               </Link>
             );
           })}

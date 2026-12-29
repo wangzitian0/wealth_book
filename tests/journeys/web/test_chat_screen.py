@@ -106,7 +106,8 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    nav.get_by_role("link", name="Payers").click()
+    nav.get_by_role("link", name="More").click()
+    page.get_by_role("main").get_by_role("link", name="Payers").click()
     xk = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("The payments").click()
     xk.get_by_role("button", name="Ask about XK 4471 on Mar 12, 2026").click()

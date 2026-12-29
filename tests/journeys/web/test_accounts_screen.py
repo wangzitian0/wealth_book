@@ -53,8 +53,10 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     before.get_by_role("button", name="Record").click()
     expect(before).to_have_count(0)
     expect(jar).to_contain_text("SGD 25.00")
+    wide = page.viewport_size
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
+    page.set_viewport_size(wide)
 
     # One that holds nothing but what was typed is deleted once that is voided.
     nav = page.get_by_role("navigation", name="Main")

@@ -3,7 +3,14 @@ what it was."""
 
 from playwright.sync_api import expect
 from test_pictures import a_model_of_the_cheques, pdf
-from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
+from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    PHONE,
+    assert_above_the_bar,
+    drop,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import FILES, a_model_of_these_files
 
 
@@ -55,6 +62,18 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     rent = open_points.filter(has_text="XK 4471")
     rent.get_by_role("button", name="Use my own account").first.click()
     rent.get_by_label("Account for XK 4471", exact=True).fill("Storage unit")
+    # On a phone, one row of tabs stands at the bottom. It covers neither what saves the answers nor the end of a page,
+    # and the pages that it has no room for are under More.
+    wide = page.viewport_size
+    page.set_viewport_size(PHONE)
+    page.evaluate("window.scrollTo(0, 0)")
+    assert_above_the_bar(page, page.get_by_role("button", name="Save 3 answers"))
+    assert_above_the_bar(page, page.get_by_role("button", name="Discard"))
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    assert_above_the_bar(page, open_points.last)
+    bar = page.get_by_role("navigation", name="Main")
+    expect(bar.get_by_role("link")).to_have_text(["Files", "To confirm6", "Reports", "Chat", "More"])
+    page.set_viewport_size(wide)
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
     expect(waiting).to_have_text("To confirm3")
