@@ -55,8 +55,9 @@ long as a word names it, is of the type of the category, and takes what its word
 Where a person said which account a file is of, that holds over its number and its balances, as long as the file that
 it was put beside is there.
 
-It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment that names no party and no
-purpose; money between two printed balances that no row explains, on a statement or on days that no file covers; a
+It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment whose text does not say
+what it was for - no party and no purpose, or only a person; money between two printed balances that no row explains,
+on a statement or on days that no file covers; a
 currency that a file does not name, which is taken to be the base currency.
 
 A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,

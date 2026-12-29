@@ -96,14 +96,16 @@ CATEGORIES: dict[Category, Definition] = {
     ),
     Category.INTEREST_EXPENSE: _expense("interest paid on a loan, mortgage, overdraft or card balance", "Interest"),
     Category.INCOME_TAX: _expense("tax paid on income", "Income Tax"),
-    Category.OTHER_EXPENSE: _expense("an expense that is stated and that no other category describes", "Other"),
+    Category.OTHER_EXPENSE: _expense(
+        "an expense whose purpose is stated and that no other category describes", "Other"
+    ),
     Category.TRANSFER: Definition(
         "money moved between the owner's own accounts, only when the text itself shows that the other side is the "
         "owner's own"
     ),
     Category.CARD_REPAYMENT: Definition(
-        "payment of the bill of the owner's own credit card: money out of a bank account, and money into the card, "
-        "where it reads like 'payment, thank you'"
+        "payment of the bill of the owner's own credit card: money out of a bank account, also to a card whose "
+        "statements are not among the accounts, and money into the card, where it reads like 'payment, thank you'"
     ),
     Category.LOAN_PRINCIPAL: Definition(
         "the amount of a loan or mortgage itself, borrowed or paid back; its interest is not principal",
@@ -118,7 +120,8 @@ CATEGORIES: dict[Category, Definition] = {
         Nature.INVESTMENT,
     ),
     Category.TO_CONFIRM: Definition(
-        "the text names no party and no purpose: a cheque number, 'deposit', 'wire', 'miscellaneous'"
+        "the text does not say what the money was for: a cheque number, 'deposit', 'wire', 'miscellaneous', or only "
+        "the name of a person"
     ),
 }
 
