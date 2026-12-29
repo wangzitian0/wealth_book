@@ -11,6 +11,12 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
   with an account that it continues or shares rows with, and is another one where it shows other rows on the same days.
 - An account that no file names - no number and no institution - is to confirm.
 
+## Balances of a file
+
+The opening and closing balance that a file prints are used as printed. A file that prints the balance beside its rows
+only, as many bank exports do, gives the missing one by working back from those, when at least half of the steps from
+one printed balance to the next add up.
+
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.

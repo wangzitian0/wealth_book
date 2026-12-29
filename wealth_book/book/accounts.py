@@ -19,7 +19,10 @@ _TOLERANCE = Decimal("0.001")
 
 @dataclass(frozen=True)
 class Printed:
-    """The two balances that a file prints for one account and currency. An amount that is owed is below zero."""
+    """The two balances of one file for one account and currency, printed or worked back from the running balances.
+
+    An amount that is owed is below zero.
+    """
 
     start: date
     end: date
