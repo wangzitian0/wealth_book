@@ -9,8 +9,12 @@ from pydantic import BaseModel, ConfigDict
 
 from wealth_book import extraction
 from wealth_book.api.deps import CurrentUser
+from wealth_book.platform import jobs
+from wealth_book.platform.errors import Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
+
+READ_JOB = "extraction.read"  # the job that an upload queues
 
 
 class Added(BaseModel):
@@ -24,6 +28,7 @@ class FileOut(BaseModel):
     name: str
     stage: extraction.Stage
     stage_at: datetime
+    reason: str | None
 
 
 class FileList(BaseModel):
@@ -34,7 +39,15 @@ class FileList(BaseModel):
 async def upload(file: UploadFile, user_id: CurrentUser) -> Added:
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
-    return Added(id=await extraction.add_file(user_id, file.filename or "", content))
+    name = file.filename or ""
+    file_id = await extraction.add_file(user_id, name, content)
+    if extraction.can_read(name):
+        try:
+            await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
+        except Unavailable:
+            await extraction.discard(user_id, file_id)
+            raise
+    return Added(id=file_id)
 
 
 @router.get("", response_model=FileList)

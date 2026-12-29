@@ -9,9 +9,13 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | drop the cookie |
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, token budget of a second look |
-| `POST /files` | upload one file (multipart field `file`) |
-| `GET /files` | the user's files, newest first (`limit`, `offset`) |
+| `POST /files` | upload one file (multipart field `file`); a CSV file is queued for reading |
+| `GET /files` | the user's files, newest first, with stage and reason (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
+| `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
+| `GET /file-headers` | for each file read: account number and printed balances |
+
+An upload that cannot be queued answers `503` and records nothing.
 
 A request body holds at most a 10 MB file and 64 KiB around it: a larger one is `413`, before the login is looked
 at and also when it comes without a `Content-Length`.

@@ -1,15 +1,15 @@
 .PHONY: up down run check journeys statements
 
 RUNTIME ?= docker
-# docker-compose.yml includes the stand-ins file of the installed infra2-sdk.
-COMPOSE = TESTKIT_COMPOSE="$$(uv run --locked python -m infra2_sdk.testkit compose-file)" $(RUNTIME) compose
+# docker-compose.yml includes the stand-ins file of the installed infra2-sdk. Its Prefect server is in a profile.
+COMPOSE = TESTKIT_COMPOSE="$$(uv run --locked python -m infra2_sdk.testkit compose-file)" $(RUNTIME) compose --profile prefect
 # The settings of the app on that stack, for local runs only.
 STACK_ENV = ENVIRONMENT=local_dev DATABASE_URL=postgresql://testkit:testkit-postgres@127.0.0.1:25432/testkit \
 	S3_ENDPOINT=http://127.0.0.1:29000 S3_BUCKET=wealth-book S3_ACCESS_KEY=testkit-s3 S3_SECRET_KEY=testkit-s3-secret \
-	SECRET_KEY=local-runs-only-local-runs-only-local-runs-only
+	SECRET_KEY=local-runs-only-local-runs-only-local-runs-only PREFECT_API_URL=http://127.0.0.1:24200/api
 
-up:  ## Start PostgreSQL and the object store, wait until both are healthy
-	$(COMPOSE) up --detach --wait postgres s3
+up:  ## Start PostgreSQL, the object store, the Prefect server and a worker built from this tree
+	$(COMPOSE) up --detach --build --wait postgres s3 prefect worker
 
 down:  ## Remove the stack and its data
 	$(COMPOSE) down --volumes --remove-orphans

@@ -1,0 +1,84 @@
+"""What one cell of a file says: a date, an amount, a currency, an account number."""
+
+import re
+from datetime import date, datetime
+from decimal import Decimal
+
+from wealth_book.money import ISO_4217_CODES, normalize_currency_code, to_money
+
+_DATE = re.compile(
+    r"(?<!\d)(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?"
+    r"|\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/. ]\d{4}"
+    r"|20\d{6})(?!\d)"
+)
+# Day first: the month comes first only where the day cannot be read as one.
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%Y.%m.%d",
+    "%Y年%m月%d日",
+    "%Y%m%d",
+    "%d/%m/%Y",
+    "%d-%m-%Y",
+    "%d.%m.%Y",
+    "%d %b %Y",
+    "%d-%b-%Y",
+    "%d %B %Y",
+    "%m/%d/%Y",
+)
+_CURRENCY_MARKS = re.compile(r"\s|US\$|S\$|HK\$|[$¥￥元]|人民币|^[A-Z]{3}|[A-Z]{3}$")
+# A comma only between groups of digits, so that "1.234,56" is not read as 1.23456. At most 15 digits: what the
+# database column holds.
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{2,3}){0,3},\d{3}|\d{1,15})(?:\.\d+)?")
+_NUMBER_IN_TEXT = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+_ACCOUNT_NUMBER = re.compile(r"(?<![\w.])[\dx*•]+(?:[ -][\dx*•]+)*(?!\w|\.\d)", re.IGNORECASE)
+_CURRENCY_WORDS = {"人民币": "CNY"}
+
+
+def _parse(text: str, date_format: str) -> date | None:
+    try:
+        return datetime.strptime(text, date_format).date()
+    except ValueError:
+        return None
+
+
+def date_of(text: str, date_format: str | None = None) -> date | None:
+    """The date of a cell: in the format that the file is said to use, else the first date that the cell shows."""
+    if date_format and (said := _parse(text, date_format)):
+        return said
+    if not (found := _DATE.search(text)):
+        return None
+    return next((day for known in _DATE_FORMATS if (day := _parse(found.group(), known))), None)
+
+
+def amount_of(text: str) -> Decimal | None:
+    """The amount that is the whole cell, at the stored places. Brackets mean below zero."""
+    bare = _CURRENCY_MARKS.sub("", text.strip())
+    owed = bare.startswith("(") and bare.endswith(")")
+    if owed:
+        bare = bare[1:-1]
+    if not _PLAIN_NUMBER.fullmatch(bare):
+        return None
+    bare = bare.replace(",", "")
+    return to_money(-Decimal(bare) if owed else Decimal(bare))
+
+
+def amount_in(text: str) -> Decimal | None:
+    """The one number that a cell shows, also beside a label or a date."""
+    if (whole := amount_of(text)) is not None:
+        return whole
+    found = _NUMBER_IN_TEXT.findall(_DATE.sub(" ", text))
+    return amount_of(found[0]) if len(found) == 1 else None
+
+
+def currency_of(word: str | None, said: dict[str, str] | None = None) -> str | None:
+    """The ISO 4217 code of a word of the file. `said` is what the model says that the words of the file mean."""
+    word = (word or "").strip()
+    code = normalize_currency_code((said or {}).get(word) or _CURRENCY_WORDS.get(word) or word)
+    return code if code in ISO_4217_CODES else None
+
+
+def account_in(text: str) -> str | None:
+    """The last account number that a cell shows, as printed. It ends in four digits and may be masked."""
+    found = [number for number in _ACCOUNT_NUMBER.findall(_DATE.sub("/", text)) if re.search(r"\d{4}$", number)]
+    return found[-1] if found else None
