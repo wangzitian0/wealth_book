@@ -1,0 +1,8 @@
+{
+  "name": "wealth-book",
+  "dockerComposeFile": ["compose.yaml"],
+  "service": "dev",
+  "runServices": ["dev"],
+  "workspaceFolder": "/workspace",
+  "postCreateCommand": "uv sync --locked"
+}
