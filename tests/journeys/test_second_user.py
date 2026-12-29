@@ -71,3 +71,9 @@ def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, 
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     assert other.get("/reports/coverage", params={"as_of_date": days["end_date"]}).json() == {"first_day": None}
+    # The overview takes no id: the other one reads empty statements where the owner reads figures.
+    mine, theirs = (of.get("/reports/overview", params=days).json() for of in (owner, other))
+    assert mine["balance_sheet"]["assets"] and mine["change_since"]
+    assert theirs["change_since"] is None
+    for statement, part in (("balance_sheet", "assets"), ("income_statement", "expenses"), ("cash_flow", "operating")):
+        assert theirs[statement][part] == [], statement
