@@ -17,6 +17,7 @@ PROMPT_VERSION = "book.payers.v2"
 ANSWERS = 3
 # As many payers as one answer holds. More of them are asked in more questions, each beside the largest ones.
 AT_ONCE = 120
+_SHOWN_ACCOUNTS = 100  # an export can name an account on every row: the question stays of a bounded size
 
 Payer = tuple[str, bool]  # who, and whether the money came in
 
@@ -73,7 +74,9 @@ def _question(payers: Sequence[tuple[Payer, list[Movement]]], asked: str) -> str
         f"- {category}: {_SIDES.get(of.type, 'neither earned nor spent')}: {of.meaning}"
         for category, of in CATEGORIES.items()
     )
-    return _QUESTION.format(categories=categories, accounts="; ".join(accounts), asked=asked, payers=_lines(payers))
+    return _QUESTION.format(
+        categories=categories, accounts="; ".join(accounts[:_SHOWN_ACCOUNTS]), asked=asked, payers=_lines(payers)
+    )
 
 
 async def _answer(question: str, number: int) -> dict[int, dict] | llm.ModelCallFailed:

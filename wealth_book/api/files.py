@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 
 from wealth_book import book, extraction
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.platform import jobs
 from wealth_book.platform.errors import Unavailable
 
@@ -57,7 +57,7 @@ def _out(state: extraction.FileState, booked: set[UUID]) -> FileOut:
 async def list_files(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ):
     booked = await book.booked_files(user_id)
     return {"items": [_out(of, booked) for of in await extraction.list_files(user_id, limit=limit, offset=offset)]}

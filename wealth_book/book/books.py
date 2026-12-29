@@ -116,12 +116,15 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
     for row in rows:
         of_listing[(row.reading_account_id, row.currency)].append(row)
     order = {file_id: place for place, file_id in enumerate(dict.fromkeys(header.file_id for header in headers))}
+    currencies_of: defaultdict[UUID, set[str]] = defaultdict(set)
+    for account_id, currency in of_listing:
+        currencies_of[account_id].add(currency)
     listings = []
     for header in headers:
         ends: defaultdict[str, dict] = defaultdict(dict)
         for balance in header.balances:
             ends[balance.currency or base][balance.kind] = balance
-        currencies = {currency for account, currency in of_listing if account == header.account_id}
+        currencies = set(currencies_of[header.account_id])
         currencies |= {currency for currency, found in ends.items() if _printed(found, []) is not None}
         for currency in sorted(currencies):
             own = of_listing.get((header.account_id, currency), [])

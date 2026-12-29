@@ -32,10 +32,12 @@ _CURRENCY_MARKS = re.compile(r"\s|US\$|S\$|HK\$|[$¥￥元]|人民币|^[A-Z]{3}|
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{2,3}){0,3},\d{3}|\d{1,15})(?:\.\d+)?")
 _NUMBER_IN_TEXT = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 # Groups joined by a space or a hyphen: each ends in a digit, or is mask marks only. A separator between two groups
-# is needed, so that a long run of digits is matched in one way and never by trial and error.
+# is needed, so that a long run of digits is matched in one way and never by trial and error. A number starts where a
+# word starts, so that a long word without a digit is read once and not once from each of its characters.
 _GROUP = r"(?:[A-Za-z0-9*•]*\d|[Xx*•]+)"
-_ACCOUNT_NUMBER = re.compile(rf"(?<![A-Za-z0-9])(?<!\d\.){_GROUP}(?:[ -]{_GROUP})*(?![A-Za-z0-9]|\.\d)")
+_ACCOUNT_NUMBER = re.compile(rf"(?<![A-Za-z0-9*•])(?<!\d\.){_GROUP}(?:[ -]{_GROUP})*(?![A-Za-z0-9]|\.\d)")
 _CURRENCY_WORDS = {"人民币": "CNY"}
+_FIRST_YEAR = 1970
 
 
 def _parse(text: str, date_format: str) -> date | None:
@@ -46,7 +48,15 @@ def _parse(text: str, date_format: str) -> date | None:
 
 
 def date_of(text: str, date_format: str | None = None) -> date | None:
-    """The date of a cell: in the format that the file is said to use, else the first date that the cell shows."""
+    """The date of a cell. `None` also for a day before 1970 or after next year: it was misread or made up, and in
+    the books a day such as 9999-12-31 overflows the arithmetic on days, so that nothing is booked any more.
+    """
+    day = _day_of(text, date_format)
+    return day if day and _FIRST_YEAR <= day.year <= date.today().year + 1 else None
+
+
+def _day_of(text: str, date_format: str | None) -> date | None:
+    """In the format that the file is said to use, else the first date that the cell shows."""
     if date_format and (said := _parse(text, date_format)):
         return said
     if not (found := _DATE.search(text)):

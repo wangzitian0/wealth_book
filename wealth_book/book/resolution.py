@@ -15,6 +15,10 @@ from uuid import UUID, uuid5
 
 from wealth_book.book.categories import OWN_MOVE, Category
 
+# A bracket with what is in it, up to the first one that closes. One that none closes is taken whole and kept:
+# looked for again from each "(" on, a long text takes minutes.
+_BRACKETS = re.compile(r"\([^)\n]*\)?")
+_PAYER_LENGTH = 200  # a name is the key of what is said of a payer: the database indexes no key of thousands
 NAMESPACE = UUID("2b0f6a53-9d3e-4a57-8f0c-7a3f6d1b9c24")
 # A card shows a payment on the day it was made and the bank after the weekend, so money can arrive before it left.
 EARLIEST, LATEST = -3, 7
@@ -64,8 +68,9 @@ class Word:
 
 def payer(text: str) -> str:
     """Who is on the other side, as far as the text says it: the text without dates, references and numbers."""
-    words = re.sub(r"[#*/:_-]", " ", re.sub(r"\(.*?\)", " ", text.upper())).split()
-    return " ".join(word for word in words if not re.search(r"\d{3,}", word)) or "?"
+    plain = _BRACKETS.sub(lambda found: " " if found[0].endswith(")") else found[0], text.upper())
+    words = re.sub(r"[#*/:_-]", " ", plain).split()
+    return " ".join(word for word in words if not re.search(r"\d{3,}", word))[:_PAYER_LENGTH] or "?"
 
 
 def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word | None:

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from wealth_book import book, ledger, pricing
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.platform import users
 from wealth_book.platform.database import session
 
@@ -117,7 +117,7 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
 async def journal_entries(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ):
     return {
         "items": [
@@ -151,7 +151,7 @@ async def journal_entries(
 async def resolutions(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ):
     return {"items": await book.resolutions(user_id, limit=limit, offset=offset)}
 

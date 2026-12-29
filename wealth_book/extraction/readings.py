@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 _AMOUNT = Numeric(19, 4)
 _UNEXPECTED = "Reading this file stopped on an unexpected error."
+_TOO_LONG = "Reading this file took too long. Split it into smaller files and upload them."
 _NO_MODEL = "This file needs an AI model to be read, and none is set up."
 _MODEL_FAILURES = {
     ModelFailureKind.RATE_LIMIT: "was too busy",
@@ -135,7 +136,7 @@ async def accounts_in(content: bytes, content_type: str) -> tuple[list[Account],
     """What the bytes of a file say, with the model and the prompt that read them."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content), config().llm_small_model, csv_table.PROMPT_VERSION
-    pictures = await asyncio.to_thread(pictures_of, content, content_type)  # drawing a page takes long
+    pictures = await pictures_of(content, content_type)
     return await statement.read_statement(pictures), config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
@@ -174,12 +175,15 @@ async def read(file_id: UUID) -> Stage:
         file = await set_stage(db, file_id, Stage.READING)
     reason = None
     try:
-        accounts, model, prompt_version = await accounts_in(
-            await store.get(file.stored_key), content_type_of(file.name)
-        )
-        async with session() as db:
-            await _save(db, file, accounts, model, prompt_version)
-            await set_stage(db, file_id, Stage.READ)
+        async with asyncio.timeout(config().read_time_limit_seconds):
+            accounts, model, prompt_version = await accounts_in(
+                await store.get(file.stored_key), content_type_of(file.name)
+            )
+            async with session() as db:
+                await _save(db, file, accounts, model, prompt_version)
+                await set_stage(db, file_id, Stage.READ)
+    except TimeoutError:
+        reason = _TOO_LONG
     except ModelCallFailed as error:
         how = _MODEL_FAILURES.get(error.kind, "failed")
         reason = _NO_MODEL if error.kind is ModelFailureKind.NOT_CONFIGURED else f"The AI model {how}."

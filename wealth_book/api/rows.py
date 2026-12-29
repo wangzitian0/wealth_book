@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
 from wealth_book import extraction
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, Offset
 
 router = APIRouter(tags=["rows"])
 
@@ -70,7 +70,7 @@ class FileHeaderList(BaseModel):
 async def source_rows(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ):
     return {"items": await extraction.rows(user_id, limit=limit, offset=offset)}
 

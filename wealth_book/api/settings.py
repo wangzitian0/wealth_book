@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from wealth_book import book
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, Text
 from wealth_book.platform import users
 from wealth_book.platform.database import session
 
@@ -21,7 +21,7 @@ class Settings(BaseModel):
 
 class SettingsChanges(BaseModel):
     base_currency: str | None = None
-    reporting_standard: str | None = None
+    reporting_standard: Text | None = None
     look_budget_tokens: int | None = Field(default=None, ge=0)
 
 

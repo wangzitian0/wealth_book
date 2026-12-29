@@ -29,6 +29,7 @@ A request body holds at most a 10 MB file and 64 KiB around it: a larger one is 
 at and also when it comes without a `Content-Length`. A body that declares itself too large is answered by the framework
 in plain text, not with the error body of the app.
 
-Every route but register, login and logout needs a login: `Authorization: Bearer <token>` or the cookie. Another
+Every route but register, login and logout needs a login: `Authorization: Bearer <token>` or the cookie. A write by
+cookie from a page of another host is `403`. Too many logins or registrations are `429`. Another
 user's id is `404`. Every error has the body `{error_id, detail, request_id}`, and an input error does not repeat
 what was sent. `/health` and `/api/health` come from the SDK.

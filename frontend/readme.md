@@ -11,7 +11,7 @@ money arithmetic.
 | `/` | the three reports, in the base currency; the report and its days stand in the URL |
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`
-(`http://localhost:8000` when unset).
+(`http://localhost:8000` when unset). Its headers let a page load from that origin only and let no other page frame it.
 
 | Where | What is there |
 |---|---|

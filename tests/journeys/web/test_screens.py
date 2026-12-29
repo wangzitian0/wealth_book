@@ -67,7 +67,10 @@ def money(value: Decimal) -> str:
 
 
 def sign_up(page: Page) -> None:
-    page.goto("/")
+    served = page.goto("/").all_headers()
+    assert "frame-ancestors 'none'" in served["content-security-policy"] and "x-powered-by" not in served
+    assert (served["x-frame-options"], served["x-content-type-options"]) == ("DENY", "nosniff")
+    assert served["referrer-policy"] == "same-origin"
     expect(page).to_have_url("/login")  # a visitor is sent to sign in
     page.get_by_role("button", name="I am new here").click()
     page.get_by_label("Email").fill("owner@example.com")
@@ -88,8 +91,8 @@ def show(page: Page, **days: str) -> None:
 
 
 def total(page: Page, label: str):
-    """The line of a report that starts with these words."""
-    return page.get_by_text(label, exact=True).locator("..")
+    """The amount of the line of a report that starts with these words: all of it, so that no sign goes unseen."""
+    return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
 
 
 def assert_no_sideways_scroll(page: Page) -> None:
@@ -121,22 +124,22 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
     show(page, As_of=last)
     sheet = balance_sheet_key(LEDGER.end)
-    expect(total(page, "Total assets")).to_contain_text(money(truth[sheet, "total assets"]))
-    expect(total(page, "Total liabilities")).to_contain_text(money(truth[sheet, "total liabilities"]))
+    expect(total(page, "Total assets")).to_have_text(money(truth[sheet, "total assets"]))
+    expect(total(page, "Total liabilities")).to_have_text(money(truth[sheet, "total liabilities"]))
     expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Assets")).to_contain_text("To confirm")  # what no file says is marked
 
     page.get_by_role("link", name="Income statement").click()
     show(page, From=LEDGER.start.isoformat(), To=last)
-    expect(total(page, "Total income")).to_contain_text(money(truth[INCOME_STATEMENT, "total income"]))
-    expect(total(page, "Total expenses")).to_contain_text(money(truth[INCOME_STATEMENT, "total expenses"]))
-    expect(total(page, "Net income")).to_contain_text(money(truth[INCOME_STATEMENT, "net income"]))
+    expect(total(page, "Total income")).to_have_text(money(truth[INCOME_STATEMENT, "total income"]))
+    expect(total(page, "Total expenses")).to_have_text(money(truth[INCOME_STATEMENT, "total expenses"]))
+    expect(total(page, "Net income")).to_have_text(money(truth[INCOME_STATEMENT, "net income"]))
 
     page.get_by_role("link", name="Cash flow").click()
-    expect(total(page, "Cash at the start")).to_contain_text(money(truth[CASH_FLOW, "beginning cash"]))
-    expect(total(page, "Cash at the end")).to_contain_text(money(truth[CASH_FLOW, "ending cash"]))
+    expect(total(page, "Cash at the start")).to_have_text(money(truth[CASH_FLOW, "beginning cash"]))
+    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
     page.reload()  # the report and its days stand in the URL
-    expect(total(page, "Cash at the end")).to_contain_text(money(truth[CASH_FLOW, "ending cash"]))
+    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
 
     page.set_viewport_size(PHONE)
     for address in ("/files", "/", "/?report=income-statement", "/?report=cash-flow"):

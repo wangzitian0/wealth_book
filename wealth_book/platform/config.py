@@ -26,6 +26,7 @@ class Config(BaseSettings):
     jobs_queue: str = "wealth-book"  # a worker takes the jobs of its own queue only
     registration_open: bool = False  # True lets more accounts register after the first.
     trust_proxy: bool = False  # True reads the client address from the CDN's CF-Connecting-IP header.
+    read_time_limit_seconds: float = 900  # the reading of one file; 30 pages take a few minutes
     fx_url: str = "https://query1.finance.yahoo.com/v8/finance/chart"  # where exchange rates are asked
     # The one model provider. Unset, the app runs with AI off; no default names a provider.
     llm_provider: str = ""

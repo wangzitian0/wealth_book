@@ -3,6 +3,7 @@
 import csv
 import io
 from decimal import Decimal
+from itertools import islice
 
 from pydantic import BaseModel, NonNegativeInt, ValidationError
 
@@ -24,6 +25,11 @@ PROMPT_VERSION = "extraction.csv_mapping.v2"
 _ACCOUNT_COLUMNS = frozenset(
     {"account number", "account no", "account #", "bank account", "card number", "card no", "账号", "卡号"}
 )
+_LONGEST_NUMBER = 64  # characters: no account number is printed longer
+# What a prompt shows of a file at most, far above any real export: columns, and characters of one line.
+_SHOWN_COLUMNS = 64
+_SHOWN_LINE = 2_000
+_MAX_LINES = 50_000  # a year of a busy account is some thousands
 _EMPTY_AMOUNT = frozenset({"", "-", "--", "/"})
 _BALANCE_KINDS = ("opening", "closing", "ledger", "available")  # anything else is not a balance
 
@@ -112,9 +118,14 @@ def _text(content: bytes) -> str:
 def _lines(content: bytes) -> list[list[str]]:
     text = _text(content)
     try:
-        lines = list(csv.reader(io.StringIO(text, newline="")))
+        lines = list(islice(csv.reader(io.StringIO(text, newline="")), _MAX_LINES + 1))
     except csv.Error as error:
         raise Invalid("This file is not a CSV table.") from error
+    # Every report loads every row: hundreds of thousands of rows take the memory of the server.
+    if len(lines) > _MAX_LINES:
+        raise Invalid(
+            f"This file has more than {_MAX_LINES} lines. At most {_MAX_LINES} are read: split it and upload the parts."
+        )
     if sum(any(cell.strip() for cell in cells) for cells in lines) < 2:
         raise Invalid("This file has no rows.")
     return lines
@@ -124,13 +135,13 @@ def _prompt(lines: list[list[str]]) -> str:
     """The first and the last lines of the file, and the words of each column that has only a few."""
     numbered = list(enumerate(lines))
     shown = numbered if len(numbered) <= 45 else [*numbered[:40], *numbered[-5:]]
-    listed = [
-        f"L{number}: "
-        + " ".join(f'[{column}] "{llm.clean_user_text(cell)}"' for column, cell in enumerate(cells) if cell.strip())
-        for number, cells in shown
-    ]
+    listed = []
+    for number, cells in shown:
+        of_line = enumerate(cells[:_SHOWN_COLUMNS])
+        said = " ".join(f'[{column}] "{llm.clean_user_text(cell)}"' for column, cell in of_line if cell.strip())
+        listed.append(f"L{number}: {said}"[:_SHOWN_LINE])
     words = []
-    for column in range(max(len(cells) for cells in lines)):
+    for column in range(min(_SHOWN_COLUMNS, max(len(cells) for cells in lines))):
         found = {cells[column].strip() for cells in lines if column < len(cells) and cells[column].strip()}
         short = sorted(word for word in found if len(word) <= 20 and not any(char.isdigit() for char in word))
         if short and len(short) <= 12:
@@ -211,13 +222,26 @@ def _account_columns(lines: list[list[str]], layout: _Layout) -> list[int]:
     return list(dict.fromkeys([*([] if layout.account_column is None else [layout.account_column]), *named]))
 
 
+def _cut(cell: str, numbers: set[str], lengths: list[int]) -> str:
+    """The cell with each of the numbers that stands in it cut to its last four: the longest at each place."""
+    pieces, at = [], 0
+    while at < len(cell):
+        number = next((cell[at : at + length] for length in lengths if cell[at : at + length] in numbers), None)
+        pieces.append(last4(number) if number else cell[at])
+        at += len(number) if number else 1
+    return "".join(pieces)
+
+
 def _masked(lines: list[list[str]], layout: _Layout, columns: list[int]) -> list[list[str]]:
-    """The lines with each account number of the file cut to its last four, wherever it is repeated."""
+    """The lines with each account number of the file cut to its last four, wherever it is repeated.
+
+    Each cell is read once, however many numbers the file has.
+    """
     held = [_cell(cells, column) for cells in lines for column in columns]
-    numbers = {number for text in [*held, _at(lines, layout.account_cell)] for number in account_numbers_in(text)}
-    for number in sorted(numbers, key=len, reverse=True):
-        lines = [[cell.replace(number, last4(number)) for cell in cells] for cells in lines]
-    return lines
+    found = {number for text in [*held, _at(lines, layout.account_cell)] for number in account_numbers_in(text)}
+    numbers = {number for number in found if len(number) <= _LONGEST_NUMBER}
+    lengths = sorted({len(number) for number in numbers}, reverse=True)
+    return [[_cut(cell, numbers, lengths) for cell in cells] for cells in lines]
 
 
 def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:

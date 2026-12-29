@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 import bcrypt
-from sqlalchemy import String, select
+from sqlalchemy import String, func, select
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -46,8 +46,11 @@ def normalize_email(email: str) -> str:
 
 async def register(db: AsyncSession, email: str, password: str, name: str | None) -> User:
     """The first account only, unless the operator enables more: one household is one login."""
-    if not config().registration_open and await db.scalar(select(User.id).limit(1)):
-        raise Conflict("Registration is closed")
+    if not config().registration_open:
+        # One at a time: registrations that arrive together would each find the table empty.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("register", 0))))
+        if await db.scalar(select(User.id).limit(1)):
+            raise Conflict("Registration is closed")
     password_hash = await asyncio.to_thread(bcrypt.hashpw, password.encode(), bcrypt.gensalt())
     user = await db.scalar(
         insert(User)

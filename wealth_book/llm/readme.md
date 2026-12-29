@@ -14,7 +14,7 @@ Import from `wealth_book.llm`:
 | `ModelCallFailed`, `ModelFailureKind` | the one error of a call: `kind`, `summary`, `retryable` |
 | `bad_reply` | that error, for a reply that the caller cannot use |
 | `json_objects` | every whole JSON object of a reply; a number with a fraction is a `Decimal` |
-| `clean_user_text` | text of a person or of a file, safe to put in a prompt as data |
+| `clean_user_text` | text of a person or of a file, safe to put in a prompt as data: no e-mail address, and of a long number only its last four |
 | `token_meter` | the tokens of the `complete` calls inside a block |
 | `load_model_client` | at process start; `False` means AI is off |
 | `CallSite`, `Role`, `DecodingSpec`, `Tool`, `RunContext` | what a caller names |
