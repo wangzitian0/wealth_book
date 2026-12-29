@@ -6,6 +6,8 @@ and one that shows another balance on the same days is of another account. One m
 the earlier ones, so the answer is worked out again from all of them.
 """
 
+import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -15,6 +17,11 @@ from uuid import UUID
 
 # What a bank may round away between a balance and the rows.
 _TOLERANCE = Decimal("0.001")
+
+# Words of a legal form in the name of an institution.
+_LEGAL_WORDS = frozenset(
+    "ltd limited inc incorporated plc llc llp pte pty pvt bhd berhad co corp corporation company na ag sa nv".split()
+)
 
 
 @dataclass(frozen=True)
@@ -154,7 +161,11 @@ def _is_another(one: Listing, other: Listing) -> bool:
 
 
 def _bank(listing: Listing) -> str:
-    return (listing.institution or "").strip().casefold()
+    """The institution that the file names, without what one statement of a bank prints and another leaves out:
+    punctuation and the legal form."""
+    name = unicodedata.normalize("NFKC", listing.institution or "").casefold().replace(".", "")
+    words = [word for word in re.split(r"[\W_]+", name) if word and word not in _LEGAL_WORDS]
+    return " ".join(words).removesuffix("股份有限公司").removesuffix("有限公司").strip()
 
 
 def _same_bank(some: Sequence[Listing], account: OwnAccount) -> bool:
@@ -189,7 +200,11 @@ def _place_in_time(listing: Listing) -> tuple:
 
 
 def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
-    """One account for each number, currency and kind that files print, apart where two institutions use it."""
+    """One account for each number, currency and kind that files print, apart where two institutions use it.
+
+    Two names are still of one institution when a file of the one goes on where a file of the other ends: a bank may
+    be printed short on one statement and in full on the next.
+    """
     of_number: dict[tuple, list[Listing]] = defaultdict(list)
     for listing in listings:
         of_number[(listing.number, listing.currency, listing.card)].append(listing)
@@ -199,7 +214,13 @@ def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
         of_bank: dict[str, list[Listing]] = defaultdict(list)
         for listing in members:  # a file that names no institution is of the only one that uses the number
             of_bank[_bank(listing) or (min(banks) if len(banks) == 1 else "")].append(listing)
-        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", of) for bank, of in of_bank.items()]
+        joined: list[tuple[str, list[Listing]]] = []
+        for bank, of in sorted(of_bank.items()):
+            near = [group for group in joined if _any(_goes_on, of, group[1])]
+            names = min([bank, *(name for name, _ in near)])
+            files = sorted([*of, *(one for _, group in near for one in group)], key=_place_in_time)
+            joined = [group for group in joined if group not in near] + [(names, files)]
+        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", of) for bank, of in joined]
     return accounts
 
 

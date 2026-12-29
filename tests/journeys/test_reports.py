@@ -206,3 +206,50 @@ def test_an_export_with_only_running_balances_gives_the_balances_of_both_ends(st
     # What was there before the first rows: 10,000 and 2,000 held, 500 owed.
     assert Decimal(sheet["total_equity"]) == Decimal("11500")
     assert sheet["is_balanced"]
+
+
+def _export(tag: str, number: str, month: int, opening: str, closing: str, moved: str) -> bytes:
+    return (
+        f"Account of,{number}\n"
+        f"From,2026-{month:02}-01,To,2026-{month:02}-28,Opening,{opening},Closing,{closing}\n"
+        "Date,Details,Amount\n"
+        f"2026-{month:02}-10,{tag},{moved}\n"
+    ).encode()
+
+
+def test_two_spellings_of_one_bank_are_one_account_and_two_banks_stay_apart(start, sign_in, work, model, read_files):
+    # What the model reads as the name on each export, and a payee that only that export names. The number is masked
+    # before the model sees it, so the payee is what tells the prompts apart.
+    files = {
+        # One month after the other, the legal form written differently.
+        "PAYEE ONE": ("Acme Bank Ltd", "111-000-001", 1, "10000.00", "9000.00", "-1000.00"),
+        "PAYEE TWO": ("Acme Bank Ltd.", "222-000-001", 2, "9000.00", "8500.00", "-500.00"),
+        # A month between them, so that the balances cannot say that they are of one account.
+        "PAYEE THREE": ("Birch Bank", "111-000-002", 1, "700.00", "600.00", "-100.00"),
+        "PAYEE FOUR": ("Birch Bank Limited", "222-000-002", 3, "550.00", "500.00", "-50.00"),
+        # Short and long name. One ends where the other starts.
+        "PAYEE FIVE": ("CDB", "111-000-003", 1, "300.00", "200.00", "-100.00"),
+        "PAYEE SIX": ("Cedar Development Bank", "222-000-003", 2, "200.00", "150.00", "-50.00"),
+        # Two banks, the same last four digits, and nothing that joins them.
+        "PAYEE SEVEN": ("Dune Bank", "111-000-004", 1, "40.00", "30.00", "-10.00"),
+        "PAYEE EIGHT": ("Elm Bank", "222-000-004", 1, "90.00", "70.00", "-20.00"),
+    }
+    for payee, (institution, *_) in files.items():
+        model.says(payee, {**LAYOUT, "currency": "SGD", "institution": institution})
+    model.judges = lambda payers: [{"index": of["index"], "category": "FEES", "why": "as printed"} for of in payers]
+    app = sign_in(start())
+    for place, (payee, (_, *export)) in enumerate(files.items()):
+        upload(app, f"{place}.csv", _export(payee, *export))
+    work(**model.settings)
+    read_files(app)
+    booked(app)
+
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31")
+    held = sorted((line["name"].rsplit(" ", 1)[1], Decimal(line["amount"])) for line in sheet["assets"])
+    assert held == [
+        ("0001", Decimal("8500")),
+        ("0002", Decimal("500")),
+        ("0003", Decimal("150")),
+        ("0004", Decimal("30")),
+        ("0004", Decimal("70")),
+    ]

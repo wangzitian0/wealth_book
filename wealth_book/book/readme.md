@@ -9,6 +9,8 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 
 - A file that prints the number of its account says which it is. For the others the history says it: the file goes on
   with an account that it continues or shares rows with, and is another one where it shows other rows on the same days.
+- Files of one number are of one account when their institutions have the same name, apart from punctuation and the
+  legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
 
 ## Balances of a file
