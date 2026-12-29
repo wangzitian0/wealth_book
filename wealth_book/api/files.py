@@ -39,14 +39,12 @@ class FileList(BaseModel):
 async def upload(file: UploadFile, user_id: CurrentUser) -> Added:
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
-    name = file.filename or ""
-    file_id = await extraction.add_file(user_id, name, content)
-    if extraction.can_read(name):
-        try:
-            await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
-        except Unavailable:
-            await extraction.discard(user_id, file_id)
-            raise
+    file_id = await extraction.add_file(user_id, file.filename or "", content)
+    try:
+        await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
+    except Unavailable:
+        await extraction.discard(user_id, file_id)
+        raise
     return Added(id=file_id)
 
 

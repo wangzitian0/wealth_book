@@ -25,7 +25,6 @@ _CONTENT_TYPES = {
     ".jpeg": "image/jpeg",
 }
 _DUPLICATE = "This file is already uploaded"
-_NOT_READ_YET = "Only CSV files are read so far."
 
 
 class Stage(StrEnum):
@@ -44,7 +43,7 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     name: Mapped[str]
     stage: Mapped[str] = mapped_column(default=Stage.UPLOADED)
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    reason: Mapped[str | None]  # why the file is not read, for the person
+    reason: Mapped[str | None]  # why the file could not be read, for the person
 
 
 @dataclass(frozen=True)
@@ -62,7 +61,7 @@ class Original:
     content_type: str
 
 
-def _content_type(name: str) -> str | None:
+def content_type_of(name: str) -> str | None:
     return _CONTENT_TYPES.get(PurePath(name).suffix.lower())
 
 
@@ -70,15 +69,10 @@ def _state(row: File) -> FileState:
     return FileState(id=row.id, name=row.name, stage=Stage(row.stage), stage_at=row.stage_at, reason=row.reason)
 
 
-def can_read(name: str) -> bool:
-    """A file of this name is one that `read` takes."""
-    return _content_type(name) == "text/csv"
-
-
 async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
     """Store the bytes and record the file. The same bytes twice, under any name, are a conflict."""
     name = PurePath(name).name
-    if (content_type := _content_type(name)) is None:
+    if (content_type := content_type_of(name)) is None:
         raise Invalid("Upload a PDF, CSV, PNG or JPEG file")
     if len(content) > MAX_FILE_BYTES:
         raise TooLarge("A file is at most 10 MB")
@@ -93,14 +87,7 @@ async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
         # Two uploads of one file at the same time both pass the check above: the unique key decides.
         added = await db.scalar(
             insert(File)
-            .values(
-                id=file_id,
-                user_id=user_id,
-                hash=digest,
-                stored_key=key,
-                name=name,
-                reason=None if can_read(name) else _NOT_READ_YET,
-            )
+            .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name)
             .on_conflict_do_nothing(index_elements=[File.user_id, File.hash])
             .returning(File.id)
         )
@@ -143,4 +130,4 @@ async def original(user_id: UUID, file_id: UUID) -> Original:
     """The bytes as they were uploaded."""
     async with session() as db:
         row = await owned(db, File, file_id, user_id)
-    return Original(content=await store.get(row.stored_key), content_type=_content_type(row.name))
+    return Original(content=await store.get(row.stored_key), content_type=content_type_of(row.name))

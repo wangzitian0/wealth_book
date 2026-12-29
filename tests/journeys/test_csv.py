@@ -261,7 +261,7 @@ def test_a_worker_that_is_stopped_loses_no_file(start, sign_in, work, model, rea
 
 
 NO_DATE = "No column with the date of a transaction was found in this file."
-UNUSABLE = "The AI model for CSV files gave an answer that cannot be used."
+UNUSABLE = "The AI model gave an answer that cannot be used."
 # What the file is, what the model says of it, and what the person is told.
 UNREADABLE = {
     "binary.csv": (bytes(range(256)), None, "This file is not a text file in UTF-8 or GB18030."),
@@ -301,20 +301,18 @@ def test_a_file_that_cannot_be_read_ends_with_a_reason(start, sign_in, work, mod
     assert app.get("/file-headers").json() == {"items": []}
 
 
-def test_without_a_model_a_csv_file_says_so_and_other_files_wait(start, sign_in, work, read_files):
+def test_without_a_model_a_file_says_so(start, sign_in, work, read_files):
     app = sign_in(start())
     work()
     upload(app, "bank.csv", BANK)
-    upload(app, "scan.pdf", b"%PDF-1.7 invented")
+    upload(app, "photo.png", b"invented picture")
 
-    deadline = time.monotonic() + 60
-    while (files := {item["name"]: item for item in app.get("/files").json()["items"]})["bank.csv"][
-        "stage"
-    ] != "failed":
-        assert time.monotonic() < deadline, files
-        time.sleep(0.2)
-    assert files["bank.csv"]["reason"] == "A CSV file needs an AI model to be read, and none is set up."
-    assert (files["scan.pdf"]["stage"], files["scan.pdf"]["reason"]) == ("uploaded", "Only CSV files are read so far.")
+    files = read_files(app)
+    reason = "This file needs an AI model to be read, and none is set up."
+    assert {name: (item["stage"], item["reason"]) for name, item in files.items()} == {
+        "bank.csv": ("failed", reason),
+        "photo.png": ("failed", reason),
+    }
 
 
 def test_an_upload_with_the_job_queue_down_records_nothing(start, sign_in):
@@ -341,4 +339,4 @@ def test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it(stack, start, 
         assert time.monotonic() < deadline, item
         time.sleep(0.5)
     # CI gives the container no model. With one in the shell of `make up`, it reads the file.
-    assert item["reason"] in (None, "A CSV file needs an AI model to be read, and none is set up."), item
+    assert item["reason"] in (None, "This file needs an AI model to be read, and none is set up."), item

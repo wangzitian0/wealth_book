@@ -3,8 +3,10 @@
 Upload a pile of statement files, get right reports: balance sheet, income statement, cash flow and holdings.
 The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS.md).
 
-**Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads a CSV
-file with the help of a model, and its rows can be fetched. Other files are not read yet.
+**Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads it
+with the help of a model - a CSV export, or a bank or card statement in a PDF or a picture - and its rows and
+printed balances can be fetched. Broker holdings, locked PDFs and receipts are not read yet, and there are no
+reports yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md) and
 [`api`](wealth_book/api/readme.md).

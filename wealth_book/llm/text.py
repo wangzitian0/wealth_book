@@ -2,6 +2,7 @@
 
 import json
 import unicodedata
+from decimal import Decimal
 
 USER_TEXT_LIMIT = 80
 
@@ -19,8 +20,11 @@ def clean_user_text(value: object) -> str:
 
 
 def json_objects(reply: str) -> list[dict]:
-    """Every whole JSON object in a reply, in order, also with words around them or with the outer brackets lost."""
-    found, at, decoder = [], 0, json.JSONDecoder()
+    """Every whole JSON object in a reply, in order, also with words around them or with the outer brackets lost.
+
+    A number with a fraction is a `Decimal`: an amount is never a `float`.
+    """
+    found, at, decoder = [], 0, json.JSONDecoder(parse_float=Decimal)
     while (at := reply.find("{", at)) >= 0:
         try:
             value, at = decoder.raw_decode(reply, at)
