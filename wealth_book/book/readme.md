@@ -32,7 +32,8 @@ one printed balance to the next add up.
 
 The model judges each payer once, with all payers in front of it, when no file of the user still waits to be read. It
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. A person's word, on one
-row or on its payer, wins and can be taken back.
+row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
+direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
 ## What the files do not say
 
@@ -52,6 +53,6 @@ nobody has judged is not listed while a file of the user is still on its way int
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `refresh_rates`, `say`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`, `Point`. The steps between the reads and writes
+`rebuild`, `refresh_rates`, `say`, `to_confirm`, `resolutions`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `Category`, `Point`. The steps between the reads and writes
 of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

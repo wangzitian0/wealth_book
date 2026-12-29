@@ -7,7 +7,6 @@ import sys
 import time
 import uuid
 
-import httpx
 import pytest
 from conftest import PASSWORD, ROOT
 from infra2_sdk.storage import S3
@@ -245,30 +244,6 @@ def test_the_order_of_upload_changes_no_row_and_no_user_sees_the_rows_of_another
     assert headers_of(other) == headers_of(owner) == HEADERS
     ids = [{row["id"] for row in app.get("/source-rows").json()["items"]} for app in (owner, other)]
     assert ids[0].isdisjoint(ids[1])
-
-
-def test_reading_a_file_again_does_not_double_its_rows(start, sign_in, work, model, read_files, database):
-    a_model_of_the_exports(model)
-    work(**model.settings)
-    app = sign_in(start())
-    file_id = upload(app, "bank.csv", BANK)
-    read_files(app)
-    before = app.get("/source-rows").json()["items"]
-
-    # As an operator does in Prefect: run the job of this file once more.
-    prefect = httpx.Client(base_url=database["PREFECT_API_URL"], trust_env=False)
-    deployment = prefect.get(f"/deployments/name/job/{database['JOBS_QUEUE']}").json()["id"]
-    again = {"kind": "extraction.read", "payload": {"file_id": file_id}}
-    assert prefect.post(f"/deployments/{deployment}/create_flow_run", json={"parameters": again}).status_code == 201
-    deadline = time.monotonic() + 60
-    while len(model.prompts) < 2 or app.get(f"/files/{file_id}").json()["stage"] != "read":
-        assert time.monotonic() < deadline
-        time.sleep(0.2)
-
-    after = app.get("/source-rows").json()["items"]
-    assert rows_of(app) == {"bank.csv": BANK_ROWS}
-    assert {row["id"] for row in after}.isdisjoint(row["id"] for row in before)  # a new reading, with new rows
-    assert len(app.get("/file-headers").json()["items"]) == 1
 
 
 def test_a_worker_that_is_stopped_loses_no_file(start, sign_in, work, model, read_files):

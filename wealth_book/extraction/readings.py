@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, statement
-from wealth_book.extraction.files import File, Stage, content_type_of, set_stage
+from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pages import pictures_of
 from wealth_book.extraction.table import Account, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 _AMOUNT = Numeric(19, 4)
 _UNEXPECTED = "Reading this file stopped on an unexpected error."
 _TOO_LONG = "Reading this file took too long. Split it into smaller files and upload them."
+_KEPT = "Reading this file again failed, and what was read before stays in the books."
 _NO_MODEL = "This file needs an AI model to be read, and none is set up."
 _MODEL_FAILURES = {
     ModelFailureKind.RATE_LIMIT: "was too busy",
@@ -169,10 +170,21 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
         db.add_all(PrintedBalance(**of, **asdict(balance)) for balance in account.balances)
 
 
-async def read(file_id: UUID) -> Stage:
-    """Read a file: it ends as `read` with its rows, or as `failed` with a reason for the person."""
+async def _failed(file_id: UUID, reason: str) -> None:
+    """A file that was read before stays `read`, with its old reading; any other one is `failed`."""
     async with session() as db:
-        file = await set_stage(db, file_id, Stage.READING)
+        before = await db.scalar(select(Reading.id).where(Reading.file_id == file_id).limit(1))
+        stage = Stage.FAILED if before is None else Stage.READ
+        await set_stage(db, file_id, stage, reason if before is None else f"{_KEPT} {reason}")
+
+
+async def read(file_id: UUID) -> bool:
+    """Read a file that waits: it ends as `read` with its rows, or as `failed` with a reason for the person.
+
+    False: another job reads it or has read it, and nothing is left to do.
+    """
+    if (file := await claim(file_id)) is None:
+        return await is_deleted(file_id)  # the books may still have to ask about the files that were read beside it
     reason = None
     try:
         async with asyncio.timeout(config().read_time_limit_seconds):
@@ -190,22 +202,20 @@ async def read(file_id: UUID) -> Stage:
     except AppError as error:
         reason = str(error)
     except Exception:
-        async with session() as db:  # a file never stays at "reading"
-            await set_stage(db, file_id, Stage.FAILED, _UNEXPECTED)
+        await _failed(file_id, _UNEXPECTED)  # a file never stays at "reading"
         raise
-    if reason is None:
-        return Stage.READ
-    logger.info("file not read: file_id=%s", file_id)
-    async with session() as db:
-        await set_stage(db, file_id, Stage.FAILED, reason)
-    return Stage.FAILED
+    if reason is not None:
+        logger.info("file not read: file_id=%s", file_id)
+        await _failed(file_id, reason)
+    return True
 
 
 def _latest_readings(user_id: UUID):
-    """The newest reading of each file of a user."""
+    """The newest reading of each file of a user, without the files that were deleted."""
     return (
         select(Reading.id)
-        .where(Reading.user_id == user_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.user_id == user_id, LIVE)
         .distinct(Reading.file_id)
         .order_by(Reading.file_id, Reading.created_at.desc())
     )

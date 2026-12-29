@@ -7,7 +7,7 @@ money arithmetic.
 | Page | What it does |
 |---|---|
 | `/login` | sign in, or create the first account |
-| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed |
+| `/files` | drop many files, or take a picture on a phone; each is named with its stage, or with why it failed, and can be read again or deleted |
 | `/to-confirm` | what is open, the most money first: files that could not be read, money that no row explains, payers that nobody knows with their payments |
 | `/` | the three reports, in the base currency; the report and its days stand in the URL |
 

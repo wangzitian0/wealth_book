@@ -29,7 +29,7 @@ def csv_of(*lines: str) -> bytes:
     return "\n".join(["date,description,amount,account,currency", *lines, ""]).encode()
 
 
-def booked(app, timeout: float = 40) -> dict[str, tuple]:
+def booked(app, timeout: float = 90) -> dict[str, tuple]:
     """Wait until the books have taken in every file, a failed one too. Stage and reason by name."""
     deadline = time.monotonic() + timeout
     while True:

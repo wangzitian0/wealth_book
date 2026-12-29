@@ -52,8 +52,15 @@ def _own_port() -> int:
             return port
 
 
-def pytest_collection_modifyitems(items):
-    """Put the user cases that a journey proves into its result, where `common.testing.user_cases` reads them."""
+def pytest_collection_modifyitems(config, items):
+    """Keep this job's share of the journeys, and put the user cases that one proves into its result, where
+    `common.testing.user_cases` reads them.
+    """
+    if shard := os.environ.get("JOURNEYS_SHARD"):  # "1/2": the first of two CI jobs that share the journeys
+        number, of = map(int, shard.split("/"))
+        mine = sorted(items, key=lambda item: item.nodeid)[number - 1 :: of]
+        config.hook.pytest_deselected(items=[item for item in items if item not in mine])
+        items[:] = mine
     for item in items:
         item.user_properties.extend(("uc", case) for mark in item.iter_markers("uc") for case in mark.args)
 

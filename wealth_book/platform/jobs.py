@@ -40,20 +40,19 @@ async def enqueue(kind: str, payload: dict[str, str]) -> None:
         raise Unavailable("The job queue is not available") from error
 
 
-def run(handlers: Mapping[str, Handler]) -> None:
-    """Be a worker: do each job as `handlers[kind](payload)`, until the process is told to stop."""
+def run(handlers: Mapping[str, Handler], at_start: Callable[[], Awaitable[None]]) -> None:
+    """Be a worker: do `at_start`, then each job as `handlers[kind](payload)`, until the process is told to stop.
+
+    Prefect does not run a job again that a stopped or killed worker left: `at_start` queues what is still to do.
+    """
 
     async def job(kind: str, payload: dict[str, str]) -> None:
-        try:
-            await handlers[kind](payload)
-        except asyncio.CancelledError:
-            # A stopping worker cuts its jobs off, and Prefect does not run them again: queue the job anew.
-            await enqueue(kind, payload)
-            raise
+        await handlers[kind](payload)
 
     async def serve() -> None:
         runner = Runner(query_seconds=1, pause_on_shutdown=False)
         await runner.aadd_flow(flow(job, name=_FLOW), name=config().jobs_queue)
+        await at_start()
         await runner.start()
 
     asyncio.run(serve())

@@ -64,6 +64,10 @@ jobs:
     name: Stack
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false # a failure in one share does not hide what the other finds
+      matrix:
+        shard: [1, 2] # the journeys take turns, and each job has a stack of its own
     steps:
       - uses: actions/checkout@v7
 
@@ -75,24 +79,54 @@ jobs:
 
       - name: Journeys over HTTP
         run: make journeys
+        env:
+          JOURNEYS_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }} # as many shares as there are jobs
 
-      - name: Say which user cases the journeys prove
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        continue-on-error: true # it shows, it blocks nothing
-        run: uv run --locked python -m common.testing.user_cases tmp/journeys.xml >> "$GITHUB_STEP_SUMMARY"
+        with:
+          name: journeys-${{ matrix.shard }}
+          path: tmp/journeys.xml
 
       - name: Render the household statements
+        if: matrix.shard == 1
         run: make statements
 
       - uses: actions/upload-artifact@v7
+        if: matrix.shard == 1
         with:
           name: household-statements
           path: tmp/statements/
           if-no-files-found: error
 
       - name: Say what was measured
+        if: matrix.shard == 1
         run: |
           echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
+
+  cases:
+    name: User cases
+    needs: [stack]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+
+      - uses: actions/download-artifact@v8
+        continue-on-error: true # it shows, it blocks nothing
+        with:
+          pattern: journeys-*
+          path: tmp/shards
+
+      - name: Say which user cases the journeys prove
+        continue-on-error: true
+        run: |
+          mapfile -t results < <(find tmp/shards -name journeys.xml)
+          uv run --locked python -m common.testing.user_cases "${results[@]}" >> "$GITHUB_STEP_SUMMARY"
 
   web:
     name: Web
@@ -132,7 +166,7 @@ jobs:
 
   finish:
     name: finish
-    needs: [lint, stack, web]
+    needs: [lint, stack, web, cases]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

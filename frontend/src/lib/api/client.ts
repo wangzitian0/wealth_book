@@ -50,6 +50,14 @@ export function post<Path extends PathWith<"post">>(path: Path, body?: Body<path
   });
 }
 
+export function readFileAgain(id: string) {
+  return send<undefined>(`/files/${id}/reading`, { method: "POST" });
+}
+
+export function removeFile(id: string) {
+  return send<undefined>(`/files/${id}`, { method: "DELETE" });
+}
+
 export function upload(path: "/files", file: File) {
   const form = new FormData();
   form.append("file", file);
