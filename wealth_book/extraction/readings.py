@@ -131,10 +131,8 @@ class FileHeader:
     checks: list[Check]
 
 
-async def _accounts_of(file: File) -> tuple[list[Account], str, str]:
-    """What the file says, with the model and the prompt that read it."""
-    content = await store.get(file.stored_key)
-    content_type = content_type_of(file.name)
+async def accounts_in(content: bytes, content_type: str) -> tuple[list[Account], str, str]:
+    """What the bytes of a file say, with the model and the prompt that read them."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content), config().llm_small_model, csv_table.PROMPT_VERSION
     pictures = await asyncio.to_thread(pictures_of, content, content_type)  # drawing a page takes long
@@ -176,7 +174,9 @@ async def read(file_id: UUID) -> Stage:
         file = await set_stage(db, file_id, Stage.READING)
     reason = None
     try:
-        accounts, model, prompt_version = await _accounts_of(file)
+        accounts, model, prompt_version = await accounts_in(
+            await store.get(file.stored_key), content_type_of(file.name)
+        )
         async with session() as db:
             await _save(db, file, accounts, model, prompt_version)
             await set_stage(db, file_id, Stage.READ)

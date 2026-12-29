@@ -37,4 +37,6 @@ and is in no total of the base currency.
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`.
+`rebuild`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`. The steps between the reads and writes
+of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
+`common.testing.measure_books` runs them.

@@ -29,6 +29,10 @@ The server reads no file itself: the `worker` of the stack does. It takes the mo
 variables of the shell that runs `make up` ([`llm`](wealth_book/llm/readme.md)); run `make up` again after a change
 of the code or of those variables.
 
+After a change of a prompt, run `uv run --locked python -m common.testing.measure_books` with the `LLM_*` variables
+set. It puts the invented household through the real reader and booking, without a stack, and prints how far the books
+are from its ledger.
+
 Every name, amount and account number in the test data is invented. The layouts carry the names of
 institutions to vary the shape of a statement; no institution issued or endorsed them.
 

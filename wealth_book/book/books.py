@@ -1,8 +1,10 @@
 """All steps for one user: read the rows, say which are one event, say what each was, and make the entries follow."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import ForeignKey, String, UniqueConstraint, delete, func, insert, select
@@ -74,20 +76,25 @@ class Resolution:
 
 
 @dataclass(frozen=True)
-class _Read:
+class Read:
     """What the files of a user say, as the books take it."""
 
     listings: list[Listing]
     rows: list[Row]  # without their own accounts
 
 
-async def _read(user_id: UUID, base: str) -> _Read:
-    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the base currency."""
+async def _read(user_id: UUID, base: str) -> Read:
+    # In this order: a row of a reading that lands between the two waits for the job of that file.
     headers = await extraction.headers(user_id)
-    # Files are read side by side: a row of a reading that landed after the headers waits for the job of that file.
+    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0), base)
+
+
+def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState], base: str) -> Read:
+    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the base currency."""
+    # Files are read side by side: rows may be of a reading that the headers do not list yet.
     listed = {header.account_id for header in headers}
     rows, unsaid = [], set[UUID]()
-    for of in await extraction.rows(user_id, limit=None, offset=0):
+    for of in found:
         if of.account_id not in listed or of.date is None or of.direction is None or not of.amount:
             continue
         if of.currency is None:
@@ -132,7 +139,7 @@ async def _read(user_id: UUID, base: str) -> _Read:
                     currency_said=header.account_id not in unsaid,
                 )
             )
-    return _Read(listings, rows)
+    return Read(listings, rows)
 
 
 def _printed(ends: dict, rows: Sequence[Row]) -> Printed | None:
@@ -239,6 +246,43 @@ def _payer_words(judged: Sequence[Judgement]) -> dict[tuple[str, bool], Word]:
     return words
 
 
+@dataclass(frozen=True)
+class Books:
+    own: dict[UUID, OwnAccount]  # by the id of the account that each of them is
+    events: list[Event]
+    accounts: list[ledger.Account]
+    entries: list[ledger.Entry]
+
+
+def books_of(
+    user_id: UUID,
+    base: str,
+    read: Read,
+    words: Mapping[tuple[str, bool], Word],
+    said: Mapping[UUID, Category],
+    rates: Mapping[str, Mapping[date, Decimal]],
+) -> Books:
+    """The books that follow from all rows, what the payers are and what a person said of single rows."""
+    own: dict[UUID, OwnAccount] = {}
+    of_ledger: dict[UUID, ledger.Account] = {}
+    of_listing: dict[tuple[UUID, str], UUID] = {}
+    for account in own_accounts(read.listings):
+        key = _ledger_id(user_id, account.key)
+        kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
+        of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
+        own[key] = account
+        for listing in account.listings:
+            of_listing[(listing.reading_account_id, listing.currency)] = key
+    rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
+
+    events = events_of(rows)
+    judge(events, words, said)
+    book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on))
+    pair_transfers(events, book.value)
+    printed = {key: account.listings for key, account in own.items()}
+    return Books(own, events, *_derived(user_id, base, of_ledger, book.entries(events, printed)))
+
+
 async def rebuild(user_id: UUID) -> None:
     """Make the accounts and entries of the user follow from all rows of all files. Calls no model."""
     async with session() as db:
@@ -247,45 +291,18 @@ async def rebuild(user_id: UUID) -> None:
         base = (await users.settings_of(db, user_id)).base_currency
         rates = await pricing.stored_rates(db, user_id, base)
         read = await _read(user_id, base)
-
-        own: dict[UUID, ledger.Account] = {}
-        of_listing: dict[tuple[UUID, str], UUID] = {}
-        printed: dict[UUID, list[Listing]] = {}
-        file_accounts = []
-        for account in own_accounts(read.listings):
-            key = _ledger_id(user_id, account.key)
-            kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
-            own[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
-            printed[key] = account.listings
-            for listing in account.listings:
-                of_listing[(listing.reading_account_id, listing.currency)] = key
-                file_accounts.append(
-                    {
-                        "id": uuid4(),
-                        "user_id": user_id,
-                        "file_id": listing.file_id,
-                        "account_id": key,
-                        "currency": listing.currency,
-                        "how": account.how,
-                    }
-                )
-        rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
-
-        events = events_of(rows)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
         said = {
             UUID(of.subject.removeprefix("row ")): Category(of.category)
             for of in judged
             if of.subject.startswith("row ")
         }
-        judge(events, _payer_words(judged), said)
-        book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on))
-        pair_transfers(events, book.value)
+        books = books_of(user_id, base, read, _payer_words(judged), said, rates)
 
-        await ledger.replace(db, user_id, *_derived(user_id, base, own, book.entries(events, printed)))
+        await ledger.replace(db, user_id, books.accounts, books.entries)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
         await db.execute(delete(FileAccountRow).where(FileAccountRow.user_id == user_id))
-        if events:
+        if books.events:
             await db.execute(
                 insert(ResolutionRow),
                 [
@@ -297,25 +314,42 @@ async def rebuild(user_id: UUID) -> None:
                         "other_event_id": event.other.id if event.other else None,
                         "reason": _reason(event),
                     }
-                    for event in events
+                    for event in books.events
                     for row in event.rows
                 ],
             )
+        file_accounts = [
+            {
+                "id": uuid4(),
+                "user_id": user_id,
+                "file_id": listing.file_id,
+                "account_id": key,
+                "currency": listing.currency,
+                "how": account.how,
+            }
+            for key, account in books.own.items()
+            for listing in account.listings
+        ]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
 
 
-async def judge_payers(user_id: UUID) -> None:
-    """Ask the model for the payers that nobody has judged. The call holds no transaction."""
-    async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
-    read = await _read(user_id, base)
+def movements_of(read: Read) -> list[payers.Movement]:
+    """The rows as the question about their payers shows them."""
     of_reading = {(of.reading_account_id, of.currency): of for of in read.listings}
     movements = []
     for row in read.rows:
         listing = of_reading[(row.reading_account_id, row.currency)]
         label = " ".join(filter(None, (listing.institution, listing.number))) or "account"
         movements.append(payers.Movement(row, label, listing.card))
+    return movements
+
+
+async def judge_payers(user_id: UUID) -> None:
+    """Ask the model for the payers that nobody has judged. The call holds no transaction."""
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    movements = movements_of(await _read(user_id, base))
     known = set(_payer_words(await _judgements(user_id)))
     judged = await payers.ask(movements, known)
     if not judged:

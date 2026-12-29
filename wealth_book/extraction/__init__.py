@@ -13,7 +13,16 @@ from wealth_book.extraction.files import (
     original,
     owner_of,
 )
-from wealth_book.extraction.readings import BalanceState, Check, FileHeader, RowState, headers, read, rows
+from wealth_book.extraction.readings import (
+    BalanceState,
+    Check,
+    FileHeader,
+    RowState,
+    accounts_in,
+    headers,
+    read,
+    rows,
+)
 
 __all__ = [
     "MAX_FILE_BYTES",
@@ -24,6 +33,7 @@ __all__ = [
     "Original",
     "RowState",
     "Stage",
+    "accounts_in",
     "add_file",
     "discard",
     "get_file",
