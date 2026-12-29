@@ -1,13 +1,12 @@
 """The things that are worth what a person typed, in the balance sheet of a day. The books hold nothing of them."""
 
 import re
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
 from wealth_book import pricing
-from wealth_book.ledger import AccountType
+from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting.books import ZERO, Books, closing
 
 _OUT_OF_REACH = (pricing.Liquidity.RESTRICTED, pricing.Liquidity.ILLIQUID)
@@ -62,14 +61,17 @@ def _words(line: dict) -> set[str]:
 
 
 def _financed(debt: dict, assets: Sequence[dict]) -> dict | None:
-    """The thing that a debt paid for: the one asset whose name shares the most words that no other asset has.
+    """The thing that a debt paid for: the typed one whose whole name the debt's name has, the longest such. A word
+    that the two share does not say it: a card of a bank is not owed on the pension of the same bank. A card pays for
+    no thing at all.
 
-    A mortgage that no name tells goes with the property, when none of the property can be had.
+    A typed mortgage that names none goes with the property, when none of the property can be had.
     """
-    common = {word for word, count in Counter(word for of in assets for word in _words(of)).items() if count > 1}
-    shared = sorted(((len(_words(debt) & (_words(of) - common)), at) for at, of in enumerate(assets)), reverse=True)
-    if shared and shared[0][0] and (len(shared) == 1 or shared[0][0] > shared[1][0]):
-        return assets[shared[0][1]]
+    if debt.get("nature") is Nature.CARD:
+        return None
+    named = sorted(((len(_words(of)), at) for at, of in enumerate(assets) if _words(of) <= _words(debt)), reverse=True)
+    if named and named[0][0] and (len(named) == 1 or named[0][0] > named[1][0]):
+        return assets[named[0][1]]
     if "typed" in debt and debt["typed"].kind is pricing.Kind.MORTGAGE_BALANCE:
         property_ = [of for of in assets if pricing.KINDS[of["typed"].kind].asset_class == "real_estate"]
         if property_ and all(of["liquidity"] in _OUT_OF_REACH for of in property_):

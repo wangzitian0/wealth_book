@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
-from test_reports import HOME, LAYOUT, judges
+from test_reports import HOME, LAYOUT, OWED_ON_A_CARD, judges
 
 FLAT = {"kind": "property_value", "name": "Harbour flat", "currency": "SGD", "basis": "market_appraisal"}
 LOAN = {"kind": "mortgage_balance", "name": "Harbour flat loan", "currency": "SGD", "basis": "bank_statement"}
@@ -171,3 +171,28 @@ def test_restricted_stock_and_options_are_told_apart_from_what_can_be_had(start,
         196500,
         2000,
     ]
+
+
+@pytest.mark.uc("UC-37")
+def test_a_debt_stays_in_the_net_worth_without_the_restricted_unless_it_names_what_is_restricted(
+    start, sign_in, work, model, read_files
+):
+    layout = {"header_line": 1, "date": 0, "date_format": "%d %b %Y", "description": [1], "debit": 2, "credit": 3,
+              "balance": 4, "currency": "SGD", "account_cell": [0, 1]}  # fmt: skip
+    model.says("CINEMA", {**layout, "institution": "Sample Card", "card": True})
+    model.judges = lambda payers: [{"index": of["index"], "category": "TO_CONFIRM", "why": "new"} for of in payers]
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "card.csv", OWED_ON_A_CARD)
+    read_files(app)
+    booked(app)
+    pension = {"kind": "retirement_account", "name": "Sample SRS", "currency": "SGD", "value": "9000"}
+    typed(app, **pension, day="2026-11-01")
+    # Each shares a word with the pension, and neither is owed on it: the card of the same name, and a loan of it.
+    typed(app, kind="other_liability", name="Sample renovation loan", day="2026-11-01", currency="SGD", value="1000")
+    sheet = sheet_of(app, "2026-11-30")
+    assert figures(sheet, "net_assets", "net_assets_without_restricted") == [7600, -1400]
+    # One that names the whole of it is owed on it.
+    typed(app, kind="other_liability", name="Sample SRS loan", day="2026-11-01", currency="SGD", value="2000")
+    sheet = sheet_of(app, "2026-11-30")
+    assert figures(sheet, "net_assets", "net_assets_without_restricted") == [5600, -1400]
