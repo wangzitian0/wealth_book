@@ -46,6 +46,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period |
+| `POST /chat` | a question about the books (`message`, and `session_id` of the conversation that it goes on); the reply comes as server-sent events: `delta` with a piece of its `text`, then `done` with the `session_id`, or `error` with a `detail`, and then nothing is kept |
+| `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` | the conversations, the one with the newest message first (`limit`, `offset`), the messages of one, and its end |
 
 An upload that cannot be queued answers `503` and records nothing; a second reading that cannot be queued leaves the
 file as it was.

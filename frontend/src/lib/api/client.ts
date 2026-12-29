@@ -28,13 +28,19 @@ function reason(body: unknown, status: number): string {
   return `Request failed with ${status}`;
 }
 
-async function send<Result>(path: string, init: RequestInit): Promise<Result> {
+/** A request that the server took. What it refuses is thrown, with its reason. */
+async function answer(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, init);
   if (response.status === 401 && window.location.pathname !== "/login") window.location.assign("/login");
   if (!response.ok) {
     // A body over the bound of the server is refused in plain text.
     throw new Error(reason(await response.json().catch(() => null), response.status));
   }
+  return response;
+}
+
+async function send<Result>(path: string, init: RequestInit): Promise<Result> {
+  const response = await answer(path, init);
   return (response.status === 204 ? undefined : await response.json()) as Result;
 }
 
@@ -95,6 +101,35 @@ export function patch<Path extends PathWith<"patch">>(path: Path, body: Body<pat
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+export function removeConversation(id: string) {
+  return send<undefined>(`/chat/sessions/${id}`, { method: "DELETE" });
+}
+
+/** A question to the chat. `onText` gets the reply as it is written; what comes back is the id of the conversation. */
+export async function ask(message: string, session_id: string | null, onText: (text: string) => void) {
+  const question: Body<paths["/chat"]["post"]> = { message, session_id };
+  const response = await answer("/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(question),
+  });
+  // Server-sent events: `delta` with a piece of the reply, then `done`, or `error` with why there is no reply.
+  const events = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let waiting = "";
+  for (let read = await events.read(); !read.done; read = await events.read()) {
+    const frames = (waiting + read.value).split("\n\n");
+    waiting = frames.pop()!;
+    for (const frame of frames) {
+      const [name, data] = frame.split("\n");
+      const said = JSON.parse(data.slice("data: ".length));
+      if (name === "event: delta") onText(said.text);
+      else if (name === "event: done") return said.session_id as string;
+      else throw new Error(said.detail);
+    }
+  }
+  throw new Error("The answer broke off. Ask again.");
 }
 
 export function upload(path: "/files", file: File, said: Said) {

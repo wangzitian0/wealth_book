@@ -20,6 +20,31 @@ function says(point: Point) {
   return `${moved}.${point.by_person ? " You said what it is." : ""}${where}`;
 }
 
+/** The question to the chat about one point: what the page shows of it, and what a person wants to know. */
+function questionOfPoint(point: Point) {
+  if (point.kind === "file") return `Why is the file "${point.name}" not in my books, and what can I do? ${point.reason}`;
+  const amount = money(point.amount!, point.currency!);
+  if (point.kind === "difference") return `Why do my books not add up for "${point.name}" (${amount})? ${says(point)}`;
+  const way = point.money_in ? "from" : "to";
+  return `What are the payments ${way} "${point.name}", ${amount} in all? ${says(point)} Which category fits them?`;
+}
+
+/** The same about one payment of a payer. */
+function questionOfPayment(point: Point, movement: Point["movements"][number]) {
+  const amount = money(movement.amount, point.currency!);
+  const moved = point.money_in ? "received" : "paid";
+  return `What was "${movement.text}", ${amount} ${moved} on ${day(movement.day)}? Which category fits it?`;
+}
+
+/** The way from a thing on the page to the chat. */
+function Ask({ about, onAsk }: { about: string; onAsk: () => void }) {
+  return (
+    <button type="button" className="text-xs text-accent" aria-label={`Ask about ${about}`} onClick={onAsk}>
+      Ask
+    </button>
+  );
+}
+
 interface ChoiceProps {
   label: string;
   /** What the choice is about, as the field for the account names it. */
@@ -104,10 +129,12 @@ interface ListProps {
   disabled: boolean;
   /** Give the answers. `saved` is called when the server has them. */
   onSay: (words: Word[], saved: () => void) => void;
+  /** Ask the chat about a point or a payment. */
+  onAsk: (question: string) => void;
 }
 
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
-export function PointList({ label, points, categories, disabled, onSay }: ListProps) {
+export function PointList({ label, points, categories, disabled, onSay, onAsk }: ListProps) {
   const [chosen, setChosen] = useState<Record<string, Word>>({});
   const count = Object.keys(chosen).length;
 
@@ -150,7 +177,9 @@ export function PointList({ label, points, categories, disabled, onSay }: ListPr
                 <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
               )}
             </div>
-            <p className="break-words text-xs text-content-muted">{says(point)}</p>
+            <p className="break-words text-xs text-content-muted">
+              {says(point)} <Ask about={point.name} onAsk={() => onAsk(questionOfPoint(point))} />
+            </p>
             {point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
@@ -168,7 +197,11 @@ export function PointList({ label, points, categories, disabled, onSay }: ListPr
                     <li key={movement.row_id} className="space-y-1 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <span className="min-w-0 break-words">
-                          {day(movement.day)} · {movement.text}
+                          {day(movement.day)} · {movement.text}{" "}
+                          <Ask
+                            about={`${movement.text} on ${day(movement.day)}`}
+                            onAsk={() => onAsk(questionOfPayment(point, movement))}
+                          />
                         </span>
                         <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
                       </div>

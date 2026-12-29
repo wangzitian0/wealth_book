@@ -40,9 +40,11 @@ interface Props {
   data?: Behind;
   error: Error | null;
   onClose: () => void;
+  /** Ask the chat about this figure. */
+  onAsk: () => void;
 }
 
-export function LineDrawer({ name, data, error, onClose }: Props) {
+export function LineDrawer({ name, data, error, onClose, onAsk }: Props) {
   return (
     <Sheet title={`Behind ${name}`} onClose={onClose}>
       {error && <ErrorAlert message={error.message} />}
@@ -53,6 +55,9 @@ export function LineDrawer({ name, data, error, onClose }: Props) {
             <span>{data.items.length === 1 ? "1 entry" : `${data.items.length} entries`}, adding up to</span>
             <span className="tabular-nums">{money(data.total, data.currency)}</span>
           </p>
+          <button type="button" className={`${LINK} text-xs`} onClick={onAsk}>
+            Ask about this figure
+          </button>
           <ul aria-label="Entries behind the figure" className="divide-y">
             {data.items.map((entry) => (
               <li key={entry.entry_id ?? entry.memo} className="space-y-1 py-3">

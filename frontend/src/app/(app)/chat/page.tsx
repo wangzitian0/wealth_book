@@ -1,0 +1,100 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Composer } from "@/components/chat/Composer";
+import { Messages } from "@/components/chat/Messages";
+import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
+import { useAsk, useConversation, useConversations, useDeleteConversation } from "@/lib/api/queries";
+import { forgetQuestion, waitingQuestion } from "@/lib/ask";
+
+// Ways in for an empty conversation: what no page shows.
+const SUGGESTIONS = [
+  "What did I spend the most on this year?",
+  "Which subscriptions and regular payments do I have?",
+  "Is anything unusual in my payments?",
+];
+
+export default function ChatPage() {
+  // Not chosen yet: the newest conversation is open. `null`: a new one.
+  const [chosen, setChosen] = useState<string | null>();
+  // A question that another page wrote waits here. This page is built in the browser only, after the sign-in.
+  const [draft, setDraft] = useState(waitingQuestion);
+  useEffect(forgetQuestion, []);
+  const conversations = useConversations();
+  const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
+  const kept = useConversation(open);
+  const asking = useAsk(setChosen);
+  const remove = useDeleteConversation(() => setChosen(null));
+  const error = conversations.error ?? kept.error ?? asking.error ?? remove.error;
+
+  const messages = [...((open && kept.data) || [])];
+  if (asking.isPending) {
+    messages.push(
+      { role: "user", content: asking.variables.message, created_at: "" },
+      { role: "assistant", content: asking.reply, created_at: "" },
+    );
+  }
+
+  /** Another conversation: what went wrong in the last one is not said there. */
+  function show(session: string | null) {
+    asking.reset();
+    setChosen(session);
+  }
+
+  function send() {
+    const message = draft.trim();
+    // A question that got no answer comes back to where it was written, unless the next one is being written there.
+    asking.mutate({ message, session: open }, { onError: () => setDraft((written) => written || message) });
+    setDraft("");
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Chat" description="Ask about your money. The assistant reads your books and changes nothing." />
+      {conversations.data && conversations.data.length > 0 && (
+        <div className="flex gap-2">
+          <select
+            aria-label="Conversation"
+            className="input min-w-0 flex-1 text-sm"
+            value={open ?? ""}
+            disabled={asking.isPending}
+            onChange={(event) => show(event.target.value || null)}
+          >
+            <option value="">New conversation</option>
+            {conversations.data.map((of) => (
+              <option key={of.id} value={of.id}>
+                {of.title}
+              </option>
+            ))}
+          </select>
+          {open && (
+            <button
+              type="button"
+              className="btn-secondary text-sm"
+              disabled={asking.isPending || remove.isPending}
+              onClick={() => remove.mutate(open)}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      )}
+      {!conversations.data && !conversations.error && <Loading label="Loading the conversations" />}
+      {messages.length > 0 && <Messages messages={messages} />}
+      {messages.length === 0 && !draft && (
+        <ul aria-label="Questions to start with" className="flex flex-wrap gap-2">
+          {SUGGESTIONS.map((suggestion) => (
+            <li key={suggestion}>
+              <button type="button" className="btn-secondary text-left text-sm" onClick={() => setDraft(suggestion)}>
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <ErrorAlert message={error.message} />}
+      <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
+    </div>
+  );
+}

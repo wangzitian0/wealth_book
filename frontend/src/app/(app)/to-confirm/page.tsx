@@ -3,12 +3,14 @@
 import { PointList } from "@/components/books/ToConfirm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { inProgress, useCategories, useFiles, useSay, useToConfirm } from "@/lib/api/queries";
+import { useAskAbout } from "@/lib/ask";
 
 export default function ToConfirmPage() {
   const files = useFiles();
   const points = useToConfirm();
   const categories = useCategories();
   const say = useSay();
+  const ask = useAskAbout();
   const error = points.error ?? categories.error ?? say.error;
   return (
     <div className="space-y-4">
@@ -30,6 +32,7 @@ export default function ToConfirmPage() {
             categories={categories.data}
             disabled={say.isPending}
             onSay={(words, saved) => say.mutate(words, { onSuccess: saved })}
+            onAsk={ask}
           />
         )
       ) : (

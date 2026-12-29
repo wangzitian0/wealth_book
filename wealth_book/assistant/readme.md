@@ -1,0 +1,53 @@
+# assistant
+
+The chat: a person asks about their own money in plain words, and a model answers from what its tools read of the books
+of that person. It is a way to query all of the data, also what no page can show at once.
+
+`POST /chat` takes a question and gives the reply as it is written. The model has the instructions of `chat.py`, the
+last 20 messages of the conversation, the question and these tools:
+
+| Tool | What it reads |
+|---|---|
+| `get_balance_sheet` | what is owned and owed at the end of a day, a line for each account |
+| `get_income_statement` | income and spending of a period, by category and by month |
+| `get_cash_flow` | where the money of the bank accounts came from and went to |
+| `get_holdings` | the securities held at the end of a day |
+| `get_statements_overview` | the uploaded files: read or not and why, and for each account of a file its balances and whether its rows reach them |
+| `get_open_points` | what is still to confirm |
+| `get_accounts` | every account, also one made by hand with nothing on it: its name, kind, balances and typed opening balance |
+| `search_transactions` | the movements of money, by words, direction, category, days and amounts, or only the typed ones; how many match and their totals, and a part of them |
+| `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
+| `read_skill` | the instructions of a skill |
+
+Each movement names the own accounts that it went through, by the names that the person gave them. Spending and income are what the income statement counts; money that only moved between what the person owns or owes, a
+loan repaid or an investment bought among it, is apart. What a person typed
+is part of the books, so the tools show it. A typed entry is a movement for each income and
+spending of it, with the accounts that it went through, and, where money moved between own accounts, a movement for what
+each of those gave or got; an investment bought or a loan repaid is one movement out, with that category, as the row of
+a bank reads; a row of a file that the entry stands for is not listed beside
+it, and its words still find the entry. A voided entry is not shown.
+
+The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the
+code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
+addresses and account numbers masked.
+
+A reply is in Chinese when the question has Chinese characters, else in English, and ends with "The above analysis is
+for reference only." or "以上分析仅供参考。".
+
+A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.
+`/chat/sessions` lists the conversations, reads one and deletes one.
+
+## Skills
+
+A skill is a file of `skills/`: how to look at the books for one kind of question. The instructions name each with its
+first line, and the model reads it before it answers such a question.
+
+| Skill | Answers |
+|---|---|
+| `recurring_payments` | which subscriptions and other payments come back, what they cost, what changed |
+| `unusual_payments` | what stands out, was charged twice or may be wrong |
+
+The model judges this from the payer history: the code has no rule for what comes back or what is unusual. So a skill
+says what a guess is, and the app flags nothing by itself. A new skill is a new file.
+
+Import from `wealth_book.assistant`: `ask`, `conversations`, `turns`, `delete`, `Conversation`, `Turn`.
