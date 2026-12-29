@@ -3,7 +3,8 @@
 Upload a pile of statement files, get right reports: balance sheet, income statement, cash flow and holdings.
 The design is in [vision.md](vision.md), the rules of work in [AGENTS.md](AGENTS.md).
 
-**Status:** a person can register, sign in and upload a statement file, and the file is kept. Nothing reads it yet.
+**Status:** a person can register, sign in and upload a statement file, and the file is kept. A worker reads a CSV
+file with the help of a model, and its rows can be fetched. Other files are not read yet.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
 [`extraction`](wealth_book/extraction/readme.md), [`llm`](wealth_book/llm/readme.md) and
 [`api`](wealth_book/api/readme.md).
@@ -13,13 +14,17 @@ The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_boo
 Needs [uv](https://docs.astral.sh/uv/) and, for the stack, Docker with Compose.
 
 ```bash
-make up          # start PostgreSQL and the object store, wait until healthy
+make up          # start PostgreSQL, the object store, the Prefect server and a worker built from this tree
 make run         # migrate the database and serve the app on port 8000 (API list at /docs)
 make statements  # render the invented household's statements to tmp/statements
 make journeys    # the HTTP journeys, against the stack
 make check       # lint, format check, the tests that need no stack
 make down        # remove the stack and its data
 ```
+
+The server reads no file itself: the `worker` of the stack does. It takes the model provider from the `LLM_*`
+variables of the shell that runs `make up` ([`llm`](wealth_book/llm/readme.md)); run `make up` again after a change
+of the code or of those variables.
 
 Every name, amount and account number in the test data is invented. The layouts carry the names of
 institutions to vary the shape of a statement; no institution issued or endorsed them.

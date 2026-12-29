@@ -1,18 +1,23 @@
-"""Journeys over HTTP against a running app, on the PostgreSQL and object store of `make up`.
+"""Journeys over HTTP against a running app, on the PostgreSQL, object store and Prefect server of `make up`.
 
-Each test starts its own app on an empty database. `DATABASE_URL`, `S3_ENDPOINT`, `S3_ACCESS_KEY` and
-`S3_SECRET_KEY` point the journeys at another stack.
+Each test starts its own app, and its own worker where it needs one, on an empty database with a job queue of its
+own. `DATABASE_URL`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `PREFECT_API_URL` point the journeys at
+another stack.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import asyncpg
@@ -35,6 +40,7 @@ def stack() -> dict[str, str]:
         "S3_SECRET_KEY": os.environ.get("S3_SECRET_KEY", "testkit-s3-secret"),
         "S3_BUCKET": "journeys",
         "SECRET_KEY": "journeys-only-journeys-only-journeys-only",
+        "PREFECT_API_URL": os.environ.get("PREFECT_API_URL", "http://127.0.0.1:24200/api"),
     }
     S3.from_env(values).ensure_bucket()
     return values
@@ -56,7 +62,7 @@ def database(stack):
     """An empty, migrated database. It gives the settings that point at it."""
     name = f"journey_{uuid.uuid4().hex}"
     _sql(stack["DATABASE_URL"], f"CREATE DATABASE {name}")
-    env = {**stack, "DATABASE_URL": f"{stack['DATABASE_URL'].rsplit('/', 1)[0]}/{name}"}
+    env = {**stack, "DATABASE_URL": f"{stack['DATABASE_URL'].rsplit('/', 1)[0]}/{name}", "JOBS_QUEUE": name}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, check=True)
     yield env
     _sql(stack["DATABASE_URL"], f"DROP DATABASE {name} WITH (FORCE)")
@@ -82,7 +88,7 @@ def start(database, tmp_path):
             process = subprocess.Popen(
                 [sys.executable, "-m", "wealth_book.app"],
                 cwd=ROOT,
-                env={**database, **settings, "PORT": str(port)},
+                env={**database, "PREFECT_HOME": str(tmp_path / "prefect"), **settings, "PORT": str(port)},
                 stdout=output,
                 stderr=subprocess.STDOUT,
             )
@@ -117,3 +123,115 @@ def sign_in():
         return app
 
     return _sign_in
+
+
+@pytest.fixture
+def work(database, tmp_path):
+    """Start a worker process, with the settings changed as named. `stop` ends one as a deploy would."""
+    started: list[subprocess.Popen] = []
+
+    def stop(process: subprocess.Popen) -> None:
+        process.terminate()
+        try:
+            process.wait(timeout=30)
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)  # the processes of its jobs
+            except ProcessLookupError:
+                pass
+
+    def _work(**settings: str) -> subprocess.Popen:
+        with (tmp_path / f"worker-{len(started)}.log").open("wb") as output:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "wealth_book.app", "worker"],
+                cwd=ROOT,
+                env={**database, "PREFECT_HOME": str(tmp_path / "prefect"), **settings},
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        started.append(process)
+        return process
+
+    _work.stop = stop
+    yield _work
+    for process in started:
+        if process.poll() is None:
+            stop(process)
+
+
+class Model:
+    """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
+
+    `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
+    string is the JSON of the reply.
+    """
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+        self.replies: list[tuple[str, str]] = []
+        self.holds = 0  # the number of requests that are left without an answer
+        self.released = threading.Event()
+        model = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                content = body["messages"][-1]["content"]
+                prompt = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
+                model.prompts.append(prompt)
+                if model.holds:
+                    model.holds -= 1
+                    model.released.wait(60)
+                    return
+                reply = next((reply for text, reply in model.replies if text in prompt), "I cannot tell.")
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("connection", "close")
+                self.end_headers()
+                for delta, finish in (({"role": "assistant", "content": reply}, None), ({}, "stop")):
+                    choice = {"index": 0, "delta": delta, "finish_reason": finish}
+                    chunk = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m"}
+                    self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.settings = {
+            "LLM_PROVIDER": "zai",
+            "LLM_BASE_URL": f"http://127.0.0.1:{self.server.server_address[1]}/v1",
+            "LLM_API_KEY": "stand-in-key",
+            "LLM_SMALL_MODEL": "glm-5.3-flash",
+        }
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def says(self, text_in_the_prompt: str, reply: object) -> None:
+        self.replies.append((text_in_the_prompt, reply if isinstance(reply, str) else json.dumps(reply)))
+
+
+@pytest.fixture
+def model():
+    stand_in = Model()
+    yield stand_in
+    stand_in.released.set()
+    stand_in.server.shutdown()
+    stand_in.server.server_close()
+
+
+@pytest.fixture
+def read_files():
+    """Wait until every file of the user is read or failed. It gives the files by name."""
+
+    def _read_files(app: httpx.Client, timeout: float = 90) -> dict[str, dict]:
+        deadline = time.monotonic() + timeout
+        while True:
+            items = app.get("/files", params={"limit": 500}).json()["items"]
+            if all(item["stage"] in ("read", "failed") for item in items):
+                return {item["name"]: item for item in items}
+            assert time.monotonic() < deadline, f"not read in {timeout} s: {items}"
+            time.sleep(0.2)
+
+    return _read_files

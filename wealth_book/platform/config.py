@@ -22,6 +22,8 @@ class Config(BaseSettings):
     s3_access_key: SecretStr
     s3_secret_key: SecretStr
     secret_key: SecretStr = Field(min_length=32)  # it signs the HS256 tokens
+    prefect_api_url: str  # the Prefect server that holds the jobs; Prefect reads the same variable
+    jobs_queue: str = "wealth-book"  # a worker takes the jobs of its own queue only
     registration_open: bool = False  # True lets more accounts register after the first.
     trust_proxy: bool = False  # True reads the client address from the CDN's CF-Connecting-IP header.
     # The one model provider. Unset, the app runs with AI off; no default names a provider.

@@ -9,10 +9,19 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 | `users` | `register`, `get_user`, `settings_of`, `update_settings` |
 | `auth` | `login` (an unknown email takes as long as a wrong password), `current_user` (FastAPI dependency), the login limit of 5 attempts a minute for each address |
 | `files` | `put` and `get` of stored bytes under a key; nothing deletes them |
+| `jobs` | `enqueue(kind, payload)` and `run(handlers)`; Prefect is behind both, and no other module imports it |
 | `errors` | `AppError` and its kinds; `api` maps each kind to a status |
 | `digest` | `text_digest`, `canonical_json_digest` |
 
 The app does not start unless these are set: `ENVIRONMENT`, `DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET`,
-`S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SECRET_KEY` (at least 32 characters). The database and the bucket exist already.
-`REGISTRATION_OPEN` lets more accounts register after the first. `TRUST_PROXY` reads the client address from the CDN
-header. The `LLM_*` variables of the model provider are optional; [`llm`](../llm/readme.md) says what they do.
+`S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SECRET_KEY` (at least 32 characters), `PREFECT_API_URL`. The database and the
+bucket exist already. `JOBS_QUEUE` names the queue of the app (`wealth-book` unless set): two apps on one Prefect server
+need two names. `REGISTRATION_OPEN` lets more accounts register after the first. `TRUST_PROXY` reads the client address
+from the CDN header. The `LLM_*` variables of the model provider are optional; [`llm`](../llm/readme.md) says what
+they do.
+
+## Jobs
+
+A job is queued on the Prefect server after the commit that it depends on. The server keeps it until a worker of
+the same queue takes it, also when none runs at that time. A worker is `python -m wealth_book.app worker`; it runs
+each job in a process of its own, at most five at once. A job that a stopping worker cuts off is queued again.

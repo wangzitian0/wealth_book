@@ -1,0 +1,6 @@
+# The image takes pyproject.toml, uv.lock and the app.
+*
+!pyproject.toml
+!uv.lock
+!wealth_book
+**/__pycache__

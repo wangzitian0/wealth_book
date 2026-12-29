@@ -1,4 +1,4 @@
-"""The record of an uploaded file: receive it, list it, give it back."""
+"""The record of an uploaded file: receive it, list it, give it back, and say how far it is."""
 
 import hashlib
 from dataclasses import dataclass
@@ -7,8 +7,9 @@ from enum import StrEnum
 from pathlib import PurePath
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, String, UniqueConstraint, select
+from sqlalchemy import DateTime, String, UniqueConstraint, delete, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.platform import files as store
@@ -24,10 +25,14 @@ _CONTENT_TYPES = {
     ".jpeg": "image/jpeg",
 }
 _DUPLICATE = "This file is already uploaded"
+_NOT_READ_YET = "Only CSV files are read so far."
 
 
 class Stage(StrEnum):
     UPLOADED = "uploaded"
+    READING = "reading"
+    READ = "read"
+    FAILED = "failed"
 
 
 class File(IdMixin, OwnedMixin, TimeMixin, Base):
@@ -39,6 +44,7 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     name: Mapped[str]
     stage: Mapped[str] = mapped_column(default=Stage.UPLOADED)
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reason: Mapped[str | None]  # why the file is not read, for the person
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class FileState:
     name: str
     stage: Stage
     stage_at: datetime
+    reason: str | None
 
 
 @dataclass(frozen=True)
@@ -60,7 +67,12 @@ def _content_type(name: str) -> str | None:
 
 
 def _state(row: File) -> FileState:
-    return FileState(id=row.id, name=row.name, stage=Stage(row.stage), stage_at=row.stage_at)
+    return FileState(id=row.id, name=row.name, stage=Stage(row.stage), stage_at=row.stage_at, reason=row.reason)
+
+
+def can_read(name: str) -> bool:
+    """A file of this name is one that `read` takes."""
+    return _content_type(name) == "text/csv"
 
 
 async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
@@ -81,13 +93,32 @@ async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
         # Two uploads of one file at the same time both pass the check above: the unique key decides.
         added = await db.scalar(
             insert(File)
-            .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name)
+            .values(
+                id=file_id,
+                user_id=user_id,
+                hash=digest,
+                stored_key=key,
+                name=name,
+                reason=None if can_read(name) else _NOT_READ_YET,
+            )
             .on_conflict_do_nothing(index_elements=[File.user_id, File.hash])
             .returning(File.id)
         )
     if added is None:
         raise Conflict(_DUPLICATE)
     return added
+
+
+async def discard(user_id: UUID, file_id: UUID) -> None:
+    """Take back the record of an upload that could not be queued, so that the same file can be uploaded again."""
+    async with session() as db:
+        await db.execute(delete(File).where(File.id == file_id, File.user_id == user_id))
+
+
+async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str | None = None) -> File:
+    row = await db.get_one(File, file_id)
+    row.stage, row.stage_at, row.reason = stage, now(), reason
+    return row
 
 
 async def list_files(user_id: UUID, *, limit: int, offset: int) -> list[FileState]:

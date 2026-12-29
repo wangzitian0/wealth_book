@@ -92,7 +92,15 @@ def settings(monkeypatch):
             monkeypatch.setenv(name, value)
         config.cache_clear()
 
-    for name in ("DATABASE_URL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "SECRET_KEY"):
+    for name in (
+        "DATABASE_URL",
+        "S3_ENDPOINT",
+        "S3_BUCKET",
+        "S3_ACCESS_KEY",
+        "S3_SECRET_KEY",
+        "SECRET_KEY",
+        "PREFECT_API_URL",
+    ):
         monkeypatch.setenv(name, "unused-" * 5)  # SECRET_KEY has at least 32 characters
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     _set(
