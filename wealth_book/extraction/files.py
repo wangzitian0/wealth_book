@@ -1,17 +1,19 @@
 """The record of an uploaded file: receive it, list it, give it back, say how far it is, and delete it."""
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import PurePath
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Index, String, delete, select, text, update
+from sqlalchemy import DateTime, ForeignKey, Index, String, delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from wealth_book.extraction.pages import LOCKED, unlocked
 from wealth_book.platform import files as store
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, now, owned, session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
@@ -50,6 +52,10 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     reason: Mapped[str | None]  # why the file could not be read, for the person
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What a person said of the file. It holds until they say otherwise, over every reading of it.
+    said_currency: Mapped[str | None]  # of the amounts for which the file names no currency
+    said_beside: Mapped[UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))  # of its account
+    said_note: Mapped[str | None]  # words for the model that reads it
 
 
 LIVE = File.deleted_at.is_(None)  # every question about the files of a user asks only for these
@@ -62,6 +68,11 @@ class FileState:
     stage: Stage
     stage_at: datetime
     reason: str | None
+
+    @property
+    def locked(self) -> bool:
+        """Whether it waits for its password."""
+        return self.stage is Stage.FAILED and self.reason == LOCKED
 
 
 @dataclass(frozen=True)
@@ -78,8 +89,11 @@ def _state(row: File) -> FileState:
     return FileState(id=row.id, name=row.name, stage=Stage(row.stage), stage_at=row.stage_at, reason=row.reason)
 
 
-async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
-    """Store the bytes and record the file. The same bytes twice, under any name, are a conflict."""
+async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, object]) -> UUID:
+    """Store the bytes and record the file with what was `said` of it, by the name of the column.
+
+    The same bytes twice, under any name, are a conflict.
+    """
     name = PurePath(name).name
     if "\0" in name:
         raise Invalid("A file name has no zero byte")
@@ -98,7 +112,7 @@ async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
         # Two uploads of one file at the same time both pass the check above: the unique key decides.
         added = await db.scalar(
             insert(File)
-            .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name)
+            .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name, **said)
             .on_conflict_do_nothing(index_elements=[File.user_id, File.hash], index_where=LIVE)
             .returning(File.id)
         )
@@ -126,21 +140,39 @@ async def delete_file(user_id: UUID, file_id: UUID) -> None:
         (await _of_user(db, file_id, user_id)).deleted_at = now()
 
 
-async def queue_again(user_id: UUID, file_id: UUID) -> FileState:
-    """Have a file that was read, or could not be, wait to be read once more. It gives how the file stood."""
+async def unlock(user_id: UUID, file_id: UUID, password: str) -> None:
+    """Put a copy without the password in the place of a locked PDF. The password is used for that alone."""
+    async with session() as db:
+        row = await _of_user(db, file_id, user_id)
+    if not _state(row).locked:
+        raise Invalid("This file is not waiting for a password.")
+    content = await unlocked(await store.get(row.stored_key), password)
+    key = f"files/{uuid4()}"
+    await store.put(key, content, content_type_of(row.name))
+    async with session() as db:
+        (await _of_user(db, file_id, user_id)).stored_key = key
+
+
+async def queue_again(user_id: UUID, file_id: UUID, said: Mapping[str, object]) -> dict[str, object]:
+    """Have a file that was read, or could not be, wait to be read once more, with what is `said` of it now.
+
+    It gives what this changed as it was before.
+    """
     async with session() as db:
         row = await _of_user(db, file_id, user_id, for_update=True)  # of two who ask at once, one is told
-        before = _state(row)
-        if before.stage in (Stage.UPLOADED, Stage.READING):
+        if row.stage in (Stage.UPLOADED, Stage.READING):
             raise Conflict("This file is already waiting to be read")
-        row.stage, row.stage_at, row.reason = Stage.UPLOADED, now(), None
+        changed = {"stage": Stage.UPLOADED, "stage_at": now(), "reason": None, **said}
+        before = {column: getattr(row, column) for column in changed}
+        for column, value in changed.items():
+            setattr(row, column, value)
     return before
 
 
-async def put_back(before: FileState) -> None:
+async def put_back(file_id: UUID, before: Mapping[str, object]) -> None:
     """Take back a `queue_again` whose job could not be queued."""
     async with session() as db:
-        await set_stage(db, before.id, before.stage, before.reason)
+        await db.execute(update(File).where(File.id == file_id).values(**before))
 
 
 async def claim(file_id: UUID) -> File | None:

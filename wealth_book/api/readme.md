@@ -9,18 +9,21 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | drop the cookie |
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, token budget of a second look |
-| `POST /files` | upload one file (multipart field `file`); it is queued for reading |
+| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason and whether they are in the books (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`) |
+| `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, and whether its rows add up to them |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
+| `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
+| `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
 | `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first |
-| `PUT /judgements` | a person's category for a row or for its payer; `null` takes it back |
+| `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |

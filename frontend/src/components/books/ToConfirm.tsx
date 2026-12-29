@@ -1,7 +1,11 @@
-import type { Point } from "@/lib/api/queries";
+import { useId, useState } from "react";
+
+import type { Category, Point, Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
-/** What is open about one thing, in words. */
+const TAKE_BACK = "take back";
+
+/** What is said about one thing, in words. */
 function says(point: Point) {
   if (point.kind === "file") return point.reason;
   if (point.kind === "difference") {
@@ -9,42 +13,192 @@ function says(point: Point) {
     return point.day ? `The rows do not reach the balance printed for ${day(point.day)}.` : null;
   }
   const times = point.movements.length;
-  return `${point.money_in ? "Received" : "Paid"} ${times === 1 ? "once" : `${times} times`}, and no file says what for.`;
+  const moved = `${point.money_in ? "Received" : "Paid"} ${times === 1 ? "once" : `${times} times`}`;
+  if (point.transfer) return `${moved}, between your own accounts.`;
+  if (point.category === "TO_CONFIRM") return `${moved}, and no file says what for.`;
+  const where = point.account ? ` In your account ${point.account}.` : "";
+  return `${moved}.${point.by_person ? " You said what it is." : ""}${where}`;
 }
 
-export function ToConfirmList({ points }: { points: Point[] }) {
-  if (points.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">Nothing is open.</p>;
+interface ChoiceProps {
+  label: string;
+  /** What the choice is about, as the field for the account names it. */
+  about: string;
+  moneyIn: boolean;
+  value: string;
+  /** The account of the category that the person named, if any. */
+  account: string;
+  /** A person's word stands here, and can be taken back. */
+  byPerson: boolean;
+  categories: Category[];
+  disabled: boolean;
+  onChoose: (category: string | null) => void;
+  onName: (account: string) => void;
+}
+
+/** What the money was: the categories that fit the way it went, and if wanted an account of one's own under it. */
+function CategoryChoice(props: ChoiceProps) {
+  const { label, about, moneyIn, value, account, byPerson, categories, disabled, onChoose, onName } = props;
+  const side = moneyIn ? "in" : "out";
+  const [naming, setNaming] = useState(false);
+  const known = useId();
+  const chosen = categories.find((of) => of.code === value);
+  const select = (
+    <select
+      aria-label={label}
+      className="input max-w-full py-1 text-xs"
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChoose(event.target.value === TAKE_BACK ? null : event.target.value)}
+    >
+      <option value="TO_CONFIRM" disabled>
+        To confirm
+      </option>
+      {categories
+        .filter((of) => of.side === side || of.side === "either" || of.code === value)
+        .map((of) => (
+          <option key={of.code} value={of.code} title={of.meaning}>
+            {of.label}
+          </option>
+        ))}
+      {byPerson && <option value={TAKE_BACK}>Take my answer back</option>}
+    </select>
+  );
   return (
-    <ul aria-label="To confirm" className="card divide-y">
-      {points.map((point) => (
-        <li
-          key={[point.kind, point.file_id, point.name, point.money_in, point.currency, point.day].join(" ")}
-          className="space-y-1 px-4 py-3 text-sm"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 break-words font-medium">{point.name}</p>
-            {point.amount && point.currency && (
-              <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
+    <div className="flex flex-wrap items-center gap-2">
+      {select}
+      {chosen?.takes_account &&
+        (naming || account ? (
+          <>
+            <input
+              aria-label={`Account for ${about}`}
+              className="input min-w-0 py-1 text-xs"
+              placeholder="Name of the account"
+              list={known}
+              value={account}
+              disabled={disabled}
+              onChange={(event) => onName(event.target.value)}
+            />
+            <datalist id={known}>
+              {chosen.accounts.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </>
+        ) : (
+          <button type="button" className="text-xs text-accent" onClick={() => setNaming(true)}>
+            Use my own account
+          </button>
+        ))}
+    </div>
+  );
+}
+
+interface ListProps {
+  label: string;
+  points: Point[];
+  categories: Category[];
+  disabled: boolean;
+  /** Give the answers. `saved` is called when the server has them. */
+  onSay: (words: Word[], saved: () => void) => void;
+}
+
+/** The list, and the answers that are chosen and not yet saved: they are given at once. */
+export function PointList({ label, points, categories, disabled, onSay }: ListProps) {
+  const [chosen, setChosen] = useState<Record<string, Word>>({});
+  const count = Object.keys(chosen).length;
+
+  /** One choice: of a payer or of one payment, with what it shows as long as it is not saved. */
+  function choice(row_id: string, for_payer: boolean, saved: { category: string; account: string }) {
+    const key = `${for_payer} ${row_id}`;
+    const word = chosen[key];
+    const value = word ? (word.category ?? TAKE_BACK) : saved.category;
+    const account = word ? (word.account ?? "") : saved.account;
+    // What is saved already is no answer to give.
+    const keep = (category: string | null, name: string) =>
+      setChosen((all) => {
+        const next = { ...all };
+        if (category === saved.category && name === saved.account) delete next[key];
+        else next[key] = { row_id, for_payer, category: category as Word["category"], account: name || null };
+        return next;
+      });
+    return {
+      categories,
+      disabled,
+      value,
+      account,
+      // Another category has its own accounts: the name goes with the one that it was given under.
+      onChoose: (category: string | null) => keep(category, category === saved.category ? saved.account : ""),
+      onName: (name: string) => keep(value, name),
+    };
+  }
+
+  return (
+    <div className="space-y-3">
+      <ul aria-label={label} className="card divide-y">
+        {points.map((point) => (
+          <li
+            key={[point.kind, point.file_id, point.row_id, point.name, point.currency, point.day, point.category, point.account].join(" ")}
+            className="space-y-1 px-4 py-3 text-sm"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 break-words font-medium">{point.name}</p>
+              {point.amount && point.currency && (
+                <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
+              )}
+            </div>
+            <p className="break-words text-xs text-content-muted">{says(point)}</p>
+            {point.row_id && (
+              <CategoryChoice
+                {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
+                label={`Category of ${point.name}`}
+                about={point.name}
+                moneyIn={Boolean(point.money_in)}
+                byPerson={point.by_person}
+              />
             )}
-          </div>
-          <p className="break-words text-xs text-content-muted">{says(point)}</p>
-          {point.movements.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-xs text-accent">The payments</summary>
-              <ul aria-label={`Payments of ${point.name}`} className="mt-1 space-y-1">
-                {point.movements.map((movement) => (
-                  <li key={movement.row_id} className="flex items-start justify-between gap-3 text-xs">
-                    <span className="min-w-0 break-words">
-                      {day(movement.day)} · {movement.text}
-                    </span>
-                    <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </li>
-      ))}
-    </ul>
+            {point.movements.length > 0 && (
+              <details>
+                <summary className="cursor-pointer text-xs text-accent">The payments</summary>
+                <ul aria-label={`Payments of ${point.name}`} className="mt-1 space-y-2">
+                  {point.movements.map((movement) => (
+                    <li key={movement.row_id} className="space-y-1 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="min-w-0 break-words">
+                          {day(movement.day)} · {movement.text}
+                        </span>
+                        <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
+                      </div>
+                      <CategoryChoice
+                        {...choice(movement.row_id, false, { category: point.category!, account: point.account ?? "" })}
+                        label={`Category of ${movement.text} on ${day(movement.day)}`}
+                        about={`${movement.text} on ${day(movement.day)}`}
+                        moneyIn={Boolean(point.money_in)}
+                        byPerson={movement.by_person}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      {count > 0 && (
+        <div className="card sticky bottom-16 flex items-center justify-end gap-2 p-3 md:bottom-3">
+          <button type="button" className="btn-secondary text-sm" onClick={() => setChosen({})}>
+            Discard
+          </button>
+          <button
+            type="button"
+            className="btn-primary text-sm"
+            disabled={disabled}
+            onClick={() => onSay(Object.values(chosen), () => setChosen({}))}
+          >
+            Save {count === 1 ? "1 answer" : `${count} answers`}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

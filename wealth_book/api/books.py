@@ -1,4 +1,5 @@
-"""`/accounts`, `/journal-entries`, `/resolutions`, `/to-confirm`, and what a person says back to the books."""
+"""`/accounts`, `/journal-entries`, `/resolutions`, `/categories`, `/payers`, `/to-confirm`, and what a person says
+back to the books."""
 
 from datetime import date
 from decimal import Decimal
@@ -6,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, ledger, pricing
 from wealth_book.api.deps import CurrentUser, Offset
@@ -78,6 +79,10 @@ class ResolutionList(BaseModel):
     items: list[ResolutionOut]
 
 
+# The database holds no zero byte in a text.
+AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$")]
+
+
 class MovementOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -86,6 +91,7 @@ class MovementOut(BaseModel):
     day: date
     text: str
     amount: Decimal
+    by_person: bool
 
 
 class PointOut(BaseModel):
@@ -102,6 +108,11 @@ class PointOut(BaseModel):
     day: date | None
     gap_from: date | None
     gap_to: date | None
+    row_id: UUID | None
+    category: book.Category | None
+    account: str | None
+    by_person: bool
+    transfer: bool
     movements: list[MovementOut]
 
 
@@ -109,10 +120,28 @@ class PointList(BaseModel):
     items: list[PointOut]
 
 
+class CategoryOut(BaseModel):
+    code: book.Category
+    label: str
+    side: Literal["in", "out", "either"]  # income, spending, or neither earned nor spent
+    meaning: str
+    takes_account: bool  # a person can name an account of their own under it
+    accounts: list[str]  # those that they have named
+
+
+class CategoryList(BaseModel):
+    items: list[CategoryOut]
+
+
 class Word(BaseModel):
     row_id: UUID
     category: book.Category | None  # None takes the word back
     for_payer: bool = False  # True: it holds for every movement of the payer of this row
+    account: AccountName | None = None  # an account of the category; one that is not there yet is made
+
+
+class Words(BaseModel):
+    items: list[Word]
 
 
 class Rate(BaseModel):
@@ -187,14 +216,43 @@ async def resolutions(
     return {"items": await book.resolutions(user_id, limit=limit, offset=offset)}
 
 
+_SIDES = {ledger.AccountType.INCOME: "in", ledger.AccountType.EXPENSE: "out"}
+
+
+@router.get("/categories", response_model=CategoryList)
+async def categories(user_id: CurrentUser):
+    """The categories that a person can choose."""
+    named = await book.named_accounts(user_id)
+    return {
+        "items": [
+            CategoryOut(
+                code=code,
+                label=code.value.replace("_", " ").capitalize(),
+                side=_SIDES.get(of.type, "either"),
+                meaning=of.meaning,
+                takes_account=of.type is not None,
+                accounts=named.get(code, []),
+            )
+            for code, of in book.CATEGORIES.items()
+            if code is not book.Category.TO_CONFIRM
+        ]
+    }
+
+
+@router.get("/payers", response_model=PointList)
+async def payers(user_id: CurrentUser):
+    return {"items": await book.payer_list(user_id)}
+
+
 @router.get("/to-confirm", response_model=PointList)
 async def to_confirm(user_id: CurrentUser):
     return {"items": await book.to_confirm(user_id)}
 
 
 @router.put("/judgements", status_code=204)
-async def say(body: Word, user_id: CurrentUser) -> None:
-    await book.say(user_id, body.row_id, body.category, for_payer=body.for_payer)
+async def say(body: Words, user_id: CurrentUser) -> None:
+    answers = [book.Answer(of.row_id, of.category, of.for_payer, of.account) for of in body.items]
+    await book.say(user_id, answers)
 
 
 @router.put("/exchange-rates", status_code=204)

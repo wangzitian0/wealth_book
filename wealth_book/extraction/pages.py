@@ -1,6 +1,7 @@
-"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded.
+"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded; and the
+copy of a locked PDF without its password.
 
-They are drawn in a process of their own, which runs this file. Drawing can take any time, and only a process can be
+Both are made in a process of their own, which runs this file. They can take any time, and only a process can be
 stopped in the middle of it. So the file imports nothing else of the app at its top: that process starts at once.
 """
 
@@ -21,7 +22,9 @@ _SCAN_SHARE = 0.5  # of the page is covered by pictures
 _LONG_SIDE_OF_A3 = 1191  # points; a larger page is a photo at one point a pixel, with pixels enough
 _MAX_SIDE = 3000  # pixels
 _MAX_PNG_BYTES = 1_500_000
-_REFUSED = 3  # the exit status of a file that cannot be drawn; what it says is then why
+_REFUSED = 3  # the exit status of a file that cannot be drawn or opened; what it says is then why
+_UNLOCK = "unlock"  # the argument that asks for the copy without the password, not for pictures
+LOCKED = "This PDF is locked with a password."
 
 
 class _Refused(Exception):
@@ -72,28 +75,50 @@ def _draw(content: bytes, content_type: str) -> list[tuple[str, bytes]]:
                 )
             return [_page(page) for page in document]
     except pypdfium2.PdfiumError as error:
-        raise _Refused("This file cannot be opened as a PDF. It may be damaged or locked with a password.") from error
+        locked = error.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD
+        raise _Refused(LOCKED if locked else "This file cannot be opened as a PDF. It may be damaged.") from error
 
 
-async def pictures_of(content: bytes, content_type: str) -> list:
-    """One picture for each page, as parts of a call to a model."""
-    from wealth_book import llm
+def _unlock(content: bytes, password: str) -> bytes:
+    try:
+        with pypdfium2.PdfDocument(content, password=password) as document:
+            out = io.BytesIO()
+            document.save(out, flags=pypdfium2.raw.FPDF_REMOVE_SECURITY)
+            return out.getvalue()
+    except pypdfium2.PdfiumError as error:
+        wrong = error.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD
+        raise _Refused("That password does not open this file." if wrong else "This PDF cannot be opened.") from error
+
+
+async def _apart(argument: str, content: bytes) -> bytes:
+    """What a process of its own answers about the content."""
     from wealth_book.platform.errors import Invalid
 
     pipe = asyncio.subprocess.PIPE
-    process = await asyncio.create_subprocess_exec(
-        sys.executable, "-I", __file__, content_type, stdin=pipe, stdout=pipe
-    )
+    process = await asyncio.create_subprocess_exec(sys.executable, "-I", __file__, argument, stdin=pipe, stdout=pipe)
     try:
-        drawn, _ = await process.communicate(content)
+        answer, _ = await process.communicate(content)
     finally:
         if process.returncode is None:  # the time of the read is up, or the worker is told to stop
             process.kill()
             await process.wait()
     if process.returncode == _REFUSED:
-        raise Invalid(drawn.decode())
+        raise Invalid(answer.decode())
     if process.returncode:
-        raise RuntimeError(f"drawing the pages ended with status {process.returncode}")
+        raise RuntimeError(f"reading the file apart ended with status {process.returncode}")
+    return answer
+
+
+async def unlocked(content: bytes, password: str) -> bytes:
+    """The PDF without its password. The password goes in with the bytes, so that no list of processes shows it."""
+    return await _apart(_UNLOCK, json.dumps(password).encode() + b"\n" + content)
+
+
+async def pictures_of(content: bytes, content_type: str) -> list:
+    """One picture for each page, as parts of a call to a model."""
+    from wealth_book import llm
+
+    drawn = await _apart(content_type, content)
     # One line that says the type and the length of each picture, then the pictures.
     head, _, data = drawn.partition(b"\n")
     pictures, at = [], 0
@@ -103,11 +128,19 @@ async def pictures_of(content: bytes, content_type: str) -> list:
     return pictures
 
 
+def _main(argument: str, content: bytes) -> bytes:
+    if argument == _UNLOCK:
+        password, _, content = content.partition(b"\n")
+        return _unlock(content, json.loads(password))
+    pictures = _draw(content, argument)
+    head = json.dumps([(media_type, len(data)) for media_type, data in pictures])
+    return b"\n".join([head.encode(), b"".join(data for _, data in pictures)])
+
+
 if __name__ == "__main__":
     try:
-        pictures = _draw(sys.stdin.buffer.read(), sys.argv[1])
+        answer = _main(sys.argv[1], sys.stdin.buffer.read())
     except _Refused as refused:
         sys.stdout.buffer.write(str(refused).encode())
         sys.exit(_REFUSED)
-    head = json.dumps([(media_type, len(data)) for media_type, data in pictures])
-    sys.stdout.buffer.write(b"\n".join([head.encode(), b"".join(data for _, data in pictures)]))
+    sys.stdout.buffer.write(answer)

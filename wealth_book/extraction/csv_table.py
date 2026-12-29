@@ -17,7 +17,7 @@ from wealth_book.extraction.cells import (
     date_of,
     last4,
 )
-from wealth_book.extraction.table import Account, Balance, Row, named_as_card, owes_at_both_ends
+from wealth_book.extraction.table import Account, Balance, Row, guidance, named_as_card, owes_at_both_ends
 from wealth_book.platform.errors import Invalid
 
 PROMPT_VERSION = "extraction.csv_mapping.v2"
@@ -149,10 +149,10 @@ def _prompt(lines: list[list[str]]) -> str:
     return "\n".join([_PROMPT, "", *listed, "", "Short words that repeat in a column, over the whole file:", *words])
 
 
-async def _layout(lines: list[list[str]]) -> _Layout:
+async def _layout(lines: list[list[str]], note: str | None) -> _Layout:
     site = llm.CallSite.CSV_COLUMN_MAPPING
     decoding = llm.DecodingSpec(decoding_version=PROMPT_VERSION, thinking=False, timeout=60.0)
-    reply = await llm.complete(site, "small", _prompt(lines), decoding=decoding)
+    reply = await llm.complete(site, "small", _prompt(lines) + guidance(note), decoding=decoding)
     try:
         return _Layout.model_validate(next(iter(llm.json_objects(reply)), None))
     except ValidationError as error:
@@ -253,10 +253,10 @@ def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:
     return stated
 
 
-async def read_csv(content: bytes) -> list[Account]:
+async def read_csv(content: bytes, note: str | None) -> list[Account]:
     """One row for each line below the column names. A line keeps what it does not say as `None`."""
     lines = _lines(content)
-    layout = await _layout(lines)
+    layout = await _layout(lines, note)
     if layout.date is None:
         raise Invalid("No column with the date of a transaction was found in this file.")
     if layout.amount is None and layout.debit is None and layout.credit is None:

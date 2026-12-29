@@ -163,6 +163,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/{file_id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock */
+        post: operations["unlock_files__file_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files/{file_id}/content": {
         parameters: {
             query?: never;
@@ -257,6 +274,43 @@ export interface paths {
         };
         /** Resolutions */
         get: operations["resolutions_resolutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Categories
+         * @description The categories that a person can choose.
+         */
+        get: operations["categories_categories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payers */
+        get: operations["payers_payers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -452,6 +506,12 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Account Id */
+            account_id?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /** CashBridge */
         CashBridge: {
@@ -547,6 +607,28 @@ export interface components {
          * @enum {string}
          */
         Category: "SALARY" | "SALES" | "GRANTS" | "INTEREST" | "INVESTMENT_INCOME" | "REFUND" | "OTHER_INCOME" | "DINING" | "GROCERIES" | "TRANSPORT" | "HOUSING" | "UTILITIES" | "SHOPPING" | "HEALTHCARE" | "ENTERTAINMENT" | "TRAVEL" | "EDUCATION" | "INSURANCE" | "FEES" | "MEMBERSHIP" | "OFFICE" | "CUSTOMER_RETURNS" | "INTEREST_EXPENSE" | "INCOME_TAX" | "OTHER_EXPENSE" | "TRANSFER" | "CARD_REPAYMENT" | "LOAN_PRINCIPAL" | "INVESTMENT_TRADE" | "TO_CONFIRM";
+        /** CategoryList */
+        CategoryList: {
+            /** Items */
+            items: components["schemas"]["CategoryOut"][];
+        };
+        /** CategoryOut */
+        CategoryOut: {
+            code: components["schemas"]["Category"];
+            /** Label */
+            label: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "in" | "out" | "either";
+            /** Meaning */
+            meaning: string;
+            /** Takes Account */
+            takes_account: boolean;
+            /** Accounts */
+            accounts: string[];
+        };
         /** CheckDetail */
         CheckDetail: {
             /** Ok */
@@ -658,6 +740,8 @@ export interface components {
             stage_at: string;
             /** Reason */
             reason: string | null;
+            /** Locked */
+            locked: boolean;
             /**
              * Booked
              * @default false
@@ -783,6 +867,8 @@ export interface components {
             text: string;
             /** Amount */
             amount: string;
+            /** By Person */
+            by_person: boolean;
         };
         /**
          * Nature
@@ -790,6 +876,14 @@ export interface components {
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment";
+        /** Password */
+        Password: {
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
         /** PointList */
         PointList: {
             /** Items */
@@ -822,6 +916,15 @@ export interface components {
             gap_from: string | null;
             /** Gap To */
             gap_to: string | null;
+            /** Row Id */
+            row_id: string | null;
+            category: components["schemas"]["Category"] | null;
+            /** Account */
+            account: string | null;
+            /** By Person */
+            by_person: boolean;
+            /** Transfer */
+            transfer: boolean;
             /** Movements */
             movements: components["schemas"]["MovementOut"][];
         };
@@ -892,6 +995,18 @@ export interface components {
             other_event_id: string | null;
             /** Reason */
             reason: string;
+        };
+        /**
+         * Said
+         * @description What a person says a file is of.
+         */
+        Said: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /** Settings */
         Settings: {
@@ -1036,6 +1151,13 @@ export interface components {
              * @default false
              */
             for_payer: boolean;
+            /** Account */
+            account?: string | null;
+        };
+        /** Words */
+        Words: {
+            /** Items */
+            items: components["schemas"]["Word"][];
         };
         /** BalanceOut */
         wealth_book__api__books__BalanceOut: {
@@ -1380,7 +1502,46 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Said"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_files__file_id__password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Password"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -1578,6 +1739,46 @@ export interface operations {
             };
         };
     };
+    categories_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryList"];
+                };
+            };
+        };
+    };
+    payers_payers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointList"];
+                };
+            };
+        };
+    };
     to_confirm_to_confirm_get: {
         parameters: {
             query?: never;
@@ -1607,7 +1808,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Word"];
+                "application/json": components["schemas"]["Words"];
             };
         };
         responses: {

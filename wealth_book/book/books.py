@@ -15,12 +15,12 @@ from wealth_book import extraction, ledger, pricing
 from wealth_book.book import payers
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.postings import Book, Entry, Line, Side
+from wealth_book.book.postings import Book, Entry, Line, Named, Side
 from wealth_book.book.resolution import NAMESPACE, Event, Row, Word, events_of, judge, pair_transfers, payer
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
-from wealth_book.platform.errors import NotFound
+from wealth_book.platform.errors import Invalid, NotFound
 
 
 class ResolutionRow(OwnedMixin, Base):
@@ -54,6 +54,7 @@ class Judgement(IdMixin, OwnedMixin, Base):
 
     subject: Mapped[str]  # "in PAYER", "out PAYER", or "row ..." with what one movement says
     category: Mapped[str]
+    account: Mapped[str | None]  # an account of the category that a person named
     reason: Mapped[str]
     by_person: Mapped[bool]
 
@@ -138,6 +139,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     number=header.account,
                     institution=header.institution,
                     card=header.card,
+                    beside=header.beside,
                     rows=tuple((row.on, row.amount if row.money_in else -row.amount) for row in own),
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
@@ -230,19 +232,24 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
 }
 
 
-def _other_account(user_id: UUID, base: str, of: Side | Category, currency: str) -> ledger.Account:
-    """The account of a category or of another side, one for each currency."""
+def _other_account(user_id: UUID, base: str, of: Side | Category | Named, currency: str) -> ledger.Account:
+    """The account of a category, of a named one or of another side, one for each currency."""
     if of is Side.IN_TRANSIT:
         currency = base
     if isinstance(of, Side):
-        name, kind, nature, confirmed = _SIDES[of]
+        key, (name, kind, nature, confirmed) = of.value, _SIDES[of]
+    elif isinstance(of, Named):
+        category = CATEGORIES[of.category]
+        key, name, kind, nature, confirmed = f"{of.category} {of.name}", of.name, category.type, category.nature, True
     else:
         category = CATEGORIES[of]
-        name, kind, nature, confirmed = category.account, category.type, category.nature, True
-    return ledger.Account(_ledger_id(user_id, f"{of.value}:{currency}"), kind, nature, name, currency, confirmed)
+        key, name, kind, nature, confirmed = of.value, category.account, category.type, category.nature, True
+    return ledger.Account(_ledger_id(user_id, f"{key}:{currency}"), kind, nature, name, currency, confirmed)
 
 
-def _category(of: UUID | Side | Category) -> str | None:
+def _category(of: UUID | Side | Category | Named) -> str | None:
+    if isinstance(of, Named):
+        return of.category.value
     if isinstance(of, Category):
         return of.value
     return Category.TO_CONFIRM.value if of in (Side.CONFIRM_INCOME, Side.CONFIRM_EXPENSE) else None
@@ -288,9 +295,13 @@ async def _judgements(user_id: UUID) -> list[Judgement]:
         return list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
 
 
-def _row_words(judged: Sequence[Judgement], rows: Sequence[Row]) -> dict[UUID, Category]:
+def _word(of: Judgement) -> Word:
+    return Word(Category(of.category), of.by_person, of.account)
+
+
+def _row_words(judged: Sequence[Judgement], rows: Sequence[Row]) -> dict[UUID, Word]:
     """What a person said of single movements, by the id of the row that says it now."""
-    said = {of.subject: Category(of.category) for of in judged if of.subject.startswith("row ")}
+    said = {of.subject: _word(of) for of in judged if of.subject.startswith("row ")}
     return {row_id: said[subject] for row_id, subject in _subjects(rows).items() if subject in said}
 
 
@@ -299,7 +310,7 @@ def _payer_words(judged: Sequence[Judgement]) -> dict[tuple[str, bool], Word]:
     for of in judged:
         kind, _, name = of.subject.partition(" ")
         if kind != "row":
-            words[(name, kind == "in")] = Word(Category(of.category), of.by_person)
+            words[(name, kind == "in")] = _word(of)
     return words
 
 
@@ -316,7 +327,7 @@ def books_of(
     base: str,
     read: Read,
     words: Mapping[tuple[str, bool], Word],
-    said: Mapping[UUID, Category],
+    said: Mapping[UUID, Word],
     rates: Mapping[str, Mapping[date, Decimal]],
 ) -> Books:
     """The books that follow from all rows, what the payers are and what a person said of single rows."""
@@ -477,26 +488,54 @@ async def file_was_read(user_id: UUID, file_id: UUID) -> None:
         await db.execute(upsert(BookedFile).values(file_id=file_id, user_id=user_id).on_conflict_do_nothing())
 
 
-async def say(user_id: UUID, row_id: UUID, category: Category | None, *, for_payer: bool) -> None:
-    """Keep the word of a person on one movement, or on its payer. `None` takes it back."""
+@dataclass(frozen=True)
+class Answer:
+    """What a person says of the movement of a row, or of its payer."""
+
+    row_id: UUID
+    category: Category | None  # None takes the word back
+    for_payer: bool = False  # True: it holds for every movement of the payer of this row
+    account: str | None = None  # an account of the category, named by the person: it is there from then on
+
+
+async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
+    """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-    rows = (await _read(user_id, base)).rows
-    row = next((row for row in rows if row.id == row_id), None)
-    if row is None:
+    listed = (await _read(user_id, base)).rows
+    rows, subjects = {row.id: row for row in listed}, _subjects(listed)
+    if any(answer.row_id not in rows for answer in answers):
         raise NotFound("Row not found")
-    subject = f"{'in' if row.money_in else 'out'} {payer(row.text)}" if for_payer else _subjects(rows)[row.id]
+    if any(of.account and (of.category is None or CATEGORIES[of.category].type is None) for of in answers):
+        raise Invalid("Only an income, a spending, a loan or an investment can have an account of its own")
     async with session() as db:
-        if category is None:
-            await db.execute(delete(Judgement).where(Judgement.user_id == user_id, Judgement.subject == subject))
-        else:
-            word = {"category": category.value, "reason": "", "by_person": True}
-            await db.execute(
-                upsert(Judgement)
-                .values(id=uuid4(), user_id=user_id, subject=subject, **word)
-                .on_conflict_do_update(index_elements=["user_id", "subject"], set_=word)
-            )
+        for answer in answers:
+            row = rows[answer.row_id]
+            subject = f"{'in' if row.money_in else 'out'} {payer(row.text)}" if answer.for_payer else subjects[row.id]
+            if answer.category is None:
+                await db.execute(delete(Judgement).where(Judgement.user_id == user_id, Judgement.subject == subject))
+            else:
+                word = {
+                    "category": answer.category.value,
+                    "account": answer.account,
+                    "reason": "",
+                    "by_person": True,
+                }
+                await db.execute(
+                    upsert(Judgement)
+                    .values(id=uuid4(), user_id=user_id, subject=subject, **word)
+                    .on_conflict_do_update(index_elements=["user_id", "subject"], set_=word)
+                )
     await rebuild(user_id)
+
+
+async def named_accounts(user_id: UUID) -> dict[Category, list[str]]:
+    """The accounts that the person has named, by their category."""
+    found: defaultdict[Category, set[str]] = defaultdict(set)
+    for of in await _judgements(user_id):
+        if of.account:
+            found[Category(of.category)].add(of.account)
+    return {category: sorted(names) for category, names in found.items()}
 
 
 async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolution]:

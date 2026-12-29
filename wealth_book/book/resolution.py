@@ -49,6 +49,7 @@ class Event:
     id: UUID
     rows: list[Row]
     category: Category = Category.TO_CONFIRM
+    account: str | None = None  # the account that a person named for it, apart from that of the category
     stated: bool = False  # a person said what this one is
     other: "Event | None" = field(default=None, repr=False)  # the same money on another own account
     exchanged: bool = False  # the two sides are in two currencies
@@ -64,6 +65,7 @@ class Word:
 
     category: Category
     by_person: bool = False
+    account: str | None = None  # of the category, as a person named it
 
 
 def payer(text: str) -> str:
@@ -125,13 +127,14 @@ def events_of(rows: Iterable[Row]) -> list[Event]:
     return events
 
 
-def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said: Mapping[UUID, Category]) -> None:
+def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said: Mapping[UUID, Word]) -> None:
     """What a person said of a row of the event, else what the payer is."""
     for event in events:
         own = next((said[row.id] for row in event.rows if row.id in said), None)
-        word = speaks(event.rows, payers)
+        word = own or speaks(event.rows, payers)
         event.stated = own is not None
-        event.category = own or (word.category if word else Category.TO_CONFIRM)
+        event.category = word.category if word else Category.TO_CONFIRM
+        event.account = word.account if word else None
 
 
 def _likeness(event: Event) -> int:

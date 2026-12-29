@@ -5,7 +5,7 @@ import time
 from decimal import Decimal
 
 import pytest
-from household_books import booked
+from household_books import booked, report
 from test_csv import upload
 
 LAYOUT = {
@@ -142,3 +142,227 @@ def test_a_payer_that_is_still_being_sorted_is_not_asked_about(start, sign_in, w
     read_files(app)
     booked(app)
     assert [of["name"] for of in open_points(app) if of["kind"] == "payer"] == ["XK 4471", "QR 7F3K"]
+
+
+def payers(app) -> dict[str, dict]:
+    """Each payer of the list by its name and category."""
+    found = app.get("/payers")
+    assert found.status_code == 200, found.text
+    return {(of["name"], of["category"]): of for of in found.json()["items"]}
+
+
+def say(app, row_id: str, category: str | None, *, for_payer: bool = False, account: str | None = None) -> None:
+    word = {"row_id": row_id, "category": category, "for_payer": for_payer, "account": account}
+    said = app.put("/judgements", json={"items": [word]})
+    assert said.status_code == 204, said.text
+
+
+def spent_and_earned(app) -> dict[str, Decimal]:
+    """Each line of the income statement of the first half year, with what it is in its own currency."""
+    found = report(app, "income-statement", start_date="2026-01-01", end_date="2026-06-30")
+    return {line["name"]: Decimal(line["amount"]) for line in found["income"] + found["expenses"]}
+
+
+# After March: a salary and one more payment to the payer that the person names.
+APRIL = export(
+    "Everyday account of", "111-222-333", "2026-04-01", "2026-04-30", "2485.00", "3467.00",
+    "2026-04-05,PAY ACME,1000.00",
+    "2026-04-20,XK 4471,-18.00",
+)  # fmt: skip
+
+
+def unknown(app) -> list[tuple]:
+    """The payers of the open list, in its order: the name and the money."""
+    return [(of["name"], Decimal(of["amount"])) for of in open_points(app) if of["kind"] == "payer"]
+
+
+@pytest.mark.uc("UC-18", "UC-21")
+def test_a_persons_word_on_a_payer_or_a_row_wins_and_stays_when_the_books_are_worked_out_again(
+    start, sign_in, work, model, read_files
+):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY, "march.csv": MARCH})
+    assert unknown(app) == [("XK 4471", 115), ("QR 7F3K", 40)]  # the most money first
+    offered = {of["code"]: of["side"] for of in app.get("/categories").json()["items"]}
+    assert (offered["SALARY"], offered["UTILITIES"], offered["TRANSFER"]) == ("in", "out", "either")
+    assert "TO_CONFIRM" not in offered
+    filed = payers(app)
+    assert [(key, of["amount"], len(of["movements"]), of["by_person"]) for key, of in filed.items()] == [
+        (("PAY ACME", "SALARY"), "2000.0000", 2, False),
+        (("XK 4471", "TO_CONFIRM"), "115.0000", 2, False),
+        (("QR 7F3K", "TO_CONFIRM"), "40.0000", 1, False),
+    ]
+
+    # For all rows of a payer, also over what the model said, and for one row alone.
+    say(app, filed["XK 4471", "TO_CONFIRM"]["row_id"], "UTILITIES", for_payer=True)
+    say(app, filed["PAY ACME", "SALARY"]["row_id"], "SALES", for_payer=True)
+    march = payers(app)["XK 4471", "UTILITIES"]["movements"][-1]
+    assert march["day"] == "2026-03-12"
+    say(app, march["row_id"], "DINING")
+    assert unknown(app) == [("QR 7F3K", 40)]
+    said = {"Income - Sales": 2000, "Expense - Utilities": 90, "Expense - Dining": 25, "Expense - To Confirm": 40}
+    assert spent_and_earned(app) == said | {"Unexplained on statements": -10}
+
+    # A later file, and the books in another base currency and back: the words stay, and the new rows follow them.
+    upload_all(app, read_files, {"april.csv": APRIL})
+    later = said | {"Income - Sales": 3000, "Expense - Utilities": 108, "Unexplained on statements": -10}
+    assert spent_and_earned(app) == later
+    for currency in ("USD", "SGD"):
+        assert app.patch("/settings", json={"base_currency": currency}).status_code == 200
+    assert spent_and_earned(app) == later
+    filed = payers(app)
+    assert [(key, of["amount"], of["by_person"]) for key, of in filed.items()] == [
+        (("PAY ACME", "SALES"), "3000.0000", True),
+        (("XK 4471", "UTILITIES"), "108.0000", True),
+        (("QR 7F3K", "TO_CONFIRM"), "40.0000", False),
+        (("XK 4471", "DINING"), "25.0000", True),
+    ]
+    assert [of["by_person"] for of in filed["XK 4471", "DINING"]["movements"]] == [True]
+    assert [of["by_person"] for of in filed["XK 4471", "UTILITIES"]["movements"]] == [False, False]
+
+    # Taken back: the row follows its payer again, then the payer is to confirm again and is in the open list.
+    say(app, filed["XK 4471", "DINING"]["movements"][0]["row_id"], None)
+    say(app, payers(app)["XK 4471", "UTILITIES"]["row_id"], None, for_payer=True)
+    assert spent_and_earned(app)["Expense - To Confirm"] == 40 + 133
+    assert unknown(app) == [("XK 4471", 133), ("QR 7F3K", 40)]
+
+
+@pytest.mark.uc("UC-18")
+def test_one_movement_that_two_files_list_has_one_word(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    first = payers(app)["XK 4471", "TO_CONFIRM"]["movements"][0]
+    say(app, first["row_id"], "DINING")
+
+    # Another export of the last weeks of January words the same payment differently. The answer is still found.
+    again = export(
+        "Everyday account of", "111-222-333", "2026-01-12", "2026-01-31", "1960.00", "1870.00",
+        "2026-01-12,CARD XK 4471,-90.00",
+    )  # fmt: skip
+    upload_all(app, read_files, {"january-again.csv": again})
+    [dining] = [of for of in payers(app).values() if of["category"] == "DINING"]
+    assert (dining["name"], dining["amount"], len(dining["movements"])) == ("CARD XK 4471", "90.0000", 1)
+    assert spent_and_earned(app)["Expense - Dining"] == 90
+
+    say(app, dining["movements"][0]["row_id"], None)
+    assert "Expense - Dining" not in spent_and_earned(app)
+
+
+# February goes on where January ends: one more payment to the payer that January names too.
+FEBRUARY = export(
+    "Everyday account of", "111-222-333", "2026-02-01", "2026-02-28", "1870.00", "1845.00",
+    "2026-02-12,XK 4471,-25.00",
+)  # fmt: skip
+
+
+@pytest.mark.uc("UC-23")
+def test_many_answers_are_given_at_once_and_the_list_clears(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    upload_all(app, read_files, {"january.csv": JANUARY, "february.csv": FEBRUARY, "dollars.csv": DOLLARS})
+    found = {of["name"]: of for of in open_points(app)}
+    assert [(name, len(of["movements"])) for name, of in found.items()] == [
+        ("ZB TRADING", 1),
+        ("XK 4471", 2),
+        ("QR 7F3K", 1),
+    ]
+
+    def words(*given: tuple[str, str, bool]) -> dict:
+        return {"items": [{"row_id": row, "category": category, "for_payer": every} for row, category, every in given]}
+
+    answers = [
+        (found["XK 4471"]["row_id"], "UTILITIES", True),
+        (found["ZB TRADING"]["row_id"], "SHOPPING", True),
+        (found["QR 7F3K"]["movements"][0]["row_id"], "DINING", False),
+    ]
+    # One row that is not there: nothing of the list is kept.
+    refused = app.put("/judgements", json=words(*answers, ("00000000-0000-0000-0000-000000000000", "DINING", False)))
+    assert (refused.status_code, refused.json()["error_id"]) == (404, "not_found")
+    assert len(open_points(app)) == 3
+
+    assert app.put("/judgements", json=words(*answers)).status_code == 204
+    assert open_points(app) == []
+    assert spent_and_earned(app) == {
+        "Income - Salary": 1000,
+        "Expense - Utilities": 115,
+        "Expense - Shopping": 120,
+        "Expense - Dining": 40,
+    }
+
+
+@pytest.mark.uc("UC-22")
+def test_an_account_that_is_not_there_yet_is_made_while_answering(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+
+    def held() -> dict[str, tuple]:
+        """Each account of the books by its name: its type, what it is, and its balance."""
+        return {
+            of["name"]: (of["type"], of["nature"], sum(Decimal(balance["amount"]) for balance in of["balances"]))
+            for of in app.get("/accounts").json()["items"]
+        }
+
+    def named() -> dict[str, list[str]]:
+        return {of["code"]: of["accounts"] for of in app.get("/categories").json()["items"] if of["accounts"]}
+
+    assert "Storage unit" not in held() and named() == {}
+    rows = {of["name"]: of["row_id"] for of in open_points(app)}
+    say(app, rows["XK 4471"], "HOUSING", for_payer=True, account=" Storage unit ")
+    say(app, rows["QR 7F3K"], "INVESTMENT_TRADE", account="Club share")
+
+    assert open_points(app) == []
+    assert (held()["Storage unit"], held()["Club share"]) == (("expense", None, 90), ("asset", "investment", 40))
+    assert named() == {"HOUSING": ["Storage unit"], "INVESTMENT_TRADE": ["Club share"]}
+    assert spent_and_earned(app) == {"Income - Salary": 1000, "Storage unit": 90}
+    flow = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")
+    assert Decimal(flow["summary"]["investing_activities"]) == -40
+
+    # The next file of the payer goes to the account that was made, also after the books are worked out again.
+    upload_all(app, read_files, {"february.csv": FEBRUARY})
+    assert app.patch("/settings", json={"base_currency": "SGD"}).status_code == 200
+    assert held()["Storage unit"] == ("expense", None, 115)
+    assert [(of["name"], of["account"]) for of in payers(app).values() if of["account"]] == [
+        ("XK 4471", "Storage unit"),
+        ("QR 7F3K", "Club share"),
+    ]
+
+    # Only what can have an account takes one, and it has a name.
+    for category, account in (("TRANSFER", "Elsewhere"), ("HOUSING", "  "), (None, "Elsewhere")):
+        word = {"row_id": rows["QR 7F3K"], "category": category, "account": account}
+        assert app.put("/judgements", json={"items": [word]}).status_code == 422, word
+
+    # Taken back, the account that nothing names any more is gone.
+    say(app, payers(app)["XK 4471", "HOUSING"]["row_id"], None, for_payer=True)
+    assert "Storage unit" not in held() and named() == {"INVESTMENT_TRADE": ["Club share"]}
+
+
+@pytest.mark.uc("UC-20")
+def test_an_answer_is_used_for_later_files_and_less_is_left_to_confirm(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+
+    def left() -> tuple[Decimal, Decimal]:
+        """Of the spending of the books: how much is to confirm, and how much there is."""
+        found = report(app, "income-statement", start_date="2026-01-01", end_date="2026-06-30")
+        waiting = sum(Decimal(of["amount"]) for of in found["expenses"] if not of["confirmed"])
+        return waiting, Decimal(found["total_expenses"])
+
+    assert left() == (130, 130)
+    say(app, payers(app)["XK 4471", "TO_CONFIRM"]["row_id"], "UTILITIES", for_payer=True)
+    assert left() == (40, 130)
+
+    # The next month's payment to that payer is not asked about, and the share that is to confirm falls again.
+    upload_all(app, read_files, {"february.csv": FEBRUARY})
+    assert left() == (40, 155)
+    assert unknown(app) == [("QR 7F3K", 40)]
+    assert payers(app)["XK 4471", "UTILITIES"]["amount"] == "115.0000"

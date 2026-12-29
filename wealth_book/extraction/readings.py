@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, select
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -131,14 +131,15 @@ class FileHeader:
     card: bool
     balances: list[BalanceState]
     checks: list[Check]
+    beside: UUID | None = None  # a file that a person said is of the same account as this one
 
 
-async def accounts_in(content: bytes, content_type: str) -> tuple[list[Account], str, str]:
-    """What the bytes of a file say, with the model and the prompt that read them."""
+async def accounts_in(content: bytes, content_type: str, note: str | None = None) -> tuple[list[Account], str, str]:
+    """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it."""
     if content_type == "text/csv":
-        return await csv_table.read_csv(content), config().llm_small_model, csv_table.PROMPT_VERSION
+        return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
     pictures = await pictures_of(content, content_type)
-    return await statement.read_statement(pictures), config().llm_multimodal_model, statement.PROMPT_VERSION
+    return await statement.read_statement(pictures, note), config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
 async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> None:
@@ -189,7 +190,7 @@ async def read(file_id: UUID) -> bool:
     try:
         async with asyncio.timeout(config().read_time_limit_seconds):
             accounts, model, prompt_version = await accounts_in(
-                await store.get(file.stored_key), content_type_of(file.name)
+                await store.get(file.stored_key), content_type_of(file.name), file.said_note
             )
             async with session() as db:
                 await _save(db, file, accounts, model, prompt_version)
@@ -224,7 +225,7 @@ def _latest_readings(user_id: UUID):
 async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowState]:
     """The source rows of a user: file by file in the order of upload, and line by line."""
     query = (
-        select(SourceRow, Reading.file_id)
+        select(SourceRow, Reading.file_id, File.said_currency)
         .join(Reading, Reading.id == SourceRow.reading_id)
         .join(File, File.id == Reading.file_id)
         .where(Reading.id.in_(_latest_readings(user_id)))
@@ -242,12 +243,12 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int) -> list[RowStat
                 date=row.date,
                 direction=row.direction,
                 amount=row.amount,
-                currency=row.currency,
+                currency=row.currency or said,
                 text=row.text,
                 balance_after=row.balance_after,
                 cells=row.cells,
             )
-            for row, file_id in await db.execute(query)
+            for row, file_id, said in await db.execute(query)
         ]
 
 
@@ -267,27 +268,29 @@ async def headers(user_id: UUID) -> list[FileHeader]:
     async with session() as db:
         accounts = (
             await db.execute(
-                select(ReadingAccount, Reading.file_id)
+                select(ReadingAccount, Reading.file_id, File.said_currency, File.said_beside)
                 .join(Reading, Reading.id == ReadingAccount.reading_id)
                 .join(File, File.id == Reading.file_id)
                 .where(Reading.id.in_(_latest_readings(user_id)))
                 .order_by(File.created_at, File.id, ReadingAccount.position)
             )
         ).all()
-        balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, _ in accounts}
+        balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
+        said = {account.id: currency for account, _, currency, _ in accounts}
         for balance in await db.scalars(
             select(PrintedBalance)
             .where(PrintedBalance.account_id.in_(balances))
             .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
         ):
-            balances[balance.account_id].append(
-                BalanceState(balance.kind, balance.amount, balance.currency, balance.on)
-            )
+            currency = balance.currency or said[balance.account_id]
+            balances[balance.account_id].append(BalanceState(balance.kind, balance.amount, currency, balance.on))
         rows: dict[UUID, list] = {key: [] for key in balances}
+        currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
-            select(SourceRow.account_id, SourceRow.currency, SourceRow.direction, SourceRow.amount).where(
-                SourceRow.account_id.in_(balances)
-            )
+            select(SourceRow.account_id, currency, SourceRow.direction, SourceRow.amount)
+            .join(Reading, Reading.id == SourceRow.reading_id)
+            .join(File, File.id == Reading.file_id)
+            .where(SourceRow.account_id.in_(balances))
         ):
             rows[row.account_id].append(row)
     return [
@@ -299,6 +302,7 @@ async def headers(user_id: UUID) -> list[FileHeader]:
             card=account.card,
             balances=balances[account.id],
             checks=_checks(rows[account.id], balances[account.id]),
+            beside=beside,
         )
-        for account, file_id in accounts
+        for account, file_id, _, beside in accounts
     ]

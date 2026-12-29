@@ -1,7 +1,7 @@
-"""The one list of what a person can still look at, most money first: the files that could not be read, the money
-between printed balances that no row explains, and the payers that nobody knows.
+"""What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
-It reads the records of the books and works nothing out.
+That list holds the files that could not be read, the money between printed balances that no row explains, and the
+payers that nobody knows. All of it is read from the records of the books: nothing is worked out here.
 """
 
 import sys
@@ -26,7 +26,7 @@ from wealth_book.book.books import (
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
-from wealth_book.book.resolution import Event, judge, payer, speaker
+from wealth_book.book.resolution import Event, Row, judge, payer, speaker
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -36,18 +36,19 @@ _NOT_EXPLAINED = (Side.UNEXPLAINED, Side.ON_STATEMENT)
 
 @dataclass(frozen=True)
 class Movement:
-    """One movement of money that a point is about: a row of it, and its amount."""
+    """One movement of money of a payer."""
 
-    row_id: UUID
+    row_id: UUID  # the row that holds the word of a person on this movement, else one of its payer
     file_id: UUID
     day: date
     text: str
     amount: Decimal
+    by_person: bool  # a person said what this movement is, apart from its payer
 
 
 @dataclass(frozen=True)
 class Point:
-    """One thing that is open."""
+    """One thing to look at: the movements of one payer, or something else that is open."""
 
     kind: Literal["file", "difference", "payer"]
     name: str  # of the file, of the own account, or as the latest row of the payer prints it
@@ -60,11 +61,17 @@ class Point:
     day: date | None = None  # of the balance that the rows do not reach
     gap_from: date | None = None  # the days that no file covers
     gap_to: date | None = None
+    row_id: UUID | None = None  # a word on the payer of this row holds for the payer
+    category: Category | None = None
+    account: str | None = None  # the account that a person named for these movements
+    by_person: bool = False  # a person said what the payer is
+    transfer: bool = False  # the movements are sides of transfers between own accounts
+    judged: bool = True  # False: nobody has said yet what the payer is, neither a person nor the model
     movements: tuple[Movement, ...] = ()  # of a payer, in the order of their days
 
 
-async def _events(user_id: UUID, base: str) -> tuple[list[tuple[Event, bool]], dict]:
-    """The events of the books with what each one is, whether it is a side of a transfer, and the words on payers."""
+async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """One point for each payer, direction, currency and category of what is in the books."""
     read = await _read(user_id, base)
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
@@ -72,48 +79,45 @@ async def _events(user_id: UUID, base: str) -> tuple[list[tuple[Event, bool]], d
             row_id: (event_id, other)
             for row_id, event_id, other in await db.execute(query.where(ResolutionRow.user_id == user_id))
         }
+    judged = await _judgements(user_id)
+    words, said = _payer_words(judged), _row_words(judged, read.rows)
     alike: defaultdict[tuple[UUID, bool], list] = defaultdict(list)
     for row in read.rows:
         if row.id in found:  # else its file is not in the books yet
             event_id, other = found[row.id]
             alike[(event_id, other is not None)].append(row)
-    events = [
-        (Event(event_id, sorted(rows, key=lambda row: (row.text, str(row.file_id)))), paired)
-        for (event_id, paired), rows in alike.items()
-    ]
-    judged = await _judgements(user_id)
-    words = _payer_words(judged)
-    judge((event for event, _ in events), words, _row_words(judged, read.rows))
-    return events, words
 
-
-async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
-    # Until every file is in the books, a payer that nobody has judged is still being sorted: it is no question yet.
-    booked = await booked_files(user_id)
-    sorting = any(of.id not in booked for of in await extraction.list_files(user_id, limit=sys.maxsize, offset=0))
-    events, words = await _events(user_id, base)
-    groups: defaultdict[tuple[str, bool, str], list[Movement]] = defaultdict(list)
-    for event, paired in events:
-        if paired or event.category is not Category.TO_CONFIRM:
-            continue
+    groups: defaultdict[tuple, list[tuple[Movement, Row]]] = defaultdict(list)
+    for (event_id, transfer), rows in alike.items():
+        event = Event(event_id, sorted(rows, key=lambda row: (row.text, str(row.file_id))))
+        judge([event], words, said)
         row = speaker(event.rows, words)
-        of = (payer(row.text), row.money_in)
-        if sorting and not event.stated and of not in words:
-            continue
-        groups[(*of, row.currency)].append(Movement(row.id, row.file_id, row.on, row.text, row.amount))
+        own = next((of for of in event.rows if of.id in said), row)
+        movement = Movement(own.id, own.file_id, row.on, own.text, row.amount, event.stated)
+        of = (payer(row.text), row.money_in, row.currency, event.category, event.account, transfer)
+        groups[of].append((movement, row))
+
     points = []
-    for (_, money_in, currency), movements in groups.items():
-        movements.sort(key=lambda of: (of.day, of.text, str(of.row_id)))
+    for (name, money_in, currency, category, account, transfer), of_payer in groups.items():
+        of_payer.sort(key=lambda each: (each[0].day, each[1].text, str(each[1].id)))
+        movements = tuple(movement for movement, _ in of_payer)
         values = [_worth(of.amount, currency, of.day, base, rates) for of in movements]
+        word = words.get((name, money_in))
         points.append(
             Point(
                 "payer",
-                movements[-1].text,
+                of_payer[-1][1].text,
                 money_in=money_in,
                 currency=currency,
                 amount=sum((of.amount for of in movements), Decimal(0)),
                 base_amount=None if None in values else sum(values, Decimal(0)),
-                movements=tuple(movements),
+                row_id=of_payer[-1][1].id,
+                category=category,
+                account=account,
+                by_person=bool(word and word.by_person),
+                transfer=transfer,
+                judged=word is not None,
+                movements=movements,
             )
         )
     return points
@@ -124,6 +128,19 @@ def _worth(amount: Decimal, currency: str, on: date, base: str, rates: dict) -> 
         return amount
     rate = pricing.rate_of(rates.get(currency), on)
     return None if rate is None else to_money(amount * rate)
+
+
+def _most_money_first(points: list[Point]) -> list[Point]:
+    # Money without a rate counts as it stands: only the order depends on it.
+    return sorted(
+        points,
+        key=lambda of: (
+            -(of.amount if of.base_amount is None else of.base_amount),
+            of.name,
+            str(of.day),
+            str(of.row_id),
+        ),
+    )
 
 
 async def _differences(user_id: UUID) -> list[Point]:
@@ -152,17 +169,31 @@ async def _differences(user_id: UUID) -> list[Point]:
     return found
 
 
-async def to_confirm(user_id: UUID) -> list[Point]:
-    """What is open: the files that could not be read, then by the money, most first."""
+async def _rates(user_id: UUID) -> tuple[str, dict]:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-        rates = await pricing.stored_rates(db, user_id, base)
-    failed = [
-        Point("file", of.name, file_id=of.id, reason=of.reason)
-        for of in await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
-        if of.stage is extraction.Stage.FAILED
+        return base, await pricing.stored_rates(db, user_id, base)
+
+
+async def payer_list(user_id: UUID) -> list[Point]:
+    """Every payer of what is in the books, with what it is, most money first."""
+    base, rates = await _rates(user_id)
+    return _most_money_first(await _payers(user_id, base, rates))
+
+
+async def to_confirm(user_id: UUID) -> list[Point]:
+    """What is open: the files that could not be read, then by the money, most first."""
+    base, rates = await _rates(user_id)
+    files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
+    # Until every file is in the books, a payer that nobody has judged is still being sorted: it is no question yet.
+    booked = await booked_files(user_id)
+    sorting = any(of.id not in booked for of in files)
+    unknown = [
+        of
+        for of in await _payers(user_id, base, rates)
+        if of.category is Category.TO_CONFIRM and not of.transfer and (of.judged or not sorting)
     ]
-    money = [*await _differences(user_id), *await _payers(user_id, base, rates)]
-    # Money without a rate counts as it stands: only the order depends on it.
-    money.sort(key=lambda of: (-(of.amount if of.base_amount is None else of.base_amount), of.name, str(of.day)))
-    return [*failed, *money]
+    failed = [
+        Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
+    ]
+    return [*failed, *_most_money_first([*await _differences(user_id), *unknown])]

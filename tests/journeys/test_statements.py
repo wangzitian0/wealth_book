@@ -402,7 +402,7 @@ def made(pages: int = 1, **options) -> bytes:
     return out.getvalue()
 
 
-CANNOT_OPEN = "This file cannot be opened as a PDF. It may be damaged or locked with a password."
+CANNOT_OPEN = "This file cannot be opened as a PDF. It may be damaged."
 UNUSABLE = "The AI model gave an answer that cannot be used."
 NOTHING = "No transaction and no balance was found in this file."
 
@@ -418,7 +418,7 @@ def test_a_statement_that_cannot_be_read_ends_with_a_reason(start, sign_in, work
     model.sees = reader(lambda markers: replies[statement_of(markers)])
     unreadable = {
         "broken.pdf": (b"%PDF-1.7 invented", CANNOT_OPEN),
-        "locked.pdf": (made(encrypt="invented password"), CANNOT_OPEN),
+        "locked.pdf": (made(encrypt="invented password"), "This PDF is locked with a password."),
         "broken.png": (b"invented picture", "This picture cannot be opened. It may be damaged."),
         "long.pdf": (made(31), "This PDF has 31 pages. At most 30 are read: split it and upload the parts."),
         "notices.png": (notices, NOTHING),

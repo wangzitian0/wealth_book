@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from wealth_book import llm
 from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4
-from wealth_book.extraction.table import Account, Balance, Row, moved, named_as_card, owes_at_both_ends
+from wealth_book.extraction.table import Account, Balance, Row, guidance, moved, named_as_card, owes_at_both_ends
 from wealth_book.platform.errors import Invalid
 
 PROMPT_VERSION = "extraction.statement.v3"
@@ -133,7 +133,7 @@ class _Part(BaseModel):
     accounts: list[_Entry]
 
 
-def _prompts(pages: Sequence[llm.Part]) -> list[list[str | llm.Part]]:
+def _prompts(pages: Sequence[llm.Part], note: str | None) -> list[list[str | llm.Part]]:
     """The content of each call: a few pages, and page 1 again before the later ones."""
     total, calls = len(pages), []
     for start in range(0, total, _PAGES_PER_CALL):
@@ -145,7 +145,7 @@ def _prompts(pages: Sequence[llm.Part]) -> list[list[str | llm.Part]]:
             prompt = f"{_PROMPT}\n\n{words}"
             if start:
                 part = [pages[0], *part]
-        calls.append([prompt, *part])
+        calls.append([prompt + guidance(note), *part])
     return calls
 
 
@@ -428,6 +428,6 @@ def _accounts(parts: Sequence[_Part]) -> list[Account]:
     return accounts
 
 
-async def read_statement(pages: Sequence[llm.Part]) -> list[Account]:
+async def read_statement(pages: Sequence[llm.Part], note: str | None) -> list[Account]:
     """The accounts of the pages, each with a row for each transaction. What could not be read is `None`."""
-    return _accounts([await _ask(content) for content in _prompts(pages)])
+    return _accounts([await _ask(content) for content in _prompts(pages, note)])

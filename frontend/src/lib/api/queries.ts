@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { get, post, readFileAgain, removeFile, upload } from "./client";
+import { get, post, put, readFileAgain, removeFile, type Said, unlockFile, upload } from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -11,6 +11,8 @@ export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
 export type Point = components["schemas"]["PointOut"];
+export type Category = components["schemas"]["CategoryOut"];
+export type Word = components["schemas"]["Word"];
 
 // --- who is signed in
 
@@ -65,10 +67,10 @@ export function useRefreshReportsWhenFilesFinish() {
 }
 
 /** What a person does with a file: the list and the reports are asked anew afterwards. */
-function useFileAction(action: (id: string) => Promise<undefined>) {
+function useFileAction<Given>(action: (given: Given) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (file: FileState) => action(file.id),
+    mutationFn: action,
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["files"] });
       void client.invalidateQueries({ queryKey: ["reports"] });
@@ -77,11 +79,15 @@ function useFileAction(action: (id: string) => Promise<undefined>) {
 }
 
 export function useDeleteFile() {
-  return useFileAction(removeFile);
+  return useFileAction((file: FileState) => removeFile(file.id));
 }
 
 export function useReadFileAgain() {
-  return useFileAction(readFileAgain);
+  return useFileAction(({ file, said = {} }: { file: FileState; said?: Said }) => readFileAgain(file.id, said));
+}
+
+export function useUnlockFile() {
+  return useFileAction(({ file, password }: { file: FileState; password: string }) => unlockFile(file.id, password));
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -89,6 +95,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export interface Upload {
   key: number;
   file: File;
+  said: Said;
   state: "waiting" | "sending" | "failed";
   reason?: string;
 }
@@ -104,12 +111,12 @@ export function useUploads() {
     setUploads((all) => all.map((each) => (each.key === key ? { ...each, ...to } : each)));
   const remove = (key: number) => setUploads((all) => all.filter((each) => each.key !== key));
 
-  async function send({ key, file }: Upload) {
+  async function send({ key, file, said }: Upload) {
     change(key, { state: "sending" });
     try {
       // The server answers a body over its bound before it has read it, and the reason can get lost on the way.
       if (file.size > MAX_FILE_BYTES) throw new Error("A file is at most 10 MB");
-      await upload("/files", file);
+      await upload("/files", file, said);
     } catch (error) {
       change(key, { state: "failed", reason: (error as Error).message });
       return;
@@ -126,8 +133,8 @@ export function useUploads() {
 
   return {
     uploads,
-    add(files: File[]) {
-      const added: Upload[] = files.map((file) => ({ key: ++lastKey.current, file, state: "waiting" }));
+    add(files: File[], said: Said) {
+      const added: Upload[] = files.map((file) => ({ key: ++lastKey.current, file, said, state: "waiting" }));
       setUploads((all) => [...all, ...added]);
       added.forEach(enqueue);
     },
@@ -139,10 +146,40 @@ export function useUploads() {
   };
 }
 
-// --- what is open. Its key is under "reports": what makes a report old makes this list old.
+/** The accounts that files are of: the ones that a person can say another file is of. */
+export function useOwnAccounts() {
+  return useQuery({
+    queryKey: ["reports", "accounts"],
+    queryFn: async () => (await get("/accounts")).items.filter((account) => account.file_ids.length > 0),
+  });
+}
+
+// --- payers and what is open. Their keys are under "reports": what makes a report old makes these lists old.
 
 export function useToConfirm() {
   return useQuery({ queryKey: ["reports", "to-confirm"], queryFn: async () => (await get("/to-confirm")).items });
+}
+
+export function usePayers() {
+  return useQuery({ queryKey: ["reports", "payers"], queryFn: async () => (await get("/payers")).items });
+}
+
+export function useCategories() {
+  return useQuery({ queryKey: ["categories"], queryFn: async () => (await get("/categories")).items });
+}
+
+/** The words of a person on payers and on movements, given at once. The books follow before the answer comes. */
+export function useSay() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (items: Word[]) => put("/judgements", { items }),
+    // An answer can make an account, which the categories list.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["reports"] }),
+        client.invalidateQueries({ queryKey: ["categories"] }),
+      ]),
+  });
 }
 
 // --- reports. Without a day, the server takes today and the start of that year.

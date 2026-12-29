@@ -10,6 +10,7 @@ import { useRefreshReportsWhenFilesFinish, useSignOut, useUser } from "@/lib/api
 const NAV: NavItem[] = [
   { href: "/files", label: "Files" },
   { href: "/to-confirm", label: "To confirm" },
+  { href: "/payers", label: "Payers" },
   { href: "/", label: "Reports" },
 ];
 

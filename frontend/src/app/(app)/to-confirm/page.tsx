@@ -1,12 +1,15 @@
 "use client";
 
-import { ToConfirmList } from "@/components/books/ToConfirm";
+import { PointList } from "@/components/books/ToConfirm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { inProgress, useFiles, useToConfirm } from "@/lib/api/queries";
+import { inProgress, useCategories, useFiles, useSay, useToConfirm } from "@/lib/api/queries";
 
 export default function ToConfirmPage() {
   const files = useFiles();
   const points = useToConfirm();
+  const categories = useCategories();
+  const say = useSay();
+  const error = points.error ?? categories.error ?? say.error;
   return (
     <div className="space-y-4">
       <PageHeader title="To confirm" description="What your files do not say, the most money first." />
@@ -15,8 +18,23 @@ export default function ToConfirmPage() {
           Some files are still being read. This list can still change.
         </p>
       )}
-      {points.error && <ErrorAlert message={points.error.message} />}
-      {points.data ? <ToConfirmList points={points.data} /> : !points.error && <Loading label="Loading the list" />}
+      {error && <ErrorAlert message={error.message} />}
+      {points.data?.length === 0 && (
+        <p className="card p-8 text-center text-sm text-content-muted">Nothing is open.</p>
+      )}
+      {points.data && categories.data ? (
+        points.data.length > 0 && (
+          <PointList
+            label="To confirm"
+            points={points.data}
+            categories={categories.data}
+            disabled={say.isPending}
+            onSay={(words, saved) => say.mutate(words, { onSuccess: saved })}
+          />
+        )
+      ) : (
+        !error && <Loading label="Loading the list" />
+      )}
     </div>
   );
 }

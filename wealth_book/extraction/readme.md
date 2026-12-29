@@ -14,6 +14,12 @@ bank or card statement in a PDF or a picture.
 - A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
   the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
   is `failed`. Asking while the file waits to be read or is being read is a conflict.
+- A person may say of a file the currency of its amounts, which file is of the same account, and words that help to
+  read it. It holds over every reading until they say otherwise. The rows and headers name that currency only where the
+  file names none. The words go to the model that reads the file, as data and not as an instruction.
+- A PDF that opens only with a password fails and says so. With the password, a copy without it takes its place, is
+  read, and is what is given back. The password is used for that alone: it is neither stored nor logged. The same
+  locked bytes stay a conflict.
 - The bytes go to the file store under a key of their own; no database transaction is open meanwhile.
 - A file is `uploaded`, `reading`, `read` or `failed`, with the time of that stage. A failed file gives a reason
   that a person can read.
@@ -91,6 +97,6 @@ file with a difference is read all the same.
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
 
-Import from `wealth_book.extraction`: `add_file`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
+Import from `wealth_book.extraction`: `add_file`, `unlock`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
 `get_file`, `original`, `read`, `rows`, `headers`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
 `owner_of` and `take_back` run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

@@ -1,16 +1,21 @@
-"""`/files`: upload, list, get, the bytes, delete, and read again."""
+"""`/files`: upload, list, get, the bytes, delete, read again, and the password of a locked PDF.
+
+With an upload or a second reading a person may say what the file is of. What they leave out stays as it was said
+before, and `null` takes it back.
+"""
 
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, UploadFile
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Form, Query, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from wealth_book import book, extraction
+from wealth_book import book, extraction, ledger
 from wealth_book.api.deps import CurrentUser, Offset
+from wealth_book.money import ISO_4217_CODES, normalize_currency_code
 from wealth_book.platform import jobs
-from wealth_book.platform.errors import Unavailable
+from wealth_book.platform.errors import Invalid, NotFound, Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -29,6 +34,7 @@ class FileOut(BaseModel):
     stage: extraction.Stage
     stage_at: datetime
     reason: str | None
+    locked: bool  # True: it waits for its password
     booked: bool = False  # True: the books have taken this reading in
 
 
@@ -36,11 +42,54 @@ class FileList(BaseModel):
     items: list[FileOut]
 
 
+class Password(BaseModel):
+    password: SecretStr  # in no log and no error
+
+
+class Said(BaseModel):
+    """What a person says a file is of."""
+
+    account_id: UUID | None = None  # one of their own accounts
+    currency: str | None = None  # of the amounts for which the file names none
+    note: str | None = Field(None, max_length=extraction.NOTE_LENGTH)  # what helps to read it
+
+
+async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, object]:
+    """What was said, as the file keeps it. An account or a currency that does not exist is refused."""
+    given = said.model_dump(exclude_unset=True)
+    kept: dict[str, object] = {}
+    if "note" in given:
+        kept["said_note"] = (said.note or "").strip() or None
+    if "currency" in given:
+        code = None if said.currency is None else normalize_currency_code(said.currency)
+        if code is not None and code not in ISO_4217_CODES:
+            raise Invalid("That is not a currency code.")
+        kept["said_currency"] = code
+    if "account_id" in given and said.account_id is None:
+        kept["said_beside"] = None
+    elif "account_id" in given:
+        if not (files := (await book.files_of_accounts(user_id)).get(said.account_id)):
+            raise NotFound("Account not found")
+        if file_id not in files:  # else it is there already
+            kept["said_beside"] = files[0]
+            of = next(account for account in await ledger.accounts(user_id) if account.id == said.account_id)
+            kept.setdefault("said_currency", of.currency)  # for a file that names none
+    return kept
+
+
 @router.post("", status_code=201)
-async def upload(file: UploadFile, user_id: CurrentUser) -> Added:
+async def upload(
+    file: UploadFile,
+    user_id: CurrentUser,
+    account_id: Annotated[UUID | None, Form()] = None,
+    currency: Annotated[str | None, Form()] = None,
+    note: Annotated[str | None, Form(max_length=extraction.NOTE_LENGTH)] = None,
+) -> Added:
+    given = {"account_id": account_id, "currency": currency, "note": note}
+    said = await _said(user_id, Said(**{name: value for name, value in given.items() if value is not None}), None)
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
-    file_id = await extraction.add_file(user_id, file.filename or "", content)
+    file_id = await extraction.add_file(user_id, file.filename or "", content, said)
     try:
         await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
     except Unavailable:
@@ -69,15 +118,26 @@ async def get_file(file_id: UUID, user_id: CurrentUser):
     return _out(state, await book.booked_files(user_id))
 
 
-@router.post("/{file_id}/reading", status_code=202)
-async def read_again(file_id: UUID, user_id: CurrentUser) -> None:
-    before = await extraction.queue_again(user_id, file_id)
+async def _queue_again(user_id: UUID, file_id: UUID, said: dict[str, object]) -> None:
+    before = await extraction.queue_again(user_id, file_id, said)
     try:
         await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
     except Unavailable:
-        await extraction.put_back(before)
+        await extraction.put_back(file_id, before)
         raise
     await book.reading_anew(user_id, file_id)
+
+
+@router.post("/{file_id}/reading", status_code=202)
+async def read_again(file_id: UUID, user_id: CurrentUser, body: Said | None = None) -> None:
+    await extraction.get_file(user_id, file_id)  # a file of another is not found, whatever is said of it
+    await _queue_again(user_id, file_id, await _said(user_id, body or Said(), file_id))
+
+
+@router.post("/{file_id}/password", status_code=202)
+async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
+    await extraction.unlock(user_id, file_id, body.password.get_secret_value())
+    await _queue_again(user_id, file_id, {})
 
 
 @router.delete("/{file_id}", status_code=204)
