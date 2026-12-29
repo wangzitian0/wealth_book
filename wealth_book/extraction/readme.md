@@ -8,7 +8,9 @@ bank or card statement in a PDF or a picture.
 
 - A file is a PDF, CSV, PNG or JPEG, told by its name, of at most 10 MB.
 - A file whose reading takes longer than `READ_TIME_LIMIT_SECONDS` (900) fails and says so.
-- The same bytes uploaded again by the same user are a conflict.
+- The same bytes uploaded again by the same user are a conflict, under any name, also when the file failed.
+- A file that its user deletes is listed, shown, given back and counted no more, and its bytes can be uploaded again.
+  What was read from it is kept, as nothing read is removed.
 - The bytes go to the file store under a key of their own; no database transaction is open meanwhile.
 - A file is `uploaded`, `reading`, `read` or `failed`, with the time of that stage. A failed file gives a reason
   that a person can read.
@@ -84,6 +86,6 @@ file with a difference is read all the same.
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`.
 
-Import from `wealth_book.extraction`: `add_file`, `discard`, `list_files`, `get_file`, `original`,
+Import from `wealth_book.extraction`: `add_file`, `delete_file`, `discard`, `list_files`, `get_file`, `original`,
 `read`, `rows`, `headers`, `is_reading`, `owner_of`, `accounts_in`. `read` and `owner_of` take the file and run in a
 worker; `accounts_in` takes the bytes of one file; the others take the user.

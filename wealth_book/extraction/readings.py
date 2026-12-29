@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, statement
-from wealth_book.extraction.files import File, Stage, content_type_of, set_stage
+from wealth_book.extraction.files import LIVE, File, Stage, content_type_of, set_stage
 from wealth_book.extraction.pages import pictures_of
 from wealth_book.extraction.table import Account, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
@@ -202,10 +202,11 @@ async def read(file_id: UUID) -> Stage:
 
 
 def _latest_readings(user_id: UUID):
-    """The newest reading of each file of a user."""
+    """The newest reading of each file of a user, without the files that were deleted."""
     return (
         select(Reading.id)
-        .where(Reading.user_id == user_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.user_id == user_id, LIVE)
         .distinct(Reading.file_id)
         .order_by(Reading.file_id, Reading.created_at.desc())
     )

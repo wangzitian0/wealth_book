@@ -12,6 +12,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading |
 | `GET /files` | the user's files, newest first, with stage, reason and whether they are in the books (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
+| `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`) |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, printed balances, and whether its rows add up to them |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given |

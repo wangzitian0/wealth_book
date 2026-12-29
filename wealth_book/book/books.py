@@ -1,6 +1,6 @@
 """All steps for one user: read the rows, say which are one event, say what each was, and make the entries follow."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
@@ -52,7 +52,7 @@ class Judgement(IdMixin, OwnedMixin, Base):
     __tablename__ = "judgements"
     __table_args__ = (UniqueConstraint("user_id", "subject"),)
 
-    subject: Mapped[str]  # "in PAYER", "out PAYER" or "row <id>"
+    subject: Mapped[str]  # "in PAYER", "out PAYER", or "row ..." with what one movement says
     category: Mapped[str]
     reason: Mapped[str]
     by_person: Mapped[bool]
@@ -288,11 +288,10 @@ async def _judgements(user_id: UUID) -> list[Judgement]:
         return list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
 
 
-def _row_words(judged: Sequence[Judgement]) -> dict[UUID, Category]:
-    """What a person said of single movements, by the id of the row."""
-    return {
-        UUID(of.subject.removeprefix("row ")): Category(of.category) for of in judged if of.subject.startswith("row ")
-    }
+def _row_words(judged: Sequence[Judgement], rows: Sequence[Row]) -> dict[UUID, Category]:
+    """What a person said of single movements, by the id of the row that says it now."""
+    said = {of.subject: Category(of.category) for of in judged if of.subject.startswith("row ")}
+    return {row_id: said[subject] for row_id, subject in _subjects(rows).items() if subject in said}
 
 
 def _payer_words(judged: Sequence[Judgement]) -> dict[tuple[str, bool], Word]:
@@ -376,7 +375,7 @@ async def rebuild(user_id: UUID) -> None:
         rates = await pricing.stored_rates(db, user_id, base)
         read = await _read(user_id, base)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
-        books = books_of(user_id, base, read, _payer_words(judged), _row_words(judged), rates)
+        books = books_of(user_id, base, read, _payer_words(judged), _row_words(judged, read.rows), rates)
 
         await ledger.replace(db, user_id, books.accounts, books.entries)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
@@ -411,6 +410,19 @@ async def rebuild(user_id: UUID) -> None:
         ]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
+
+
+def _subjects(rows: Sequence[Row]) -> dict[UUID, str]:
+    """What a person's word on one movement is kept under: what the movement says, so that the word holds when its
+    file is read or uploaded again and has new rows. Two that say the same in one file are told apart by their order.
+    """
+    seen: Counter[tuple] = Counter()
+    subjects = {}
+    for row in sorted(rows, key=lambda row: row.position):
+        says = f"{row.on} {'in' if row.money_in else 'out'} {row.amount} {row.currency} {payer(row.text)}"
+        seen[(row.file_id, says)] += 1
+        subjects[row.id] = f"row {seen[(row.file_id, says)]} {says}"
+    return subjects
 
 
 def movements_of(read: Read) -> list[payers.Movement]:
@@ -469,10 +481,11 @@ async def say(user_id: UUID, row_id: UUID, category: Category | None, *, for_pay
     """Keep the word of a person on one movement, or on its payer. `None` takes it back."""
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-    row = next((row for row in (await _read(user_id, base)).rows if row.id == row_id), None)
+    rows = (await _read(user_id, base)).rows
+    row = next((row for row in rows if row.id == row_id), None)
     if row is None:
         raise NotFound("Row not found")
-    subject = f"{'in' if row.money_in else 'out'} {payer(row.text)}" if for_payer else f"row {row.id}"
+    subject = f"{'in' if row.money_in else 'out'} {payer(row.text)}" if for_payer else _subjects(rows)[row.id]
     async with session() as db:
         if category is None:
             await db.execute(delete(Judgement).where(Judgement.user_id == user_id, Judgement.subject == subject))

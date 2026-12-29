@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { get, post, upload } from "./client";
+import { get, post, removeFile, upload } from "./client";
 import type { components } from "./schema";
 
 export type FileState = components["schemas"]["FileOut"];
@@ -62,6 +62,17 @@ export function useRefreshReportsWhenFilesFinish() {
     if (waiting.current.some((id) => !now.includes(id))) void client.invalidateQueries({ queryKey: ["reports"] });
     waiting.current = now;
   }, [data, client]);
+}
+
+export function useDeleteFile() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: FileState) => removeFile(file.id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["files"] });
+      void client.invalidateQueries({ queryKey: ["reports"] });
+    },
+  });
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;

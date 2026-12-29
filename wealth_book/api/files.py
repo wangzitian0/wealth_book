@@ -1,4 +1,4 @@
-"""`/files`: upload, list, get, and the bytes."""
+"""`/files`: upload, list, get, the bytes, and delete."""
 
 from datetime import datetime
 from typing import Annotated
@@ -67,6 +67,12 @@ async def list_files(
 async def get_file(file_id: UUID, user_id: CurrentUser):
     state = await extraction.get_file(user_id, file_id)
     return _out(state, await book.booked_files(user_id))
+
+
+@router.delete("/{file_id}", status_code=204)
+async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
+    await extraction.delete_file(user_id, file_id)
+    await book.rebuild(user_id)  # what the file brought leaves the books before the answer
 
 
 @router.get("/{file_id}/content", response_class=Response)

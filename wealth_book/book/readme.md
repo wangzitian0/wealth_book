@@ -32,7 +32,8 @@ one printed balance to the next add up.
 
 The model judges each payer once, with all payers in front of it, when no file of the user still waits to be read. It
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. A person's word, on one
-row or on its payer, wins and can be taken back.
+row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
+direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
 ## What the files do not say
 

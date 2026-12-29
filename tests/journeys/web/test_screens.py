@@ -163,3 +163,23 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     page.get_by_role("button", name="Sign in").click()
     expect(page).to_have_url("/files")
     expect(listed.get_by_role("listitem")).to_have_count(len(STATEMENTS))
+
+
+def test_a_person_acts_on_a_file(page, work, model, rates):
+    model.sees = reader(reading_of)
+    books.a_model_of_the_books(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+
+    name, content = next(iter(books.CSV_FILES.items()))
+    drop(page, {name: content})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    # A file is deleted only when the person confirms it.
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    listed.get_by_role("button", name=f"Delete {name}").click()
+    expect(listed.get_by_role("listitem")).to_have_count(1)
+    page.once("dialog", lambda dialog: dialog.accept())
+    listed.get_by_role("button", name=f"Delete {name}").click()
+    expect(page.get_by_text("No files yet.")).to_be_visible()

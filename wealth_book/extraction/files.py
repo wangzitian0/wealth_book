@@ -1,4 +1,4 @@
-"""The record of an uploaded file: receive it, list it, give it back, and say how far it is."""
+"""The record of an uploaded file: receive it, list it, give it back, say how far it is, and delete it."""
 
 import hashlib
 from dataclasses import dataclass
@@ -7,14 +7,14 @@ from enum import StrEnum
 from pathlib import PurePath
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, String, UniqueConstraint, delete, select
+from sqlalchemy import DateTime, Index, String, delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.platform import files as store
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, now, owned, session
-from wealth_book.platform.errors import Conflict, Invalid, TooLarge
+from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 _CONTENT_TYPES = {
@@ -35,8 +35,13 @@ class Stage(StrEnum):
 
 
 class File(IdMixin, OwnedMixin, TimeMixin, Base):
+    """A file that a person deleted stays, with all that was read from it, and is shown and counted no more."""
+
     __tablename__ = "files"
-    __table_args__ = (UniqueConstraint("user_id", "hash"),)
+    __table_args__ = (
+        # One live file for each content: the bytes of a deleted one can be uploaded again.
+        Index("files_live_hash", "user_id", "hash", unique=True, postgresql_where=text("deleted_at IS NULL")),
+    )
 
     hash: Mapped[str] = mapped_column(String(64))  # SHA-256 of the bytes
     stored_key: Mapped[str]
@@ -44,6 +49,10 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     stage: Mapped[str] = mapped_column(default=Stage.UPLOADED)
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     reason: Mapped[str | None]  # why the file could not be read, for the person
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+LIVE = File.deleted_at.is_(None)  # every question about the files of a user asks only for these
 
 
 @dataclass(frozen=True)
@@ -80,7 +89,7 @@ async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
         raise TooLarge("A file is at most 10 MB")
     digest = hashlib.sha256(content).hexdigest()
     async with session() as db:
-        if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == digest)):
+        if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == digest, LIVE)):
             raise Conflict(_DUPLICATE)
     file_id = uuid4()
     key = f"files/{file_id}"
@@ -90,7 +99,7 @@ async def add_file(user_id: UUID, name: str, content: bytes) -> UUID:
         added = await db.scalar(
             insert(File)
             .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name)
-            .on_conflict_do_nothing(index_elements=[File.user_id, File.hash])
+            .on_conflict_do_nothing(index_elements=[File.user_id, File.hash], index_where=LIVE)
             .returning(File.id)
         )
     if added is None:
@@ -104,6 +113,19 @@ async def discard(user_id: UUID, file_id: UUID) -> None:
         await db.execute(delete(File).where(File.id == file_id, File.user_id == user_id))
 
 
+async def _of_user(db: AsyncSession, file_id: UUID, user_id: UUID) -> File:
+    row = await owned(db, File, file_id, user_id)
+    if row.deleted_at is not None:
+        raise NotFound("File not found")
+    return row
+
+
+async def delete_file(user_id: UUID, file_id: UUID) -> None:
+    """Take a file away: it is listed, read and counted no more. The books follow when they are worked out again."""
+    async with session() as db:
+        (await _of_user(db, file_id, user_id)).deleted_at = now()
+
+
 async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str | None = None) -> File:
     row = await db.get_one(File, file_id)
     row.stage, row.stage_at, row.reason = stage, now(), reason
@@ -115,7 +137,7 @@ async def list_files(user_id: UUID, *, limit: int, offset: int) -> list[FileStat
     async with session() as db:
         rows = await db.scalars(
             select(File)
-            .where(File.user_id == user_id)
+            .where(File.user_id == user_id, LIVE)
             .order_by(File.created_at.desc(), File.id)
             .limit(limit)
             .offset(offset)
@@ -125,14 +147,14 @@ async def list_files(user_id: UUID, *, limit: int, offset: int) -> list[FileStat
 
 async def get_file(user_id: UUID, file_id: UUID) -> FileState:
     async with session() as db:
-        return _state(await owned(db, File, file_id, user_id))
+        return _state(await _of_user(db, file_id, user_id))
 
 
 async def is_reading(user_id: UUID) -> bool:
     """Whether a file of the user still waits to be read or is being read."""
     waiting = File.stage.in_([Stage.UPLOADED, Stage.READING])
     async with session() as db:
-        return await db.scalar(select(File.id).where(File.user_id == user_id, waiting).limit(1)) is not None
+        return await db.scalar(select(File.id).where(File.user_id == user_id, waiting, LIVE).limit(1)) is not None
 
 
 async def owner_of(file_id: UUID) -> UUID:
@@ -144,5 +166,5 @@ async def owner_of(file_id: UUID) -> UUID:
 async def original(user_id: UUID, file_id: UUID) -> Original:
     """The bytes as they were uploaded."""
     async with session() as db:
-        row = await owned(db, File, file_id, user_id)
+        row = await _of_user(db, file_id, user_id)
     return Original(content=await store.get(row.stored_key), content_type=content_type_of(row.name))
