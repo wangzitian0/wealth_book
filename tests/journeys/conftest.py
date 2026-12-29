@@ -18,8 +18,10 @@ import sys
 import threading
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import asyncpg
 import httpx
@@ -49,6 +51,7 @@ def stack() -> dict[str, str]:
         "S3_BUCKET": "journeys",
         "SECRET_KEY": "journeys-only-journeys-only-journeys-only",
         "PREFECT_API_URL": os.environ.get("PREFECT_API_URL", "http://127.0.0.1:24200/api"),
+        "FX_URL": "http://127.0.0.1:9",  # no journey asks the real rate provider: nothing listens here
     }
     S3.from_env(values).ensure_bucket()
     return values
@@ -262,6 +265,61 @@ def model():
     stand_in = Model()
     yield stand_in
     stand_in.released.set()
+    stand_in.server.shutdown()
+    stand_in.server.server_close()
+
+
+class Rates:
+    """A stand-in for the rate provider: Yahoo Finance's daily chart of a currency pair.
+
+    `closes[pair]` is what one unit closed at: a string holds for every day, a dict says which days traded.
+    A pair that it does not know is not found.
+    """
+
+    def __init__(self) -> None:
+        self.closes: dict[str, str | dict[str, str]] = {}
+        self.asked: list[str] = []
+        rates = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                url = urlsplit(self.path)
+                pair = url.path.rsplit("/", 1)[1].removesuffix("=X")
+                rates.asked.append(pair)
+                closes = rates.closes.get(pair)
+                if closes is None:
+                    self.send_error(404)
+                    return
+                query = parse_qs(url.query)
+                first, end = (
+                    datetime.fromtimestamp(int(query[name][0]), UTC).date() for name in ("period1", "period2")
+                )
+                days = [first + timedelta(days=n) for n in range((end - first).days)]
+                if isinstance(closes, dict):
+                    days = [day for day in days if day.isoformat() in closes]
+                stamps = [int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()) for day in days]
+                prices = [float(closes[day.isoformat()] if isinstance(closes, dict) else closes) for day in days]
+                chart = {"result": [{"timestamp": stamps, "indicators": {"quote": [{"close": prices}]}}]}
+                body = json.dumps({"chart": chart}).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.settings = {"FX_URL": f"http://127.0.0.1:{self.server.server_address[1]}/chart"}
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def rates():
+    stand_in = Rates()
+    yield stand_in
     stand_in.server.shutdown()
     stand_in.server.server_close()
 

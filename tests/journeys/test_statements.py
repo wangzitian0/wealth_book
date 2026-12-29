@@ -128,11 +128,12 @@ def reading_of(markers) -> dict:
     }
 
 
-def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, work, model, read_files):
+def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, work, model, read_files, rates):
     shown: list[list[tuple[int, int]]] = []
     model.sees = reader(lambda markers: shown.append(markers) or reading_of(markers))
     books.a_model_of_the_books(model)
-    app = sign_in(start(REGISTRATION_OPEN="true"))  # the server has no model: what is read, the worker reads
+    # The server has no model: what is read, the worker reads. The rate provider knows no rate yet.
+    app = sign_in(start(REGISTRATION_OPEN="true", **rates.settings))
     for name, content in FILES.items():
         upload(app, f"{name}.pdf", content)
 
@@ -142,7 +143,7 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
     assert app.get("/source-rows").json() == {"items": []}
     assert model.pictures == []
 
-    work(**model.settings)
+    work(**model.settings, **rates.settings)
     files = read_files(app, timeout=240)
     assert {name: (item["stage"], item["reason"]) for name, item in files.items()} == {
         f"{name}.pdf": ("read", None) for name in FILES
@@ -168,9 +169,10 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
     books.put_rates(app)
 
     # Another user uploads everything in the opposite order, while the owner's CSV exports arrive later.
-    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    # This one states no rate: the provider has it by now, and it is fetched.
+    rates.closes["USDSGD"] = str(LEDGER.rates["USD"])
+    other = sign_in(start(REGISTRATION_OPEN="true", **rates.settings), "other@example.com")
     model.sees = reader(reading_of)
-    books.put_rates(other)
     everything = {f"{name}.pdf": content for name, content in FILES.items()} | books.CSV_FILES
     for name in reversed(everything):
         upload(other, name, everything[name])
@@ -179,10 +181,13 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
     read_files(app, timeout=180)
     books.booked(app)
     books.assert_the_books(app)
+    books.assert_the_reports(app)
 
     read_files(other, timeout=180)
     books.booked(other)
     assert books.books_without_ids(other) == books.books_without_ids(app)
+    books.assert_the_reports(other)
+    assert "USDSGD" in rates.asked
     books.assert_nobody_else_can_say_a_word(other, app)
     books.assert_a_word_is_kept_and_taken_back(app)
     books.assert_what_no_file_explains_is_to_confirm(app, read_files)

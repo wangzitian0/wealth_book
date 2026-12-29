@@ -87,7 +87,7 @@ jobs:
 
       - name: Say what was measured
         run: |
-          echo "Product: sign in and upload. No reports yet. Nothing measured." >> "$GITHUB_STEP_SUMMARY"
+          echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
 
   finish:
     name: finish

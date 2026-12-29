@@ -33,6 +33,7 @@ services:
       LLM_SMALL_MODEL: ${LLM_SMALL_MODEL:-}
       LLM_LARGE_MODEL: ${LLM_LARGE_MODEL:-}
       LLM_MULTIMODAL_MODEL: ${LLM_MULTIMODAL_MODEL:-}
+      FX_URL: ${FX_URL:-}  # unset: the real rate provider
     depends_on:
       postgres: {condition: service_healthy}
       s3: {condition: service_healthy}

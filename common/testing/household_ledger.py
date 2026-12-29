@@ -519,3 +519,52 @@ def totals(ledger: Ledger, lines: Figures) -> Figures:
         (CASH_FLOW, "beginning cash"), zero
     )
     return out
+
+
+def expected_reports(ledger: Ledger) -> Figures:
+    """What the three reports of the household's books show, as far as the product books it today: a broker's
+    holdings are not read, and a payment that no reader can name is to confirm."""
+    brokers = {account.name for account in ledger.accounts.values() if account.brokerage}
+    lines = {(report, line): value for (report, line), value in truth_lines(ledger).items() if line not in brokers}
+    for row in ledger.rows:
+        if row.unanswered:
+            key, unnamed = (INCOME_STATEMENT, f"expense {row.category}"), (INCOME_STATEMENT, "expense TO_CONFIRM")
+            lines[key] += ledger.base_amount(row)
+            lines[unnamed] = lines.get(unnamed, Decimal("0")) - ledger.base_amount(row)
+    return lines | totals(ledger, lines)
+
+
+def report_figures(
+    balance_sheets: Mapping[date, Mapping], income: Mapping, cash_flow: Mapping, accounts: Mapping[Any, str]
+) -> Figures:
+    """The three reports of the product in the terms of the truth, with the totals that the reports state.
+
+    ``accounts`` names the account of the ledger that each account of the books is.
+    """
+    figures: Figures = {}
+
+    def add(report: str, line: str, value: Any) -> None:
+        figures[report, line] = figures.get((report, line), Decimal("0")) + Decimal(value)
+
+    for day, sheet in balance_sheets.items():
+        report = balance_sheet_key(day)
+        for line in (*sheet["assets"], *sheet["liabilities"]):
+            away = line["nature"] in ("in_transit", "outside")
+            add(report, accounts.get(line["account_id"], IN_TRANSIT if away else line["name"]), line["amount"])
+        add(report, "total assets", sheet["total_assets"])
+        add(report, "total liabilities", sheet["total_liabilities"])
+        add(report, "net worth", Decimal(sheet["total_assets"]) - Decimal(sheet["total_liabilities"]))
+    for side, lines in (("income", income["income"]), ("expense", income["expenses"])):
+        for line in lines:
+            card_bill = line["name"] == "Expense - Card Bills"
+            add(
+                INCOME_STATEMENT,
+                CARD_BILLS if card_bill else f"{side} {line['category'] or line['name']}",
+                line["amount"],
+            )
+    for line in ("total income", "total expenses", "net income"):
+        add(INCOME_STATEMENT, line, income[line.replace(" ", "_")])
+    add(CASH_FLOW, "beginning cash", cash_flow["summary"]["beginning_cash"])
+    add(CASH_FLOW, "ending cash", cash_flow["summary"]["ending_cash"])
+    add(CASH_FLOW, "net change in cash", cash_flow["cash_bridge"]["cash_delta"])
+    return figures

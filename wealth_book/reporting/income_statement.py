@@ -1,0 +1,62 @@
+"""Income and spending of a period, at the mean rate of the period, and month by month at the mean of each month."""
+
+from calendar import monthrange
+from datetime import date
+
+from wealth_book.ledger import AccountType
+from wealth_book.reporting.books import ZERO, Books, average, by_name, line, missing_rates, sums, unrated
+
+_SIDES = (AccountType.INCOME, AccountType.EXPENSE)
+
+
+def _totals(income: object, expenses: object) -> dict:
+    return {"total_income": income, "total_expenses": expenses, "net_income": income - expenses}
+
+
+def income_statement(books: Books, start: date, end: date) -> dict:
+    held = [entry for entry in books.entries if start <= entry.day <= end]
+    missing = unrated(books, held)
+    lines: dict[AccountType, list[dict]] = {side: [] for side in _SIDES}
+    stood_in = set[str]()
+    for (account_id, currency), of in sums(books, held).items():
+        account = books.accounts[account_id]
+        if account.type not in _SIDES or not of.native:
+            continue
+        amount = ZERO
+        if currency not in missing:
+            amount, no_mean = average(books, of.native, currency, start, end)
+            if no_mean:
+                stood_in.add(currency)
+        lines[account.type].append({**line(account, currency, amount, of.native), "category": of.category})
+
+    trends = []
+    for year, month in sorted({(entry.day.year, entry.day.month) for entry in held}):
+        first, last = date(year, month, 1), date(year, month, monthrange(year, month)[1])
+        total = dict.fromkeys(_SIDES, ZERO)
+        of_month = [entry for entry in held if first <= entry.day <= last]
+        for (account_id, currency), of in sums(books, of_month).items():
+            kind = books.accounts[account_id].type
+            if kind in _SIDES and currency not in missing:
+                total[kind] += average(books, of.native, currency, first, last)[0]
+        trends.append({"period_start": first, "period_end": min(last, end), **_totals(*total.values())})
+
+    income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
+    fallbacks = [
+        {
+            "type": "average_rate_fallback",
+            "base_currency": currency,
+            "quote_currency": books.base,
+            "message": f"No exchange rate from {currency} to {books.base} inside the period: that of its end was used.",
+        }
+        for currency in sorted(stood_in)
+    ]
+    return {
+        "start_date": start,
+        "end_date": end,
+        "currency": books.base,
+        "income": by_name(lines[AccountType.INCOME]),
+        "expenses": by_name(lines[AccountType.EXPENSE]),
+        **_totals(income, expenses),
+        "fx_warnings": missing_rates(books, missing) + fallbacks,
+        "trends": trends,
+    }

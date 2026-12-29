@@ -19,6 +19,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
 | `PUT /judgements` | a person's category for a row or for its payer; `null` takes it back |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
+| `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
+| `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
+| `GET /reports/cash-flow` | the same period |
 
 An upload that cannot be queued answers `503` and records nothing.
 

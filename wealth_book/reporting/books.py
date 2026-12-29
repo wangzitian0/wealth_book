@@ -1,0 +1,102 @@
+"""What a report reads: the accounts, the entries and the rates. And the sums that all three reports take."""
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from wealth_book import ledger, pricing
+from wealth_book.money import to_money
+from wealth_book.platform import users
+from wealth_book.platform.database import session
+
+ZERO = Decimal(0)
+
+
+@dataclass(frozen=True)
+class Books:
+    base: str
+    standard: str | None  # the reporting standard that the user chose
+    accounts: Mapping[UUID, ledger.Account]
+    entries: Sequence[ledger.Entry]  # in the order of their days
+    rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
+
+
+@dataclass
+class Sum:
+    """What the lines of one account in one currency add up to, above zero on the side by which its type grows."""
+
+    native: Decimal = ZERO
+    booked: Decimal = ZERO  # in the base currency, at the rate of the day of each line
+    category: str | None = None
+
+
+async def load(user_id: UUID, until: date) -> Books:
+    async with session() as db:
+        chosen = await users.settings_of(db, user_id)
+        rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
+    accounts, entries = await ledger.journal(user_id, until=until)
+    return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates)
+
+
+def unrated(books: Books, entries: Iterable[ledger.Entry]) -> set[str]:
+    """The currencies of which no rate was there to book. Their amounts are in no total."""
+    return {line.currency for entry in entries for line in entry.lines if ledger.base_amount(line, books.base) is None}
+
+
+def sums(books: Books, entries: Iterable[ledger.Entry]) -> dict[tuple[UUID, str], Sum]:
+    found: dict[tuple[UUID, str], Sum] = {}
+    for entry in entries:
+        for line in entry.lines:
+            of = found.setdefault((line.account_id, line.currency), Sum(category=line.category))
+            side = ledger.sign(line, books.accounts[line.account_id].type)
+            of.native += side * line.amount
+            of.booked += side * (ledger.base_amount(line, books.base) or ZERO)
+    return found
+
+
+def closing(books: Books, amount: Decimal, currency: str, day: date) -> Decimal:
+    """An amount in the base currency at the rate of one day. Zero for a currency without a rate."""
+    if currency == books.base:
+        return amount
+    rate = pricing.rate_of(books.rates.get(currency), day)
+    return ZERO if rate is None else to_money(amount * rate)
+
+
+def average(books: Books, amount: Decimal, currency: str, start: date, end: date) -> tuple[Decimal, bool]:
+    """An amount in the base currency at the mean rate of a period. True: it had no rate, and its end stands in."""
+    if currency == books.base:
+        return amount, False
+    rate, stood_in = pricing.average_rate(books.rates.get(currency), start, end)
+    return (ZERO if rate is None else to_money(amount * rate)), stood_in
+
+
+def line(account: ledger.Account, currency: str, amount: Decimal, native: Decimal) -> dict:
+    """One line of a report: in the base currency, with what it is in its own."""
+    return {
+        "account_id": account.id,
+        "name": account.name,
+        "type": account.type,
+        "nature": account.nature,
+        "confirmed": account.confirmed,  # False: what is on it is to confirm
+        "amount": amount,
+        "source_currency": currency,
+        "native_amount": native,
+    }
+
+
+def by_name(lines: list[dict]) -> list[dict]:
+    return sorted(lines, key=lambda of: (of["name"].lower(), of["source_currency"]))
+
+
+def missing_rates(books: Books, currencies: Iterable[str]) -> list[dict[str, str]]:
+    return [
+        {
+            "type": "missing_fx_rate",
+            "base_currency": currency,
+            "quote_currency": books.base,
+            "message": f"No exchange rate from {currency} to {books.base}: its amounts are in no total.",
+        }
+        for currency in sorted(currencies)
+    ]

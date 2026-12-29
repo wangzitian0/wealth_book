@@ -2,7 +2,8 @@
 
 Which own account a file is of, which rows are one event, which two events are one transfer, what each payer is, and
 the entry of each event. It all follows from all rows of all files, and is worked out again after each file that is
-read, each new exchange rate and each word of a person. So the order of upload does not matter.
+read, each new exchange rate and each word of a person. So the order of upload does not matter. The rates that the
+rows lack are asked for first (`pricing`), and again before a report: a rate that arrives then books them anew.
 
 ## Own accounts
 
@@ -37,6 +38,6 @@ and is in no total of the base currency.
 ## Tables and interface
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`. Import from `wealth_book.book`: `file_was_read`,
-`rebuild`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`. The steps between the reads and writes
+`rebuild`, `refresh_rates`, `say`, `resolutions`, `files_of_accounts`, `booked_files`, `Category`. The steps between the reads and writes
 of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

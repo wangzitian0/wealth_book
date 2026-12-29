@@ -283,8 +283,34 @@ def books_of(
     return Books(own, events, *_derived(user_id, base, of_ledger, book.entries(events, printed)))
 
 
+async def _fetch_rates(user_id: UUID, *on: date) -> bool:
+    """Ask for the rates that the rows, the printed balances and the days ``on`` lack. True: one was stored."""
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    days: defaultdict[str, set[date]] = defaultdict(set)
+    for header in await extraction.headers(user_id):
+        for balance in header.balances:
+            if balance.on:
+                days[balance.currency or base].add(balance.on)
+    for row in await extraction.rows(user_id, limit=None, offset=0):
+        if row.date:
+            days[row.currency or base].add(row.date)
+    for of_currency in days.values():
+        # No rate is after today, and none is needed before the first day of the currency.
+        first = min(of_currency)
+        of_currency.update(max(min(day, date.today()), first) for day in on)
+    return await pricing.fetch_missing(user_id, base, days)
+
+
+async def refresh_rates(user_id: UUID, *on: date) -> None:
+    """Before a report of the days ``on``: fetch what is lacking, and book anew when that brought a rate."""
+    if await _fetch_rates(user_id, *on):
+        await rebuild(user_id)
+
+
 async def rebuild(user_id: UUID) -> None:
     """Make the accounts and entries of the user follow from all rows of all files. Calls no model."""
+    await _fetch_rates(user_id)  # before the transaction: the provider can take its time
     async with session() as db:
         # Many files of one upload finish at once: one rebuild of a user at a time, and each reads what is there then.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
