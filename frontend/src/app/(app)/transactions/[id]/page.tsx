@@ -7,16 +7,19 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CategoryForm, CorrectionForm, SplitForm } from "@/components/transactions/ChangeForms";
+import { Labels } from "@/components/transactions/Labels";
 import { ErrorAlert, Loading } from "@/components/ui";
 import {
   type Account,
   type Category,
   type ChangeSaid,
   type Evidence,
+  type Tag,
   type Transaction,
   useAccounts,
   useCategories,
   useSayOfTransaction,
+  useTags,
   useTransaction,
   useUndoOfTransaction,
 } from "@/lib/api/queries";
@@ -125,7 +128,13 @@ function RowCard({
   );
 }
 
-function One({ of, accounts, categories }: { of: Transaction; accounts: Map<string, Account>; categories: Category[] }) {
+interface Books {
+  accounts: Map<string, Account>;
+  categories: Category[];
+  tags: Tag[];
+}
+
+function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
   const [open, setOpen] = useState<Open>(null);
   const say = useSayOfTransaction(of.id);
   const undo = useUndoOfTransaction(of.id);
@@ -216,6 +225,8 @@ function One({ of, accounts, categories }: { of: Transaction; accounts: Map<stri
         )}
       </section>
 
+      {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
+
       {rows.length > 0 && (
         <section aria-label="明细" className="space-y-2">
           <h2 className="text-sm font-medium text-content-muted">明细 {rows.length}</h2>
@@ -263,7 +274,8 @@ export default function TransactionPage() {
   const transaction = useTransaction(id);
   const accounts = useAccounts();
   const categories = useCategories();
-  const failed = transaction.error ?? accounts.error ?? categories.error;
+  const tags = useTags();
+  const failed = transaction.error ?? accounts.error ?? categories.error ?? tags.error;
 
   return (
     <div className="space-y-4">
@@ -271,7 +283,7 @@ export default function TransactionPage() {
         ‹ 返回
       </button>
       {failed && <ErrorAlert message={failed.message} />}
-      {transaction.data && accounts.data && categories.data ? (
+      {transaction.data && accounts.data && categories.data && tags.data ? (
         <>
           {transaction.data.successor_id && transaction.data.lines.length === 0 && (
             <p className="alert-warning">
@@ -285,6 +297,7 @@ export default function TransactionPage() {
             of={transaction.data}
             accounts={new Map(accounts.data.map((account) => [account.id, account]))}
             categories={categories.data}
+            tags={tags.data}
           />
         </>
       ) : (

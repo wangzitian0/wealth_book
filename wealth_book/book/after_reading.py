@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, llm
 from wealth_book.book.books import judge_payers, rebuild, taken_in
+from wealth_book.book.tags import ask_model_of_tags
 from wealth_book.book.to_confirm import files_to_look_at
 from wealth_book.platform import users
 from wealth_book.platform.config import config
@@ -74,6 +75,7 @@ async def look_at_pictures(user_id: UUID) -> None:
                     if await extraction.look(reading_id):
                         await judge_payers(user_id)
                         await rebuild(user_id, "pictures")
+                        await ask_model_of_tags(user_id)
             except (llm.ModelCallFailed, TimeoutError) as error:
                 logger.warning("pictures not looked at: reading_id=%s error=%s", reading_id, type(error).__name__)
             finally:
@@ -87,6 +89,8 @@ async def file_was_read(user_id: UUID, file_id: UUID) -> None:
     if not await extraction.is_reading(user_id):
         await judge_payers(user_id)
     await rebuild(user_id, "file read")
+    if not await extraction.is_reading(user_id):
+        await ask_model_of_tags(user_id)
     try:
         await look_at_pictures(user_id)
     finally:

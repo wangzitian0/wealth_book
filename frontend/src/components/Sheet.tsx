@@ -64,7 +64,7 @@ export function Sheet({ title, onClose, children }: Props) {
             {title}
           </h2>
           <button type="button" onClick={onClose} className="btn-secondary shrink-0 py-1 text-sm">
-            Close
+            关闭
           </button>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>

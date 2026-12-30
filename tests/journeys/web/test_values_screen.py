@@ -57,7 +57,7 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
 
     assets.get_by_role("button", name="Harbour flat (property)").click()
     expect(page.get_by_role("dialog")).to_contain_text("Harbour flat, typed")
-    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    page.get_by_role("dialog").get_by_role("button", name="关闭").click()
     assert_no_sideways_scroll(page)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()

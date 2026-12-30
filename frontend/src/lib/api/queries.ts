@@ -21,6 +21,7 @@ import {
   removeConversation,
   removeDraft,
   removeFile,
+  removeTag,
   removeTrade,
   removeValuation,
   removeWithheld,
@@ -58,6 +59,7 @@ export type ChangeSaid =
   | components["schemas"]["CategoryChange"]
   | components["schemas"]["SplitChange"]
   | components["schemas"]["VoidChange"]
+  | components["schemas"]["TagChange"]
   | components["schemas"]["AloneChange"]
   | components["schemas"]["AmountChange"]
   | components["schemas"]["DayChange"]
@@ -505,6 +507,45 @@ export function useJudgeAgain() {
     mutationFn: () => post("/payers/judging"),
     onSuccess: (judging) => client.setQueryData(["judging"], judging),
   });
+}
+
+export type Tag = components["schemas"]["ListedTag"];
+export type Filed = components["schemas"]["FiledOut"];
+
+const TAGS = ["tags"];
+
+/** The labels, a parent before its children. While the model is asked about a new one, they are read again. */
+export function useTags() {
+  return useQuery({
+    queryKey: TAGS,
+    queryFn: async () => (await get("/tags")).items,
+    refetchInterval: (query) => (query.state.data?.some((of) => of.asking) ? 2000 : false),
+  });
+}
+
+function useTagChange<Given>(change: (given: Given) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["reports"] });
+      return client.invalidateQueries({ queryKey: TAGS });
+    },
+  });
+}
+
+export function useAddTag() {
+  return useTagChange((said: components["schemas"]["NewTag"]) => post("/tags", said));
+}
+
+export function useRenameTag() {
+  return useTagChange(({ id, name }: { id: string; name: string }) =>
+    patch(`/tags/${id}` as "/tags/{tag_id}", { name }),
+  );
+}
+
+export function useRemoveTag() {
+  return useTagChange((id: string) => removeTag(id));
 }
 
 export function useCategories() {

@@ -52,6 +52,7 @@ export const ASPECT_NAMES: Record<string, string> = {
   alone: "移出单算",
   amount: "改金额",
   day: "改日期",
+  tag: "打标签",
 };
 
 /** `2026-01-05` as `1月5日`, with the year when it is not this one. */

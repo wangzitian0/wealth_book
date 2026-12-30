@@ -44,6 +44,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     only_changes |= {"/transactions/{transaction_id}/words", "/transactions/{transaction_id}/undo"}
+    only_changes |= {"/tags/{tag_id}"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post"}
@@ -98,6 +99,16 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         nobodys = other.request(method, path.format(id=uuid.uuid4()), json=body)
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
+    # Nor a label of theirs: not renamed, not removed, not put on a transaction of one's own.
+    project = next(of["id"] for of in owner.get("/tags").json()["items"] if of["name"] == "专项")
+    hidden = owner.post("/tags", json={"name": "Hidden label", "parent_id": project}).json()["id"]
+    assert "Hidden label" not in other.get("/tags").text
+    for method, body in (("PATCH", {"name": "not theirs"}), ("DELETE", None)):
+        theirs = other.request(method, f"/tags/{hidden}", json=body)
+        nobodys = other.request(method, f"/tags/{uuid.uuid4()}", json=body)
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), method
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert other.post("/tags", json={"name": "Under theirs", "parent_id": hidden}).status_code == 404
     for method, path, body, of in (
         ("POST", "/journal-entries/{entry_id}/void", {"reason": "not theirs"}, entry.json()["id"]),
         ("POST", "/journal-entries/{entry_id}/post", None, draft.json()["id"]),

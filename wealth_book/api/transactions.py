@@ -26,6 +26,12 @@ class MovedOut(BaseModel):
     amount: Decimal  # what the own accounts gained (+) or lost (-); of a transfer, what moved
 
 
+class FiledOut(BaseModel):
+    group_id: UUID
+    tag_ids: list[UUID]  # none, one, or one for each category of a split
+    by: Literal["person", "model", "category", ""]  # "": nothing files it
+
+
 class Standing(BaseModel):
     """What a person needs to know before looking: who decided what it is, and whether it wants a look."""
 
@@ -41,6 +47,7 @@ class Standing(BaseModel):
     reviewed: bool  # the person has looked at it as it is now
     changed: bool  # a person has said something of its rows that holds
     needs_look: bool
+    tags: list[FiledOut]  # one for each group of labels
 
 
 class TransactionSummary(Standing):
@@ -147,8 +154,17 @@ class ReviewedChange(BaseModel):
     aspect: Literal["reviewed"]
 
 
+class TagChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["tag"]
+    group_id: UUID
+    tag_id: UUID | None = None  # None: no label of this group
+    reset: bool = False  # True: take the person's word back
+
+
 Change = Annotated[
-    CategoryChange | SplitChange | VoidChange | AloneChange | AmountChange | DayChange | ReviewedChange,
+    CategoryChange | SplitChange | VoidChange | AloneChange | AmountChange | DayChange | ReviewedChange | TagChange,
     Field(discriminator="aspect"),
 ]
 
@@ -164,6 +180,8 @@ def _standing(
     typed: bool,
     rows: int,
     state: book.State | None,
+    tagging: book.Tagging,
+    transaction_id: UUID,
 ) -> dict:
     lines = [line for part in parts for line in _lines(part)]
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
@@ -181,6 +199,11 @@ def _standing(
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
         "needs_look": not reviewed and (pending or how == "model" or moved_since),
+        "tags": [
+            FiledOut(group_id=group.id, tag_ids=list(filed.tag_ids), by=filed.by)
+            for group in tagging.tree.groups()
+            for filed in [tagging.filed(transaction_id, group.id, [line.category for line in lines if line.category])]
+        ],
     }
 
 
@@ -202,11 +225,12 @@ async def transactions(
     only a printed balance makes is no movement to look at."""
     states = await book.states(user_id)
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    tagging = await book.tagging(user_id)
     found = []
     for number, entry in await ledger.held(user_id):
         rows = sum(1 for of in entry.evidence if of.row_id)
         if (rows or entry.typed) and (start is None or entry.day >= start) and (end is None or entry.day <= end):
-            said = _standing(number, [entry], accounts, entry.typed, rows, states.get(entry.id))
+            said = _standing(number, [entry], accounts, entry.typed, rows, states.get(entry.id), tagging, entry.id)
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
     return {
@@ -251,7 +275,10 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
     rows = [of.row_id for of in found.evidence if of.row_id]
     state = (await book.states(user_id)).get(transaction_id)
-    said = _standing(found.history[-1].number, list(found.parts), accounts, found.typed, len(rows), state)
+    number = found.history[-1].number
+    said = _standing(
+        number, list(found.parts), accounts, found.typed, len(rows), state, await book.tagging(user_id), found.id
+    )
     return TransactionOut(
         id=found.id,
         day=found.day,
@@ -290,6 +317,8 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             await book.correct(user_id, transaction_id, day=body.day, row_id=body.row_id)
         case ReviewedChange():
             await book.looked_at(user_id, transaction_id)
+        case TagChange():
+            await book.file_under(user_id, transaction_id, body.group_id, body.tag_id, reset=body.reset)
 
 
 @router.post("/transactions/{transaction_id}/undo", status_code=204)
