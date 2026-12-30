@@ -35,6 +35,7 @@ class WithheldRow(IdMixin, OwnedMixin, Base):
     net: Mapped[Decimal] = mapped_column(Numeric(19, 4))  # what arrived
     tax: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     security: Mapped[str]  # that paid it, where the person says; else empty
+    entry_id: Mapped[UUID | None]  # the typed entry that takes in a payment that the person recorded
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class Dividend:
     record_id: UUID | None  # of the person's word; None: there is none
     entry: ledger.Entry | None  # of the books; None: no file lists such a payment
     line: ledger.Line | None = None  # of the entry: its dividend income
+    recorded: bool = False  # True: the person recorded the payment, and taking the word back takes its money too
 
     @property
     def gross(self) -> Decimal:
@@ -81,9 +83,40 @@ async def put_withheld(
         )
 
 
-async def delete_withheld(user_id: UUID, record_id: UUID) -> None:
+async def record_dividend(
+    user_id: UUID,
+    day: date,
+    currency: str,
+    gross: Decimal,
+    tax: Decimal | None,
+    security: str,
+    account_id: UUID | None,
+) -> None:
+    """A dividend that a person records, also one that no file lists. What arrived, the gross less the tax, is taken
+    onto the account that received it, and the tax and the security are kept as said of that payment. Recorded again,
+    it is the same payment; a file that lists it on that account counts it once."""
+    currency, net = Currency(currency).code, gross - (tax or 0)
+    if net <= 0:
+        raise Invalid("The tax that was withheld is less than the gross dividend")
+    payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
+    payment += (WithheldRow.net == net, WithheldRow.security == security)
     async with session() as db:
-        await db.delete(await owned(db, WithheldRow, record_id, user_id))
+        entry_id = await db.scalar(select(WithheldRow.entry_id).where(*payment))
+    if entry_id is None or entry_id in {entry.id for entry, _ in await book.voided(user_id)}:
+        entry_id = await book.type_dividend(user_id, day, f"Dividend {security}", account_id, currency, net)
+    await put_withheld(user_id, day, currency, net, tax, security)
+    async with session() as db:
+        await db.execute(update(WithheldRow).where(*payment).values(entry_id=entry_id))
+
+
+async def delete_withheld(user_id: UUID, record_id: UUID) -> None:
+    """Take away what was said of a payment, and with it the money of one that the person recorded."""
+    async with session() as db:
+        record = await owned(db, WithheldRow, record_id, user_id)
+        entry_id = record.entry_id
+        await db.delete(record)
+    if entry_id:
+        await book.void_entry(user_id, entry_id, "The dividend was deleted")
 
 
 def _is_dividend(line: ledger.Line, accounts: Mapping[UUID, ledger.Account]) -> bool:
@@ -111,9 +144,12 @@ async def dividends(
             queue = waiting[entry.day, line.currency, line.amount]
             said = queue.pop(0) if queue else None
             tax, security, record_id = (said.tax, said.security, said.id) if said else (Decimal(0), "", None)
-            found.append(Dividend(entry.day, line.currency, line.amount, tax, security, record_id, entry, line))
+            recorded = bool(said and said.entry_id)
+            found.append(
+                Dividend(entry.day, line.currency, line.amount, tax, security, record_id, entry, line, recorded)
+            )
     found += [
-        Dividend(of.day, of.currency, of.net, of.tax, of.security, of.id, None)
+        Dividend(of.day, of.currency, of.net, of.tax, of.security, of.id, None, recorded=bool(of.entry_id))
         for queue in waiting.values()
         for of in queue
     ]

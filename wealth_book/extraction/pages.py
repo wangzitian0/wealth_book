@@ -1,5 +1,6 @@
-"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded; parts of
-pages, and which pages hold a picture; and the copy of a locked PDF without its password.
+"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded; single
+pages of a PDF, which a person is shown too; parts of pages, and which pages hold a picture; and the copy of a locked
+PDF without its password.
 
 All are made in a process of their own, which runs this file. They can take any time, and only a process can be
 stopped in the middle of it. So the file imports nothing else of the app at its top: that process starts at once.
@@ -9,6 +10,8 @@ import asyncio
 import io
 import json
 import sys
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 
 import pypdfium2
 import pypdfium2.raw
@@ -28,6 +31,10 @@ _SHOWN = "shown"  # which pages hold a picture
 _PARTS = "parts"  # parts of pages, drawn
 # A picture of a cheque covers some percent of a page; logos and rules cover less than this.
 _PICTURE_SHARE = 0.01
+CLOSER = "application/pdf;closer"  # the content type that asks for the pages of a PDF drawn larger, to look again
+_CLOSER_BY = 1.5  # how much larger such a page is drawn, and one that a person pointed at
+_COUNT = "count"  # how many pages a PDF has
+_SOME = "some"  # the pages of a PDF that are named, not all of them
 LOCKED = "This PDF is locked with a password."
 
 
@@ -58,8 +65,8 @@ def _encoded(image: Image.Image) -> tuple[str, bytes]:
     return (media_type, data) if len(data) <= _MAX_PNG_BYTES else _saved(image, "JPEG", quality=85)
 
 
-def _page(page: pypdfium2.PdfPage) -> tuple[str, bytes]:
-    scale = min(_SCAN_SCALE if _is_scan(page) else _SCALE, _MAX_SIDE / max(page.get_size()))
+def _page(page: pypdfium2.PdfPage, closer: float = 1.0) -> tuple[str, bytes]:
+    scale = min((_SCAN_SCALE if _is_scan(page) else _SCALE) * closer, _MAX_SIDE / max(page.get_size()))
     return _encoded(page.render(scale=scale).to_pil().convert("RGB"))
 
 
@@ -98,19 +105,32 @@ def _photo(content: bytes) -> tuple[str, bytes]:
         raise _Refused("This picture cannot be opened. It may be damaged.") from error
 
 
-def _draw(content: bytes, content_type: str) -> list[tuple[str, bytes]]:
-    if content_type != "application/pdf":
-        return [_photo(content)]
+@contextmanager
+def _pdf(content: bytes) -> Iterator[pypdfium2.PdfDocument]:
     try:
         with pypdfium2.PdfDocument(content) as document:
-            if len(document) > MAX_PAGES:  # said, never cut
-                raise _Refused(
-                    f"This PDF has {len(document)} pages. At most {MAX_PAGES} are read: split it and upload the parts."
-                )
-            return [_page(page) for page in document]
+            yield document
     except pypdfium2.PdfiumError as error:
         locked = error.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD
         raise _Refused(LOCKED if locked else "This file cannot be opened as a PDF. It may be damaged.") from error
+
+
+def _draw(content: bytes, content_type: str) -> list[tuple[str, bytes]]:
+    if content_type not in ("application/pdf", CLOSER):
+        return [_photo(content)]
+    with _pdf(content) as document:
+        if len(document) > MAX_PAGES:  # said, never cut
+            raise _Refused(
+                f"This PDF has {len(document)} pages. At most {MAX_PAGES} are read: split it and upload the parts."
+            )
+        closer = _CLOSER_BY if content_type == CLOSER else 1.0
+        return [_page(page, closer) for page in document]
+
+
+def _some(content: bytes, closer: float, numbers: list[int]) -> list[tuple[str, bytes]]:
+    """The pages with these numbers, from 1, as far as the PDF has them."""
+    with _pdf(content) as document:
+        return [_page(document[number - 1], closer) for number in numbers if number <= len(document)]
 
 
 def _unlock(content: bytes, password: str) -> bytes:
@@ -148,22 +168,31 @@ async def unlocked(content: bytes, password: str) -> bytes:
     return await _apart(_UNLOCK, json.dumps(password).encode() + b"\n" + content)
 
 
-def _unpacked(drawn: bytes) -> list:
-    """The pictures that the other process wrote, as parts of a call to a model."""
-    from wealth_book import llm
-
+def _unpacked(drawn: bytes) -> list[tuple[str, bytes]]:
+    """The pictures that the other process wrote, each with its type."""
     # One line that says the type and the length of each picture, then the pictures.
     head, _, data = drawn.partition(b"\n")
     pictures, at = [], 0
     for media_type, length in json.loads(head):
-        pictures.append(llm.image_part(data[at : at + length], media_type))
+        pictures.append((media_type, data[at : at + length]))
         at += length
     return pictures
 
 
-async def pictures_of(content: bytes, content_type: str) -> list:
-    """One picture for each page, as parts of a call to a model."""
-    return _unpacked(await _apart(content_type, content))
+def _for_model(pictures: list[tuple[str, bytes]]) -> list:
+    """What the other process drew, as parts of a call to a model."""
+    from wealth_book import llm
+
+    return [llm.image_part(data, kind) for kind, data in pictures]
+
+
+async def pictures_of(content: bytes, content_type: str, closer: Sequence[int] = ()) -> list:
+    """One picture for each page, as parts of a call to a model. `closer`: the pages of a PDF to draw larger."""
+    drawn = _unpacked(await _apart(content_type, content))
+    if content_type == "application/pdf" and (numbers := sorted({of for of in closer if of <= len(drawn)})):
+        for number, picture in zip(numbers, await page_pictures(content, numbers, _CLOSER_BY), strict=True):
+            drawn[number - 1] = picture
+    return _for_model(drawn)
 
 
 async def pages_with_a_picture(content: bytes) -> list[int]:
@@ -173,7 +202,22 @@ async def pages_with_a_picture(content: bytes) -> list[int]:
 
 async def parts_of(content: bytes, scale: float, parts: list[tuple[int, tuple[int, int, int, int]]]) -> list:
     """Each (page, box) of a PDF, drawn at this many pixels for one point, as parts of a call to a model."""
-    return _unpacked(await _apart(_PARTS, json.dumps([scale, parts]).encode() + b"\n" + content))
+    return _for_model(_unpacked(await _apart(_PARTS, json.dumps([scale, parts]).encode() + b"\n" + content)))
+
+
+async def page_count(content: bytes) -> int:
+    return int(await _apart(_COUNT, content))
+
+
+async def page_pictures(content: bytes, numbers: Sequence[int], closer: float = 1.0) -> list[tuple[str, bytes]]:
+    """These pages of a PDF, from 1, each as its type and its bytes. `closer`: drawn so much larger than to read."""
+    asked = json.dumps([closer, list(numbers)]).encode()
+    return _unpacked(await _apart(_SOME, asked + b"\n" + content))
+
+
+async def photo_picture(content: bytes, content_type: str) -> tuple[str, bytes]:
+    """An uploaded picture as it is seen."""
+    return _unpacked(await _apart(content_type, content))[0]
 
 
 def _packed(pictures: list[tuple[str, bytes]]) -> bytes:
@@ -190,6 +234,12 @@ def _main(argument: str, content: bytes) -> bytes:
     if argument == _PARTS:
         asked, _, content = content.partition(b"\n")
         return _packed(_parts(content, *json.loads(asked)))
+    if argument == _COUNT:
+        with _pdf(content) as document:
+            return str(len(document)).encode()
+    if argument == _SOME:
+        asked, _, content = content.partition(b"\n")
+        return _packed(_some(content, *json.loads(asked)))
     return _packed(_draw(content, argument))
 
 

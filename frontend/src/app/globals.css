@@ -107,3 +107,17 @@ body {
     @apply rounded-md bg-status-warning-muted p-3 text-sm text-status-warning;
   }
 }
+
+/* Paper is white: dark letters on it, whatever the theme of the screen. A line of a report is not cut in two. */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --background: #ffffff;
+  }
+
+  li,
+  tr {
+    break-inside: avoid;
+  }
+}

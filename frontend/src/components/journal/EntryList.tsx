@@ -11,6 +11,8 @@ interface Props {
   accounts: Account[];
   busy: boolean;
   onVoid: (id: string, reason: string) => void;
+  onPost: (id: string) => void;
+  onDelete: (id: string) => void;
 }
 
 /** Ask why before an entry that a person typed leaves the books. */
@@ -52,7 +54,7 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
   );
 }
 
-export function EntryList({ entries, accounts, busy, onVoid }: Props) {
+export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }: Props) {
   const known = new Map(accounts.map((account) => [account.id, account]));
   if (entries.length === 0) return <p className="card p-4 text-sm text-content-muted">No entries</p>;
   return (
@@ -64,7 +66,30 @@ export function EntryList({ entries, accounts, busy, onVoid }: Props) {
             <span className="min-w-0 flex-1 break-words font-medium">{entry.memo}</span>
             {entry.typed && <span className="badge-muted">Typed</span>}
             {entry.void_reason && <span className="badge-warning">Voided: {entry.void_reason}</span>}
-            {entry.typed && !entry.void_reason && (
+            {entry.draft && (
+              <>
+                <span className="badge-warning">Draft</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-secondary py-1 text-xs"
+                  aria-label={`Delete ${entry.memo}`}
+                  onClick={() => window.confirm(`Delete the draft ${entry.memo}?`) && onDelete(entry.id)}
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-primary py-1 text-xs"
+                  aria-label={`Post ${entry.memo}`}
+                  onClick={() => onPost(entry.id)}
+                >
+                  Post
+                </button>
+              </>
+            )}
+            {entry.typed && !entry.draft && !entry.void_reason && (
               <Voiding memo={entry.memo} busy={busy} onVoid={(reason) => onVoid(entry.id, reason)} />
             )}
           </div>

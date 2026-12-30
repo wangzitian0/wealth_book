@@ -9,11 +9,11 @@ from pathlib import PurePath
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Index, String, delete, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.extraction.pages import LOCKED, unlocked
+from wealth_book.extraction.pages import LOCKED, MAX_PAGES, page_count, page_pictures, photo_picture, unlocked
 from wealth_book.platform import files as store
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, now, owned, session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
@@ -56,6 +56,9 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     said_currency: Mapped[str | None]  # of the amounts for which the file names no currency
     said_beside: Mapped[UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))  # of its account
     said_note: Mapped[str | None]  # words for the model that reads it
+    said_institution: Mapped[str | None]  # the bank, card issuer or broker, over what the file prints
+    said_keywords: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))  # words that the file prints
+    said_pages: Mapped[list[int] | None] = mapped_column(JSONB(none_as_null=True))  # to look at closely, from 1
 
 
 LIVE = File.deleted_at.is_(None)  # every question about the files of a user asks only for these
@@ -153,6 +156,14 @@ async def unlock(user_id: UUID, file_id: UUID, password: str) -> None:
         (await _of_user(db, file_id, user_id)).stored_key = key
 
 
+async def say_of(user_id: UUID, file_id: UUID, said: Mapping[str, object]) -> None:
+    """Keep what a person says of a file, by the name of the column, without reading it again."""
+    async with session() as db:
+        row = await _of_user(db, file_id, user_id)
+        for column, value in said.items():
+            setattr(row, column, value)
+
+
 async def queue_again(user_id: UUID, file_id: UUID, said: Mapping[str, object]) -> dict[str, object]:
     """Have a file that was read, or could not be, wait to be read once more, with what is `said` of it now.
 
@@ -247,3 +258,25 @@ async def original(user_id: UUID, file_id: UUID) -> Original:
     async with session() as db:
         row = await _of_user(db, file_id, user_id)
     return Original(content=await store.get(row.stored_key), content_type=content_type_of(row.name))
+
+
+async def pages(user_id: UUID, file_id: UUID) -> tuple[int, int]:
+    """How many pages of the file can be shown, and how many it has: a picture is one, a CSV export none."""
+    found = await original(user_id, file_id)
+    if found.content_type == "text/csv":
+        return 0, 0
+    count = await page_count(found.content) if found.content_type == "application/pdf" else 1
+    return min(count, MAX_PAGES), count
+
+
+async def page(user_id: UUID, file_id: UUID, number: int) -> Original:
+    """One page of the file as a picture, from 1: a phone browser shows no PDF inside a page."""
+    found = await original(user_id, file_id)
+    drawn = []
+    if found.content_type == "application/pdf" and number <= MAX_PAGES:
+        drawn = await page_pictures(found.content, [number])
+    elif found.content_type.startswith("image/") and number == 1:
+        drawn = [await photo_picture(found.content, found.content_type)]
+    if not drawn:
+        raise NotFound("The file has no such page")
+    return Original(content=drawn[0][1], content_type=drawn[0][0])

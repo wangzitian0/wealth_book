@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 
+import { FileQuestions } from "@/components/files/FileQuestions";
 import type { Account, Category, Point, Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
@@ -11,6 +12,8 @@ export function says(point: Point) {
   if (point.kind === "file") return point.reason;
   if (point.kind === "account") return "Say what kind of account it is.";
   if (point.kind === "holding") return "It has no price, so it is not in the totals.";
+  if (point.kind === "currency") return `It names no currency, so its amounts were taken as ${point.currency}.`;
+  if (point.kind === "which_account") return "Nothing says which account it is of.";
   if (point.kind === "receipt") {
     const paid = point.day ? `A receipt of ${day(point.day)}` : "A receipt";
     return `${paid}, and no statement lists its payment. Say which account paid.`;
@@ -32,6 +35,8 @@ function questionOfPoint(point: Point) {
   if (point.kind === "file") return `Why is the file "${point.name}" not in my books, and what can I do? ${point.reason}`;
   if (point.kind === "account") return `What kind of account is "${point.name}"?`;
   if (point.kind === "holding") return `Why is "${point.name}" in no total, and what can I do?`;
+  if (point.kind === "currency") return `Which currency are the amounts of "${point.name}" in? ${says(point)}`;
+  if (point.kind === "which_account") return `Which account is the file "${point.name}" of? ${says(point)}`;
   if (point.kind === "receipt") return `Which account paid the receipt of "${point.name}"? ${says(point)}`;
   const amount = money(point.amount!, point.currency!);
   if (point.kind === "difference") return `Why do my books not add up for "${point.name}" (${amount})? ${says(point)}`;
@@ -69,11 +74,16 @@ interface ChoiceProps {
   disabled: boolean;
   onChoose: (category: string | null) => void;
   onName: (account: string) => void;
+  /** The name of the account is written: where each answer is given at once, it is given now. */
+  onNamed?: () => void;
+  /** What stands where nothing is said. */
+  unsaid?: string;
 }
 
 /** What the money was: the categories that fit the way it went, and if wanted an account of one's own under it. */
-function CategoryChoice(props: ChoiceProps) {
+export function CategoryChoice(props: ChoiceProps) {
   const { label, about, moneyIn, value, account, byPerson, categories, disabled, onChoose, onName } = props;
+  const { onNamed, unsaid = "To confirm" } = props;
   const side = moneyIn ? "in" : "out";
   const [naming, setNaming] = useState(false);
   const known = useId();
@@ -95,7 +105,7 @@ function CategoryChoice(props: ChoiceProps) {
       onChange={(event) => onChoose(event.target.value === TAKE_BACK ? null : event.target.value)}
     >
       <option value="TO_CONFIRM" disabled>
-        To confirm
+        {unsaid}
       </option>
       {fitting.map(option)}
       {givenBack.length > 0 && <optgroup label="Money back for spending">{givenBack.map(option)}</optgroup>}
@@ -116,6 +126,8 @@ function CategoryChoice(props: ChoiceProps) {
               value={account}
               disabled={disabled}
               onChange={(event) => onName(event.target.value)}
+              onBlur={onNamed}
+              onKeyDown={(event) => event.key === "Enter" && onNamed?.()}
             />
             <datalist id={known}>
               {chosen.accounts.map((name) => (
@@ -132,7 +144,7 @@ function CategoryChoice(props: ChoiceProps) {
   );
 }
 
-/** The accounts that files are of, and the word that one of them paid a receipt: its file is then read again. */
+/** The accounts that files are of, and the word that one of them paid a receipt. */
 export interface PaidFrom {
   accounts: Account[];
   onPaid: (file_id: string, account_id: string) => void;
@@ -262,6 +274,9 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
               {says(point)} <Ask about={point.name} onAsk={() => onAsk(questionOfPoint(point))} />
             </p>
             {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
+            {(point.kind === "currency" || point.kind === "which_account") && (
+              <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
+            )}
             {point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}

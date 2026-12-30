@@ -19,14 +19,14 @@ def points_of(start: date, end: date) -> list[date]:
     return [min(date(of // 12, of % 12 + 1, monthrange(of // 12, of % 12 + 1)[1]), end) for of in months]
 
 
-def net_worth(books: Books, start: date, end: date) -> dict:
+def net_worth(books: Books, start: date, end: date, include_restricted: bool = True) -> dict:
     """Without the days before the books begin."""
     first = first_day(books, end)
     points, warnings = [], {}
     for day in points_of(start, end):
         if first is None or day < first:
             continue
-        sheet = balance_sheet(books, day)
+        sheet = balance_sheet(books, day, include_restricted)
         warnings |= {each["base_currency"]: each for each in sheet["fx_warnings"]}
         points.append({"as_of_date": day, **{name: sheet[name] for name in _OF_SHEET}})
     return {

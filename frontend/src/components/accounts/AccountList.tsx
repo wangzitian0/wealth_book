@@ -5,6 +5,7 @@ import { money } from "@/lib/format";
 import { nested } from "@/lib/nested";
 
 import { EditAccountForm } from "./AccountForm";
+import { AccountSheet } from "./AccountSheet";
 
 const GROUPS = [
   ["asset", "Assets"],
@@ -25,6 +26,8 @@ interface Props {
 /** The accounts by their type, each under the one that it is part of. */
 export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
   const [editing, setEditing] = useState<string>();
+  const [opened, setOpened] = useState<string>();
+  const shown = accounts.find((of) => of.id === opened);
   const rows = nested(
     accounts,
     (of) => of.id,
@@ -66,7 +69,14 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                     <>
                       {/* Where the line is narrow, what is beside the name goes below it: the name is not squeezed. */}
                       <span className="min-w-0 flex-[1_1_12rem] break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
-                        {account.name}
+                        <button
+                          type="button"
+                          className="text-left hover:underline"
+                          aria-label={`Open ${account.name}`}
+                          onClick={() => setOpened(account.id)}
+                        >
+                          {account.name}
+                        </button>
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
                         {!account.active && <span className="badge-muted ml-2">Inactive</span>}
                         {!account.confirmed && <span className="badge-warning ml-2">To confirm</span>}
@@ -107,6 +117,7 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
           </section>
         );
       })}
+      {shown && <AccountSheet account={shown} onClose={() => setOpened(undefined)} />}
     </div>
   );
 }

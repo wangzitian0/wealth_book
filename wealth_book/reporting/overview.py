@@ -16,16 +16,16 @@ def first_day(books: Books, until: date) -> date | None:
     return min((day for day in days if day <= until), default=None)
 
 
-def overview(books: Books, start: date, end: date) -> dict:
+def overview(books: Books, start: date, end: date, include_restricted: bool = True) -> dict:
     """The change is from the day before the period. Books that begin later are counted from the end of their first day:
     what they open with is no change."""
-    sheet = balance_sheet(books, end)
+    sheet = balance_sheet(books, end, include_restricted)
     income = income_statement(books, start, end)
     since = change = rate = None
     if first := first_day(books, end):
         before = start - timedelta(days=1) if start > date.min else start
         since = min(max(before, first), end)
-        change = sheet["net_assets"] - balance_sheet(books, since)["net_assets"]
+        change = sheet["net_assets"] - balance_sheet(books, since, include_restricted)["net_assets"]
     if income["total_income"] > 0:
         rate = Ratio.fraction(income["net_income"], income["total_income"]).to_percent()
     return {

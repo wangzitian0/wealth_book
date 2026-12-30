@@ -1,11 +1,18 @@
 // What is held, what was paid for it and what it has gained since. A newer price is typed here.
 
 import { grouped, ungrouped } from "@/lib/amount";
-import type { Holdings, Price } from "@/lib/api/queries";
+import type { Holdings, Price, TradeList } from "@/lib/api/queries";
 import { day, money, plain, signed } from "@/lib/format";
+
+import { Lots } from "./Lots";
+
+const PRICE_FROM = { list: "from a list", typed: "typed by you", fetched: "a fetched close" };
 
 interface Props {
   report: Holdings;
+  lots: TradeList["lots"];
+  sold: TradeList["sold"];
+  showDisposed: boolean;
   disabled: boolean;
   onPrice: (price: Price, saved: () => void) => void;
 }
@@ -19,7 +26,7 @@ function Gain({ gain, percent, currency }: { gain: string; percent: string | nul
   );
 }
 
-export function Gains({ report, disabled, onPrice }: Props) {
+export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: Props) {
   const { currency, holdings } = report;
   const symbols = new Map(holdings.map((of) => [of.symbol ?? of.name ?? "", of.currency]));
   return (
@@ -35,7 +42,12 @@ export function Gains({ report, disabled, onPrice }: Props) {
                 <span className="block text-xs text-content-muted">
                   {of.account}
                   {of.price !== null && ` · at ${plain(of.price)} ${of.currency} of ${day(of.price_date)}`}
+                  {of.price !== null && `, ${PRICE_FROM[of.price_source]}`}
                 </span>
+                <a href={`/api/files/${of.file_id}/content`} className="text-xs text-accent hover:underline">
+                  List of {day(of.statement_date)}
+                </a>
+                {of.stale && <span className="badge-warning ml-2">Stale price</span>}
               </span>
               <span className="shrink-0 tabular-nums">
                 {of.amount === null ? "No value" : money(of.amount, currency)}
@@ -45,9 +57,37 @@ export function Gains({ report, disabled, onPrice }: Props) {
               <span>{of.cost_amount === null ? "No cost is recorded" : `Cost ${money(of.cost_amount, currency)}`}</span>
               {of.gain !== null && <Gain gain={of.gain} percent={of.gain_percent} currency={currency} />}
             </p>
+            <Lots symbol={of.symbol ?? of.name ?? ""} lots={lots} sold={sold} />
           </li>
         ))}
       </ul>
+      {showDisposed && (
+        <div className="border-t">
+          <h3 className="px-4 pt-3 text-xs font-semibold text-content-muted">Disposed</h3>
+          {report.disposed?.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">Nothing is disposed of.</p>}
+          <ul aria-label="Disposed positions" className="divide-y">
+            {report.disposed?.map((of) => (
+              <li key={`${of.account} ${of.symbol} ${of.currency}`} className="space-y-1 px-4 py-3 text-sm">
+                <p className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 break-words">
+                    <span className="font-medium">{of.symbol}</span>
+                    <span className="block text-xs text-content-muted">
+                      {of.account ? `${of.account} · ` : ""}held from {day(of.acquired)} to {day(of.disposed)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    {plain(of.units)} units
+                    <span className="block text-xs text-content-muted">
+                      {of.cost === null ? "No cost is recorded" : `Cost ${money(of.cost, of.currency)}`}
+                    </span>
+                  </span>
+                </p>
+                <Lots symbol={of.symbol} lots={lots} sold={sold} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {holdings.length > 0 && (
         <p className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-sm font-semibold">
           <span>Total</span>

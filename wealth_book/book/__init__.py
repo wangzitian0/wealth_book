@@ -24,9 +24,13 @@ from wealth_book.book.by_hand import (
     change_account,
     create_account,
     delete_account,
+    delete_draft,
+    drafts,
     made_accounts,
+    post_entry,
     set_opening_balances,
     suggest_kinds,
+    type_dividend,
     type_entry,
     type_trade,
     void_entry,
@@ -34,6 +38,8 @@ from wealth_book.book.by_hand import (
 )
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
+from wealth_book.book.file_rows import RowSaid, file_rows
+from wealth_book.book.questions import Question, questions
 from wealth_book.book.resolution import NEAR, payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
@@ -48,12 +54,17 @@ __all__ = [
     "NEAR",
     "NewLine",
     "Point",
+    "Question",
     "Resolution",
+    "RowSaid",
     "booked_files",
     "change_account",
     "coverage",
     "create_account",
     "delete_account",
+    "delete_draft",
+    "drafts",
+    "file_rows",
     "file_was_read",
     "files_of_accounts",
     "holders",
@@ -66,6 +77,8 @@ __all__ = [
     "not_booked",
     "payer",
     "payer_list",
+    "post_entry",
+    "questions",
     "reading_anew",
     "rebuild",
     "refresh_rates",
@@ -75,6 +88,7 @@ __all__ = [
     "set_opening_balances",
     "suggest_kinds",
     "to_confirm",
+    "type_dividend",
     "type_entry",
     "type_trade",
     "void_entry",

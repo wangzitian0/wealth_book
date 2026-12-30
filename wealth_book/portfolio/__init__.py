@@ -1,18 +1,28 @@
 """What is held, in units, what was paid for it, and the dividends that it pays."""
 
-from wealth_book.portfolio.dividends import Dividend, delete_withheld, dividends, put_withheld, with_withheld_tax
+from wealth_book.portfolio.dividends import (
+    Dividend,
+    delete_withheld,
+    dividends,
+    put_withheld,
+    record_dividend,
+    with_withheld_tax,
+)
 from wealth_book.portfolio.holdings import (
+    Disposed,
     Holdings,
     Listed,
     Position,
     bought_since,
     broker_account,
+    disposed,
     fetch_prices,
     latest,
     listing_accounts,
     lists_of,
     load,
     positions,
+    price_source,
     sold_since,
     unfound,
 )
@@ -36,6 +46,7 @@ from wealth_book.portfolio.trades import (
 
 __all__ = [
     "Booked",
+    "Disposed",
     "Dividend",
     "Holdings",
     "Listed",
@@ -51,6 +62,7 @@ __all__ = [
     "broker_account",
     "delete_trade",
     "delete_withheld",
+    "disposed",
     "dividends",
     "fetch_prices",
     "latest",
@@ -62,7 +74,9 @@ __all__ = [
     "lots_of",
     "movements",
     "positions",
+    "price_source",
     "put_withheld",
+    "record_dividend",
     "sold_since",
     "trade_days",
     "unfound",

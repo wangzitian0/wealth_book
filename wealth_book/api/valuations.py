@@ -2,16 +2,19 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import pricing
 from wealth_book.api.deps import CurrentUser, Name, Text
 from wealth_book.platform.database import session
 
 router = APIRouter(prefix="/valuations", tags=["valuations"])
+
+SourceText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=r"^[^\x00]*$")]
 
 
 class TypedValue(BaseModel):
@@ -22,6 +25,9 @@ class TypedValue(BaseModel):
     value: Decimal = Field(ge=0, max_digits=19, decimal_places=4)  # zero: the thing is gone
     basis: pricing.Basis | None = None
     note: Text | None = None
+    # The document or account that says the value, and where in it.
+    source: SourceText | None = None
+    evidence_sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")  # of that document
 
 
 class ValuationOut(BaseModel):
@@ -35,6 +41,8 @@ class ValuationOut(BaseModel):
     value: Decimal
     basis: pricing.Basis | None
     note: str | None
+    source: str | None
+    evidence_sha256: str | None
 
 
 class KindOut(BaseModel):
@@ -60,9 +68,7 @@ async def valuations(user_id: CurrentUser):
 
 @router.put("", status_code=204)
 async def put_valuation(body: TypedValue, user_id: CurrentUser) -> None:
-    await pricing.put_valuation(
-        user_id, body.kind, body.name, body.day, body.currency, body.value, body.basis, body.note
-    )
+    await pricing.put_valuation(user_id, **dict(body))
 
 
 @router.delete("/{valuation_id}", status_code=204)

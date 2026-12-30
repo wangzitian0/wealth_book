@@ -4,13 +4,13 @@ that a person typed as not yet theirs to sell."""
 from datetime import date, timedelta
 
 from wealth_book import book, ledger, pricing
-from wealth_book.reporting.books import ZERO, Books, average, closing, missing_rates, rated, sums, unrated
+from wealth_book.reporting.books import ZERO, Books, average, closing, line, missing_rates, rated, sums, unrated
 
 _STOCK = (pricing.Kind.ESOP, pricing.Kind.RSU, pricing.Kind.STOCK_OPTIONS)
-NOTES = (
-    "Personal management report only; not tax advice.",
-    "Restricted holdings are in net assets; net assets without restricted leaves them out.",
-)
+NOT_ADVICE = "Personal management report only; not tax advice."
+# Whether the balance sheet beside the schedule has the restricted holdings.
+INCLUDED = "Restricted holdings are in net assets; net assets without restricted leaves them out."
+LEFT_OUT = "The restricted holdings listed here are not in the balance sheet of this package."
 
 
 def _part(account: ledger.Account, category: str | None) -> str | None:
@@ -23,18 +23,20 @@ def _part(account: ledger.Account, category: str | None) -> str | None:
     return "dividend" if paid else None
 
 
-def annualized_income(books: Books, day: date) -> dict:
+def annualized_income(books: Books, day: date, include_restricted: bool) -> dict:
     """The income of the 365 days that end with a day, each currency at its mean rate of them."""
     start = day - timedelta(days=364)
     held = [entry for entry in books.entries if start <= entry.day <= day]
     missing = unrated(books, held)
     parts = dict.fromkeys(("salary", "bonus", "dividend", "total"), ZERO)
+    traced = []  # each account's part of the income, with its entries: for the appendix of a package
     for (account_id, currency), of in sums(books, held).items():
         account = books.accounts[account_id]
         if account.type is not ledger.AccountType.INCOME or currency in missing:
             continue
         amount = average(books, of.native, currency, start, day)[0]
         parts["total"] += amount
+        traced.append(line(account, currency, amount, of))
         if part := _part(account, of.category):
             parts[part] += amount
 
@@ -57,6 +59,7 @@ def annualized_income(books: Books, day: date) -> dict:
                 "amount": amount,
                 "basis": of.basis,
                 "note": of.note,
+                "typed": of,
             }
         )
     return {
@@ -66,6 +69,7 @@ def annualized_income(books: Books, day: date) -> dict:
         **parts,
         "restricted": restricted,
         "restricted_total": restricted_total,
+        "traced": traced,
         "fx_warnings": missing_rates(books, missing),
-        "notes": list(NOTES),
+        "notes": [NOT_ADVICE, INCLUDED if include_restricted else LEFT_OUT],
     }

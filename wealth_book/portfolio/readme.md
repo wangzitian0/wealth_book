@@ -48,11 +48,14 @@ It stores what a person says of a dividend, the tax withheld and the security th
   entry is changed. Said again it is corrected, also where only the second time names the security or the tax.
 - The reports get one more balanced entry for it: the tax as `Expense - Dividend Withholding Tax`, and as that much
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
+- A person can also record a dividend that no file lists (`POST /dividends`): gross, tax and security. What arrived is
+  a typed entry onto the account that they name, else `Brokerage Cash` of the currency, against dividend income; the
+  tax is said of it as above. A file that lists the payment on that account counts it once. Deleting it voids the entry.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
-Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `bought_since`,
+Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `disposed`, `Disposed`, `sold_since`, `bought_since`,
 `fetch_prices`, `broker_account`, `unfound`, `movements`,
 `Holdings`, `Listed`, `Position`, `Booked`,
-`dividends`, `with_withheld_tax`, `put_withheld`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
+`dividends`, `with_withheld_tax`, `put_withheld`, `record_dividend`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
 `load_trades`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

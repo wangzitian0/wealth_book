@@ -20,8 +20,12 @@ export function ValueList({ items, kinds, disabled, onDelete }: Props) {
             <span className="font-medium">{of.name}</span>
             <span className="block text-xs text-content-muted">
               {labels.get(of.kind)} · {day(of.day)}
+              {of.source ? ` · from ${of.source}` : ""}
               {of.note ? ` · ${of.note}` : ""}
             </span>
+            {of.evidence_sha256 && (
+              <span className="block break-all font-mono text-xs text-content-muted">SHA-256 {of.evidence_sha256}</span>
+            )}
           </span>
           <span className="flex shrink-0 items-center gap-3">
             <span className="tabular-nums">{money(of.value, of.currency)}</span>

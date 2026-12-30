@@ -23,6 +23,8 @@ function sentence(state: Readiness["state"], open: number): string {
 /** Where a person acts on a point. */
 const PAGE: Record<OpenPoint["kind"], string> = {
   file: "/files",
+  currency: "/files",
+  which_account: "/files",
   difference: "/to-confirm",
   payer: "/to-confirm",
   receipt: "/to-confirm",

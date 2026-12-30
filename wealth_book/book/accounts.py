@@ -68,6 +68,7 @@ class OwnAccount:
     listings: list[Listing] = field(default_factory=list)
     how: str = "number"  # how its files are known to be of it: by the number, by history, or not for sure
     confirmed: bool = True
+    guessed: set[UUID] = field(default_factory=set)  # files that name no bank and are here for want of another one
 
     @property
     def number(self) -> str | None:
@@ -315,15 +316,19 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
                 and _same_bank(group, a)
                 and not _any(_is_another, group, a.listings)
             ]
+            unnamed = {of.file_id for of in group if not _bank(of)}
             if len(possible) == 1:
                 possible[0].listings += group
+                possible[0].guessed |= unnamed
                 continue
             made = _new(group, sure=not possible)
             accounts.append(made)
             if not possible:  # an account that nothing says more of does not draw later files to itself
+                made.guessed |= unnamed
                 known.append(made)
     accounts = _as_told([*accounts, *_of_receipts(receipts)])  # what a person said holds for a receipt too
     for account in accounts:
         # A receipt that names no currency leaves no doubt about the account that lists its payment.
+        account.confirmed |= any(of.beside for of in account.listings)  # a person said which account it is
         account.confirmed &= all(of.currency_said or of.receipt for of in account.listings)
     return accounts

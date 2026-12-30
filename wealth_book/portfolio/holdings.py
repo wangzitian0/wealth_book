@@ -19,7 +19,7 @@ from wealth_book import book, extraction, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
-from wealth_book.portfolio.trades import Booked, Lot, Side, Trade, lots_of, stated_trades
+from wealth_book.portfolio.trades import Booked, Lot, Sale, Side, Trade, lots_of, stated_trades
 
 
 @dataclass(frozen=True)
@@ -418,6 +418,75 @@ def _without_sold(found: Sequence[Position], sold: Sequence[Sold]) -> list[Posit
             value = None if of.value is None else to_money(of.value * left)
             result.append(replace(of, units=of.units - gone, value=value, paid=paid))
     return result
+
+
+def price_source(held: Holdings, of: Position) -> str:
+    """Where the price of a position is from: the `list`, a price that was `typed`, or a close that was `fetched`."""
+    symbol = (of.symbol or of.name).upper()
+    said = [price for price in held.prices if (price.symbol, price.day) == (symbol, of.price_day)]
+    if any(price.stated for price in said):
+        return "typed"
+    return "fetched" if said and of.price_day != of.listed_on else "list"
+
+
+@dataclass(frozen=True)
+class Disposed:
+    """A security that an account held, or that was bought and sold, and that is not held on a day."""
+
+    account: str | None  # None: only trades speak of it, and name no account
+    symbol: str
+    currency: str
+    units: Decimal  # that were held last; of one that only trades speak of, all that were sold
+    cost: Decimal | None  # of those units
+    acquired: date  # first held
+    disposed: date
+
+
+def disposed(held: Holdings, day: date, base: str) -> list[Disposed]:
+    """What was held before the end of a day and is not at its end, account by account. It was sold on the day of the
+    last sale of it, else it is gone on the day of the first list of its account that does not have it."""
+
+    def here(on: date) -> dict[tuple[UUID, tuple[str, str]], Position]:
+        return {(of.holder.id, _key(of)): of for of in positions(held, on, base) if of.units != 0}
+
+    now = here(day)
+    first: dict[tuple[UUID, tuple[str, str]], date] = {}
+    last: dict[tuple[UUID, tuple[str, str]], tuple[date, Position]] = {}
+    for on in sorted({of.on for of in held.lists if of.on <= day}):
+        for key, of in here(on).items():
+            first.setdefault(key, on)
+            last[key] = on, of
+    bought: dict[tuple[str, str], date] = {}
+    for trade in sorted(held.trades, key=lambda of: of.day):
+        if trade.side is Side.BUY:
+            bought.setdefault((trade.symbol, trade.currency), trade.day)
+    lots = lots_of(held.trades, day)
+    sold: defaultdict[tuple[str, str], list[Sale]] = defaultdict(list)
+    for sale in lots.sales:
+        sold[sale.trade.symbol, sale.trade.currency].append(sale)
+    found = []
+    for key, (on, of) in last.items():
+        if key in now:
+            continue
+        holder, security = key
+        without = min((at.on for at in held.lists if at.holder.id == holder and on < at.on <= day), default=day)
+        days = [sale.trade.day for sale in sold.get(security, ()) if on < sale.trade.day <= without]
+        cost = None if of.paid is None else sum((part for _, part in of.paid), Decimal(0))
+        acquired = min(first[key], bought.get(security, first[key]))
+        gone = max(days, default=without)
+        found.append(Disposed(of.holder.name, security[0], security[1], of.units or 0, cost, acquired, gone))
+    # One that no list ever showed: its purchases are all sold.
+    listed = {security for _, security in [*last, *now]}
+    for security, sales in sold.items():
+        if security in listed or lots.open.get(security):
+            continue
+        said = _said(held, sales[-1].trade, base)
+        names = [at.holder.name for at in held.lists if at.holder.id == said]
+        costs = [sale.cost for sale in sales]
+        units = sum((sale.trade.units for sale in sales), Decimal(0))
+        acquired = bought.get(security, sales[0].trade.day)
+        found.append(Disposed(next(iter(names), None), *security, units, _sum(costs), acquired, sales[-1].trade.day))
+    return sorted(found, key=lambda of: (of.symbol, of.account or "", of.disposed))
 
 
 def positions(held: Holdings, day: date, base: str) -> list[Position]:

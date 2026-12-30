@@ -4,10 +4,10 @@ import { PointList } from "@/components/books/ToConfirm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   inProgress,
+  useAnswerFile,
   useCategories,
   useFiles,
   useOwnAccounts,
-  useReadFileAgain,
   useSay,
   useToConfirm,
 } from "@/lib/api/queries";
@@ -20,12 +20,11 @@ export default function ToConfirmPage() {
   const say = useSay();
   const ask = useAskAbout();
   const accounts = useOwnAccounts();
-  const again = useReadFileAgain();
-  const error = points.error ?? categories.error ?? accounts.error ?? say.error ?? again.error;
+  const answer = useAnswerFile();
+  const error = points.error ?? categories.error ?? accounts.error ?? say.error ?? answer.error;
 
-  function paidBy(file_id: string, account_id: string) {
-    const file = files.data?.find((of) => of.id === file_id);
-    if (file) again.mutate({ file, said: { account_id } });
+  function paidBy(fileId: string, account_id: string) {
+    answer.mutate({ fileId, said: { account_id } });
   }
   return (
     <div className="space-y-4">

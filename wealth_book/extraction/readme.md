@@ -14,9 +14,11 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
   the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
   is `failed`. Asking while the file waits to be read or is being read is a conflict.
-- A person may say of a file the currency of its amounts, which file is of the same account, and words that help to
-  read it. It holds over every reading until they say otherwise. The rows and headers name that currency only where the
-  file names none. The words go to the model that reads the file, as data and not as an instruction.
+- A person may say of a file the currency of its amounts, which file is of the same account, the bank, card issuer or
+  broker that it is from, and what helps to read it: a note, words that the file prints, and pages to look at closely,
+  which are drawn larger. It holds over every reading until they say otherwise. The
+  rows and headers name that currency only where the file names none; the bank that a person names counts over the
+  printed one. The words go to the model that reads the file, as data and not as an instruction.
 - A PDF that opens only with a password fails and says so. With the password, a copy without it takes its place, is
   read, and is what is given back. The password is used for that alone: it is neither stored nor logged. The same
   locked bytes stay a conflict.
@@ -70,6 +72,23 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
   be used.
 
+## Reading again
+
+The printed balances say whether a statement was read right: for each account and currency the opening balance plus
+the rows is the closing one, each balance beside a row follows from the one before it, and each row has a date within
+the period, an amount and a direction.
+
+- When the opening and closing balance do not prove the rows, because they do not add up or one was not read, the
+  model is asked once for the printed balances alone. They fill what the rows were read without, and replace a
+  balance only when the file then checks better.
+- When a check fails, the model is shown the pages it is about once more, the pages of a PDF drawn larger, with what
+  was found wrong. What still fails is shown all pages of its account once more: three passes at most.
+- A reading is replaced only by another reading of the file that checks better. It never keeps fewer printed
+  balances or holdings, and it has fewer rows only when more of its sums then add up. No amount is changed or made up
+  to close a sum: what still does not add up is kept as it was read, and shows as the difference.
+- A second look that gives no usable answer, or takes more than what is left of the time of the read, is given up: the
+  file is read with what was read before it.
+
 ## Pictures in a PDF
 
 A statement can name no payee for a cheque that a picture on a later page shows. When the books ask (`look`), the
@@ -121,8 +140,10 @@ file with a difference is read all the same.
 ## Tables and interface
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`,
-`source_holdings`, `row_pictures`.
+`source_holdings`, `row_pictures`, and `reading_runs`: each attempt to read a file, also a failed one, with what went
+with it.
 
-Import from `wealth_book.extraction`: `add_file`, `unlock`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
-`get_file`, `original`, `read`, `look`, `latest_readings`, `rows`, `headers`, `sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
-`look`, `owner_of` and `take_back` run in a worker; `accounts_in` takes the bytes of one file; the others take the user.
+Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`,
+`list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
+`sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
+run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

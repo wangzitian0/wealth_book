@@ -72,7 +72,7 @@ export function Overview({ report, address, onOpen }: Props) {
   const { currency } = sheet;
   const figures: Record<Statement, [string, string][]> = {
     "balance-sheet": [
-      ["Net worth", money(sheet.net_assets, currency)],
+      [sheet.include_restricted ? "Net worth" : "Liquid net worth", money(sheet.net_assets, currency)],
       ["Change", report.change_in_net_assets === null ? "—" : signed(report.change_in_net_assets, currency)],
       ["Total assets", money(sheet.total_assets, currency)],
       ["Total liabilities", money(sheet.total_liabilities, currency)],

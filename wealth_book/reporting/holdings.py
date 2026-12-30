@@ -123,7 +123,7 @@ def _shares(items: Sequence[dict], by: str) -> list[dict]:
     ]
 
 
-def holdings(books: Books, day: date) -> dict:
+def holdings(books: Books, day: date, include_disposed: bool = False) -> dict:
     """The holdings report of a day.
 
     The unrealized gain of a holding is its value at the rate of the day less what was paid for it, each part at the
@@ -156,6 +156,8 @@ def holdings(books: Books, day: date) -> dict:
                 "units": of.units,
                 "price": of.price,
                 "price_date": of.price_day,
+                "price_source": portfolio.price_source(books.holdings, of),
+                "stale": of.price_day < day,
                 "currency": of.currency,
                 "value": of.value,
                 "amount": amount,
@@ -187,5 +189,6 @@ def holdings(books: Books, day: date) -> dict:
         "total": total,
         "by_sector": _shares(items, "sector"),
         "by_geography": _shares(items, "geography"),
+        "disposed": portfolio.disposed(books.holdings, day, books.kept) if include_disposed else [],
         "fx_warnings": missing_rates(books, missing),
     }

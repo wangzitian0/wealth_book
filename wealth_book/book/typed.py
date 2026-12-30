@@ -1,7 +1,7 @@
 """What a person types: entries of the journal, and what is known of an account that they spoke of.
 
 Each is a record of its own and one more source of the books. No row of a file is changed by it, and the books are
-worked out from both. A voided entry stays, with why, and is in no report.
+worked out from both. A voided entry stays, with why, and is in no report. A draft is in none until it is posted.
 """
 
 from collections import defaultdict
@@ -25,7 +25,8 @@ class TypedEntry(IdMixin, OwnedMixin, Base):
     day: Mapped[date]
     memo: Mapped[str]
     base_currency: Mapped[str] = mapped_column(String(3))  # of the rates that the person typed
-    void_reason: Mapped[str | None]  # None: it is in the books
+    void_reason: Mapped[str | None]  # None: it is in the books, unless it is a draft
+    draft: Mapped[bool] = mapped_column(default=False)  # True: it waits for the person to post it
 
 
 class TypedLine(IdMixin, Base):
@@ -113,10 +114,11 @@ class Typed:
     used: frozenset[UUID] = frozenset()  # the accounts that an entry of theirs names, voided ones too
 
 
-async def hands(db: AsyncSession, user_id: UUID, *, voided: bool = False) -> list[Hand]:
-    """The entries that are in the books, or the voided ones, day by day."""
+async def hands(db: AsyncSession, user_id: UUID, *, voided: bool = False, drafts: bool = False) -> list[Hand]:
+    """The entries that are in the books, or the voided ones, or the drafts, day by day."""
     state = TypedEntry.void_reason.is_not(None) if voided else TypedEntry.void_reason.is_(None)
-    of_user = select(TypedEntry).where(TypedEntry.user_id == user_id, state).order_by(TypedEntry.day, TypedEntry.id)
+    of_user = select(TypedEntry).where(TypedEntry.user_id == user_id, state, TypedEntry.draft.is_(drafts))
+    of_user = of_user.order_by(TypedEntry.day, TypedEntry.id)
     found = list(await db.scalars(of_user))
     lines: defaultdict[UUID, list[HandLine]] = defaultdict(list)
     of_these = select(TypedLine).where(TypedLine.entry_id.in_([entry.id for entry in found]))
