@@ -28,6 +28,7 @@ import {
   useCashFlow,
   useCategories,
   useCurrencies,
+  useFiles,
   useFirstDay,
   useFreeze,
   useHoldings,
@@ -256,6 +257,7 @@ function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const open = useToConfirm();
+  const files = useFiles().data;
   const brief = useBrief(today());
   const ask = useAskAbout();
   const [target, setTarget] = useState<Target>();
@@ -290,7 +292,7 @@ function Reports() {
         <div className="space-y-4 print:hidden">
           <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
           {/* On Home only: the other reports are tabs beside it. */}
-          {shown === "overview" && open.data && <OpenLine points={open.data} />}
+          {shown === "overview" && open.data && <OpenLine points={open.data} files={files} />}
           <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
             {REPORTS.map(([key, label]) => (
               <Link

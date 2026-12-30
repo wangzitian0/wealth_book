@@ -191,3 +191,30 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
     nav.get_by_role("link", name="Reports").click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
+
+
+def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work, model):  # noqa: F811
+    a_model_of_these_files(model)
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Reports").click()
+    banner = page.get_by_role("note", name="Your files")
+    expect(banner).to_contain_text("Upload your first statement")
+    banner.get_by_role("link", name="Upload statements").click()
+    expect(page).to_have_url("/files")
+
+    # No worker has taken it yet: it waits.
+    drop(page, {"january.csv": FILES["january.csv"]})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("Waiting to be read", exact=True)).to_have_count(1)
+    nav.get_by_role("link", name="Reports").click()
+    expect(banner).to_contain_text("Your files: 1 waiting to be read")
+    # The worker takes it, and the model does not answer yet: it is being read.
+    model.holds = 1
+    work(**model.settings)
+    expect(banner).to_contain_text("Your files: 1 being read", timeout=60_000)
+    model.released.set()
+    # Once it is done with, Home says no more of it.
+    expect(page.get_by_text("being read")).to_have_count(0, timeout=120_000)
+    expect(page.get_by_text("Upload your first statement")).to_have_count(0)
+    assert_no_sideways_scroll(page)
