@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from through_the_books import Model, account, book, holds, line, statement
 
 from wealth_book.book import CATEGORIES, Category
@@ -35,3 +36,16 @@ def test_answers_that_count_from_1_do_not_outvote_one_that_counts_from_0(model: 
     booked = booked_as(model, answered(1), answered(0), answered(1))
 
     assert (booked.on(HOUSING), booked.on(HEALTHCARE)) == (1000, 200)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="code cannot tell: an answer from 1 that leaves out its last payee reads as one from 0 that skips its first",
+)
+def test_an_answer_that_counts_from_1_and_leaves_out_its_last_payee(model: Model) -> None:
+    short = json.dumps([{"index": 1, "category": Category.HOUSING.value, "why": "x"}])  # of the rent, the first payee
+
+    booked = booked_as(model, short, short, short)
+
+    assert booked.on(HOUSING) == 0  # the clinic is booked as housing
