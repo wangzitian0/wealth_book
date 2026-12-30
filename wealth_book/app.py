@@ -17,7 +17,7 @@ from infra2_sdk.telemetry import Telemetry
 from sqlalchemy.exc import SQLAlchemyError
 
 from wealth_book import book, extraction, llm, portfolio
-from wealth_book.api import errors, files, routers
+from wealth_book.api import books, errors, files, routers
 from wealth_book.platform import database, jobs, users
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
@@ -72,6 +72,14 @@ async def _book_file(payload: dict[str, str]) -> None:
         await asyncio.to_thread(telemetry.force_flush)
 
 
+async def _judge_again(payload: dict[str, str]) -> None:
+    telemetry = _worker_telemetry()
+    try:
+        await book.judge_again(UUID(payload["user_id"]))
+    finally:
+        await asyncio.to_thread(telemetry.force_flush)
+
+
 async def _take_up_what_was_left() -> None:
     """Queue each file that a stopped or killed worker left unread, or read and not in the books.
 
@@ -110,7 +118,8 @@ async def _price_each_day() -> None:
 def run_worker() -> None:
     config()
     _worker_telemetry()
-    jobs.run({files.READ_JOB: _read_file, BOOK_JOB: _book_file}, _take_up_what_was_left, beside=_price_each_day)
+    handlers = {files.READ_JOB: _read_file, BOOK_JOB: _book_file, books.JUDGE_JOB: _judge_again}
+    jobs.run(handlers, _take_up_what_was_left, beside=_price_each_day)
 
 
 if __name__ == "__main__":

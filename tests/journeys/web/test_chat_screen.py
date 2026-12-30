@@ -12,7 +12,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     model.turns = [
         [("search_transactions", {"direction": "out"}), ("get_balance_sheet", {"as_of_date": "2026-03-31"})],
         "Nothing is in your books yet.",
-        "Upload a statement first.",
+        "**Upload** a statement first.\n\n| What | How |\n| --- | --- |\n| Bank | CSV |\n\n- one\n- two\n\n<img src=x>",
     ]
     page.set_viewport_size(PHONE)
     sign_up(page)
@@ -32,7 +32,9 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(ask).to_be_enabled()  # the conversations are loaded
     question.press("Enter")
     answer = messages.get_by_role("listitem", name="Assistant")
-    expect(answer).to_contain_text("Nothing is in your books yet.\n\nThe above analysis is for reference only.")
+    expect(answer.locator("p")).to_contain_text(
+        ["Nothing is in your books yet.", "The above analysis is for reference only."]
+    )
     expect(messages.get_by_role("listitem", name="You")).to_have_text("What did I spend?")
     expect(question).to_have_value("")
 
@@ -52,6 +54,14 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     ask.click()
     expect(answer).to_have_count(2)
     expect(answer.nth(1)).to_contain_text("Upload a statement first.")
+    # What the model marks is shown so, and what it writes as HTML stays words.
+    second = answer.nth(1)
+    expect(second.locator("strong")).to_have_text("Upload")
+    expect(second.get_by_role("columnheader")).to_have_text(["What", "How"])
+    expect(second.get_by_role("cell")).to_have_text(["Bank", "CSV"])
+    expect(second.locator("ul > li")).to_have_text(["one", "two"])
+    expect(second).to_contain_text("<img src=x>")
+    expect(second.locator("img")).to_have_count(0)
     assert [of["role"] for of in model.chats[-1]["messages"]] == ["system", "user", "assistant", "user"]
     assert_no_sideways_scroll(page)
 
@@ -59,6 +69,13 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(messages).to_have_count(0)
     page.get_by_label("Conversation").select_option(label="What did I spend?")
     expect(answer).to_have_count(2)
+    # A conversation is deleted only when the person confirms it.
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    page.get_by_role("button", name="Delete").click()
+    assert asked == ["Delete this conversation? Its questions and answers are gone."]
+    expect(answer).to_have_count(2)
+    page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Delete").click()
     expect(page.get_by_label("Conversation")).to_have_count(0)
     expect(messages).to_have_count(0)
@@ -106,7 +123,8 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    nav.get_by_role("link", name="Payers").click()
+    nav.get_by_role("link", name="More").click()
+    page.get_by_role("main").get_by_role("link", name="Payers").click()
     xk = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("The payments").click()
     xk.get_by_role("button", name="Ask about XK 4471 on Mar 12, 2026").click()

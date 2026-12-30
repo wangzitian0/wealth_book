@@ -5,6 +5,8 @@ import { useEffect, useRef } from "react";
 
 import type { Message } from "@/lib/api/queries";
 
+import { MarkdownMessage } from "./MarkdownMessage";
+
 /** What was asked and answered, the oldest first; the newest is kept in view. */
 export function Messages({ messages }: { messages: Message[] }) {
   const end = useRef<HTMLDivElement>(null);
@@ -19,11 +21,17 @@ export function Messages({ messages }: { messages: Message[] }) {
           <li
             key={index}
             aria-label={message.role === "user" ? "You" : "Assistant"}
-            className={`w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-lg px-4 py-3 text-sm ${
-              message.role === "user" ? "ml-auto bg-accent-muted" : "card"
+            className={`w-fit max-w-[90%] break-words rounded-lg px-4 py-3 text-sm ${
+              message.role === "user" ? "ml-auto whitespace-pre-wrap bg-accent-muted" : "card"
             }`}
           >
-            {message.content || "Reading your books…"}
+            {message.role === "user" ? (
+              message.content
+            ) : message.content ? (
+              <MarkdownMessage content={message.content} />
+            ) : (
+              "Reading your books…"
+            )}
             {message.links.length > 0 && (
               <nav aria-label="Behind this answer" className="mt-3 flex flex-wrap gap-2">
                 {message.links.map((link) => (

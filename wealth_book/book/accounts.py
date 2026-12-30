@@ -56,6 +56,11 @@ class Listing:
     receipt: bool = False  # a photo of one payment, which names no account
 
 
+def _only_lists(listings: Iterable["Listing"]) -> bool:
+    """Whether these files only list what is held, and show no money."""
+    return all(of.holds and not of.rows and not of.printed for of in listings)
+
+
 @dataclass
 class OwnAccount:
     key: str
@@ -63,6 +68,7 @@ class OwnAccount:
     listings: list[Listing] = field(default_factory=list)
     how: str = "number"  # how its files are known to be of it: by the number, by history, or not for sure
     confirmed: bool = True
+    guessed: set[UUID] = field(default_factory=set)  # files that name no bank and are here for want of another one
 
     @property
     def number(self) -> str | None:
@@ -75,6 +81,10 @@ class OwnAccount:
     @property
     def card(self) -> bool:
         return any(of.card for of in self.listings)
+
+    @property
+    def securities_only(self) -> bool:
+        return _only_lists(self.listings)
 
     @property
     def currency(self) -> str:
@@ -298,16 +308,27 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             else:
                 left.append(group)
         for group in sorted(left, key=lambda group: min(map(_place_in_time, group))):
-            possible = [a for a in known if _same_bank(group, a) and not _any(_is_another, group, a.listings)]
+            # An account that no file shows money on is one of securities: it takes no file of money by guess.
+            possible = [
+                a
+                for a in known
+                if (_only_lists(group) or not a.securities_only)
+                and _same_bank(group, a)
+                and not _any(_is_another, group, a.listings)
+            ]
+            unnamed = {of.file_id for of in group if not _bank(of)}
             if len(possible) == 1:
                 possible[0].listings += group
+                possible[0].guessed |= unnamed
                 continue
             made = _new(group, sure=not possible)
             accounts.append(made)
             if not possible:  # an account that nothing says more of does not draw later files to itself
+                made.guessed |= unnamed
                 known.append(made)
     accounts = _as_told([*accounts, *_of_receipts(receipts)])  # what a person said holds for a receipt too
     for account in accounts:
         # A receipt that names no currency leaves no doubt about the account that lists its payment.
+        account.confirmed |= any(of.beside for of in account.listings)  # a person said which account it is
         account.confirmed &= all(of.currency_said or of.receipt for of in account.listings)
     return accounts

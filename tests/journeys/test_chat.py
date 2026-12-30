@@ -334,3 +334,34 @@ def test_the_chat_reads_what_is_held_and_only_of_who_asks(start, sign_in, work, 
     theirs = tool_results(model.chats[-1])["get_holdings"]
     assert (theirs["holdings"], Decimal(theirs["total"])) == ([], 0)
     assert "Harbour" not in json.dumps(model.chats) and "Quartz" not in json.dumps(model.chats)
+
+
+def test_secrets_of_the_chat_are_masked_and_amounts_and_days_are_not(start, sign_in, model):
+    owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings))
+    secrets = ["4111 1111 1111 1111", "5500-0000-0000-0004", "3782 822463 10005", "123456789012", "4821", "739"]
+    secrets += ["482913", "Hunter2x!", "abc123def456", "eyJhbGciOiJ9.payload.sig", "sk-live-secret987654321"]
+    typed = (
+        "Cards {}, {} and {}, account {}, PIN {}, cvv: {}, OTP {}, password is {} api_key={} Bearer {} and {}. "
+    ).format(*secrets)
+    # What a question is about stays as typed: amounts, days, a number of a statement and the word PIN alone.
+    asked = "Did I pay 1,250,000.00 or 1500000 on 2026-03-31 (20260301-20260331), what is a PIN?"
+    masked = (
+        "Cards [REDACTED], [REDACTED] and [REDACTED], account [REDACTED], PIN [REDACTED], cvv: [REDACTED], "
+        "OTP [REDACTED], password is [REDACTED] api_key=[REDACTED] Bearer [REDACTED] and [REDACTED]. "
+    )
+
+    # The model writes such things too, a few characters at a time: they leave the app as little as what was typed.
+    written = f"Your card is 4111 1111 1111 1111 and your password: Hunter3y! You paid 1,250.00. {'Fine. ' * 20}"
+    model.turns = [tuple(written[at : at + 7] for at in range(0, len(written), 7)), "You asked."]
+    events = ask(owner, typed + asked)
+    session = answered(events)
+
+    reply = written.replace("4111 1111 1111 1111", "[REDACTED]").replace("Hunter3y!", "[REDACTED]")
+    assert said(events) == f"{reply}\n\n{DISCLAIMER}"
+    kept = owner.get(f"/chat/sessions/{session}").json()["items"]
+    assert [of["content"] for of in kept] == [masked + asked, f"{reply}\n\n{DISCLAIMER}"]
+    assert owner.get("/chat/sessions").json()["items"][0]["title"] == (masked + asked)[:60]
+    answered(ask(owner, "And then?", session))
+    sent = json.dumps([request["messages"] for request in model.chats])
+    assert masked + asked in sent
+    assert [secret for secret in (*secrets, "Hunter3y!") if secret in sent] == []

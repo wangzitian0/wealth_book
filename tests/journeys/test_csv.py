@@ -190,7 +190,8 @@ ROWS = {
     ],
 }
 HEADERS = {
-    "bank.csv": [("9921", "测试银行", False, [("closing", "31643.6000", None, None)])],
+    # The balance names no currency: it is of the one that every movement of its account names.
+    "bank.csv": [("9921", "测试银行", False, [("closing", "31643.6000", "CNY", None)])],
     "wallet.csv": [(None, None, False, [])],
     "savings.csv": [("7781", None, False, [("available", "3210.5000", "SGD", "2026-11-30")])],
     "card.csv": [("4242", None, True, [])],

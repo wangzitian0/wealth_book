@@ -37,6 +37,10 @@ The tools read and write nothing, and each one reads for the user who asks. The 
 code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
 addresses and account numbers masked.
 
+A password, PIN, OTP, CVV or key that is named as one, a run of 12 digits or more and the groups of a card number are
+`[REDACTED]` in a question before it is kept or sent to the model, and in a reply as it is written. Amounts and days
+stay. Code finds them by their shape: a secret that is not named as one rests on the instructions of the model.
+
 A reply is in Chinese when the question has Chinese characters, else in English, and ends with "The above analysis is
 for reference only." or "以上分析仅供参考。".
 

@@ -16,7 +16,7 @@ from household_books import booked, report
 from test_csv import upload
 from test_holdings import EXPORT as HOLDINGS
 from test_reports import LAYOUT
-from test_trades import trade
+from test_trades import meadow, trade
 
 BANK = (
     b"Everyday account of,555-000-111\n"
@@ -165,3 +165,43 @@ def test_the_return_of_a_period_is_that_of_the_money_that_was_in_at_each_time(st
     assert app.put("/prices", json=state).status_code == 204
     figures, notes = performance(app)
     assert figures[1] is not None and notes == []
+
+
+@pytest.mark.uc("UC-39")
+def test_the_year_has_its_realized_gain_and_dividends_and_each_figure_its_source(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "meadow.csv", meadow("2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"))
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2025-01-05", "20", "100")
+    trade(app, "QZM", "SELL", "2025-12-10", "5", "120")
+    trade(app, "QZM", "SELL", "2026-01-10", "5", "150")
+    for day, gross, tax in (("2025-12-20", "40", None), ("2026-02-10", "100", "30")):
+        said = {"day": day, "currency": "SGD", "gross": gross, "tax": tax, "security": "QZM"}
+        assert app.post("/dividends", json=said).status_code == 204
+
+    found = report(app, "performance", end_date="2026-03-31")
+    assert (Decimal(found["realized_gain"]), Decimal(found["dividend_income"])) == (250, 100), found
+    sources = {(of["figure"], of["label"], of["file_name"]) for of in found["sources"]}
+    assert sources >= {
+        ("value", "Harbour Brokers 6666: holdings listed on 2026-01-31", "meadow.csv"),
+        ("realized_gain", "Sale of 5 QZM on 2026-01-10, typed by you", None),
+        ("dividend_income", "Dividend QZM of 2026-02-10, recorded by you", None),
+        ("bought_and_sold", "3 trades that you typed", None),
+    }, sources
+
+    def price(day: str) -> tuple:
+        (of,) = report(app, "holdings", as_of_date=day)["holdings"]
+        return of["price_date"], of["price_source"], of["stale"]
+
+    assert price("2026-01-31") == ("2026-01-31", "list", False)
+    assert price("2026-03-31") == ("2026-01-31", "list", True)
+    said = {"symbol": "QZM", "day": "2026-03-31", "currency": "SGD", "price": "160"}
+    assert app.put("/prices", json=said).status_code == 204
+    assert price("2026-03-31") == ("2026-03-31", "typed", False)
+    sources = report(app, "performance", end_date="2026-03-31")["sources"]
+    assert ("value", "Price of QZM on 2026-03-31, typed by you") in {(of["figure"], of["label"]) for of in sources}

@@ -7,7 +7,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from wealth_book import llm
-from wealth_book.assistant import conversations, links
+from wealth_book.assistant import conversations, links, redaction
 from wealth_book.assistant.tools import SKILLS, TOOLS
 from wealth_book.platform import users
 from wealth_book.platform.database import now, session
@@ -52,7 +52,7 @@ async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[
     asked_at = now()
     disclaimer = _DISCLAIMERS["zh" if re.search(r"[\u4e00-\u9fff]", question) else "en"]
     pieces, read = [], []
-    async for piece in llm.stream(
+    reply = llm.stream(
         llm.CallSite.ADVISOR_CHAT,
         "large",
         question,
@@ -62,9 +62,20 @@ async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[
         tools=TOOLS,
         deps=user_id,
         on_tool=lambda tool, gave: read.append((tool, gave)),
-    ):
-        pieces.append(piece)
-        yield piece
+    )
+    redactor = redaction.StreamRedactor()
+    try:
+        async for piece in reply:
+            if shown := redactor.process(piece):
+                pieces.append(shown)
+                yield shown
+    except llm.ModelCallFailed:
+        if rest := redactor.flush():
+            yield rest  # what came is shown before it is said why there is no more
+        raise
+    if rest := redactor.flush():
+        pieces.append(rest)
+        yield rest
     if not "".join(pieces).rstrip().endswith(disclaimer):
         pieces.append(f"\n\n{disclaimer}")
         yield pieces[-1]
@@ -75,6 +86,7 @@ async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[
 async def ask(user_id: UUID, session_id: UUID | None, question: str) -> tuple[UUID, AsyncIterator[str]]:
     """The conversation that the question goes on, or a new one, and the reply in pieces. Raises `ModelCallFailed` while
     the pieces are read, and then nothing is kept."""
+    question = redaction.redact(question)
     history = []
     if session_id is not None:
         earlier = await conversations.turns(user_id, session_id, last=_HISTORY)

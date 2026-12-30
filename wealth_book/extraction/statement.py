@@ -1,5 +1,5 @@
 """A statement of a bank, card or broker: a model writes down what the pictures of its pages print, and arithmetic
-checks it.
+puts its replies together. `reread` asks, and asks again where the printed balances do not prove what was read.
 
 The model never computes. Signs, years and directions that it got wrong are put right from what the pages print.
 One file may hold several accounts, and one account may run over pages that different calls read.
@@ -29,7 +29,7 @@ from wealth_book.extraction.table import (
 )
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v5"
+PROMPT_VERSION = "extraction.statement.v6"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -117,6 +117,11 @@ Report the transactions and holdings of pages {first} to {last} only, each under
 "closing_balance" only where these pages print them for the whole statement: a page total or an amount carried
 forward is not one."""
 
+# For a call that reads the printed balances apart from the rows (`reread`).
+_BALANCES = """HEADER AND BALANCES ONLY. Read no transaction and no list of holdings: give "transactions": [] and
+"holdings": null for every account. Report the institution, the period, and each account with the balances that the
+pages print for it."""
+
 # A number of a reply arrives as `Decimal` (`llm.json_objects`), never as `float`.
 Said = str | int | Decimal | None
 
@@ -163,7 +168,7 @@ class _Entry(BaseModel):
     holdings_date: str | None = None
 
 
-class _Part(BaseModel):
+class Reply(BaseModel):
     """A reply. Only `accounts` must be there: a part of a broken reply, as one account or one row, has none."""
 
     institution: str | None = None
@@ -173,7 +178,7 @@ class _Part(BaseModel):
     accounts: list[_Entry]
 
 
-def _prompts(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list[list[str | llm.Part]]:
+def prompts(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list[list[str | llm.Part]]:
     """The content of each call: a few pages, and page 1 again before the later ones."""
     total, calls = len(pages), []
     for start in range(0, total, _PAGES_PER_CALL):
@@ -191,14 +196,21 @@ def _prompts(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list
     return calls
 
 
-async def _ask(content: list[str | llm.Part]) -> _Part:
+def balances_prompt(pages: Sequence[llm.Part], note: str | None) -> list[str | llm.Part]:
+    """The content of the call that reads the balances: of a long file, its first and last pages."""
+    if len(pages) > 2 * _PAGES_PER_CALL:
+        pages = [*pages[:_PAGES_PER_CALL], *pages[-_PAGES_PER_CALL:]]
+    return [f"{_PROMPT}\n\n{_BALANCES}{guidance(note)}", *pages]
+
+
+async def ask(content: list[str | llm.Part]) -> Reply:
     site = llm.CallSite.EXTRACTION_STATEMENT
     decoding = llm.DecodingSpec(
         decoding_version=PROMPT_VERSION, thinking=False, temperature=0.0, max_tokens=32768, timeout=120.0
     )
     reply = await llm.complete(site, "multimodal", content, decoding=decoding)
     try:
-        return _Part.model_validate(next(iter(llm.json_objects(reply)), None))
+        return Reply.model_validate(next(iter(llm.json_objects(reply)), None))
     except ValidationError as error:
         raise llm.bad_reply(site, "the reply is not a statement") from error
 
@@ -259,7 +271,7 @@ def _within(entries: list[_Entry], others: list[_Entry]) -> bool:
     return not own or not their or own <= their
 
 
-def _by_account(parts: Sequence[_Part], institution: str | None) -> list[tuple[str | None, list[_Entry]]]:
+def _by_account(parts: Sequence[Reply], institution: str | None) -> list[tuple[str | None, list[_Entry]]]:
     """The entries of all calls, one group for each account, with its number."""
     groups: dict[object, list[_Entry]] = {}
     side_by_side: set[frozenset] = set()  # one reply listed both: they are two accounts
@@ -482,7 +494,9 @@ def _account(
     return Account(number, institution, card or owes_at_both_ends(balances), rows, balances, listed)
 
 
-def _accounts(parts: Sequence[_Part]) -> list[Account]:
+def accounts_of(parts: Sequence[Reply]) -> list[Account]:
+    """What the replies say together."""
+
     def first(name: str) -> str:
         return next((said for part in parts if (said := (getattr(part, name) or "").strip())), "")
 
@@ -505,8 +519,3 @@ def _accounts(parts: Sequence[_Part]) -> list[Account]:
             position += 1
             account.rows[place] = replace(row, position=position)
     return accounts
-
-
-async def read_statement(pages: Sequence[llm.Part], note: str | None, picture: bool) -> list[Account]:
-    """The accounts of the pages, each with a row for each transaction. What could not be read is `None`."""
-    return _accounts([await _ask(content) for content in _prompts(pages, note, picture)])

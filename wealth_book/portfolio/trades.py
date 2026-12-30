@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import book, ledger
-from wealth_book.money import Currency, InvalidCurrencyError, Money, for_display, to_money
+from wealth_book.money import Currency, Money, for_display, to_money
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
 from wealth_book.platform.errors import Invalid
 
@@ -200,11 +200,8 @@ async def add_trade(
 ) -> UUID:
     accounts = {of.id: of for of in await ledger.accounts(user_id)} if account_id or cash_account_id else {}
     if account_id and account_id not in accounts:
-        raise Invalid("account_id names no account of yours")
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
+        raise Invalid("There is no such account of yours")
+    currency = Currency(currency).code
     row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
     row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
     row.account_files = (await book.files_of_accounts(user_id)).get(account_id, []) if account_id else []
@@ -212,7 +209,7 @@ async def add_trade(
         cash, buys = accounts.get(cash_account_id), side is Side.BUY
         amount = Trade(uuid4(), day, side, row.symbol, units, price, currency, fees, method).amount
         if cash is None or cash.currency != currency:
-            raise Invalid("cash_account_id names no account of yours in the currency of the trade")
+            raise Invalid("There is no such account of yours in the currency of the trade")
         if amount <= 0:
             raise Invalid("a trade that moves no money has no account that paid it")
         memo = f"{'Bought' if buys else 'Sold'} {units:f} {row.symbol}"

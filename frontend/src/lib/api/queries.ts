@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
 import type { Standard } from "@/lib/standards";
+import { forgetTabs } from "@/lib/tabs";
 
 import {
   ask,
@@ -13,9 +14,11 @@ import {
   patch,
   post,
   put,
+  answerFile,
   readFileAgain,
   removeAccount,
   removeConversation,
+  removeDraft,
   removeFile,
   removeTrade,
   removeValuation,
@@ -44,6 +47,7 @@ export type PackageSummary = components["schemas"]["PackageSummary"];
 export type PackageReadiness = components["schemas"]["Status"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
+export type BookRow = components["schemas"]["BookRowOut"];
 export type Account = components["schemas"]["AccountOut"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
@@ -57,11 +61,14 @@ export type Valuations = components["schemas"]["ValuationList"];
 export type Valuation = components["schemas"]["ValuationOut"];
 export type Dividend = components["schemas"]["DividendOut"];
 export type Withheld = components["schemas"]["Withheld"];
+export type RecordedDividend = components["schemas"]["RecordedDividend"];
 export type Price = components["schemas"]["Price"];
 export type TradeList = components["schemas"]["TradeList"];
 export type NewTrade = components["schemas"]["TradeIn"];
 export type Allocation = components["schemas"]["Allocation"];
 export type Performance = components["schemas"]["Performance"];
+export type Judging = components["schemas"]["JudgingOut"];
+export type AiSettings = Pick<components["schemas"]["SettingsChanges"], "ai_classification" | "look_budget_tokens">;
 
 // --- who is signed in
 
@@ -83,7 +90,11 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => post("/auth/logout"),
     // A new document, once: the next person at this browser finds nothing of this one in memory.
-    onSuccess: () => window.location.assign("/login"),
+    onSuccess: () => {
+      sessionStorage.clear(); // nor in what the tab kept, as answers that were not saved
+      forgetTabs();
+      window.location.assign("/login");
+    },
   });
 }
 
@@ -126,6 +137,58 @@ export function useFileReading(file: FileState | undefined) {
   });
 }
 
+// The banks that the old app offered; a person can name any other.
+const BANKS = [
+  "DBS",
+  "OCBC",
+  "UOB",
+  "HSBC",
+  "Citibank",
+  "Standard Chartered",
+  "Chase",
+  "Bank of America",
+  "Wells Fargo",
+  "American Express",
+];
+
+/** The names that a bank can be chosen from: those that the files of the person have, then the usual ones. */
+export function useBanks() {
+  const headers = useQuery({
+    queryKey: ["reports", "banks"],
+    queryFn: async () => (await get("/file-headers")).items,
+  });
+  const own = (headers.data ?? []).flatMap((header) => header.institution ?? []);
+  return [...new Set([...own.sort(), ...BANKS])];
+}
+
+/** Each attempt to read a file, asked anew when its stage moves. */
+export function useAttempts(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["files", file?.id, "readings", file?.stage_at],
+    queryFn: async () => (await get(`/files/${file!.id}/readings` as "/files/{file_id}/readings")).items,
+    enabled: file !== undefined,
+  });
+}
+
+/** How many pages of a file can be looked at. A locked one shows none until it is opened. */
+export function usePages(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["files", file?.id, "pages"],
+    queryFn: () => get(`/files/${file!.id}/pages` as "/files/{file_id}/pages"),
+    enabled: file !== undefined && !file.locked,
+  });
+}
+
+/** What the books say of each row of a file. Its key is under "reports": an answer makes it old. */
+export function useBookRows(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["reports", "book-rows", file?.id, file?.stage_at, file?.booked],
+    queryFn: async () => (await get("/book-rows", { file_id: file!.id })).items,
+    enabled: file !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** What the files cover of each account. Its key is under "reports": what makes a report old makes this old. */
 export function useCoverage() {
   return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage") });
@@ -161,6 +224,10 @@ export function useDeleteFile() {
 
 export function useReadFileAgain() {
   return useFileAction(({ file, said = {} }: { file: FileState; said?: Said }) => readFileAgain(file.id, said));
+}
+
+export function useAnswerFile() {
+  return useFileAction(({ fileId, said }: { fileId: string; said: Said }) => answerFile(fileId, said));
 }
 
 export function useUnlockFile() {
@@ -237,17 +304,30 @@ export function useAccounts() {
   return useQuery({ queryKey: ["reports", "all-accounts"], queryFn: async () => (await get("/accounts")).items });
 }
 
-export type JournalShown = "all" | "typed" | "void";
+export type JournalShown = "all" | "typed" | "draft" | "void";
 
-/** The newest entries of what is shown, at most `limit` of them. */
+/** The newest entries of what is shown, at most `limit` of them. All and Typed begin with the drafts. */
 export function useJournal(shown: JournalShown, limit: number) {
   return useQuery({
     queryKey: ["reports", "journal", shown, limit],
     queryFn: async () => {
-      const asked = shown === "void" ? { status: "void" } : { newest_first: true, typed: shown === "typed" || undefined };
-      return (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
+      const of = async (asked: object) =>
+        (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
+      if (shown === "void") return of({ status: "void" });
+      if (shown === "draft") return of({ status: "draft" });
+      const posted = of({ newest_first: true, typed: shown === "typed" || undefined });
+      return (await Promise.all([of({ status: "draft" }), posted])).flat().slice(0, limit);
     },
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The newest entries that have a line on one account. */
+export function useAccountEntries(accountId: string) {
+  return useQuery({
+    queryKey: ["reports", "journal", "account", accountId],
+    queryFn: async () =>
+      (await get("/journal-entries", { account_id: accountId, newest_first: true, limit: "10" })).items,
   });
 }
 
@@ -295,6 +375,14 @@ export function useTypeEntry() {
   return useBooksChange((entry: NewEntry) => post("/journal-entries", entry));
 }
 
+export function usePostEntry() {
+  return useBooksChange((id: string) => post(`/journal-entries/${id}/post` as "/journal-entries/{entry_id}/post"));
+}
+
+export function useDeleteDraft() {
+  return useBooksChange((id: string) => removeDraft(id));
+}
+
 export function useVoidEntry() {
   return useBooksChange(({ id, reason }: { id: string; reason: string }) =>
     post(`/journal-entries/${id}/void` as "/journal-entries/{entry_id}/void", { reason }),
@@ -314,6 +402,31 @@ export function useToConfirm(enabled = true) {
 
 export function usePayers() {
   return useQuery({ queryKey: ["reports", "payers"], queryFn: async () => (await get("/payers")).items });
+}
+
+/** Whether the payers are being judged again, asked for until they are. Then what the books add up is read again. */
+export function useJudging() {
+  const client = useQueryClient();
+  const judging = useQuery({
+    queryKey: ["judging"],
+    queryFn: () => get("/payers/judging"),
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+  });
+  const running = judging.data?.running;
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current && running === false) void client.invalidateQueries({ queryKey: ["reports"] });
+    ran.current = running === true;
+  }, [running, client]);
+  return judging;
+}
+
+export function useJudgeAgain() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => post("/payers/judging"),
+    onSuccess: (judging) => client.setQueryData(["judging"], judging),
+  });
 }
 
 export function useCategories() {
@@ -398,8 +511,13 @@ export function useSavePrice() {
 
 // --- trades
 
-export function useTrades() {
-  return useQuery({ queryKey: ["reports", "trades"], queryFn: () => get("/trades") });
+/** The typed trades, with the lots as they were at the end of `asOf`. */
+export function useTrades(asOf: string) {
+  return useQuery({
+    queryKey: ["reports", "trades", asOf],
+    queryFn: () => get("/trades", { as_of_date: asOf }),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useSaveTrade() {
@@ -432,11 +550,24 @@ export function useSaveWithheld() {
   });
 }
 
+export function useRecordDividend() {
+  return useBooksChange((dividend: RecordedDividend) => post("/dividends", dividend));
+}
+
 export function useDeleteWithheld() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: removeWithheld,
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+/** How the AI works for the person. It changes nothing that is in the books. */
+export function useSaveAi() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: AiSettings) => patch("/settings", changes),
+    onSuccess: (saved) => client.setQueryData(["settings"], saved),
   });
 }
 
@@ -457,34 +588,39 @@ export function useCurrencies() {
 }
 
 /** `currency`: that the report adds up in; none is the base currency. */
-export function useOverview(start: string, end: string, currency?: string) {
+export function useOverview(start: string, end: string, currency?: string, include_restricted = true) {
   return useQuery({
-    queryKey: ["reports", "overview", start, end, currency],
-    queryFn: () => get("/reports/overview", { start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "overview", start, end, currency, include_restricted],
+    queryFn: () => get("/reports/overview", { start_date: start, end_date: end, currency, include_restricted }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useNetWorth(start: string, end: string, currency?: string) {
+export function useNetWorth(start: string, end: string, currency?: string, include_restricted = true) {
   return useQuery({
-    queryKey: ["reports", "net-worth", start, end, currency],
-    queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "net-worth", start, end, currency, include_restricted],
+    queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency, include_restricted }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useBalanceSheet(asOf: string, currency?: string) {
+export function useBalanceSheet(asOf: string, currency?: string, include_restricted = true) {
   return useQuery({
-    queryKey: ["reports", "balance-sheet", asOf, currency],
-    queryFn: () => get("/reports/balance-sheet", { as_of_date: asOf, currency }),
+    queryKey: ["reports", "balance-sheet", asOf, currency, include_restricted],
+    queryFn: () => get("/reports/balance-sheet", { as_of_date: asOf, currency, include_restricted }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useIncomeStatement(start: string, end: string, currency?: string) {
+export function useIncomeStatement(
+  start: string,
+  end: string,
+  currency?: string,
+  filters: { account_type?: "income" | "expense"; tags?: string[] } = {},
+) {
   return useQuery({
-    queryKey: ["reports", "income-statement", start, end, currency],
-    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "income-statement", start, end, currency, filters],
+    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end, currency, ...filters }),
     placeholderData: keepPreviousData,
   });
 }
@@ -497,10 +633,11 @@ export function useCashFlow(start: string, end: string, currency?: string) {
   });
 }
 
-export function useHoldings(asOf: string, currency?: string) {
+export function useHoldings(asOf: string, currency?: string, includeDisposed?: boolean) {
   return useQuery({
-    queryKey: ["reports", "holdings", asOf, currency],
-    queryFn: () => get("/reports/holdings", { as_of_date: asOf, currency }),
+    queryKey: ["reports", "holdings", asOf, currency, includeDisposed],
+    queryFn: () =>
+      get("/reports/holdings", { as_of_date: asOf, currency, include_disposed: includeDisposed ? "true" : undefined }),
     placeholderData: keepPreviousData,
   });
 }
@@ -525,8 +662,21 @@ export function usePerformance(end: string) {
   return useQuery({
     queryKey: ["reports", "performance", end],
     queryFn: () => get("/reports/performance", { end_date: end }),
+    placeholderData: keepPreviousData,
   });
 }
+
+/** What the advisor brief is written from: the books as they are today, with this year so far. Nothing until all of it
+ * is there: the brief does not say that all is well of what it has not read. */
+export function useBrief(today: string) {
+  const points = useToConfirm().data;
+  const held = useHoldings(today).data;
+  const readiness = usePackageStatus(`${today.slice(0, 4)}-01-01`, today).data?.readiness;
+  const quality = useQuality(today).data;
+  return points && held && readiness && quality ? { points, held, readiness, quality } : undefined;
+}
+
+export type Brief = NonNullable<ReturnType<typeof useBrief>>;
 
 // --- packages: reports that were frozen. Their keys are not under "reports": what changes the books leaves them alone.
 

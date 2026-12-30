@@ -1,7 +1,7 @@
 import type { CashFlow as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
-import { cashLine, type Target } from "./lines";
+import { cashLine, statedBalances, type Target } from "./lines";
 import { Section, Warnings, type Row } from "./Section";
 
 const SECTIONS = [
@@ -58,10 +58,20 @@ export function CashFlow({ report, onOpen }: { report: Report; onOpen?: (target:
           { key: "beginning", label: "Cash at the start", amount: summary.beginning_cash },
           { key: "net", label: "Net cash flow", amount: summary.net_cash_flow },
           { key: "fx", label: "Of which from exchange rates", amount: bridge.fx_effect },
-          { key: "stated", label: "Difference to stated balances", amount: bridge.opening_stock_adjustment },
+          {
+            key: "stated",
+            label: "Difference to stated balances",
+            amount: bridge.opening_stock_adjustment,
+            onOpen: onOpen && (() => onOpen(statedBalances(report))),
+          },
         ]}
         total={{ label: "Cash at the end", amount: summary.ending_cash }}
       />
+      <p className="text-xs text-content-muted">
+        The difference to stated balances is what the cash changed by with no movement to show for it: an account whose
+        first balance is after the start, and balances that the rows do not explain.
+        {onOpen && " Choose it to see each one and its file."}
+      </p>
     </div>
   );
 }

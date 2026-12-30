@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
 from wealth_book import ledger, pricing, reporting
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, period
 from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
 
@@ -19,6 +19,9 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 # The currency that a report is read in, by its ISO 4217 code. None: the base currency.
 ViewCurrency = Annotated[str | None, Query(alias="currency")]
+# The filters of the income statement: one of its sides, and the categories of its lines.
+OneSide = Annotated[Literal["income", "expense"] | None, Query()]
+Tags = Annotated[list[str] | None, Query()]
 
 
 class ReportLine(BaseModel):
@@ -42,6 +45,7 @@ class IncomeLine(ReportLine):
 class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
+    include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
     assets: list[ReportLine]
     liabilities: list[ReportLine]
     equity: list[ReportLine]
@@ -80,6 +84,7 @@ class IncomeStatement(BaseModel):
     net_income: Decimal
     fx_warnings: list[dict[str, str]]
     trends: list[Trend]
+    categories: list[str] = []  # that the period has, filtered or not
 
 
 class CashFlowLine(BaseModel):
@@ -142,6 +147,8 @@ class Holding(BaseModel):
     units: Decimal | None
     price: Decimal | None
     price_date: date
+    price_source: Literal["list", "typed", "fetched"]
+    stale: bool  # True: the price is of a day before that of the report
     currency: str
     value: Decimal | None
     amount: Decimal | None  # in the base currency; None without a value or a rate
@@ -163,6 +170,18 @@ class Share(BaseModel):
     count: int  # holdings
 
 
+class Disposed(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    account: str | None  # None: only trades speak of it, and name no account
+    symbol: str
+    currency: str
+    units: Decimal  # that were held last, or all that were sold
+    cost: Decimal | None  # of those units
+    acquired: date
+    disposed: date
+
+
 class Holdings(BaseModel):
     as_of_date: date
     currency: str
@@ -175,6 +194,7 @@ class Holdings(BaseModel):
     total_gain_percent: Decimal | None
     without_cost: int  # holdings that have no gain to show
     fx_warnings: list[dict[str, str]]
+    disposed: list[Disposed] = []  # held before and not on this day; only when they are asked for
 
 
 class AllocationLine(BaseModel):
@@ -218,6 +238,13 @@ class NetWorth(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class FigureSource(BaseModel):
+    figure: Literal["value_at_start", "value", "bought_and_sold", "dividends", "dividend_income", "realized_gain"]
+    label: str
+    file_id: UUID | None  # the file that says it; None: a person typed it, or it was fetched
+    file_name: str | None
+
+
 class Performance(BaseModel):
     start_date: date
     end_date: date
@@ -227,10 +254,13 @@ class Performance(BaseModel):
     bought: Decimal | None  # after start_date
     sold: Decimal | None
     dividends: Decimal | None
-    xirr: Decimal | None  # a year, in percent, of every trade and dividend up to end_date
+    realized_gain: Decimal | None  # by the sales from 1 January of the year of end_date to end_date
+    dividend_income: Decimal | None  # gross, over the same days
+    xirr: Decimal | None  # money-weighted: a year, in percent, of every trade and dividend up to end_date
     time_weighted_return: Decimal | None  # from start_date to end_date, in percent
     dividend_yield: Decimal | None  # the dividends of the 365 days up to end_date of the value then, in percent
     notes: list[str]  # why a figure is not there
+    sources: list[FigureSource]  # what each figure is from
 
 
 class Overview(BaseModel):
@@ -318,19 +348,28 @@ async def currencies(user_id: CurrentUser):
 
 @router.get("/overview", response_model=Overview)
 async def overview(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    include_restricted: bool = True,
 ):
-    start, end = reporting.period_of(start_date, end_date)
-    return reporting.overview(await reporting.books_for(user_id, end, start, view=view), start, end)
+    start, end = period(start_date, end_date)
+    books = await reporting.books_for(user_id, end, start, view=view)
+    return reporting.overview(books, start, end, include_restricted)
 
 
 @router.get("/net-worth", response_model=NetWorth)
 async def net_worth(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    include_restricted: bool = True,
 ):
     start, end = reporting.period_of(start_date, end_date)
     books = await reporting.books_for(user_id, end, *reporting.points_of(start, end), view=view)
-    return reporting.net_worth(books, start, end)
+    return reporting.net_worth(books, start, end, include_restricted)
 
 
 @router.get("/quality", response_model=Quality)
@@ -340,9 +379,11 @@ async def quality(user_id: CurrentUser, as_of_date: date | None = None):
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
-async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
+async def balance_sheet(
+    user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None, include_restricted: bool = True
+):
     day = as_of_date or date.today()
-    return reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day)
+    return reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day, include_restricted)
 
 
 @router.get("/allocation", response_model=Allocation)
@@ -354,14 +395,16 @@ async def allocation(user_id: CurrentUser, as_of_date: date | None = None, inclu
 
 @router.get("/performance", response_model=Performance)
 async def performance(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return await reporting.performance(user_id, await reporting.books_for(user_id, end, start), start, end)
 
 
 @router.get("/holdings", response_model=Holdings)
-async def holdings(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
+async def holdings(
+    user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None, include_disposed: bool = False
+):
     day = as_of_date or date.today()
-    return reporting.holdings(await reporting.books_for(user_id, day, view=view), day)
+    return reporting.holdings(await reporting.books_for(user_id, day, view=view), day, include_disposed)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)
@@ -383,10 +426,16 @@ async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = N
 
 @router.get("/income-statement", response_model=IncomeStatement)
 async def income_statement(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    account_type: OneSide = None,
+    tags: Tags = None,
 ):
-    start, end = reporting.period_of(start_date, end_date)
-    return reporting.income_statement(await reporting.books_for(user_id, end, view=view), start, end)
+    start, end = period(start_date, end_date)
+    books = await reporting.books_for(user_id, end, view=view)
+    return reporting.income_statement(books, start, end, account_type, tags or ())
 
 
 @router.get("/income-statement/entries", response_model=Behind)
@@ -397,7 +446,7 @@ async def income_statement_entries(
     start_date: date | None = None,
     end_date: date | None = None,
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     found = reporting.income_statement(await reporting.books_for(user_id, end), start, end)
     return await _behind(user_id, [*found["income"], *found["expenses"]], _of_account(account_id, currency))
 
@@ -406,7 +455,7 @@ async def income_statement_entries(
 async def cash_flow(
     user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end)
 
 
@@ -414,7 +463,8 @@ async def cash_flow(
 async def cash_flow_entries(
     user_id: CurrentUser, line_id: str, start_date: date | None = None, end_date: date | None = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end)
     lines = [*flow["operating"], *flow["investing"], *flow["financing"]]
+    lines.append({"line_id": "stated", **flow["stated_balances"]})
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

@@ -156,6 +156,12 @@ def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign
     def kinds() -> dict[str, str | None]:
         return {name.split()[0]: of["nature"] for name, of in accounts(app).items() if of["type"] != "expense"}
 
+    # While the person has the classification of the AI off, nothing is asked.
+    assert app.patch("/settings", json={"ai_classification": False}).status_code == 200
+    assert app.post("/accounts/kind-suggestions").json() == {"asked": 0, "suggested": 0}
+    assert model.prompts == []
+    assert app.patch("/settings", json={"ai_classification": True}).status_code == 200
+
     # What the model says of an account counts only where it is a kind of its type.
     model.says(
         "Say what each account",
@@ -195,3 +201,33 @@ def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign
     refused = silent.post("/accounts/kind-suggestions")
     assert (refused.status_code, refused.json()["detail"]) == (503, "No AI model is set up, so it cannot be asked.")
     assert accounts(silent)["Tin"]["nature"] is None
+
+
+def test_an_account_is_made_only_in_a_currency_that_exists(start, sign_in):
+    app = sign_in(start())
+    refused = app.post("/accounts", json={"name": "Jar", "type": "asset", "currency": "zzz"})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "That is not a currency code."), refused.text
+    assert app.get("/accounts").json()["items"] == []
+    make(app, "Jar", "asset", currency="usd")
+    assert accounts(app)["Jar"]["currency"] == "USD"
+
+
+@pytest.mark.uc("UC-03")
+def test_an_account_shows_its_latest_entries(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    bank = bank_account(app)["id"]
+    jar = make(app, "Rainy day jar", "asset", kind="bank")
+    typed = type_entry(app, "2026-02-02", "Into the jar", (jar, "debit", "10"), (bank, "credit", "10"))
+    assert typed.status_code == 201, typed.text
+
+    def latest(account_id: str, **params) -> list[str]:
+        return [of["memo"] for of in journal(app, account_id=account_id, newest_first=True, **params)]
+
+    assert latest(bank, limit=3) == ["Into the jar", "XK 4471", "QR 7F3K"]
+    assert latest(jar) == ["Into the jar"]
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.get("/journal-entries", params={"account_id": bank}).status_code == 404

@@ -20,6 +20,7 @@ from test_files import PRINTED, locked_statement
 from test_receipts import a_model_of_the_photos, photo, receipt
 from test_reports import DOLLARS, HOME, a_model_of_both_accounts
 from test_statements import FILES, reader, reading_of
+from test_to_confirm import JANUARY, a_model_of_these_files
 
 from common.testing.household_ledger import CASH_FLOW, INCOME_STATEMENT, balance_sheet_key, expected_reports
 
@@ -65,6 +66,25 @@ def page(web):
 def money(value: Decimal) -> str:
     """An amount of the base currency, as a page writes it."""
     return f"{'-' if value < 0 else ''}SGD {abs(value):,.2f}"
+
+
+def assert_fields_stand_apart(form) -> None:
+    """No field or button of a form lies over another one, and none reaches out of the form."""
+    boxes = [each.bounding_box() for each in form.locator("input, select, button").all()]
+    frame = form.bounding_box()
+    for at, one in enumerate(boxes):
+        assert frame["x"] <= one["x"] and one["x"] + one["width"] <= frame["x"] + frame["width"], (one, frame)
+        for other in boxes[at + 1 :]:
+            beside = one["x"] + one["width"] <= other["x"] or other["x"] + other["width"] <= one["x"]
+            below = one["y"] + one["height"] <= other["y"] or other["y"] + other["height"] <= one["y"]
+            assert beside or below, f"{one} lies over {other}"
+
+
+def assert_above_the_bar(page: Page, what) -> None:
+    """On a phone: the navigation is one row of tabs at the bottom, and this lies above it."""
+    bar, box = page.get_by_role("navigation", name="Main").bounding_box(), what.bounding_box()
+    assert bar["height"] <= 60, f"the navigation is {bar['height']} high: more than one row"
+    assert box["y"] + box["height"] <= bar["y"], f"{box} lies under the navigation, {bar}"
 
 
 def sign_up(page: Page) -> None:
@@ -343,10 +363,10 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     currency = page.get_by_label("Base currency")
     expect(currency).to_have_value("SGD")
     currency.fill("xxq")
-    page.get_by_role("button", name="Save").click()
-    expect(page.get_by_role("alert").filter(has_text="not an ISO 4217 currency code")).to_be_visible()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_role("alert").filter(has_text="That is not a currency code.")).to_be_visible()
     currency.fill("usd")
-    page.get_by_role("button", name="Save").click()
+    page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
 
     custom_report(page, "Balance sheet")
@@ -355,8 +375,25 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
     expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
 
+    page.goto("/settings")
+    budget = page.get_by_label("Tokens for the pictures of one upload")
+    expect(budget).to_have_value("150000")
+    budget.fill("500,000")  # grouped in threes, as every box of an amount takes it
+    page.get_by_role("button", name="Save AI settings").click()
+    expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+    page.reload()
+    expect(budget).to_have_value("500000")
+    budget.fill("0")
+    classify = page.get_by_label("Enable AI classification")
+    expect(classify).to_be_checked()
+    classify.uncheck()
+    page.get_by_role("button", name="Save AI settings").click()
+    expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+
     page.set_viewport_size(PHONE)
     page.goto("/settings")
+    expect(page.get_by_label("Tokens for the pictures of one upload")).to_have_value("0")
+    expect(page.get_by_label("Enable AI classification")).not_to_be_checked()
     expect(page.get_by_label("Base currency")).to_have_value("USD")
     assert_no_sideways_scroll(page)
 
@@ -424,3 +461,176 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     expect(assets).to_contain_text("Sample Bank 4821")
     expect(assets.get_by_role("listitem").filter(has_text="Receipts")).to_contain_text("To confirm")
     assert_no_sideways_scroll(page)
+
+
+# What Chromium sends a page that it can install, which a browser without a window never does.
+OFFER = """() => {
+    const offer = new Event("beforeinstallprompt", { cancelable: true });
+    offer.prompt = async () => { window.prompted = true };
+    offer.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(offer);
+    return offer.defaultPrevented;
+}"""
+IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    "Version/18.0 Mobile/15E148 Safari/604.1"
+)
+
+
+def test_the_app_offers_to_be_installed_until_the_person_says_no(page):
+    sign_up(page)
+    offered = page.get_by_role("region", name="Install app")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    expect(offered).to_have_count(0)  # nothing to offer yet
+
+    assert page.evaluate(OFFER), "the browser shows its own offer beside that of the app"
+    expect(offered).to_contain_text("Install wealth_book")
+    offered.get_by_role("button", name="Install", exact=True).click()
+    expect(offered).to_have_count(0)
+    assert page.evaluate("window.prompted")
+
+    # Turned down, it stays away for a week, also after a reload.
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    page.evaluate(OFFER)
+    offered.get_by_role("button", name="Not now").click()
+    expect(offered).to_have_count(0)
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    assert page.evaluate(OFFER), "the page caught the offer, so that it stays away is the app's choice"
+    expect(offered).to_have_count(0)
+    page.evaluate("localStorage.setItem('install-dismissed-at', String(Date.now() - 8 * 24 * 3600 * 1000))")
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    page.evaluate(OFFER)
+    expect(offered).to_be_visible()
+    page.evaluate("localStorage.clear()")
+
+    # An iPhone makes no offer: the app says how it is done there, unless it is already opened from the home screen.
+    signed_in, browser = page.context.storage_state(), page.context.browser
+    phone = browser.new_context(base_url=page.url, storage_state=signed_in, user_agent=IPHONE, viewport=PHONE)
+    screen = phone.new_page()
+    screen.goto("/files")
+    hint = screen.get_by_role("region", name="Install app")
+    expect(hint).to_contain_text("Add wealth_book to the home screen")
+    expect(hint).to_contain_text("Open Share, then choose Add to Home Screen.")
+    expect(hint.get_by_role("button", name="Install", exact=True)).to_have_count(0)
+    assert_no_sideways_scroll(screen)
+    screen.add_init_script("Object.defineProperty(navigator, 'standalone', { value: true })")
+    screen.reload()
+    expect(screen.get_by_role("heading", level=1)).to_have_text("Files")
+    expect(hint).to_have_count(0)
+    phone.close()
+
+
+def test_a_person_adds_things_from_any_page(page, work, model, rates):
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    add, sheet = nav.get_by_role("button", name="Add"), page.get_by_role("dialog")
+    nav.get_by_role("link", name="Payers").click()
+
+    # A file: the sheet takes it and leads to the files.
+    add.click()
+    sheet.get_by_role("button", name="Upload files").click()
+    with page.expect_file_chooser() as chooser:
+        sheet.get_by_text(AREA).click()
+    chooser.value.set_files(payloads({"january.csv": JANUARY, "notes.txt": b"not a statement"}))
+    # One that is refused stays with its reason; the others are sent.
+    expect(sheet.get_by_role("list", name="Files being sent")).to_contain_text("Upload a PDF, CSV, PNG or JPEG file")
+    sheet.get_by_role("button", name="See the sent files").click()
+    expect(sheet).to_have_count(0)
+    expect(page).to_have_url("/files")
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    # On a phone the button stands in the row of tabs, and the sheet stays on its page when something is saved.
+    page.set_viewport_size(PHONE)
+    nav.get_by_role("link", name="Chat").click()
+    assert_above_the_bar(page, page.get_by_role("button", name="Ask", exact=True))
+    add.click()
+    sheet.get_by_role("button", name="Journal entry").click()
+    form = sheet.get_by_role("form", name="New entry")
+    form.get_by_label("Date").fill("2026-02-03")
+    form.get_by_label("Memo").fill("Cash to a friend")
+    form.get_by_label("Account of line 1").select_option(label="Expense - To Confirm (SGD)")
+    form.get_by_label("Amount of line 1").fill("25")
+    form.get_by_label("Account of line 2").select_option(label="2333 (SGD)")
+    form.get_by_label("Amount of line 2").fill("25")
+    form.get_by_role("button", name="Book entry").click()
+    expect(sheet.get_by_role("status")).to_contain_text("Saved.")
+    expect(page).to_have_url("/chat")
+    assert_no_sideways_scroll(page)
+    page.keyboard.press("Escape")
+    expect(sheet).to_have_count(0)
+
+    add.click()
+    sheet.get_by_role("button", name="Typed value").click()
+    form = sheet.get_by_role("form", name="Add a value")
+    form.get_by_label("Name").fill("Harbour flat")
+    form.get_by_label("Worth on").fill("2026-01-15")
+    form.get_by_role("textbox", name="Value or amount owed").fill("500,000")
+    form.get_by_role("button", name="Save value").click()
+    sheet.get_by_role("link", name="See it on Values").click()
+    expect(sheet).to_have_count(0)
+    expect(page.get_by_role("list", name="Typed values")).to_contain_text("Harbour flat")
+
+    add.click()
+    sheet.get_by_role("button", name="Trade").click()
+    form = sheet.get_by_role("form", name="Record a trade")
+    form.get_by_label("Security").fill("qzx")
+    form.get_by_label("Day").fill("2026-01-05")
+    form.get_by_label("Units").fill("10")
+    form.get_by_label("Price of one").fill("100")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+    sheet.get_by_role("link", name="See it on Portfolio").click()
+    expect(page.get_by_role("list", name="Typed trades")).to_contain_text("Bought 10 QZX")
+
+    page.goto("/journal")
+    expect(page.get_by_role("listitem", name="Cash to a friend")).to_contain_text("SGD 25.00")
+
+
+def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(page):
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    opened = page.get_by_role("navigation", name="Open tabs")
+    for title in ("Payers", "Journal", "Reports"):  # home has no tab
+        nav.get_by_role("link", name=title).click()
+        expect(page.get_by_role("heading", level=1)).to_have_text(title)
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
+    opened.get_by_role("link", name="Journal").click()
+    expect(opened.get_by_role("link", name="Journal")).to_have_attribute("aria-current", "page")
+    opened.get_by_role("link", name="Journal").press("ArrowRight")  # from the last one round to the first
+    expect(page).to_have_url("/files")
+
+    # The tabs are there after a reload, and one is closed.
+    page.reload()
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
+    opened.get_by_role("button", name="Close Payers tab").click()
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Journal"])
+    expect(page).to_have_url("/files")
+
+    # The sidebar folds to its icons, the page takes the room, and every link keeps its name.
+    main = page.get_by_role("main")
+    wide, room = nav.bounding_box()["width"], main.bounding_box()["x"]
+    page.get_by_role("button", name="Collapse sidebar").click()
+    expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
+    assert nav.bounding_box()["width"] < wide / 2 and main.bounding_box()["x"] < room
+    nav.get_by_role("link", name="Accounts").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Accounts")
+    assert_no_sideways_scroll(page)
+    page.get_by_role("button", name="Expand sidebar").click()
+    assert nav.bounding_box()["width"] == wide
+
+    # A phone has neither.
+    page.set_viewport_size(PHONE)
+    expect(opened).to_be_hidden()
+    expect(page.get_by_role("button", name="Collapse sidebar")).to_be_hidden()
+    assert_no_sideways_scroll(page)
+
+    # The next person at this browser finds no tabs of this one.
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url("/login")
+    assert page.evaluate("localStorage.getItem('open-tabs')") is None

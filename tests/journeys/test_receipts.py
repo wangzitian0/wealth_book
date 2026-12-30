@@ -112,3 +112,61 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     booked(app)
     february = report(app, "balance-sheet", as_of_date="2026-02-28")
     assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-69.5000"}
+
+
+@pytest.mark.uc("UC-11", "UC-12")
+def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken(
+    start, sign_in, work, model, read_files
+):
+    photos = {300: receipt("HILL BAKERY", "2026-01-09", "6.50"), 340: receipt("CORNER KIOSK", "2026-01-28", "10.00")}
+    a_model_of_the_photos(model, photos)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv", BANK)
+    for width in photos:
+        upload(app, f"photo-{width}.png", photo(width))
+    read_files(app)
+    booked(app)
+    files = {of["name"]: of["id"] for of in app.get("/files").json()["items"]}
+
+    def asked() -> list[tuple]:
+        found = app.get("/to-confirm").json()["items"]
+        return [
+            (of["kind"], of["name"], of["money_in"], of["currency"], of["amount"], of["file_id"])
+            for of in found
+            if of["kind"] == "receipt"
+        ]
+
+    kiosk = ("receipt", "CORNER KIOSK", False, "SGD", "10.0000", files["photo-340.png"])
+    bakery = ("receipt", "HILL BAKERY", False, "SGD", "6.5000", files["photo-300.png"])
+    assert asked() == [kiosk, bakery]  # the most money first
+    month = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    status = app.get("/reports/packages/status", params=month)
+    assert status.status_code == 200, status.text
+    assert [of["says"] for of in status.json()["open_points"] if of["kind"] == "receipt"] == [
+        "Nobody has said which account paid the SGD 10.00 receipt of CORNER KIOSK.",
+        "Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY.",
+    ]
+
+    # A package says the same of them, up to its last day, and is made all the same.
+    def open_receipts(end: str) -> list[str]:
+        found = app.get("/reports/packages/status", params={"start_date": "2026-01-01", "end_date": end})
+        assert found.status_code == 200, found.text
+        return [of["says"] for of in found.json()["open_points"] if of["kind"] == "receipt"]
+
+    assert open_receipts("2026-01-31") == [
+        "Nobody has said which account paid the SGD 10.00 receipt of CORNER KIOSK.",
+        "Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY.",
+    ]
+    assert open_receipts("2026-01-15") == ["Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY."]
+    made = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-01-31"})
+    assert made.status_code == 201, made.text
+
+    bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "0111")
+    again = app.post(f"/files/{files['photo-340.png']}/reading", json={"account_id": bank})
+    assert again.status_code == 202, again.text
+    read_files(app)
+    booked(app)
+    assert asked() == [bakery]
+    held = {of["name"]: of["amount"] for of in sheet_of(app)["assets"]}
+    assert held == {"0111": "3427.0000", "Receipts": "-6.5000"}

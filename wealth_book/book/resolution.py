@@ -41,6 +41,10 @@ class Row:
     text: str
     position: int
     account_id: UUID | None = None  # the own account, once it is known
+    # What a picture in the file says of the row: who is on the other side, what it was for, and both in words.
+    party: str = ""
+    memo: str = ""
+    picture: str = ""
 
 
 @dataclass
@@ -93,25 +97,47 @@ class TypedMove:
     opening: bool  # True: of an opening balance, which is what the account held at the start of that day
 
 
+def payer_of(row: Row) -> str:
+    """Who is on the other side: whom a picture of the file names for the row, else as far as the text says it."""
+    return payer(row.party or row.memo or row.text)
+
+
+def word_on(row: Row, payers: Mapping[tuple[str, bool], Word]) -> Word | None:
+    """What the payer of a row is, when its text and a picture of it may name two.
+
+    A person's word wins, on the pictured payer first. Else the picture, which says more than the printed line. A picture
+    that the model could not judge takes no category away.
+    """
+    printed = payers.get((payer(row.text), row.money_in))
+    pictured = payers.get((payer_of(row), row.money_in)) if row.picture else None
+    ranked = (
+        pictured if pictured and pictured.by_person else None,
+        printed if printed and printed.by_person else None,
+        pictured if pictured and pictured.category is not Category.TO_CONFIRM else None,
+        printed,
+        pictured,
+    )
+    return next((word for word in ranked if word), None)
+
+
 def speaker(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Row:
     """The row whose wording names the payer of a movement.
 
     Files word one movement differently. A wording that a person judged counts for all of them, then one that the model
-    could judge.
+    could judge, then one that a picture says more of.
     """
 
     def rank(row: Row) -> tuple:
-        word = payers.get((payer(row.text), row.money_in))
+        word = word_on(row, payers)
         known = word is not None and word.category is not Category.TO_CONFIRM
-        return not (word and word.by_person), not known, payer(row.text)
+        return not (word and word.by_person), not known, not row.picture, payer(row.text)
 
     return min(rows, key=rank)
 
 
 def speaks(rows: Iterable[Row], payers: Mapping[tuple[str, bool], Word]) -> Word | None:
     """What the payer of a movement is."""
-    row = speaker(rows, payers)
-    return payers.get((payer(row.text), row.money_in))
+    return word_on(speaker(rows, payers), payers)
 
 
 class Record(Protocol):

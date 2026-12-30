@@ -22,13 +22,18 @@ withheld from a dividend (`portfolio`).
   whose name has the whole name of such a thing (`Harbour flat loan`), never a card, or a typed mortgage when no
   property can be had. A shared word is not enough, so a debt that is not clearly tied stays counted. So assets =
   liabilities + equity + net income + the four.
+  With `include_restricted=false` the sheet, the overview, net worth over time and the sheet's CSV leave those lines
+  out, debts and all, and every total is of what can be had; a debt of the books that is left out then stands in
+  `valuation_adjustment`. A package leaves them out unless it is asked for with `include_restricted=true`.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
+  `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
   investing or financing by its other side: cards, loans and own accounts outside these books are financing,
   investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
   investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
-  no movement; other equity that a person typed against cash is financing. `fx_effect` is what the
+  no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
+  the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
@@ -40,17 +45,24 @@ withheld from a dividend (`portfolio`).
   is its value at the rate of the day less its cost at the rate of the day of its list, or, where the typed trades say
   the cost, each open lot at the rate of its own day. One without a recorded cost has no gain, and then there is no
   total gain either.
+  Each says where its price is from, and is `stale` where the price is of a day before that of the report.
+  Asked to, it lists what was held before the day and is not: what an account held last, or what was bought and sold,
+  with the day of the sale, else of the first list without it.
   `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
   without a name.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
   worth. A dividend counts where the person's word of it or the movement itself names a security that was bought
-  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr`, the money-weighted return, is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  `realized_gain` and `dividend_income` are those of the calendar year of `end_date`, and `sources` names what each figure is from.
   `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
   gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
   parts are multiplied. So money that goes in or out changes no return. What is there on such a day takes the price of
   that day, stated, listed or of a trade; a security without one leaves the figure out. `dividend_yield` is the dividends of the
   365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
   units of each security on the day, and a figure that cannot be told is left out with a note.
+
+Where lines of one part of a report, in several currencies, bear one name, each says its currency: `Opening balances
+(SGD)`, as the old app named its accounts of each currency.
 
 ## Another currency
 
@@ -91,7 +103,12 @@ changes nothing: every report is there whatever it says.
 
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
 the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
-names the files that it is from. Beside them it holds the annualized income schedule: the income of the 365 days up to
+names the files that it is from, and the traceability appendix gives every line with its entries and, of each, the
+rows and files that it is from, or that a person typed it; a holding and a security name the lists that have them,
+and a security its typed trades too. In the CSV it is one row for each entry of each line. Its investment performance section is the
+performance of the period with the gain realized on what was sold in it and the unrealized one of what is held at its
+end, each security's value, cost, gains and dividends, and the holdings by sector and by country or region.
+Beside them it holds the annualized income schedule: the income of the 365 days up to
 its last day, each currency at its mean rate of them, with what of it is salary, bonus and dividends by the name of the
 account or, else, as a payment of an investment; and the ESOP, restricted stock and options of typed values, with their
 total. It is exported as CSV, one table with the lines and totals of the reports and the schedule and their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
@@ -106,11 +123,12 @@ A package follows the reporting standard of the settings, unless another one is 
 
 A package also says about itself, as of when it was made:
 
-- `notes`: what it is prepared as, its period and currency, where its values are from, what of the sheet is restricted
+- `notes`: what it is prepared as, its period and currency, where its values are from, what restricted or illiquid
+  holdings the sheet leaves out, each with its amount (or, in a package that includes them, what of the sheet they are)
   and how money got its categories, with a statement that it is no filing and no advice.
 - `open_points`: the list of what is open, up to its last day, each in a sentence: a file that could not be read,
-  money between two printed balances that no row holds, a payer whose purpose nobody knows, an account of which
-  nobody has said the kind, and a holding without a value on that day.
+  money between two printed balances that no row holds, a payer whose purpose nobody knows, a receipt of which nobody
+  has said which account paid, an account of which nobody has said the kind, and a holding without a value on that day.
 - `readiness`: `blocked` where the sheet does not balance, the cash flow does not explain the cash, or a currency has
   no rate and so is in no total, each with its reason; else `ready`, or `draft` where there is nothing to report on.
 

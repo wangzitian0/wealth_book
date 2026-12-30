@@ -143,7 +143,12 @@ export interface paths {
         delete: operations["delete_file_files__file_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Say
+         * @description Answer what the file does not say, without reading it again: the books follow before the answer is back. A
+         *     `note` helps only the next reading.
+         */
+        patch: operations["say_files__file_id__patch"];
         trace?: never;
     };
     "/files/{file_id}/reading": {
@@ -174,6 +179,63 @@ export interface paths {
         put?: never;
         /** Unlock */
         post: operations["unlock_files__file_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/{file_id}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readings
+         * @description Each attempt to read the file, the newest first, with what it found.
+         */
+        get: operations["readings_files__file_id__readings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/{file_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pages */
+        get: operations["pages_files__file_id__pages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/{file_id}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Picture
+         * @description One page of the file, drawn as a picture.
+         */
+        get: operations["page_picture_files__file_id__pages__page__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -333,13 +395,48 @@ export interface paths {
         };
         /**
          * Journal Entries
-         * @description The entries of the books, or the voided ones that a person typed.
+         * @description The entries of the books, or those of a person that are voided or still drafts. With `account_id`: those of
+         *     one account.
          */
         get: operations["journal_entries_journal_entries_get"];
         put?: never;
         /** Type Entry */
         post: operations["type_entry_journal_entries_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Entry */
+        post: operations["post_entry_journal_entries__entry_id__post_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Draft */
+        delete: operations["delete_draft_journal_entries__entry_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -379,6 +476,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/book-rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Book Rows
+         * @description What the books say of each row of a file. A row that they have not taken in is not in the list.
+         */
+        get: operations["book_rows_book_rows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -410,6 +527,27 @@ export interface paths {
         get: operations["payers_payers_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payers/judging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Judging */
+        get: operations["judging_payers_judging_get"];
+        put?: never;
+        /**
+         * Judge Again
+         * @description Have the model judge every payer that no person said, once more.
+         */
+        post: operations["judge_again_payers_judging_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -967,7 +1105,8 @@ export interface paths {
         get: operations["dividends_dividends_get"];
         /** Put Withheld */
         put: operations["put_withheld_dividends_put"];
-        post?: never;
+        /** Record Dividend */
+        post: operations["record_dividend_dividends_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1203,6 +1342,38 @@ export interface components {
             /** Href */
             href: string;
         };
+        /** AttemptOut */
+        AttemptOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Reason */
+            reason: string | null;
+            /** Note */
+            note: string | null;
+            /** Keywords */
+            keywords: string[];
+            /** Pages */
+            pages: number[];
+            /** Model */
+            model: string | null;
+            /** Rows */
+            rows: number;
+            /** Accounts */
+            accounts: components["schemas"]["FoundAccount"][];
+        };
+        /** Attempts */
+        Attempts: {
+            /** Items */
+            items: components["schemas"]["AttemptOut"][];
+        };
         /** BalanceSheet */
         BalanceSheet: {
             /**
@@ -1212,6 +1383,11 @@ export interface components {
             as_of_date: string;
             /** Currency */
             currency: string;
+            /**
+             * Include Restricted
+             * @default true
+             */
+            include_restricted: boolean;
             /** Assets */
             assets: components["schemas"]["ReportLine"][];
             /** Liabilities */
@@ -1284,8 +1460,33 @@ export interface components {
             account_id?: string | null;
             /** Currency */
             currency?: string | null;
+            /** Institution */
+            institution?: string | null;
             /** Note */
             note?: string | null;
+        };
+        /** BookRowList */
+        BookRowList: {
+            /** Items */
+            items: components["schemas"]["BookRowOut"][];
+        };
+        /** BookRowOut */
+        BookRowOut: {
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            category: components["schemas"]["Category"];
+            /** Account */
+            account: string | null;
+            /** By Person */
+            by_person: boolean;
+            /** Single */
+            single: boolean;
+            transfer: components["schemas"]["OtherSideOut"] | null;
+            /** Typed */
+            typed: boolean;
         };
         /** CashBridge */
         CashBridge: {
@@ -1518,6 +1719,29 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** Disposed */
+        Disposed: {
+            /** Account */
+            account: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string | null;
+            /**
+             * Acquired
+             * Format: date
+             */
+            acquired: string;
+            /**
+             * Disposed
+             * Format: date
+             */
+            disposed: string;
+        };
         /** DividendList */
         DividendList: {
             /** Items */
@@ -1544,6 +1768,8 @@ export interface components {
             security: string;
             /** Memo */
             memo: string | null;
+            /** Recorded */
+            recorded: boolean;
         };
         /** Document */
         Document: {
@@ -1553,6 +1779,7 @@ export interface components {
             income_statement: components["schemas"]["FrozenIncomeStatement"];
             cash_flow: components["schemas"]["FrozenCashFlow"];
             holdings: components["schemas"]["FrozenHoldings"];
+            investment_performance?: components["schemas"]["InvestmentPerformance"] | null;
             annualized_income?: components["schemas"]["AnnualizedIncome"] | null;
             quality: components["schemas"]["Quality"];
             readiness?: components["schemas"]["Readiness"] | null;
@@ -1562,6 +1789,7 @@ export interface components {
              */
             open_points: components["schemas"]["OpenPoint"][];
             notes?: components["schemas"]["Notes"] | null;
+            traceability?: components["schemas"]["Traceability"] | null;
         };
         /** EntryBehind */
         EntryBehind: {
@@ -1615,6 +1843,8 @@ export interface components {
             gap_to: string | null;
             /** Typed */
             typed: boolean;
+            /** Draft */
+            draft: boolean;
             /** Void Reason */
             void_reason: string | null;
             /** Files */
@@ -1640,6 +1870,20 @@ export interface components {
             items: components["schemas"]["FetchedPrice"][];
             /** Not Found */
             not_found: string[];
+        };
+        /** FigureSource */
+        FigureSource: {
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "value_at_start" | "value" | "bought_and_sold" | "dividends" | "dividend_income" | "realized_gain";
+            /** Label */
+            label: string;
+            /** File Id */
+            file_id: string | null;
+            /** File Name */
+            file_name: string | null;
         };
         /** FileHeaderList */
         FileHeaderList: {
@@ -1705,6 +1949,11 @@ export interface components {
              * @default false
              */
             booked: boolean;
+            /**
+             * Asks
+             * @default []
+             */
+            asks: components["schemas"]["Question-Output"][];
         };
         /** FileRef */
         FileRef: {
@@ -1716,6 +1965,22 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * FoundAccount
+         * @description One account that an attempt read. `difference`: the first that its printed balances leave unexplained.
+         */
+        FoundAccount: {
+            /** Account */
+            account: string | null;
+            /** Institution */
+            institution: string | null;
+            /** Difference */
+            difference: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Holdings */
+            holdings: number;
+        };
         /** FrozenBalanceSheet */
         FrozenBalanceSheet: {
             /**
@@ -1725,6 +1990,11 @@ export interface components {
             as_of_date: string;
             /** Currency */
             currency: string;
+            /**
+             * Include Restricted
+             * @default true
+             */
+            include_restricted: boolean;
             /** Assets */
             assets: components["schemas"]["FrozenLine"][];
             /** Liabilities */
@@ -1843,6 +2113,13 @@ export interface components {
              * Format: date
              */
             price_date: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "list" | "typed" | "fetched";
+            /** Stale */
+            stale: boolean;
             /** Currency */
             currency: string;
             /** Value */
@@ -1911,6 +2188,11 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
+            /**
+             * Disposed
+             * @default []
+             */
+            disposed: components["schemas"]["Disposed"][];
         };
         /** FrozenIncomeLine */
         FrozenIncomeLine: {
@@ -1974,6 +2256,11 @@ export interface components {
             }[];
             /** Trends */
             trends: components["schemas"]["Trend"][];
+            /**
+             * Categories
+             * @default []
+             */
+            categories: string[];
         };
         /** FrozenLine */
         FrozenLine: {
@@ -2075,6 +2362,13 @@ export interface components {
              * Format: date
              */
             price_date: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "list" | "typed" | "fetched";
+            /** Stale */
+            stale: boolean;
             /** Currency */
             currency: string;
             /** Value */
@@ -2167,6 +2461,11 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
+            /**
+             * Disposed
+             * @default []
+             */
+            disposed: components["schemas"]["Disposed"][];
         };
         /** IncomeLine */
         IncomeLine: {
@@ -2228,6 +2527,72 @@ export interface components {
             }[];
             /** Trends */
             trends: components["schemas"]["Trend"][];
+            /**
+             * Categories
+             * @default []
+             */
+            categories: string[];
+        };
+        /**
+         * InvestmentPerformance
+         * @description The returns of `GET /reports/performance`, with the gains and each security's part.
+         */
+        InvestmentPerformance: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Value At Start */
+            value_at_start: string | null;
+            /** Value */
+            value: string | null;
+            /** Bought */
+            bought: string | null;
+            /** Sold */
+            sold: string | null;
+            /** Dividends */
+            dividends: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividend Income */
+            dividend_income: string | null;
+            /** Xirr */
+            xirr: string | null;
+            /** Time Weighted Return */
+            time_weighted_return: string | null;
+            /** Dividend Yield */
+            dividend_yield: string | null;
+            /** Notes */
+            notes: string[];
+            /** Sources */
+            sources: components["schemas"]["FigureSource"][];
+            /** Unrealized Gain */
+            unrealized_gain: string | null;
+            /** Securities */
+            securities: components["schemas"]["SecurityPerformance"][];
+            /** By Sector */
+            by_sector: components["schemas"]["Share"][];
+            /** By Geography */
+            by_geography: components["schemas"]["Share"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** JudgingOut */
+        JudgingOut: {
+            /** Running */
+            running: boolean;
+            /** Judged */
+            judged: number | null;
         };
         /**
          * Kind
@@ -2335,6 +2700,8 @@ export interface components {
             amount: string;
             /** By Person */
             by_person: boolean;
+            /** Picture */
+            picture: string;
         };
         /**
          * Nature
@@ -2411,6 +2778,22 @@ export interface components {
             /** Items */
             items: components["schemas"]["Note"][];
         };
+        /** OpenLot */
+        OpenLot: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string;
+        };
         /** OpenLots */
         OpenLots: {
             /** Symbol */
@@ -2433,7 +2816,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
             /** Says */
             says: string;
             /** Amount */
@@ -2457,6 +2840,21 @@ export interface components {
              * @default Opening balance
              */
             memo: string;
+        };
+        /** OtherSideOut */
+        OtherSideOut: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Account */
+            account: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
         };
         /** Overview */
         Overview: {
@@ -2526,6 +2924,13 @@ export interface components {
             /** Currency */
             currency: string;
         };
+        /** Pages */
+        Pages: {
+            /** Shown */
+            shown: number;
+            /** Count */
+            count: number;
+        };
         /** Password */
         Password: {
             /**
@@ -2558,6 +2963,10 @@ export interface components {
             sold: string | null;
             /** Dividends */
             dividends: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividend Income */
+            dividend_income: string | null;
             /** Xirr */
             xirr: string | null;
             /** Time Weighted Return */
@@ -2566,6 +2975,8 @@ export interface components {
             dividend_yield: string | null;
             /** Notes */
             notes: string[];
+            /** Sources */
+            sources: components["schemas"]["FigureSource"][];
         };
         /** Period */
         Period: {
@@ -2577,6 +2988,8 @@ export interface components {
             currency?: string | null;
             /** Reporting Standard */
             reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+            /** Include Restricted */
+            include_restricted?: boolean | null;
         };
         /** PointList */
         PointList: {
@@ -2589,7 +3002,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
             /** Name */
             name: string;
             /** File Id */
@@ -2672,12 +3085,17 @@ export interface components {
             summary: string;
         };
         /** Question */
-        Question: {
+        "Question-Input": {
             /** Message */
             message: string;
             /** Session Id */
             session_id?: string | null;
         };
+        /**
+         * Question
+         * @enum {string}
+         */
+        "Question-Output": "currency" | "which_account";
         /** Rate */
         Rate: {
             /** Currency */
@@ -2699,6 +3117,24 @@ export interface components {
             state: "ready" | "draft" | "blocked";
             /** Blockers */
             blockers: components["schemas"]["Blocker"][];
+        };
+        /** RecordedDividend */
+        RecordedDividend: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Gross */
+            gross: number | string;
+            /** Tax */
+            tax?: number | string | null;
+            /** Security */
+            security: string;
+            /** Account Id */
+            account_id?: string | null;
         };
         /** Registration */
         Registration: {
@@ -2792,8 +3228,34 @@ export interface components {
             account_id?: string | null;
             /** Currency */
             currency?: string | null;
+            /** Institution */
+            institution?: string | null;
             /** Note */
             note?: string | null;
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Pages */
+            pages?: number[] | null;
+        };
+        /**
+         * SecurityPerformance
+         * @description One security, in the base currency. None: not known, and a note of the section says why.
+         */
+        SecurityPerformance: {
+            /** Security */
+            security: string;
+            /** Units */
+            units: string | null;
+            /** Value */
+            value: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Unrealized Gain */
+            unrealized_gain: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividends */
+            dividends: string | null;
         };
         /** Settings */
         Settings: {
@@ -2803,6 +3265,8 @@ export interface components {
             reporting_standard: string | null;
             /** Look Budget Tokens */
             look_budget_tokens: number;
+            /** Ai Classification */
+            ai_classification: boolean;
         };
         /** SettingsChanges */
         SettingsChanges: {
@@ -2812,6 +3276,8 @@ export interface components {
             reporting_standard?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
+            /** Ai Classification */
+            ai_classification?: boolean | null;
         };
         /** Share */
         Share: {
@@ -2829,6 +3295,33 @@ export interface components {
          * @enum {string}
          */
         Side: "BUY" | "SELL";
+        /**
+         * SoldLot
+         * @description What one sale took.
+         */
+        SoldLot: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Acquired */
+            acquired: string | null;
+            /**
+             * Sold
+             * Format: date
+             */
+            sold: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string | null;
+            /** Proceeds */
+            proceeds: string;
+            /** Gain */
+            gain: string | null;
+            /** Days */
+            days: number | null;
+        };
         /** Source */
         Source: {
             /**
@@ -2878,6 +3371,8 @@ export interface components {
             balance_after: string | null;
             /** Cells */
             cells: string[];
+            /** Picture */
+            picture: string;
         };
         /** SpanOut */
         SpanOut: {
@@ -2912,6 +3407,76 @@ export interface components {
              * @default bearer
              */
             token_type: string;
+        };
+        /** Traceability */
+        Traceability: {
+            /** Currency */
+            currency: string;
+            /** Lines */
+            lines: components["schemas"]["TracedLine"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** TracedEntry */
+        TracedEntry: {
+            /** Entry Id */
+            entry_id: string | null;
+            /** Typed */
+            typed: boolean;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+            /** Sources */
+            sources: components["schemas"]["TracedSource"][];
+        };
+        /**
+         * TracedLine
+         * @description One line of a report with what it is made of, in `currency`. The entries of a line of a statement add up to its
+         *     `amount`; a security names the lists that hold it and the trades that were typed.
+         */
+        TracedLine: {
+            /**
+             * Statement
+             * @enum {string}
+             */
+            statement: "balance_sheet" | "income_statement" | "cash_flow" | "holdings" | "investment_performance" | "annualized_income";
+            /** Section */
+            section: string;
+            /** Line */
+            line: string;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "files" | "typed" | "none";
+            /** Entries */
+            entries: components["schemas"]["TracedEntry"][];
+        };
+        /** TracedSource */
+        TracedSource: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            /** Position */
+            position: number | null;
+            /** Text */
+            text: string | null;
         };
         /** TradeId */
         TradeId: {
@@ -2955,6 +3520,10 @@ export interface components {
             items: components["schemas"]["TradeOut"][];
             /** Open */
             open: components["schemas"]["OpenLots"][];
+            /** Lots */
+            lots: components["schemas"]["OpenLot"][];
+            /** Sold */
+            sold: components["schemas"]["SoldLot"][];
             /** Accounts */
             accounts: components["schemas"]["ListingAccount"][];
         };
@@ -3031,6 +3600,11 @@ export interface components {
             memo: string;
             /** Lines */
             lines: components["schemas"]["TypedLine"][];
+            /**
+             * Draft
+             * @default false
+             */
+            draft: boolean;
         };
         /** TypedLine */
         TypedLine: {
@@ -3062,6 +3636,10 @@ export interface components {
             basis?: components["schemas"]["Basis"] | null;
             /** Note */
             note?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Evidence Sha256 */
+            evidence_sha256?: string | null;
         };
         /** UnconvertedCash */
         UnconvertedCash: {
@@ -3131,6 +3709,10 @@ export interface components {
             basis: components["schemas"]["Basis"] | null;
             /** Note */
             note: string | null;
+            /** Source */
+            source: string | null;
+            /** Evidence Sha256 */
+            evidence_sha256: string | null;
         };
         /** Voiding */
         Voiding: {
@@ -3511,6 +4093,39 @@ export interface operations {
             };
         };
     };
+    say_files__file_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Said"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_again_files__file_id__reading_post: {
         parameters: {
             query?: never;
@@ -3569,6 +4184,98 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readings_files__file_id__readings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pages_files__file_id__pages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pages"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    page_picture_files__file_id__pages__page__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3887,9 +4594,10 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                status?: "posted" | "void";
+                status?: "posted" | "void" | "draft";
                 newest_first?: boolean;
                 typed?: boolean | null;
+                account_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -3938,6 +4646,64 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Created"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_entry_journal_entries__entry_id__post_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_draft_journal_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4015,6 +4781,37 @@ export interface operations {
             };
         };
     };
+    book_rows_book_rows_get: {
+        parameters: {
+            query: {
+                file_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookRowList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     categories_categories_get: {
         parameters: {
             query?: never;
@@ -4051,6 +4848,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointList"];
+                };
+            };
+        };
+    };
+    judging_payers_judging_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgingOut"];
+                };
+            };
+        };
+    };
+    judge_again_payers_judging_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgingOut"];
                 };
             };
         };
@@ -4225,6 +5062,7 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4258,6 +5096,7 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4321,6 +5160,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4417,6 +5257,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_disposed?: boolean;
             };
             header?: never;
             path?: never;
@@ -4515,6 +5356,8 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                account_type?: ("income" | "expense") | null;
+                tags?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -4647,6 +5490,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4680,6 +5524,8 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                account_type?: ("income" | "expense") | null;
+                tags?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -4812,6 +5658,7 @@ export interface operations {
                 end_date?: string | null;
                 currency?: string | null;
                 reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+                include_restricted?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -4914,7 +5761,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Question"];
+                "application/json": components["schemas"]["Question-Input"];
             };
         };
         responses: {
@@ -5161,6 +6008,37 @@ export interface operations {
             };
         };
     };
+    record_dividend_dividends_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordedDividend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_withheld_dividends__record_id__delete: {
         parameters: {
             query?: never;
@@ -5192,7 +6070,9 @@ export interface operations {
     };
     trades_trades_get: {
         parameters: {
-            query?: never;
+            query?: {
+                as_of_date?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5206,6 +6086,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradeList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

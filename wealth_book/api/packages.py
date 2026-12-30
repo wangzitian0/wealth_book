@@ -10,19 +10,21 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from wealth_book import pricing, reporting
-from wealth_book.api.deps import CurrentUser, Offset
+from wealth_book.api.deps import CurrentUser, Offset, period
 from wealth_book.api.reports import (
     BalanceSheet,
     CashFlow,
     CashFlowLine,
+    EntryBehind,
     Holding,
     Holdings,
     IncomeLine,
     IncomeStatement,
+    Performance,
     Quality,
     ReportLine,
+    Share,
 )
-from wealth_book.platform.errors import Invalid
 
 router = APIRouter(prefix="/reports/packages", tags=["reports"])
 
@@ -97,7 +99,7 @@ class Readiness(BaseModel):
 
 
 class OpenPoint(BaseModel):
-    kind: Literal["file", "difference", "payer", "account", "holding"]
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
     says: str
     amount: Decimal | None
     currency: str | None
@@ -117,6 +119,29 @@ class Notes(BaseModel):
 class Status(BaseModel):
     readiness: Readiness
     open_points: list[OpenPoint]  # up to the last day of the period
+
+
+class SecurityPerformance(BaseModel):
+    """One security, in the base currency. None: not known, and a note of the section says why."""
+
+    security: str
+    units: Decimal | None
+    value: Decimal | None  # at the end of the period
+    cost: Decimal | None  # of what is held then
+    unrealized_gain: Decimal | None
+    realized_gain: Decimal | None  # on what was sold in the period
+    dividends: Decimal | None  # gross, in the period
+
+
+class InvestmentPerformance(Performance):
+    """The returns of `GET /reports/performance`, with the gains and each security's part."""
+
+    realized_gain: Decimal | None
+    unrealized_gain: Decimal | None
+    securities: list[SecurityPerformance]
+    by_sector: list[Share]
+    by_geography: list[Share]
+    fx_warnings: list[dict[str, str]]
 
 
 class RestrictedHolding(BaseModel):
@@ -146,17 +171,51 @@ class AnnualizedIncome(BaseModel):
     notes: list[str]
 
 
+class TracedSource(BaseModel):
+    file_id: UUID
+    file_name: str
+    position: int | None  # of the row in the file; None: the file prints a balance, or lists what is held
+    text: str | None
+
+
+class TracedEntry(EntryBehind):
+    sources: list[TracedSource]
+
+
+class TracedLine(BaseModel):
+    """One line of a report with what it is made of, in `currency`. The entries of a line of a statement add up to its
+    `amount`; a security names the lists that hold it and the trades that were typed."""
+
+    statement: Literal[
+        "balance_sheet", "income_statement", "cash_flow", "holdings", "investment_performance", "annualized_income"
+    ]
+    section: str
+    line: str
+    currency: str
+    amount: Decimal | None
+    basis: Literal["files", "typed", "none"]  # none: there is no entry, or one that names no file and was not typed
+    entries: list[TracedEntry]
+
+
+class Traceability(BaseModel):
+    currency: str
+    lines: list[TracedLine]
+    fx_warnings: list[dict[str, str]]
+
+
 class Document(BaseModel):
     reporting_standard: str | None
     balance_sheet: FrozenBalanceSheet  # at the end of the period
     income_statement: FrozenIncomeStatement
     cash_flow: FrozenCashFlow
     holdings: FrozenHoldings
+    investment_performance: InvestmentPerformance | None = None  # a package of an earlier version has none
     annualized_income: AnnualizedIncome | None = None  # a package of an earlier version has none
     quality: Quality  # of the day that the period ends, when the package was made
     readiness: Readiness | None = None
     open_points: list[OpenPoint] = []
     notes: Notes | None = None
+    traceability: Traceability | None = None  # a package of an earlier version has none
 
 
 class PackageSummary(BaseModel):
@@ -182,17 +241,18 @@ class Period(BaseModel):
     end_date: date | None = None  # today
     currency: str | None = None  # that the reports add up in; None: the base currency
     reporting_standard: Literal["personal_us_gaap_like", "personal_hkfrs_like"] | None = None  # None: the setting
+    # True: the balance sheet has what cannot be had; None: that, and what is owed on it, is left off and a note names it
+    include_restricted: bool | None = None
 
 
 async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str, dict]:
     """The period, the currency and what a package of them holds if it is made now."""
-    start, end = reporting.period_of(body.start_date, body.end_date)
-    if start > end:
-        raise Invalid("start_date is after end_date")
+    start, end = period(body.start_date, body.end_date)
     books = await reporting.books_for(user_id, end, start, view=body.currency)
     if body.reporting_standard:
         books = replace(books, standard=body.reporting_standard)
-    return start, end, books.base, await reporting.current_reports(user_id, books, start, end)
+    reports = await reporting.current_reports(user_id, books, start, end, bool(body.include_restricted))
+    return start, end, books.base, reports
 
 
 @router.post("", status_code=201, response_model=Package)

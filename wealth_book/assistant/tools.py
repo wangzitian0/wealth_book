@@ -198,9 +198,9 @@ async def get_statements_overview(context: Context, limit: int = 50, offset: int
 
 
 async def get_open_points(context: Context, limit: int = 50, offset: int = 0) -> str:
-    """What is still open: files that could not be read, then by the money, most first, money that no row explains
-    and payers of whom no file says what the money was for, then accounts of unknown kind and securities that have no
-    price, which are in no total.
+    """What is still open: files that could not be read, then by the money, most first, money that no row explains,
+    payers of whom no file says what the money was for and receipts of which nobody has said which account paid, then
+    accounts of unknown kind and securities that have no price, which are in no total.
 
     Args:
         limit: how many to list.

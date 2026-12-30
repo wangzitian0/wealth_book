@@ -1,21 +1,22 @@
-"""`/files`: upload, list, get, the bytes, delete, read again, and the password of a locked PDF.
+"""`/files`: upload, list, get, the bytes and the pages, delete, read again, and the password of a locked PDF.
 
 With an upload or a second reading a person may say what the file is of. What they leave out stays as it was said
 before, and `null` takes it back.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Form, Query, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from wealth_book import book, extraction, ledger
-from wealth_book.api.deps import CurrentUser, Offset
-from wealth_book.money import ISO_4217_CODES, normalize_currency_code
+from wealth_book.api.deps import CurrentUser, Name, Offset
+from wealth_book.money import Currency
 from wealth_book.platform import jobs
-from wealth_book.platform.errors import Invalid, NotFound, Unavailable
+from wealth_book.platform.errors import NotFound, Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -36,14 +37,49 @@ class FileOut(BaseModel):
     reason: str | None
     locked: bool  # True: it waits for its password
     booked: bool = False  # True: the books have taken this reading in
+    asks: list[book.Question] = []  # what it does not say and a person is asked
 
 
 class FileList(BaseModel):
     items: list[FileOut]
 
 
+class Pages(BaseModel):
+    shown: int  # the pages that can be asked for; 0: there is nothing to look at
+    count: int  # the pages of the file
+
+
+class FoundAccount(BaseModel):
+    """One account that an attempt read. `difference`: the first that its printed balances leave unexplained."""
+
+    account: str | None  # the last four of its number
+    institution: str | None
+    difference: Decimal | None  # None: the file prints not both balances
+    currency: str | None
+    holdings: int
+
+
+class AttemptOut(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    reason: str | None  # why it failed
+    note: str | None
+    keywords: list[str]
+    pages: list[int]
+    model: str | None
+    rows: int
+    accounts: list[FoundAccount]
+
+
+class Attempts(BaseModel):
+    items: list[AttemptOut]
+
+
 class Password(BaseModel):
     password: SecretStr  # in no log and no error
+
+
+Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 
 class Said(BaseModel):
@@ -51,26 +87,34 @@ class Said(BaseModel):
 
     account_id: UUID | None = None  # one of their own accounts
     currency: str | None = None  # of the amounts for which the file names none
+    institution: Name | None = None  # the bank, card issuer or broker, over what the file prints
     note: str | None = Field(None, max_length=extraction.NOTE_LENGTH)  # what helps to read it
+    keywords: list[Keyword] | None = Field(None, max_length=20)  # words that the file prints
+    pages: list[Annotated[int, Field(ge=1, le=500)]] | None = Field(None, max_length=25)  # to look at closely
 
 
 async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, object]:
     """What was said, as the file keeps it. An account or a currency that does not exist is refused."""
     given = said.model_dump(exclude_unset=True)
     kept: dict[str, object] = {}
+    if "institution" in given:
+        kept["said_institution"] = said.institution
+    if "keywords" in given:
+        kept["said_keywords"] = said.keywords or None
+    if "pages" in given:
+        kept["said_pages"] = sorted(set(said.pages or [])) or None
     if "note" in given:
         kept["said_note"] = (said.note or "").strip() or None
     if "currency" in given:
-        code = None if said.currency is None else normalize_currency_code(said.currency)
-        if code is not None and code not in ISO_4217_CODES:
-            raise Invalid("That is not a currency code.")
-        kept["said_currency"] = code
+        kept["said_currency"] = None if said.currency is None else Currency(said.currency).code
     if "account_id" in given and said.account_id is None:
         kept["said_beside"] = None
     elif "account_id" in given:
         if not (files := (await book.files_of_accounts(user_id)).get(said.account_id)):
             raise NotFound("Account not found")
-        if file_id not in files:  # else it is there already
+        if file_id in files:  # it is there already: the person says that it is rightly so
+            kept["said_beside"] = file_id
+        else:
             kept["said_beside"] = files[0]
             of = next(account for account in await ledger.accounts(user_id) if account.id == said.account_id)
             kept.setdefault("said_currency", of.currency)  # for a file that names none
@@ -83,9 +127,10 @@ async def upload(
     user_id: CurrentUser,
     account_id: Annotated[UUID | None, Form()] = None,
     currency: Annotated[str | None, Form()] = None,
+    institution: Annotated[Name | None, Form()] = None,
     note: Annotated[str | None, Form(max_length=extraction.NOTE_LENGTH)] = None,
 ) -> Added:
-    given = {"account_id": account_id, "currency": currency, "note": note}
+    given = {"account_id": account_id, "currency": currency, "institution": institution, "note": note}
     said = await _said(user_id, Said(**{name: value for name, value in given.items() if value is not None}), None)
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
@@ -98,8 +143,13 @@ async def upload(
     return Added(id=file_id)
 
 
-def _out(state: extraction.FileState, booked: set[UUID]) -> FileOut:
-    return FileOut.model_validate(state).model_copy(update={"booked": state.id in booked})
+async def _out(user_id: UUID, states: list[extraction.FileState]) -> list[FileOut]:
+    booked = await book.booked_files(user_id)
+    asked = await book.questions(user_id)
+    return [
+        FileOut.model_validate(of).model_copy(update={"booked": of.id in booked, "asks": asked.get(of.id, [])})
+        for of in states
+    ]
 
 
 @router.get("", response_model=FileList)
@@ -108,14 +158,22 @@ async def list_files(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Offset = 0,
 ):
-    booked = await book.booked_files(user_id)
-    return {"items": [_out(of, booked) for of in await extraction.list_files(user_id, limit=limit, offset=offset)]}
+    return {"items": await _out(user_id, await extraction.list_files(user_id, limit=limit, offset=offset))}
 
 
 @router.get("/{file_id}", response_model=FileOut)
 async def get_file(file_id: UUID, user_id: CurrentUser):
-    state = await extraction.get_file(user_id, file_id)
-    return _out(state, await book.booked_files(user_id))
+    [found] = await _out(user_id, [await extraction.get_file(user_id, file_id)])
+    return found
+
+
+@router.patch("/{file_id}", status_code=204)
+async def say(file_id: UUID, body: Said, user_id: CurrentUser) -> None:
+    """Answer what the file does not say, without reading it again: the books follow before the answer is back. A
+    `note` helps only the next reading."""
+    await extraction.get_file(user_id, file_id)
+    await extraction.say_of(user_id, file_id, await _said(user_id, body, file_id))
+    await book.rebuild(user_id)
 
 
 async def _queue_again(user_id: UUID, file_id: UUID, said: dict[str, object]) -> None:
@@ -144,6 +202,54 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
     await extraction.delete_file(user_id, file_id)
     await book.rebuild(user_id)  # what the file brought leaves the books before the answer
+
+
+def _found(header: extraction.FileHeader) -> FoundAccount:
+    # The first that does not add up, else one that does.
+    check = next((of for of in header.checks if of.difference), next(iter(header.checks), None))
+    return FoundAccount(
+        account=header.account,
+        institution=header.institution,
+        difference=check.difference if check else None,
+        currency=check.currency if check else None,
+        holdings=len(header.listed.holdings) if header.listed else 0,
+    )
+
+
+@router.get("/{file_id}/readings", response_model=Attempts)
+async def readings(file_id: UUID, user_id: CurrentUser):
+    """Each attempt to read the file, the newest first, with what it found."""
+    await extraction.get_file(user_id, file_id)
+    return Attempts(
+        items=[
+            AttemptOut(
+                started_at=of.started_at,
+                ended_at=of.ended_at,
+                reason=of.reason,
+                note=of.note,
+                keywords=of.keywords,
+                pages=of.pages,
+                model=of.model,
+                rows=of.rows,
+                accounts=[_found(header) for header in of.accounts],
+            )
+            for of in await extraction.attempts(user_id, file_id)
+        ]
+    )
+
+
+@router.get("/{file_id}/pages", response_model=Pages)
+async def pages(file_id: UUID, user_id: CurrentUser):
+    shown, count = await extraction.pages(user_id, file_id)
+    return Pages(shown=shown, count=count)
+
+
+@router.get("/{file_id}/pages/{page}", response_class=Response)
+async def page_picture(file_id: UUID, page: Annotated[int, Path(ge=1)], user_id: CurrentUser) -> Response:
+    """One page of the file, drawn as a picture."""
+    picture = await extraction.page(user_id, file_id, page)
+    headers = {"Content-Type": picture.content_type, "X-Content-Type-Options": "nosniff"}
+    return Response(picture.content, headers=headers)
 
 
 @router.get("/{file_id}/content", response_class=Response)

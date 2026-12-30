@@ -9,7 +9,9 @@ from wealth_book import book, extraction, ledger, portfolio, pricing
 def _typed(of: pricing.Valuation) -> dict:
     basis = "" if of.basis is None else f", {of.basis.replace('_', ' ')}"
     said = {"entry_id": None, "typed": True, "day": of.day, "amount": of.value, "sources": []}
-    return said | {"memo": f"{of.name}, typed{basis}"}
+    source = "" if of.source is None else f", from {of.source}"
+    document = "" if of.evidence_sha256 is None else f", document {of.evidence_sha256}"
+    return said | {"memo": f"{of.name}, typed{basis}{source}{document}"}
 
 
 def _holding(position: portfolio.Position) -> str:

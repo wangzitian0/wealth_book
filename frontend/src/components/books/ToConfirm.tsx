@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-import type { Category, Point, Word } from "@/lib/api/queries";
+import { FileQuestions } from "@/components/files/FileQuestions";
+import type { Account, Category, Point, Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
 const TAKE_BACK = "take back";
@@ -11,6 +12,12 @@ export function says(point: Point) {
   if (point.kind === "file") return point.reason;
   if (point.kind === "account") return "Say what kind of account it is.";
   if (point.kind === "holding") return "It has no price, so it is not in the totals.";
+  if (point.kind === "currency") return `It names no currency, so its amounts were taken as ${point.currency}.`;
+  if (point.kind === "which_account") return "Nothing says which account it is of.";
+  if (point.kind === "receipt") {
+    const paid = point.day ? `A receipt of ${day(point.day)}` : "A receipt";
+    return `${paid}, and no statement lists its payment. Say which account paid.`;
+  }
   if (point.kind === "difference") {
     if (point.gap_from && point.gap_to) return `No file covers ${day(point.gap_from)} to ${day(point.gap_to)}.`;
     return point.day ? `The rows do not reach the balance printed for ${day(point.day)}.` : null;
@@ -28,6 +35,9 @@ function questionOfPoint(point: Point) {
   if (point.kind === "file") return `Why is the file "${point.name}" not in my books, and what can I do? ${point.reason}`;
   if (point.kind === "account") return `What kind of account is "${point.name}"?`;
   if (point.kind === "holding") return `Why is "${point.name}" in no total, and what can I do?`;
+  if (point.kind === "currency") return `Which currency are the amounts of "${point.name}" in? ${says(point)}`;
+  if (point.kind === "which_account") return `Which account is the file "${point.name}" of? ${says(point)}`;
+  if (point.kind === "receipt") return `Which account paid the receipt of "${point.name}"? ${says(point)}`;
   const amount = money(point.amount!, point.currency!);
   if (point.kind === "difference") return `Why do my books not add up for "${point.name}" (${amount})? ${says(point)}`;
   const way = point.money_in ? "from" : "to";
@@ -64,11 +74,16 @@ interface ChoiceProps {
   disabled: boolean;
   onChoose: (category: string | null) => void;
   onName: (account: string) => void;
+  /** The name of the account is written: where each answer is given at once, it is given now. */
+  onNamed?: () => void;
+  /** What stands where nothing is said. */
+  unsaid?: string;
 }
 
 /** What the money was: the categories that fit the way it went, and if wanted an account of one's own under it. */
-function CategoryChoice(props: ChoiceProps) {
+export function CategoryChoice(props: ChoiceProps) {
   const { label, about, moneyIn, value, account, byPerson, categories, disabled, onChoose, onName } = props;
+  const { onNamed, unsaid = "To confirm" } = props;
   const side = moneyIn ? "in" : "out";
   const [naming, setNaming] = useState(false);
   const known = useId();
@@ -90,7 +105,7 @@ function CategoryChoice(props: ChoiceProps) {
       onChange={(event) => onChoose(event.target.value === TAKE_BACK ? null : event.target.value)}
     >
       <option value="TO_CONFIRM" disabled>
-        To confirm
+        {unsaid}
       </option>
       {fitting.map(option)}
       {givenBack.length > 0 && <optgroup label="Money back for spending">{givenBack.map(option)}</optgroup>}
@@ -111,6 +126,8 @@ function CategoryChoice(props: ChoiceProps) {
               value={account}
               disabled={disabled}
               onChange={(event) => onName(event.target.value)}
+              onBlur={onNamed}
+              onKeyDown={(event) => event.key === "Enter" && onNamed?.()}
             />
             <datalist id={known}>
               {chosen.accounts.map((name) => (
@@ -127,6 +144,37 @@ function CategoryChoice(props: ChoiceProps) {
   );
 }
 
+/** The accounts that files are of, and the word that one of them paid a receipt. */
+export interface PaidFrom {
+  accounts: Account[];
+  onPaid: (file_id: string, account_id: string) => void;
+}
+
+function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
+  // The account that holds the receipt itself is not one that paid it.
+  const offered = paidFrom.accounts.filter(
+    (of) => of.currency === point.currency && !of.file_ids.includes(point.file_id!),
+  );
+  return (
+    <select
+      aria-label={`Which account paid ${point.name}`}
+      className="input max-w-full py-1 text-xs"
+      value=""
+      disabled={offered.length === 0}
+      onChange={(event) => paidFrom.onPaid(point.file_id!, event.target.value)}
+    >
+      <option value="" disabled>
+        Which account paid?
+      </option>
+      {offered.map((of) => (
+        <option key={of.id} value={of.id}>
+          {of.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 interface ListProps {
   label: string;
   points: Point[];
@@ -136,6 +184,8 @@ interface ListProps {
   onSay: (words: Word[], saved: () => void) => void;
   /** Ask the chat about a point or a payment. */
   onAsk: (question: string) => void;
+  /** Where the list may hold a receipt. */
+  paidFrom?: PaidFrom;
 }
 
 /** The page on which a person acts on a point, where that is another one. */
@@ -144,9 +194,33 @@ function place(point: Point) {
   return point.file_id ? `/files/${point.file_id}` : null;
 }
 
+/** The answers of these that would change something: the payer or payment is listed, and says something else. */
+function pending(words: Record<string, Word>, points: Point[]): Record<string, Word> {
+  const listed = new Map<string, { category: string; account: string; byPerson: boolean }>();
+  for (const point of points) {
+    const said = { category: point.category!, account: point.account ?? "" };
+    if (point.row_id) listed.set(`true ${point.row_id}`, { ...said, byPerson: point.by_person });
+    for (const movement of point.movements) {
+      listed.set(`false ${movement.row_id}`, { ...said, byPerson: movement.by_person });
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(words).filter(([key, word]) => {
+      const now = listed.get(key);
+      if (!now) return false;
+      if (word.category === null) return now.byPerson;
+      return word.category !== now.category || (word.account ?? "") !== now.account;
+    }),
+  );
+}
+
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
-export function PointList({ label, points, categories, disabled, onSay, onAsk }: ListProps) {
-  const [chosen, setChosen] = useState<Record<string, Word>>({});
+export function PointList({ label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
+  // Kept with the tab until they are saved or discarded: a look at another page, or a reload, loses none.
+  const kept = `chosen ${label}`;
+  const [words, setChosen] = useState<Record<string, Word>>(() => JSON.parse(sessionStorage.getItem(kept) ?? "{}"));
+  useEffect(() => sessionStorage.setItem(kept, JSON.stringify(words)), [kept, words]);
+  const chosen = pending(words, points); // one kept from before may no longer be an answer
   const count = Object.keys(chosen).length;
 
   /** One choice: of a payer or of one payment, with what it shows as long as it is not saved. */
@@ -199,6 +273,10 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
             <p className="break-words text-xs text-content-muted">
               {says(point)} <Ask about={point.name} onAsk={() => onAsk(questionOfPoint(point))} />
             </p>
+            {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
+            {(point.kind === "currency" || point.kind === "which_account") && (
+              <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
+            )}
             {point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
@@ -216,7 +294,8 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
                     <li key={movement.row_id} className="space-y-1 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <span className="min-w-0 break-words">
-                          {day(movement.day)} · {movement.text}{" "}
+                          {day(movement.day)} · {movement.text}
+                          {movement.picture && ` · ${movement.picture}`}{" "}
                           <Ask
                             about={`${movement.text} on ${day(movement.day)}`}
                             onAsk={() => onAsk(questionOfPayment(point, movement))}
@@ -240,7 +319,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
         ))}
       </ul>
       {count > 0 && (
-        <div className="card sticky bottom-16 flex items-center justify-end gap-2 p-3 md:bottom-3">
+        <div className="card sticky bottom-14 flex items-center justify-end gap-2 p-3 md:bottom-3">
           <button type="button" className="btn-secondary text-sm" onClick={() => setChosen({})}>
             Discard
           </button>

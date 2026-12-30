@@ -11,6 +11,7 @@ import { CashFlow } from "@/components/reports/CashFlow";
 import { CashFlowChart } from "@/components/reports/CashFlowChart";
 import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
+import { IncomeFilter, type IncomeFilters } from "@/components/reports/IncomeFilter";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
 import { NetWorth } from "@/components/reports/NetWorth";
@@ -23,7 +24,9 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
   useBehind,
+  useBrief,
   useCashFlow,
+  useCategories,
   useCurrencies,
   useFirstDay,
   useFreeze,
@@ -57,6 +60,8 @@ const REPORTS = [
 const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
 /** A score has no currency: every other report is read in the one that is chosen. */
 const NO_CURRENCY: readonly string[] = ["quality"];
+/** The reports where what cannot be had is left in or out. */
+const WITH_RESTRICTED: readonly string[] = ["overview", "balance-sheet"];
 /** The reports that can be downloaded by themselves, as CSV. */
 const AS_CSV: readonly string[] = ["balance-sheet", "income-statement", "cash-flow"];
 
@@ -65,6 +70,8 @@ interface TabProps {
   end: string;
   /** That the report adds up in; none is the base currency. */
   currency?: string;
+  /** False: without what is restricted or illiquid, and what is owed on it. */
+  restricted: boolean;
   address: (changes: Record<string, string | undefined>) => string;
   onOpen: (target: Target) => void;
 }
@@ -82,9 +89,9 @@ function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; ch
   );
 }
 
-function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useOverview(start, end, currency);
-  const history = useNetWorth(start, end, currency);
+function OverviewTab({ start, end, currency, restricted, address, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useOverview(start, end, currency, restricted);
+  const history = useNetWorth(start, end, currency, restricted);
   return (
     <div className="space-y-4">
       <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
@@ -97,8 +104,8 @@ function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
   );
 }
 
-function BalanceSheetTab({ end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency);
+function BalanceSheetTab({ end, currency, restricted, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency, restricted);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <BalanceSheet report={data} onOpen={onOpen} />}
@@ -106,12 +113,33 @@ function BalanceSheetTab({ end, currency, onOpen }: TabProps) {
   );
 }
 
-function IncomeStatementTab({ start, end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency);
+/** The filters of the income statement, as the address says them. */
+function incomeFilters(params: Pick<URLSearchParams, "get">): IncomeFilters {
+  const side = params.get("account_type");
+  return {
+    account_type: side === "income" || side === "expense" ? side : undefined,
+    tags: params.get("tags")?.split(",").filter(Boolean) ?? [],
+  };
+}
+
+function IncomeStatementTab({ start, end, currency, address, onOpen }: TabProps) {
+  const router = useRouter();
+  const chosen = incomeFilters(useSearchParams());
+  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency, chosen);
+  const known = useCategories().data;
+  const categories = [...new Set([...(data?.categories ?? []), ...chosen.tags])].map((code) => ({
+    code,
+    label: known?.find((of) => of.code === code)?.label ?? code,
+  }));
+  const choose = (to: IncomeFilters) =>
+    router.push(address({ account_type: to.account_type, tags: to.tags.join(",") }));
   return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <IncomeStatement report={data} onOpen={onOpen} />}
-    </Frame>
+    <div className="space-y-4">
+      <IncomeFilter chosen={chosen} categories={categories} onChange={choose} />
+      <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+        {data && <IncomeStatement report={data} onOpen={onOpen} />}
+      </Frame>
+    </div>
   );
 }
 
@@ -195,10 +223,19 @@ function questionOfFigure({ name, query }: Target, amount: string) {
   return `What makes up "${name}", ${amount} ${days}?`;
 }
 
-/** The address of one report as CSV, of the days and in the currency that are shown. */
-function csvOf(report: string, { start, end }: { start: string; end: string }, currency?: string) {
+/** The address of one report as CSV, of the days and in the currency that are shown, filtered as it is shown. */
+function csvOf(report: string, { start, end }: { start: string; end: string }, params: URLSearchParams) {
   const days: Record<string, string> = ONE_DAY.includes(report) ? { as_of_date: end } : { start_date: start, end_date: end };
-  return `/api/reports/${report}/export?${new URLSearchParams(currency ? { ...days, currency } : days)}`;
+  const asked = new URLSearchParams(days);
+  const currency = params.get("currency");
+  if (currency) asked.set("currency", currency);
+  if (report === "balance-sheet" && params.get("include_restricted") === "false") asked.set("include_restricted", "false");
+  if (report === "income-statement") {
+    const { account_type, tags } = incomeFilters(params);
+    if (account_type) asked.set("account_type", account_type);
+    for (const tag of tags) asked.append("tags", tag);
+  }
+  return `/api/reports/${report}/export?${asked}`;
 }
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -212,7 +249,7 @@ function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const open = useToConfirm();
-  const held = useHoldings(today());
+  const brief = useBrief(today());
   const ask = useAskAbout();
   const [target, setTarget] = useState<Target>();
   const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
@@ -223,6 +260,7 @@ function Reports() {
   const ready = asked.preset !== "All" || !firstDay.isPending;
   const period = readPeriod(params, now, firstDay.data?.first_day);
   const currency = params.get("currency") ?? undefined;
+  const restricted = params.get("include_restricted") !== "false";
   const base = useSettings().data?.base_currency;
   const currencies = useCurrencies().data;
 
@@ -241,46 +279,68 @@ function Reports() {
   return (
     <>
       <div className="space-y-4">
-        <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
-        {/* On Home only: the other reports are tabs beside it. */}
-        {shown === "overview" && open.data && <OpenLine points={open.data} />}
-        <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
-          {REPORTS.map(([key, label]) => (
-            <Link
-              key={key}
-              href={address({ report: key })}
-              aria-current={shown === key ? "page" : undefined}
-              className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
-                shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
-        <div className="flex flex-wrap items-center gap-3">
-          {!NO_CURRENCY.includes(shown) && base && currencies && (
-            <CurrencyChoice
-              base={base}
-              chosen={currency}
-              currencies={currencies}
-              onChoose={(to) => router.push(address({ currency: to }))}
-            />
-          )}
-          {ready && AS_CSV.includes(shown) && (
-            <a href={csvOf(shown, period, currency)} download className="btn-secondary">
-              Download CSV
-            </a>
-          )}
+        {/* Paper holds the report alone, not what chooses it. */}
+        <div className="space-y-4 print:hidden">
+          <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
+          {/* On Home only: the other reports are tabs beside it. */}
+          {shown === "overview" && open.data && <OpenLine points={open.data} />}
+          <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
+            {REPORTS.map(([key, label]) => (
+              <Link
+                key={key}
+                href={address({ report: key })}
+                aria-current={shown === key ? "page" : undefined}
+                className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
+                  shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
+          <div className="flex flex-wrap items-center gap-3">
+            {!NO_CURRENCY.includes(shown) && base && currencies && (
+              <CurrencyChoice
+                base={base}
+                chosen={currency}
+                currencies={currencies}
+                onChoose={(to) => router.push(address({ currency: to }))}
+              />
+            )}
+            {WITH_RESTRICTED.includes(shown) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={restricted}
+                  onChange={(event) => router.push(address({ include_restricted: event.target.checked ? undefined : "false" }))}
+                />
+                Include restricted holdings
+              </label>
+            )}
+            {ready && AS_CSV.includes(shown) && (
+              <a href={csvOf(shown, period, params)} download className="btn-secondary">
+                Download CSV
+              </a>
+            )}
+          </div>
         </div>
         {ready ? (
-          <Tab start={period.start} end={period.end} currency={currency} address={address} onOpen={setTarget} />
+          <Tab
+            start={period.start}
+            end={period.end}
+            currency={currency}
+            restricted={restricted}
+            address={address}
+            onOpen={setTarget}
+          />
         ) : (
           <Loading label="Loading the report" />
         )}
-        {shown === "overview" && open.data && held.data && (
-          <AdvisorBrief points={open.data} held={held.data} onAsk={ask} />
+        {shown === "overview" && brief && (
+          <div className="print:hidden">
+            <AdvisorBrief books={brief} onAsk={ask} />
+          </div>
         )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}

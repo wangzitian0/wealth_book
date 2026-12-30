@@ -26,23 +26,31 @@ export function Sheet({ title, onClose, children }: Props) {
     };
   }, []);
 
-  function keys(event: React.KeyboardEvent) {
-    if (event.key === "Escape") return onClose();
-    if (event.key !== "Tab") return;
-    const all = panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-    const first = all?.[0];
-    const last = all?.[all.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
+  // Heard on the whole document: a button that is off while something is saved gives the keyboard to the page.
+  useEffect(() => {
+    function keys(event: KeyboardEvent) {
+      if (event.key === "Escape") return onClose();
+      if (event.key !== "Tab") return;
+      const all = panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const first = all?.[0];
+      const last = all?.[all.length - 1];
+      if (!panel.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        first?.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     }
-  }
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50" onKeyDown={keys}>
+    <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <div
         ref={panel}

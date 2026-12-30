@@ -1,6 +1,8 @@
-"""Income and spending of a period, at the mean rate of the period, and month by month at the mean of each month."""
+"""Income and spending of a period, at the mean rate of the period, and month by month at the mean of each month.
+Of one side or of some categories where the person asks: every figure is then of those alone."""
 
 from calendar import monthrange
+from collections.abc import Collection
 from datetime import date
 
 from wealth_book.ledger import AccountType
@@ -13,14 +15,28 @@ def _totals(income: object, expenses: object) -> dict:
     return {"total_income": income, "total_expenses": expenses, "net_income": income - expenses}
 
 
-def income_statement(books: Books, start: date, end: date) -> dict:
+def income_statement(
+    books: Books, start: date, end: date, account_type: str | None = None, tags: Collection[str] = ()
+) -> dict:
+    """`account_type` keeps one side, and `tags` the lines of these categories: a category is what a line is tagged
+    with. `categories` names all that the period has, whatever is asked for, to choose from."""
     held = [entry for entry in books.entries if start <= entry.day <= end]
     missing = unrated(books, held)
     lines: dict[AccountType, list[dict]] = {side: [] for side in _SIDES}
-    stood_in = set[str]()
+    stood_in, categories = set[str](), set[str]()
+    wanted = {tag.upper() for tag in tags}
+
+    def asked(account_id: object, category: str | None) -> bool:
+        side = books.accounts[account_id].type
+        return side in _SIDES and account_type in (None, side) and (not wanted or category in wanted)
+
     for (account_id, currency), of in sums(books, held).items():
         account = books.accounts[account_id]
         if account.type not in _SIDES or not of.native:
+            continue
+        if of.category:
+            categories.add(of.category)
+        if not asked(account_id, of.category):
             continue
         amount = ZERO
         if currency not in missing:
@@ -35,9 +51,8 @@ def income_statement(books: Books, start: date, end: date) -> dict:
         total = dict.fromkeys(_SIDES, ZERO)
         of_month = [entry for entry in held if first <= entry.day <= last]
         for (account_id, currency), of in sums(books, of_month).items():
-            kind = books.accounts[account_id].type
-            if kind in _SIDES and currency not in missing:
-                total[kind] += average(books, of.native, currency, first, last)[0]
+            if asked(account_id, of.category) and currency not in missing:
+                total[books.accounts[account_id].type] += average(books, of.native, currency, first, last)[0]
         trends.append({"period_start": first, "period_end": min(last, end), **_totals(*total.values())})
 
     income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
@@ -59,4 +74,5 @@ def income_statement(books: Books, start: date, end: date) -> dict:
         **_totals(income, expenses),
         "fx_warnings": missing_rates(books, missing) + fallbacks,
         "trends": trends,
+        "categories": sorted(categories),
     }

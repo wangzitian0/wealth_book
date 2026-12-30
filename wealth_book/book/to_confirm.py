@@ -1,8 +1,9 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
-That list holds the files that could not be read, the money between printed balances that no row explains, the
-payers that nobody knows, and the accounts of which nobody knows what kind they are. All of it is read from the records
-of the books: nothing is worked out here.
+That list holds the files that could not be read, what a file does not say of its currency or its account, the money
+between printed balances that no row explains, the payers that nobody knows, the receipts of which nobody has said which
+account paid, and the accounts of which nobody knows what kind they are. All of it is read from the records of the books:
+nothing is worked out here.
 """
 
 import sys
@@ -27,7 +28,8 @@ from wealth_book.book.books import (
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
-from wealth_book.book.resolution import Event, Row, judge, payer, speaker
+from wealth_book.book.questions import Question, questions
+from wealth_book.book.resolution import Event, Row, judge, payer_of, speaker, word_on
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -45,6 +47,8 @@ class Movement:
     text: str
     amount: Decimal
     by_person: bool  # a person said what this movement is, apart from its payer
+    picture: str  # what a picture in a file says of it, in words; empty without one
+    file_ids: tuple[UUID, ...]  # of the files that list it
 
 
 @dataclass(frozen=True)
@@ -52,16 +56,17 @@ class Point:
     """One thing to look at: the movements of one payer, or something else that is open."""
 
     # "holding": a security without a value, which `reporting.open_points` adds.
-    kind: Literal["file", "difference", "payer", "account", "holding"]
-    name: str  # of the file, of the account, of the security, or as the latest row of the payer prints it
-    file_id: UUID | None = None  # the file that could not be read, that prints the balance, or that lists the security
+    # "currency" and "which_account": what a file does not say, a `Question`.
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
+    name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
+    file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
     reason: str | None = None  # why a file could not be read
     money_in: bool | None = None
     currency: str | None = None
     amount: Decimal | None = None
     base_amount: Decimal | None = None  # None where a rate is lacking
-    day: date | None = None  # of the balance that the rows do not reach
+    day: date | None = None  # of the balance that the rows do not reach, or of the receipt
     gap_from: date | None = None  # the days that no file covers
     gap_to: date | None = None
     row_id: UUID | None = None  # a word on the payer of this row holds for the payer
@@ -97,8 +102,17 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
         judge([event], words, said)
         row = speaker(event.rows, words)
         own = next((of for of in event.rows if of.id in said), row)
-        movement = Movement(own.id, own.file_id, row.on, own.text, row.amount, event.stated)
-        of = (payer(row.text), row.money_in, row.currency, event.category, event.account, transfer)
+        movement = Movement(
+            own.id,
+            own.file_id,
+            row.on,
+            own.text,
+            row.amount,
+            event.stated,
+            row.picture,
+            tuple(dict.fromkeys(of.file_id for of in event.rows)),
+        )
+        of = (payer_of(row), row.money_in, row.currency, event.category, event.account, transfer)
         groups[of].append((movement, row))
 
     points = []
@@ -106,16 +120,17 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
         of_payer.sort(key=lambda each: (each[0].day, each[1].text, str(each[1].id)))
         movements = tuple(movement for movement, _ in of_payer)
         values = [_worth(of.amount, currency, of.day, base, rates) for of in movements]
-        word = words.get((name, money_in))
+        latest = of_payer[-1][1]
+        word = word_on(latest, words)
         points.append(
             Point(
                 "payer",
-                of_payer[-1][1].text,
+                latest.party or latest.memo or latest.text,
                 money_in=money_in,
                 currency=currency,
                 amount=sum((of.amount for of in movements), Decimal(0)),
                 base_amount=None if None in values else sum(values, Decimal(0)),
-                row_id=of_payer[-1][1].id,
+                row_id=latest.id,
                 category=category,
                 account=account,
                 by_person=bool(word and word.by_person),
@@ -175,6 +190,33 @@ async def _differences(user_id: UUID) -> list[Point]:
     return found
 
 
+async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """One point for each payment that is in `Receipts`: no statement lists it, so a person says which account paid."""
+    read = await _read(user_id, base)
+    of_receipts = {_ledger_id(user_id, f"receipts:{row.currency}") for row in read.rows}
+    query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
+        ResolutionRow.user_id == user_id,
+        ResolutionRow.account_id.in_(of_receipts),
+        ResolutionRow.typed_id.is_(None),  # what a person typed is said already
+    )
+    async with session() as db:
+        events = {row_id: event_id for row_id, event_id in await db.execute(query)}
+    found = {events[row.id]: row for row in read.rows if row.id in events}
+    return [
+        Point(
+            "receipt",
+            row.text,
+            file_id=row.file_id,
+            money_in=row.money_in,
+            currency=row.currency,
+            amount=row.amount,
+            base_amount=_worth(row.amount, row.currency, row.on, base, rates),
+            day=row.on,
+        )
+        for row in found.values()
+    ]
+
+
 async def _rates(user_id: UUID) -> tuple[str, dict]:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
@@ -194,6 +236,19 @@ async def _unsorted(user_id: UUID) -> list[Point]:
     return [Point("account", of.name, account_id=of.id, currency=of.currency) for of in found]
 
 
+async def files_to_look_at(user_id: UUID) -> list[UUID]:
+    """The files with money in the books that nobody knows the purpose of, the largest movement first."""
+    base, rates = await _rates(user_id)
+    waiting = [
+        (_worth(of.amount, point.currency, of.day, base, rates) or of.amount, of)
+        for point in await _payers(user_id, base, rates)
+        if point.category is Category.TO_CONFIRM and not point.transfer
+        for of in point.movements
+    ]
+    waiting.sort(key=lambda each: (-each[0], str(each[1].row_id)))
+    return list(dict.fromkeys(file_id for _, of in waiting for file_id in of.file_ids))
+
+
 async def payer_list(user_id: UUID) -> list[Point]:
     """Every payer of what is in the books, with what it is, most money first."""
     base, rates = await _rates(user_id)
@@ -201,11 +256,12 @@ async def payer_list(user_id: UUID) -> list[Point]:
 
 
 async def to_confirm(user_id: UUID) -> list[Point]:
-    """What is open: the files that could not be read, then by the money, most first, then the accounts of unknown
-    kind."""
+    """What is open: the files that could not be read, what the others do not say, then by the money, most first, then
+    the accounts of unknown kind."""
     base, rates = await _rates(user_id)
     files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
-    # Until every file is in the books, a payer that nobody has judged is still being sorted: it is no question yet.
+    # Until every file is in the books, a payer that nobody has judged is still being sorted, and a statement to come
+    # may list the payment of a receipt: neither is a question yet.
     booked = await booked_files(user_id)
     sorting = any(of.id not in booked for of in files)
     unknown = [
@@ -216,5 +272,13 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     failed = [
         Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
     ]
-    money = _most_money_first([*await _differences(user_id), *unknown])
-    return [*failed, *money, *await _unsorted(user_id)]
+    asked = await questions(user_id)
+    unsaid = [  # it decides how the money is counted, so it comes before the money
+        Point(question.value, of.name, file_id=of.id, currency=base)
+        for question in Question  # the currencies first
+        for of in files
+        if question in asked.get(of.id, [])
+    ]
+    receipts = [] if sorting else await _receipts(user_id, base, rates)
+    money = _most_money_first([*await _differences(user_id), *unknown, *receipts])
+    return [*failed, *unsaid, *money, *await _unsorted(user_id)]

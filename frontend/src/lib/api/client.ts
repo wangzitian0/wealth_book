@@ -23,7 +23,12 @@ function reason(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
-    return detail.map((item: { loc: string[]; msg: string }) => `${item.loc.at(-1)}: ${item.msg}`).join("; ");
+    // What is wrong with the address itself is said alone: the name of a part of it means nothing to a person.
+    return detail
+      .map((item: { loc: string[]; msg: string }) =>
+        item.loc[0] === "path" ? item.msg : `${item.loc.at(-1)}: ${item.msg}`,
+      )
+      .join("; ");
   }
   return `Request failed with ${status}`;
 }
@@ -46,7 +51,10 @@ async function send<Result>(path: string, init: RequestInit): Promise<Result> {
 
 export function get<Path extends PathWith<"get">>(path: Path, query: Query<paths[Path]["get"]> | object = {}) {
   const search = new URLSearchParams(
-    Object.entries(query).filter(([, value]) => value !== undefined) as [string, string][],
+    Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      // A list is its name once for each of its values.
+      .flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((each) => [name, each as string])),
   ).toString();
   return send<Answer<paths[Path]["get"]>>(search ? `${path}?${search}` : path, {});
 }
@@ -62,6 +70,15 @@ export function post<Path extends PathWith<"post">>(path: Path, body?: Body<path
 export function readFileAgain(id: string, said: Said) {
   return send<undefined>(`/files/${id}/reading`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(said),
+  });
+}
+
+/** Say what a file is of, without reading it again. */
+export function answerFile(id: string, said: Said) {
+  return send<undefined>(`/files/${id}`, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(said),
   });
@@ -85,6 +102,10 @@ export function changeAccount(id: string, changes: components["schemas"]["Accoun
 
 export function removeAccount(id: string) {
   return send<undefined>(`/accounts/${id}`, { method: "DELETE" });
+}
+
+export function removeDraft(id: string) {
+  return send<undefined>(`/journal-entries/${id}`, { method: "DELETE" });
 }
 
 export function removeValuation(id: string) {
@@ -147,6 +168,6 @@ export async function ask(message: string, session_id: string | null, onText: (t
 export function upload(path: "/files", file: File, said: Said) {
   const form = new FormData();
   form.append("file", file);
-  for (const [name, value] of Object.entries(said)) if (value) form.append(name, value);
+  for (const [name, value] of Object.entries(said)) if (value) form.append(name, String(value));
   return send<Answer<paths[typeof path]["post"]>>(path, { method: "POST", body: form });
 }

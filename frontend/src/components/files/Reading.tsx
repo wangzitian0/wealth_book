@@ -1,6 +1,8 @@
-// What a file says, account by account: whose it is, the days that it shows, what it prints and its lines.
+// What a file says, account by account: whose it is, the days that it shows, what it prints and its lines, each with
+// what the books say of it.
 
-import type { FileHeader, FileState, SourceRow } from "@/lib/api/queries";
+import { BookRows, type RowActions } from "@/components/files/BookRows";
+import type { BookRow, FileHeader, FileState, SourceRow } from "@/lib/api/queries";
 import { day, money, plain } from "@/lib/format";
 
 const BALANCES = {
@@ -37,33 +39,6 @@ function Reaches({ header, base }: { header: FileHeader; base: string }) {
   });
 }
 
-function Rows({ rows, base }: { rows: SourceRow[]; base: string }) {
-  if (rows.length === 0) return <p className="text-content-muted">No rows.</p>;
-  return (
-    <ul aria-label="Rows" className="divide-y">
-      {rows.map((row) => {
-        const currency = row.currency ?? base;
-        return (
-          <li key={row.id} className="flex items-start justify-between gap-3 py-2">
-            <span className="min-w-0 break-words">
-              {row.text}
-              <span className="block text-xs text-content-muted">{row.date ? day(row.date) : "No date"}</span>
-            </span>
-            <span className="shrink-0 text-right tabular-nums">
-              {row.amount && row.direction
-                ? `${row.direction === "in" ? "In" : "Out"} ${money(row.amount, currency)}`
-                : "No amount"}
-              {row.balance_after && (
-                <span className="block text-xs text-content-muted">Balance {money(row.balance_after, currency)}</span>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function Listed({ listed, base }: { listed: NonNullable<FileHeader["listed"]>; base: string }) {
   return (
     <div>
@@ -85,14 +60,15 @@ function Listed({ listed, base }: { listed: NonNullable<FileHeader["listed"]>; b
   );
 }
 
-interface Props {
+interface Props extends RowActions {
   headers: FileHeader[];
   rows: SourceRow[];
+  books: BookRow[];
   base: string;
   stage: FileState["stage"];
 }
 
-export function Reading({ headers, rows, base, stage }: Props) {
+export function Reading({ headers, rows, books, base, stage, ...actions }: Props) {
   if (headers.length === 0) {
     return stage === "failed" ? null : <p className="card p-4 text-sm text-content-muted">Nothing is read yet.</p>;
   }
@@ -121,7 +97,12 @@ export function Reading({ headers, rows, base, stage }: Props) {
         </dl>
         <Reaches header={header} base={base} />
         {header.listed && <Listed listed={header.listed} base={base} />}
-        <Rows rows={rows.filter((row) => row.account_id === header.account_id)} base={base} />
+        <BookRows
+          rows={rows.filter((row) => row.account_id === header.account_id)}
+          books={books}
+          base={base}
+          {...actions}
+        />
       </section>
     );
   });

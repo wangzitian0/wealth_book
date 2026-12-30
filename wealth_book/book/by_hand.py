@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
 from wealth_book.book import books, kinds, typed
+from wealth_book.money import Currency
 from wealth_book.platform import users
 from wealth_book.platform.database import session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound
@@ -75,6 +76,7 @@ async def _keep(
     entries: Sequence[ledger.Entry],
     accounts: Mapping[UUID, ledger.Account],
     replaced: Collection[UUID] = (),
+    draft: bool = False,
 ) -> None:
     """Keep typed entries and what their accounts are, and book anew. `replaced` are typed entries that they void."""
     files = await books.files_of_accounts(user_id)
@@ -89,7 +91,12 @@ async def _keep(
         for entry in entries:
             db.add(
                 typed.TypedEntry(
-                    id=entry.id, user_id=user_id, day=entry.day, memo=entry.memo, base_currency=entry.base_currency
+                    id=entry.id,
+                    user_id=user_id,
+                    day=entry.day,
+                    memo=entry.memo,
+                    base_currency=entry.base_currency,
+                    draft=draft,
                 )
             )
             await db.flush()
@@ -135,8 +142,9 @@ async def set_opening_balances(user_id: UUID, day: date, amounts: Mapping[UUID, 
     await _keep(user_id, entries, spoken, replaced)
 
 
-async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine]) -> UUID:
-    """Keep the entry that a person typed, and book anew. Its debits equal its credits."""
+async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False) -> UUID:
+    """Keep the entry that a person typed, and book anew. Its debits equal its credits. A draft is kept and booked
+    nowhere until it is posted."""
     base = await _base_of(user_id)
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     if any(line.account_id not in accounts for line in lines):
@@ -150,8 +158,29 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {day} differ")
-    await _keep(user_id, [entry], accounts)
+    await _keep(user_id, [entry], accounts, draft=draft)
     return entry_id
+
+
+async def _draft_of(db: AsyncSession, user_id: UUID, entry_id: UUID) -> typed.TypedEntry:
+    entry = await db.get(typed.TypedEntry, entry_id, with_for_update=True)
+    if entry is None or entry.user_id != user_id or not entry.draft:
+        raise NotFound("There is no draft of yours with this id")
+    return entry
+
+
+async def post_entry(user_id: UUID, entry_id: UUID) -> None:
+    """Take a draft into the books."""
+    async with session() as db:
+        (await _draft_of(db, user_id, entry_id)).draft = False
+    await books.rebuild(user_id)
+
+
+async def delete_draft(user_id: UUID, entry_id: UUID) -> None:
+    """Take a draft away. What is in the books is voided instead, and stays."""
+    async with session() as db:
+        await db.delete(await _draft_of(db, user_id, entry_id))
+    await books.rebuild(user_id)
 
 
 async def type_trade(
@@ -176,36 +205,55 @@ async def type_trade(
     return entry_id
 
 
+async def type_dividend(
+    user_id: UUID, day: date, memo: str, cash_id: UUID | None, currency: str, amount: Decimal
+) -> UUID:
+    """Take in what arrived of a dividend that a person records, on the account that they say received it, else on
+    `Brokerage Cash` of the currency. Against it is as much dividend income."""
+    accounts, base = await _accounts(user_id, cash_id), await _base_of(user_id)
+    cash = accounts[cash_id] if cash_id else books.brokerage_account(user_id, base, currency)
+    if cash.type is not ledger.AccountType.ASSET or cash.currency != currency:
+        raise Invalid(f"The account that received it is not one of assets in {currency}")
+    income = books.dividends_account(user_id, base, currency)
+    rate = await _rate_of(user_id, base, currency, day)
+    lines = (
+        ledger.Line(cash.id, ledger.Direction.DEBIT, amount, currency, rate),
+        ledger.Line(income.id, ledger.Direction.CREDIT, amount, currency, rate),
+    )
+    entry_id = uuid4()
+    entry = ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)
+    await _keep(user_id, [entry], accounts | {cash.id: cash, income.id: income})
+    return entry_id
+
+
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
     """Take an entry that a person typed out of the books. It stays, with why. One that files say is not voided."""
     async with session() as db:
         entry = await db.get(typed.TypedEntry, entry_id)
-        if entry is None or entry.user_id != user_id:
+        if entry is None or entry.user_id != user_id or entry.draft:
             raise NotFound("There is no entry of yours with this id that you typed")
         if entry.void_reason is None:
             entry.void_reason = reason
     await books.rebuild(user_id)
 
 
+def _as_entry(of: typed.Hand) -> ledger.Entry:
+    lines = tuple(ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate) for at in of.lines)
+    return ledger.Entry(of.id, of.day, of.memo, of.id, of.base_currency, lines, typed=True)
+
+
 async def voided(user_id: UUID) -> list[tuple[ledger.Entry, str]]:
     """The voided entries with why, the newest day first."""
     async with session() as db:
         found = await typed.hands(db, user_id, voided=True)
-    return [
-        (
-            ledger.Entry(
-                of.id,
-                of.day,
-                of.memo,
-                of.id,
-                of.base_currency,
-                tuple(ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate) for at in of.lines),
-                typed=True,
-            ),
-            of.void_reason,
-        )
-        for of in reversed(found)
-    ]
+    return [(_as_entry(of), of.void_reason) for of in reversed(found)]
+
+
+async def drafts(user_id: UUID) -> list[ledger.Entry]:
+    """The entries that wait to be posted, the newest day first."""
+    async with session() as db:
+        found = await typed.hands(db, user_id, drafts=True)
+    return [_as_entry(of) for of in reversed(found)]
 
 
 async def _accounts(user_id: UUID, *ids: UUID | None) -> dict[UUID, ledger.Account]:
@@ -240,6 +288,7 @@ async def create_account(
 ) -> UUID:
     await _accounts(user_id, parent_id)
     _fits(kind, type_)
+    currency = Currency(currency).code
     account_id = uuid4()
     async with session() as db:
         db.add(
@@ -283,7 +332,11 @@ async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None
 
 async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
     """Ask the model what kind the accounts are that nobody knows the kind of, and keep what it says as a suggestion.
-    How many were asked about, and how many got one. The call holds no transaction."""
+    How many were asked about, and how many got one. None is asked about while the person has the classification off.
+    The call holds no transaction."""
+    async with session() as db:
+        if not (await users.settings_of(db, user_id)).ai_classification:
+            return 0, 0
     asked = kinds.unknown(await ledger.accounts(user_id))[: kinds.AT_ONCE]
     if not asked:
         return 0, 0
@@ -306,6 +359,8 @@ async def delete_account(user_id: UUID, account_id: UUID) -> None:
     _, entries = await ledger.journal(user_id, until=date.max)
     if any(line.account_id == account_id for entry in entries for line in entry.lines):
         raise Conflict(f"The account {account.name} has entries: void them first")
+    if any(line.account_id == account_id for entry in await drafts(user_id) for line in entry.lines):
+        raise Conflict(f"The account {account.name} has drafts: delete them first")
     async with session() as db:
         of_user = typed.AccountWord.user_id == user_id
         above = await db.scalar(

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { FileQuestions } from "@/components/files/FileQuestions";
 import { SaidFields, saidIn } from "@/components/files/SaidFields";
 import type { Said } from "@/lib/api/client";
 import type { FileState } from "@/lib/api/queries";
@@ -100,6 +101,7 @@ export function FileList({ files, onUnlock, onReadAgain, onDelete }: Props) {
             <Original file={file} />
             {file.reason && <p className="mt-1 break-words text-xs text-status-error">{file.reason}</p>}
             {file.locked && <PasswordForm file={file} onUnlock={(password) => onUnlock({ file, password })} />}
+            {file.asks && file.asks.length > 0 && <FileQuestions fileId={file.id} name={file.name} asks={file.asks} />}
             {settled(file) && <HintForm file={file} onRead={(said) => onReadAgain({ file, said })} />}
           </div>
           <div className="flex flex-col items-end gap-2">

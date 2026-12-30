@@ -15,9 +15,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.money import Currency, InvalidCurrencyError
+from wealth_book.money import Currency
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, owned, session
-from wealth_book.platform.errors import Invalid
 
 
 class Liquidity(StrEnum):
@@ -102,6 +101,8 @@ class ValuationRow(IdMixin, OwnedMixin, Base):
     value: Mapped[Decimal] = mapped_column(Numeric(19, 4))  # zero: the thing is gone
     basis: Mapped[str | None]
     note: Mapped[str | None]
+    source: Mapped[str | None] = mapped_column(String(120))  # what says the value, and where in it
+    evidence_sha256: Mapped[str | None] = mapped_column(String(64))  # of the document that says it
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,8 @@ class Valuation:
     value: Decimal
     basis: Basis | None
     note: str | None
+    source: str | None
+    evidence_sha256: str | None
 
 
 async def put_valuation(
@@ -125,14 +128,14 @@ async def put_valuation(
     value: Decimal,
     basis: Basis | None,
     note: str | None,
+    source: str | None = None,
+    evidence_sha256: str | None = None,
 ) -> None:
     """Keep what a person types. The same thing on the same day is corrected by typing it again. A name is the same
     in capitals or not, and the last spelling names the thing."""
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
-    said = {"currency": currency, "value": value, "basis": basis, "note": note}
+    currency = Currency(currency).code
+    said = {"currency": currency, "value": value, "basis": basis, "note": note, "source": source or None}
+    said["evidence_sha256"] = None if evidence_sha256 is None else evidence_sha256.lower()
     thing = (ValuationRow.user_id == user_id, ValuationRow.kind == kind)
     async with session() as db:
         await db.execute(
@@ -163,6 +166,8 @@ async def stated_valuations(db: AsyncSession, user_id: UUID) -> list[Valuation]:
             row.value,
             None if row.basis is None else Basis(row.basis),
             row.note,
+            row.source,
+            row.evidence_sha256,
         )
         for row in await db.scalars(query.order_by(ValuationRow.day, ValuationRow.kind, ValuationRow.name))
     ]

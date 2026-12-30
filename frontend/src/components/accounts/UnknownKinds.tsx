@@ -9,6 +9,7 @@ export const unknownKind = (account: Account) =>
 
 interface Props {
   accounts: Account[];
+  ai: boolean; // False: the person has the classification of the AI off
   asking: boolean;
   answer?: KindSuggestions;
   error: Error | null;
@@ -16,7 +17,7 @@ interface Props {
 }
 
 /** How many accounts are of an unknown kind, and the question to the AI about them. */
-export function UnknownKinds({ accounts, asking, answer, error, onAsk }: Props) {
+export function UnknownKinds({ accounts, ai, asking, answer, error, onAsk }: Props) {
   const count = accounts.filter(unknownKind).length;
   if (count === 0 && !answer && !error) return null;
   return (
@@ -32,12 +33,14 @@ export function UnknownKinds({ accounts, asking, answer, error, onAsk }: Props) 
       {count > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1">
-            {countOf(count)} {count === 1 ? "is" : "are"} of no known kind. Say what each one is under Edit, or ask the AI.
-            Asking sends their names to the AI provider.
+            {countOf(count)} {count === 1 ? "is" : "are"} of no known kind. Say what each one is under Edit
+            {ai ? ", or ask the AI. Asking sends their names to the AI provider." : "."}
           </p>
-          <button type="button" className="btn-secondary py-1 text-sm" disabled={asking} onClick={onAsk}>
-            {asking ? "Asking the AI…" : "Suggest with AI"}
-          </button>
+          {ai && (
+            <button type="button" className="btn-secondary py-1 text-sm" disabled={asking} onClick={onAsk}>
+              {asking ? "Asking the AI…" : "Suggest with AI"}
+            </button>
+          )}
         </div>
       )}
     </section>

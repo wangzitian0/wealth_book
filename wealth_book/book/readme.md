@@ -14,7 +14,8 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
   legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
 - A file that only lists what is held is of an own account too, one of investments. `holders` says which account
-  each list is of.
+  each list is of. No file with money and without a number goes to an account of which the files only list what is
+  held: it stays an account of its own.
 - A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
   money, went to it or came from it. Not when an account with money has the same institution, and not when a person
   named an account of their own for it.
@@ -39,6 +40,12 @@ file ends with the balance that the next opens with, as no money moved in them; 
 which count once; the last day shown, and whether it is more than 45 days old. A statement may open on the day that the
 one before it ends: that is no overlap. A list of holdings of one day covers no stretch, and a receipt covers nothing.
 
+A file is asked about its account where the books put it somewhere for want of better: several accounts could be it,
+or the file names no number and no bank and there is no history to show which account it goes on with. It is asked
+about the currency where neither it nor a person names one. Both are asked once the file is in the books, the account
+once every file is. A person's answer names one of their accounts, the one it is in or another, or its bank; a
+receipt is not asked about its account.
+
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
@@ -58,8 +65,28 @@ The model judges each payer once, with all payers in front of it, when no file o
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. Money back from a
 seller - a refund or a reversal - takes the category of the purchase and lowers that spending. Where the owner spent
 nothing on that category, it is income, `Refunds`; other income needs money in. A person's word, on one
-row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
+row or on its payer, wins and can be taken back: what was said before it, by the model or on the payer, holds again. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
+
+The setting `ai_classification` turns this off: no payer is asked about, no picture is looked at and no kind of account
+is suggested, so every new payer is to confirm until the person says what it is. What was judged before stays.
+
+## Pictures
+
+After the books have the files of an upload, the pictures in them are looked at (`extraction`), the PDF with the
+largest movement that is to confirm first. What a picture names is the payer of its row from then on: it is judged, and
+the books follow. A person's word wins, on the pictured payer and else on the printed one; then the model's word on the
+pictured payer, then on the printed one, and a picture that the model cannot judge takes no category away.
+
+The setting `look_budget_tokens` (150,000) bounds the tokens of a look and of judging what it names, for the files of
+one upload; it starts again with the next file that is read, and 0 turns the looking off. A reading is looked at once,
+and a file that is read again is looked at again. A look that fails changes nothing.
+
+## Judging again
+
+A payer is judged once. A person can have the model judge every payer that they did not say themselves once more,
+for example with a better model or after a file was read again with a hint. It runs as a job; a payer that the model
+gives no answer for stays as it was.
 
 ## Accounts that a person names
 
@@ -71,7 +98,7 @@ long as a word names it, is of the type of the category, and takes what its word
 An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
 debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
 exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
-is not voided.
+is not voided. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
 A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
 line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
@@ -95,7 +122,7 @@ investments, a card or a loan) and put it under another one, never under itself.
 offer it for nothing new - no entry, opening balance, part or file - while what is on it stays in the books and in every
 report, and a file of it is still booked. What they said is kept apart from the files and holds when the books are
 worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
-that a person made, with nothing on it, is deleted; what was part of it moves to where it was.
+that a person made, with nothing on it and no draft of it, is deleted; what was part of it moves to where it was.
 
 ## The kind that the model suggests
 
@@ -122,18 +149,22 @@ The payers are listed with what each one is, the most money first: one entry for
 category, with its movements. A person's word on a payer is given by naming one of its rows. Many words can be given at
 once.
 
-One list says what a person can still look at: the files that could not be read, then by the money, most first, the
-differences between printed balances and rows, and the payers that nobody knows, each with its movements; after them
+One list says what a person can still look at: the files that could not be read, what the files do not say of their
+currency and account, then by the money, most first, the
+differences between printed balances and rows, the payers that nobody knows, each with its movements, and the receipts
+that no statement lists, of which a person says which account paid; after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
-made can be. A payer that nobody has judged is not listed while a file of the user is still on its way into the books.
+made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,
+and no receipt is.
 The pages and the chat read this list through `reporting.open_points`, which adds the securities without a value.
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `type_trade`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
-`set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
-`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
-between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
+`type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
+`change_account`, `delete_account`, `made_accounts`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
+`to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`,
+`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
+steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

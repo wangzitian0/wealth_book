@@ -19,6 +19,11 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Accounts").click()
     assets = page.get_by_role("region", name="Assets")
     expect(assets.get_by_role("listitem", name="2333")).to_contain_text("SGD 1,870.00")
+    # An account opens on its latest transactions.
+    assets.get_by_role("button", name="Open 2333").click()
+    recent = page.get_by_role("dialog", name="2333").get_by_role("list", name="Recent transactions")
+    expect(recent.get_by_role("listitem").filter(has_text="PAY ACME")).to_contain_text("+SGD 1,000.00")
+    page.get_by_role("dialog").get_by_role("button", name="Close").click()
     form = page.get_by_role("form", name="New account")
     form.get_by_label("Name").fill("Savings")
     form.get_by_role("button", name="Add account").click()
@@ -48,13 +53,18 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     expect(before.get_by_role("alert")).to_have_text(
         "Balances must be positive amounts. Leave an account empty if nothing was there."
     )
-    before.get_by_label("Opening balance of Rainy day jar").fill("25")
+    before.get_by_label("Opening balance of Rainy day jar").fill("2,500")
     expect(before.get_by_role("alert")).to_have_count(0)
     before.get_by_role("button", name="Record").click()
     expect(before).to_have_count(0)
-    expect(jar).to_contain_text("SGD 25.00")
+    expect(jar).to_contain_text("SGD 2,500.00")
+    wide = page.viewport_size
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
+    # On a phone the name of an account keeps its width: the balance and the buttons go below it.
+    name = jar.get_by_role("button", name="Open Rainy day jar").locator("xpath=..")  # the column that holds the name
+    assert name.bounding_box()["width"] > 0.8 * jar.bounding_box()["width"], name.bounding_box()
+    page.set_viewport_size(wide)
 
     # One that holds nothing but what was typed is deleted once that is voided.
     nav = page.get_by_role("navigation", name="Main")
@@ -124,6 +134,19 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     form.get_by_role("button", name="Add account").click()
     unknown = page.get_by_role("region", name="Unknown kinds")
     expect(unknown).to_contain_text("2 accounts are of no known kind.")
+
+    def classification(on: bool) -> None:
+        nav.get_by_role("link", name="Settings").click()
+        page.get_by_label("Enable AI classification").set_checked(on)
+        page.get_by_role("button", name="Save AI settings").click()
+        expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+        nav.get_by_role("link", name="Accounts").click()
+
+    # With the classification of the AI off, it is not offered.
+    classification(False)
+    expect(unknown).to_contain_text("2 accounts are of no known kind.")
+    expect(unknown.get_by_role("button", name="Suggest with AI")).to_have_count(0)
+    classification(True)
     model.says("Say what each account", [{"index": 0, "kind": "bank"}, {"index": 1, "kind": None}])
     unknown.get_by_role("button", name="Suggest with AI").click()
     expect(unknown).to_contain_text("The AI made 1 suggestion.")

@@ -68,7 +68,7 @@ async def owned[Row: OwnedMixin](
     """The row of this user with this id. Another user's row is not found."""
     row = await db.get(model, id, with_for_update=for_update)
     if row is None or row.user_id != user_id:
-        raise NotFound(f"{model.__name__} not found")
+        raise NotFound("There is nothing of yours with this id")
     return row
 
 

@@ -1,22 +1,23 @@
-"""What was read from a file: readings, their accounts, source rows, printed balances and holdings. Added, never
-edited."""
+"""What was read from a file: readings, their accounts, source rows, printed balances and holdings, and what the
+pictures in it say of rows. Added, never edited."""
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Numeric, String, false, func, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.extraction import csv_table, statement
+from wealth_book.extraction import csv_table, reread, statement
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
-from wealth_book.extraction.pages import pictures_of
-from wealth_book.extraction.table import Account, Holding, HoldingList, moved
+from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
+from wealth_book.extraction.table import Account, Holding, HoldingList, hinted, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config
@@ -48,6 +49,35 @@ class Reading(IdMixin, OwnedMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     model: Mapped[str]
     prompt_version: Mapped[str]
+
+
+class ReadingRun(IdMixin, OwnedMixin, Base):
+    """One attempt to read a file, also one that failed: what went with it, and what came of it."""
+
+    __tablename__ = "reading_runs"
+
+    file_id: Mapped[UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), index=True)
+    reading_id: Mapped[UUID | None] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"))  # what it read
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reason: Mapped[str | None]  # why it failed
+    note: Mapped[str | None]
+    keywords: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    pages: Mapped[list[int] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+def _run(file: File, *, reading_id: UUID | None = None, reason: str | None = None) -> ReadingRun:
+    """The record of the attempt that has just ended, on the file as it was claimed."""
+    return ReadingRun(
+        user_id=file.user_id,
+        file_id=file.id,
+        reading_id=reading_id,
+        started_at=file.stage_at,
+        reason=reason,
+        note=file.said_note,
+        keywords=file.said_keywords,
+        pages=file.said_pages,
+    )
 
 
 class ReadingAccount(IdMixin, Base):
@@ -82,6 +112,16 @@ class SourceRow(IdMixin, Base):
     text: Mapped[str]
     balance_after: Mapped[Decimal | None] = mapped_column(_AMOUNT)
     cells: Mapped[list[str]] = mapped_column(JSONB)  # the line as the file has it
+
+
+class RowPicture(Base):
+    """What a picture in the file says of a row: who is on the other side, and what it was for."""
+
+    __tablename__ = "row_pictures"
+
+    row_id: Mapped[UUID] = mapped_column(ForeignKey("source_rows.id", ondelete="CASCADE"), primary_key=True)
+    party: Mapped[str]
+    memo: Mapped[str]
 
 
 class SourceHolding(IdMixin, Base):
@@ -125,6 +165,13 @@ class RowState:
     text: str
     balance_after: Decimal | None
     cells: list[str]
+    party: str = ""  # who is on the other side, as a picture in the file says
+    memo: str = ""  # what it was for, as a picture says
+
+    @property
+    def picture(self) -> str:
+        """What the picture of the file says of this row, in words. Empty without one."""
+        return said_by_picture(self.direction == "in", self.party, self.memo)
 
 
 @dataclass(frozen=True)
@@ -167,22 +214,25 @@ class FileHeader:
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
     receipt: bool = False
+    currency_unsaid: bool = False  # a movement, a balance or a holding of which neither the file nor a person says it
     # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
     # that of its list of holdings. None where it says no day at all.
     start: date | None = None
     end: date | None = None
 
 
-async def accounts_in(content: bytes, content_type: str, note: str | None = None) -> tuple[list[Account], str, str]:
-    """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it."""
+async def accounts_in(
+    content: bytes, content_type: str, note: str | None = None, closer: Sequence[int] = ()
+) -> tuple[list[Account], str, str]:
+    """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it.
+    `closer`: the pages that they asked to have looked at closely."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
-    pictures = await pictures_of(content, content_type)
-    accounts = await statement.read_statement(pictures, note, picture=content_type.startswith("image/"))
+    accounts = await reread.read_statement(content, content_type, note, closer)
     return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
-async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> None:
+async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> UUID:
     reading = Reading(
         id=uuid4(),
         user_id=file.user_id,
@@ -215,14 +265,16 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
         db.add_all(
             SourceHolding(**of, **asdict(holding)) for holding in (account.listed or HoldingList(None, [])).holdings
         )
+    return reading.id
 
 
-async def _failed(file_id: UUID, reason: str) -> None:
+async def _failed(file: File, reason: str) -> None:
     """A file that was read before stays `read`, with its old reading; any other one is `failed`."""
     async with session() as db:
-        before = await db.scalar(select(Reading.id).where(Reading.file_id == file_id).limit(1))
+        db.add(_run(file, reason=reason))
+        before = await db.scalar(select(Reading.id).where(Reading.file_id == file.id).limit(1))
         stage = Stage.FAILED if before is None else Stage.READ
-        await set_stage(db, file_id, stage, reason if before is None else f"{_KEPT} {reason}")
+        await set_stage(db, file.id, stage, reason if before is None else f"{_KEPT} {reason}")
 
 
 async def read(file_id: UUID) -> bool:
@@ -236,10 +288,14 @@ async def read(file_id: UUID) -> bool:
     try:
         async with asyncio.timeout(config().read_time_limit_seconds):
             accounts, model, prompt_version = await accounts_in(
-                await store.get(file.stored_key), content_type_of(file.name), file.said_note
+                await store.get(file.stored_key),
+                content_type_of(file.name),
+                hinted(file.said_note, file.said_keywords, file.said_pages),
+                file.said_pages or (),
             )
             async with session() as db:
-                await _save(db, file, accounts, model, prompt_version)
+                reading_id = await _save(db, file, accounts, model, prompt_version)
+                db.add(_run(file, reading_id=reading_id))
                 await set_stage(db, file_id, Stage.READ)
     except TimeoutError:
         reason = _TOO_LONG
@@ -249,11 +305,11 @@ async def read(file_id: UUID) -> bool:
     except AppError as error:
         reason = str(error)
     except Exception:
-        await _failed(file_id, _UNEXPECTED)  # a file never stays at "reading"
+        await _failed(file, _UNEXPECTED)  # a file never stays at "reading"
         raise
     if reason is not None:
         logger.info("file not read: file_id=%s", file_id)
-        await _failed(file_id, reason)
+        await _failed(file, reason)
     return True
 
 
@@ -268,7 +324,7 @@ def _latest_readings(user_id: UUID):
     )
 
 
-def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
+def _row(row: SourceRow, file_id: UUID, said_currency: str | None, picture: RowPicture | None = None) -> RowState:
     return RowState(
         id=row.id,
         file_id=file_id,
@@ -281,6 +337,8 @@ def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
         text=row.text,
         balance_after=row.balance_after,
         cells=row.cells,
+        party=picture.party if picture else "",
+        memo=picture.memo if picture else "",
     )
 
 
@@ -288,9 +346,10 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID |
     """The source rows of a user: file by file in the order of upload, and line by line. All of them, or those of one
     file."""
     query = (
-        select(SourceRow, Reading.file_id, File.said_currency)
+        select(SourceRow, Reading.file_id, File.said_currency, RowPicture)
         .join(Reading, Reading.id == SourceRow.reading_id)
         .join(File, File.id == Reading.file_id)
+        .outerjoin(RowPicture, RowPicture.row_id == SourceRow.id)
         .where(Reading.id.in_(_latest_readings(user_id)))
         .order_by(File.created_at, File.id, SourceRow.position)
         .limit(limit)
@@ -299,7 +358,46 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID |
     if file_id is not None:
         query = query.where(Reading.file_id == file_id)
     async with session() as db:
-        return [_row(row, of, said) for row, of, said in await db.execute(query)]
+        return [_row(*found) for found in await db.execute(query)]
+
+
+@dataclass(frozen=True)
+class Latest:
+    """The newest reading of a file."""
+
+    id: UUID
+    at: datetime
+    pdf: bool  # its pages can be looked at
+
+
+async def latest_readings(user_id: UUID) -> dict[UUID, Latest]:
+    """The newest reading of each file that was read, by the file."""
+    query = select(Reading.file_id, Reading.id, Reading.created_at, File.name)
+    query = query.join(File, File.id == Reading.file_id).where(Reading.id.in_(_latest_readings(user_id)))
+    async with session() as db:
+        return {
+            file_id: Latest(reading_id, at, content_type_of(name) == "application/pdf")
+            for file_id, reading_id, at, name in await db.execute(query)
+        }
+
+
+async def look(reading_id: UUID) -> int:
+    """Look at the pictures of the PDF of this reading, and keep what they say beside its rows. How many rows."""
+    async with session() as db:
+        key = await db.scalar(
+            select(File.stored_key).join(Reading, Reading.file_id == File.id).where(Reading.id == reading_id)
+        )
+        rows = [
+            PicturedRow(row.id, row.date, row.direction == "in", row.amount, row.text)
+            for row in await db.scalars(select(SourceRow).where(SourceRow.reading_id == reading_id))
+            if row.date and row.direction and row.amount
+        ]
+    said = match(await read_pictures(await store.get(key)), rows)  # no transaction is open meanwhile
+    if said:
+        values = [{"row_id": row_id, "party": party, "memo": memo} for row_id, (party, memo) in said.items()]
+        async with session() as db:
+            await db.execute(insert(RowPicture).values(values).on_conflict_do_nothing())
+    return len(said)
 
 
 async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
@@ -309,9 +407,10 @@ async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
     A reading that a newer one has replaced is found too: the books hold it until they are worked out anew.
     """
     of_rows = (
-        select(SourceRow, File.id, File.name, File.said_currency)
+        select(SourceRow, File.id, File.name, File.said_currency, RowPicture)
         .join(Reading, Reading.id == SourceRow.reading_id)
         .join(File, File.id == Reading.file_id)
+        .outerjoin(RowPicture, RowPicture.row_id == SourceRow.id)
         .where(Reading.user_id == user_id, LIVE, SourceRow.id.in_(ids))
     )
     of_balances = (
@@ -324,8 +423,8 @@ async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
     async with session() as db:
         found = {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_files)}
         found |= {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_balances)}
-        for row, file_id, name, said in await db.execute(of_rows):
-            found[row.id] = Source(file_id, name, _row(row, file_id, said))
+        for row, file_id, name, said, picture in await db.execute(of_rows):
+            found[row.id] = Source(file_id, name, _row(row, file_id, said, picture))
     return found
 
 
@@ -351,14 +450,22 @@ def _days(
     return of.get("opening") or min(days, default=None), of.get("closing") or max(days, default=None)
 
 
-async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHeader]:
-    """A header for each account of each file that was read, in the order of upload. All of them, or those of one
-    file."""
+async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUID | None = None) -> list[FileHeader]:
+    """A header for each account of each file that was read, in the order of upload. All of them, those of one file, or
+    those of one reading, which a newer one may have replaced."""
     query = (
-        select(ReadingAccount, Reading.file_id, File.created_at, File.said_currency, File.said_beside)
+        select(
+            ReadingAccount,
+            Reading.file_id,
+            File.created_at,
+            File.said_currency,
+            File.said_beside,
+            File.said_institution,
+        )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
-        .where(Reading.id.in_(_latest_readings(user_id)))
+        .where(Reading.id.in_(_latest_readings(user_id) if reading_id is None else [reading_id]))
+        .where(Reading.user_id == user_id)
         .order_by(File.created_at, File.id, ReadingAccount.position)
     )
     if file_id is not None:
@@ -366,14 +473,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
     async with session() as db:
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, _, currency, _ in accounts}
-        for balance in await db.scalars(
-            select(PrintedBalance)
-            .where(PrintedBalance.account_id.in_(balances))
-            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
-        ):
-            currency = balance.currency or said[balance.account_id]
-            balances[balance.account_id].append(BalanceState(balance.kind, balance.amount, currency, balance.on))
+        said = {account.id: currency for account, _, _, currency, _, _ in accounts}
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -383,6 +483,16 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
             .where(SourceRow.account_id.in_(balances))
         ):
             rows[row.account_id].append(row)
+        for balance in await db.scalars(
+            select(PrintedBalance)
+            .where(PrintedBalance.account_id.in_(balances))
+            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
+        ):
+            # A balance that names no currency is of the one that every movement of its account names, as where an
+            # export says the currency in a column.
+            of_rows = {row.currency for row in rows[balance.account_id] if row.direction and row.amount}
+            currency = balance.currency or said[balance.account_id] or (of_rows.pop() if len(of_rows) == 1 else None)
+            balances[balance.account_id].append(BalanceState(balance.kind, balance.amount, currency, balance.on))
         holdings: dict[UUID, list[Holding]] = {key: [] for key in balances}
         for of in await db.scalars(
             select(SourceHolding).where(SourceHolding.account_id.in_(balances)).order_by(SourceHolding.position)
@@ -403,7 +513,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside in accounts:
+    for account, of, uploaded_at, _, beside, institution in accounts:
         listed = HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None
         start, end = _days(balances[account.id], rows[account.id], listed, uploaded_at)
         found.append(
@@ -411,7 +521,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 file_id=of,
                 account_id=account.id,
                 account=account.number,
-                institution=account.institution,
+                institution=institution or account.institution,
                 card=account.card,
                 balances=balances[account.id],
                 checks=_checks(rows[account.id], balances[account.id]),
@@ -419,8 +529,53 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 uploaded_at=uploaded_at,
                 beside=beside,
                 receipt=account.receipt,
+                currency_unsaid=any(row.amount and row.currency is None for row in rows[account.id])
+                or any(balance.currency is None for balance in balances[account.id])
+                or any(holding.currency is None for holding in holdings[account.id]),
                 start=start,
                 end=end,
             )
         )
     return found
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """One attempt to read a file, and what it found: nothing where it failed."""
+
+    started_at: datetime
+    ended_at: datetime
+    reason: str | None
+    note: str | None
+    keywords: list[str]
+    pages: list[int]
+    model: str | None
+    rows: int
+    accounts: list[FileHeader]
+
+
+async def attempts(user_id: UUID, file_id: UUID) -> list[Attempt]:
+    """The attempts to read a file, the newest first."""
+    rows = select(func.count()).where(SourceRow.reading_id == ReadingRun.reading_id).scalar_subquery()
+    query = (
+        select(ReadingRun, Reading.model, rows)
+        .outerjoin(Reading, Reading.id == ReadingRun.reading_id)
+        .where(ReadingRun.user_id == user_id, ReadingRun.file_id == file_id)
+        .order_by(ReadingRun.started_at.desc())
+    )
+    async with session() as db:
+        found = (await db.execute(query)).all()
+    return [
+        Attempt(
+            run.started_at,
+            run.ended_at,
+            run.reason,
+            run.note,
+            run.keywords or [],
+            run.pages or [],
+            model,
+            count,
+            [] if run.reading_id is None else await headers(user_id, reading_id=run.reading_id),
+        )
+        for run, model, count in found
+    ]

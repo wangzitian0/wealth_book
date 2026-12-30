@@ -229,6 +229,27 @@ def test_a_persons_word_on_a_payer_or_a_row_wins_and_stays_when_the_books_are_wo
     assert unknown(app) == [("XK 4471", 133), ("QR 7F3K", 40)]
 
 
+@pytest.mark.uc("UC-18", "UC-21")
+def test_an_answer_that_is_taken_back_leaves_what_the_model_had_said(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    salary = payers(app)["PAY ACME", "SALARY"]
+    questions = len(model.questions)
+
+    # The person answers, changes the answer, and then takes it back.
+    say(app, salary["row_id"], "SALES", for_payer=True)
+    say(app, salary["row_id"], "GRANTS", for_payer=True)
+    assert spent_and_earned(app)["Income - Grants and Donations"] == 1000
+    say(app, salary["row_id"], None, for_payer=True)
+
+    assert payers(app)["PAY ACME", "SALARY"] == salary
+    assert spent_and_earned(app)["Income - Salary"] == 1000
+    assert [of["name"] for of in open_points(app) if of["kind"] == "payer"] == ["XK 4471", "QR 7F3K"]
+    assert len(model.questions) == questions  # it was not asked again
+
+
 @pytest.mark.uc("UC-18")
 def test_one_movement_that_two_files_list_has_one_word(start, sign_in, work, model, read_files):
     a_model_of_these_files(model)
@@ -366,3 +387,23 @@ def test_an_answer_is_used_for_later_files_and_less_is_left_to_confirm(start, si
     assert left() == (40, 155)
     assert unknown(app) == [("QR 7F3K", 40)]
     assert payers(app)["XK 4471", "UTILITIES"]["amount"] == "115.0000"
+
+
+@pytest.mark.uc("UC-30", "UC-46")
+def test_the_difference_to_the_stated_balances_opens_to_what_it_is_made_of(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    files = upload_all(app, read_files, {"january.csv": JANUARY, "march.csv": MARCH})
+    days = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
+    flow = report(app, "cash-flow", **days)
+    assert Decimal(flow["cash_bridge"]["opening_stock_adjustment"]) == -370  # February is in no file
+
+    found = app.get("/reports/cash-flow/entries", params=days | {"line_id": "stated"})
+
+    assert found.status_code == 200, found.text
+    behind = found.json()
+    assert (behind["currency"], Decimal(behind["total"])) == ("SGD", -370)
+    [gap] = behind["items"]
+    assert (gap["memo"], Decimal(gap["amount"])) == ("Balance that no statement row explains", -370)
+    assert [of["file_id"] for of in gap["sources"]] == [files["march.csv"]["id"]]

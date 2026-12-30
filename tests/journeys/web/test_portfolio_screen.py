@@ -9,8 +9,16 @@ from test_dividends import EXPORT, a_model
 from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
-from test_trades import JANUARY_BANK, TEN, of_account
+from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    PHONE,
+    assert_fields_stand_apart,
+    assert_no_sideways_scroll,
+    drop,
+    page,
+    sign_up,
+    web,
+)
+from test_trades import JANUARY_BANK, TEN, meadow, of_account
 from test_values_screen import type_value
 
 
@@ -26,10 +34,26 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
     dividends = page.get_by_role("region", name="Dividends")
+    dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("1,030")
+    dividends.get_by_role("button", name="Save tax").click()
+    expect(dividends.get_by_text("Gross USD 1,100.00, tax withheld USD 1,030.00")).to_be_visible()
+    assert_no_sideways_scroll(page)
+
+    # What was said of it is removed only when the person confirms it.
+    remove = dividends.get_by_role("button", name="Remove what was said of DIVIDEND QZX FUND of Jan 20, 2026")
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    remove.click()
+    assert asked == [
+        "Remove what you said of DIVIDEND QZX FUND of Jan 20, 2026? Your books and reports are worked out again without it."
+    ]
+    expect(remove).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    remove.click()
+    expect(remove).to_have_count(0)
     dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("30")
     dividends.get_by_role("button", name="Save tax").click()
     expect(dividends.get_by_text("Gross USD 100.00, tax withheld USD 30.00")).to_be_visible()
-    assert_no_sideways_scroll(page)
 
     page.goto("/?report=income-statement&start=2026-01-01&end=2026-01-31")
     expect(page.get_by_role("region", name="Expenses")).to_contain_text("Expense - Dividend Withholding Tax")
@@ -59,6 +83,11 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
     form.get_by_role("button", name="Save price").click()
     expect(fund).to_contain_text("+SGD 2,000.00 (50.00%)")
     expect(gains).to_contain_text("+SGD 1,900.00 (34.55%)")
+    form.get_by_label("Price of").select_option("QZX")  # the form is empty again
+    form.get_by_label("One unit").fill("1,600")  # an amount may be grouped in threes
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save price").click()
+    expect(fund).to_contain_text("+SGD 12,000.00 (300.00%)")
     assert_no_sideways_scroll(page)
 
 
@@ -107,16 +136,45 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
         form.get_by_label("A sale takes").select_option(value=method)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
+        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        expect(form.get_by_label("Units")).to_have_value("")
 
     expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,300.00, gain +SGD 200.00")
     lots = trades.get_by_role("list", name="Open lots")
     expect(lots).to_contain_text("QZX · 10 units held since Jan 5, 2026")
     expect(lots).to_contain_text("Cost SGD 1,000.00")
     assert_no_sideways_scroll(page)
+    # The fields of the form of a trade stand apart, on a wide screen and on a phone, which does not scroll sideways.
+    wide = page.viewport_size
+    assert_fields_stand_apart(form)
+    page.set_viewport_size(PHONE)
+    assert_fields_stand_apart(form)
+    assert_no_sideways_scroll(page)
+    page.set_viewport_size(wide)
 
-    trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026").click()
+    # A trade is deleted only when the person confirms it.
+    delete = trades.get_by_role("button", name="Delete the trade of QZX of Mar 5, 2026")
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    delete.click()
+    assert asked == ["Delete the trade of QZX of Mar 5, 2026? The lots and the gains are worked out again without it."]
+    expect(typed).to_have_count(3)
+    page.once("dialog", lambda dialog: dialog.accept())
+    delete.click()
     expect(typed).to_have_count(2)
     expect(lots).to_contain_text("QZX · 20 units")
+
+    # Units, a price and fees may be grouped in threes.
+    form.get_by_label("Side").select_option(label="Buy")
+    form.get_by_label("Security").fill("qzk")
+    form.get_by_label("Day").fill("2026-04-05")
+    form.get_by_label("Units").fill("1,000")
+    form.get_by_label("Price of one").fill("1,250.5")
+    form.get_by_label("Fees").fill("1,500")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+    large = typed.filter(has_text="Bought 1000 QZK")
+    expect(large).to_contain_text("at 1250.5 SGD · fees SGD 1,500.00")
 
 
 @pytest.mark.uc("UC-39")
@@ -249,10 +307,109 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
             form.get_by_label("Money paid from").select_option(index=1)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
+        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        expect(form.get_by_label("Units")).to_have_value("")
 
     buy("2026-02-10", paid_from=False, count=1)
     expect(typed.first).to_contain_text("To confirm")
     buy("2026-02-12", paid_from=True, count=2)
     expect(typed.filter(has_text="Feb 12, 2026")).to_contain_text("paid from")
     expect(typed.filter(has_text="Feb 12, 2026")).not_to_contain_text("To confirm")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_person_reads_a_holdings_lots_as_of_a_day_and_what_is_disposed(page, work, model):  # noqa: F811
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    kite = "QZK,Quartz Kite Fund,3,10.00,30.00,SGD"
+    held = {
+        "jan.csv": meadow("2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD", kite),
+        "mar.csv": meadow("2026-03-31", kite),
+    }
+    drop(page, held)
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a trade")
+    typed = page.get_by_role("list", name="Typed trades").get_by_role("listitem")
+    for count, (side, day, price) in enumerate([("BUY", "2026-01-05", "100"), ("SELL", "2026-03-10", "150")], start=1):
+        form.get_by_label("Side").select_option(side)
+        form.get_by_label("Security").fill("qzm")
+        form.get_by_label("Day").fill(day)
+        form.get_by_label("Units").fill("10")
+        form.get_by_label("Price of one").fill(price)
+        form.get_by_label("Currency").fill("sgd")
+        form.get_by_role("button", name="Save trade").click()
+        expect(typed).to_have_count(count)
+
+    gains = page.get_by_role("region", name="Unrealized gain")
+    fund = gains.get_by_role("listitem").filter(has_text="QZM")
+    as_of = page.get_by_label("As of")
+    as_of.fill("2026-02-28")
+    fund.get_by_text("Lots of QZM").click()
+    open_lots = fund.get_by_role("list", name="Open lots of QZM")
+    expect(open_lots).to_contain_text("Bought Jan 5, 2026 · 10 units")
+    page.get_by_label("Show disposed").check()
+    expect(gains).to_contain_text("Nothing is disposed of.")
+
+    as_of.fill("2026-03-31")
+    disposed = page.get_by_role("list", name="Disposed positions").get_by_role("listitem").filter(has_text="QZM")
+    expect(disposed).to_contain_text("held from Jan 5, 2026 to Mar 10, 2026")
+    disposed.get_by_text("Lots of QZM").click()
+    expect(disposed.get_by_role("list", name="Disposed lots of QZM")).to_contain_text("gain +SGD 500.00")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-34")
+def test_a_person_records_a_dividend_that_no_file_lists(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a dividend")
+    form.get_by_label("Security that paid").fill("qzx")
+    form.get_by_label("Paid on").fill("2026-02-10")
+    form.get_by_label("Currency of the dividend").fill("sgd")
+    form.get_by_label("Gross amount").fill("100")
+    form.get_by_label("Tax withheld").fill("30")
+    form.get_by_role("button", name="Record dividend").click()
+
+    dividends = page.get_by_role("region", name="Dividends")
+    recorded = dividends.get_by_role("listitem").filter(has_text="Dividend QZX")
+    expect(recorded).to_contain_text("SGD 70.00 arrived")
+    expect(recorded).to_contain_text("Gross SGD 100.00, tax withheld SGD 30.00")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-39")
+def test_a_person_reads_the_years_realized_gain_and_dividend_income(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    performance = page.get_by_role("region", name="Performance")
+    expect(performance).to_contain_text(f"Realized gain in {date.today().year}")
+    expect(performance).to_contain_text(f"Dividend income in {date.today().year}")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-39")
+def test_a_person_reads_a_stale_price_and_what_the_figures_are_from(page, work, model):  # noqa: F811
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    drop(page, {"meadow.csv": meadow("2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD")})
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    fund = page.get_by_role("region", name="Unrealized gain").get_by_role("listitem").filter(has_text="QZM")
+    expect(fund).to_contain_text("of Jan 31, 2026, from a list")
+    expect(fund).to_contain_text("Stale price")
+
+    performance = page.get_by_role("region", name="Performance")
+    expect(performance).to_contain_text("Money-weighted return a year (XIRR)")
+    performance.get_by_text("What the figures are from").click()
+    held = performance.get_by_role("list", name="Sources: Held at the end")
+    expect(held).to_contain_text("holdings listed on 2026-01-31")
+    expect(held.get_by_role("link", name="meadow.csv")).to_be_visible()
     assert_no_sideways_scroll(page)

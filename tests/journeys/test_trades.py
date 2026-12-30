@@ -633,3 +633,58 @@ def test_a_purchase_stays_beside_a_list_that_says_no_units(start, sign_in, work,
 
     # 3400 of money, the value that the list says, what was paid since, and January's 500 that names no broker.
     assert worth(app) == 7000
+
+
+def meadow(day: str, *lines: str) -> bytes:
+    head = f"Holdings of,555-000-6666,As of,{day}\nSymbol,Name,Units,Price,Market Value,Currency\n"
+    return (head + "".join(f"{line}\n" for line in lines)).encode()
+
+
+@pytest.mark.uc("UC-33")
+def test_a_holding_has_its_open_and_disposed_lots_as_of_a_day(start, sign_in, work, model, read_files):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    fund, kite = "QZM,Quartz Meadow Fund,15,150.00,2250.00,SGD", "QZK,Quartz Kite Fund,3,10.00,30.00,SGD"
+    for name, content in (("jan.csv", meadow("2026-01-31", fund, kite)), ("mar.csv", meadow("2026-03-31", kite))):
+        upload(app, name, content)
+        read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "BUY", "2026-01-20", "5", "120")
+    trade(app, "QZM", "SELL", "2026-03-10", "12", "150")
+    # One that no list shows: bought and sold again.
+    trade(app, "QZT", "BUY", "2026-01-05", "2", "10")
+    trade(app, "QZT", "SELL", "2026-02-05", "2", "15")
+
+    def lots(day: str) -> tuple[list, list]:
+        found = app.get("/trades", params={"as_of_date": day}).json()
+        held = [(of["symbol"], of["day"], Decimal(of["units"]), Decimal(of["cost"])) for of in found["lots"]]
+        sold = [
+            (of["symbol"], of["acquired"], of["sold"], *(Decimal(of[key]) for key in ("units", "cost", "gain")))
+            for of in found["sold"]
+        ]
+        return held, sold
+
+    assert lots("2026-02-28") == (
+        [("QZM", "2026-01-05", 10, 1000), ("QZM", "2026-01-20", 5, 600)],
+        [("QZT", "2026-01-05", "2026-02-05", 2, 20, 10)],
+    )
+    assert lots("2026-03-31") == (
+        [("QZM", "2026-01-20", 3, 360)],
+        [("QZT", "2026-01-05", "2026-02-05", 2, 20, 10), ("QZM", "2026-01-05", "2026-03-10", 12, 1240, 560)],
+    )
+    first = app.get("/trades", params={"as_of_date": "2026-03-31"}).json()["sold"][1]
+    assert (Decimal(first["proceeds"]), first["days"]) == (1800, 64)
+
+    def disposed(day: str) -> list[tuple]:
+        found = report(app, "holdings", as_of_date=day, include_disposed="true")["disposed"]
+        return [(of["symbol"], Decimal(of["units"]), of["acquired"], of["disposed"]) for of in found]
+
+    assert disposed("2026-01-31") == []
+    assert disposed("2026-02-28") == [("QZT", 2, "2026-01-05", "2026-02-05")]
+    assert disposed("2026-03-31") == [
+        ("QZM", 15, "2026-01-05", "2026-03-10"),
+        ("QZT", 2, "2026-01-05", "2026-02-05"),
+    ]
+    assert report(app, "holdings", as_of_date="2026-03-31")["disposed"] == []

@@ -1,5 +1,7 @@
+import { useId } from "react";
+
 import type { Said } from "@/lib/api/client";
-import { useOwnAccounts } from "@/lib/api/queries";
+import { useBanks, useOwnAccounts } from "@/lib/api/queries";
 
 /** The choice that takes back what was said of the account before. */
 const AS_THE_FILE_SAYS = "as-the-file-says";
@@ -8,16 +10,26 @@ const AS_THE_FILE_SAYS = "as-the-file-says";
 export function saidIn(form: HTMLFormElement): Said {
   const data = new FormData(form);
   const said: Said = {};
-  for (const name of ["account_id", "currency", "note"] as const) {
+  for (const name of ["account_id", "currency", "institution", "note"] as const) {
     const value = String(data.get(name) ?? "").trim();
     if (value) said[name] = value === AS_THE_FILE_SAYS ? null : value;
   }
+  const listed = (name: string) =>
+    String(data.get(name) ?? "")
+      .split(",")
+      .map((each) => each.trim())
+      .filter(Boolean);
+  if (listed("keywords").length) said.keywords = listed("keywords");
+  // What is no number goes as it is, and the server says what is wrong with it.
+  if (listed("pages").length) said.pages = listed("pages").map(Number);
   return said;
 }
 
 /** The fields in which a person says what `of` is. `again`: of a file that may have been spoken of before. */
 export function SaidFields({ of, again = false }: { of: string; again?: boolean }) {
   const accounts = useOwnAccounts();
+  const banks = useBanks();
+  const known = useId();
   return (
     <div className="flex flex-col gap-2 text-left">
       <select name="account_id" aria-label={`Account of ${of}`} className="input py-1 text-sm">
@@ -36,6 +48,36 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
         placeholder="Currency, when the file names none"
         className="input py-1 text-sm"
       />
+      <input
+        name="institution"
+        maxLength={200}
+        list={known}
+        aria-label={`Bank of ${of}`}
+        placeholder="Bank or institution"
+        className="input py-1 text-sm"
+      />
+      <datalist id={known}>
+        {banks.map((bank) => (
+          <option key={bank} value={bank} />
+        ))}
+      </datalist>
+      {again && (
+        <>
+          <input
+            name="keywords"
+            aria-label={`Keywords in ${of}`}
+            placeholder="Words that it prints, separated by commas"
+            className="input py-1 text-sm"
+          />
+          <input
+            name="pages"
+            inputMode="numeric"
+            aria-label={`Pages of ${of} to look at closely`}
+            placeholder="Pages to look at closely, e.g. 2, 3"
+            className="input py-1 text-sm"
+          />
+        </>
+      )}
       <input
         name="note"
         maxLength={500}
