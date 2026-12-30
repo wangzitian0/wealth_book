@@ -20,7 +20,7 @@ env:
 # Every run runs every job: no path or event picks which ones. A new job goes into `finish.needs`.
 jobs:
   lint:
-    name: Lint
+    name: make check (lint, secrets, unit tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,40 +28,40 @@ jobs:
         with:
           fetch-depth: 0 # the secret scan reads commits
 
-      - name: Secret scan of commits and files (gitleaks)
+      - name: Install gitleaks and actionlint
         env:
-          VERSION: "8.18.4"
-          SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+          GITLEAKS_VERSION: "8.18.4"
+          GITLEAKS_SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+          ACTIONLINT_VERSION: "1.7.9"
+          ACTIONLINT_SHA256: 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          install_tool() { # name, download URL, SHA-256 of the archive
+            curl -sSfL --retry 3 --retry-connrefused -o "$RUNNER_TEMP/$1.tar.gz" "$2"
+            echo "$3  $RUNNER_TEMP/$1.tar.gz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/$1.tar.gz" -C "$RUNNER_TEMP/bin" "$1"
+          }
+          install_tool gitleaks \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            "$GITLEAKS_SHA256"
+          install_tool actionlint \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            "$ACTIONLINT_SHA256"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Before uv makes .venv: the scan reads every file of the directory.
+      - name: Secret scan of the checked-out files
+        run: gitleaks detect --source . --no-git --redact --no-banner --exit-code 1
+
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+
+      - name: make check
+        run: make check
+        env:
           # A pull request is held to the commits that it adds; any other run reads every commit of every branch.
           SECRET_LOG: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '--full-history --all' }}
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/gitleaks.tar.gz"
-          curl -sSfL --retry 3 --retry-connrefused -o "$archive" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
-          echo "${SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
-          git rev-list $SECRET_LOG >/dev/null # a range that git cannot read stops here: it is not a clean scan
-          "$RUNNER_TEMP/gitleaks" detect --source . --log-opts="$SECRET_LOG" --redact --no-banner --exit-code 1
-          "$RUNNER_TEMP/gitleaks" detect --source . --no-git --redact --no-banner --exit-code 1
-
-      - name: Workflow lint (actionlint)
-        env:
-          VERSION: "1.7.9"
-          SHA256: 233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/actionlint.tar.gz"
-          curl -sSfL --retry 3 --retry-connrefused -o "$archive" \
-            "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
-          echo "${SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color
-
-      - name: Code lint and the production reservation pin
-        run: |
-          pipx install "uv==${UV_VERSION}"
-          make check
 
   cases:
     name: User cases

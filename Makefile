@@ -1,6 +1,8 @@
 .PHONY: up stack down run check journeys statements web web-types web-check web-journey
 
 RUNTIME ?= docker
+# The commits that the secret scan reads: those that this branch adds to main. CI reads every commit after a merge.
+SECRET_LOG ?= origin/main..HEAD
 # docker-compose.yml includes the stand-ins file of the installed infra2-sdk. Its Prefect server is in a profile.
 COMPOSE = TESTKIT_COMPOSE="$$(uv run --locked python -m infra2_sdk.testkit compose-file)" $(RUNTIME) compose --profile prefect
 # The settings of the app on that stack, for local runs only.
@@ -23,11 +25,18 @@ run:  ## Migrate the database of the stack and serve the API on port 8000
 	$(STACK_ENV) uv run --locked python -c 'from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()'
 	$(STACK_ENV) uv run --locked python -m wealth_book.app
 
-check:  ## Lint, format check, manifest check, tests that need no stack. A stale uv.lock fails here.
+check:  ## Lint, format, manifest, tests that need no stack, secret scan, workflow lint. A stale uv.lock fails here.
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
 	uv run --locked python -m infra2_sdk.config check wealth_book.platform.config:Config --json env.manifest.json --source wealth_book
 	uv run --locked pytest -q tests --ignore=tests/journeys
+	@command -v gitleaks >/dev/null || { echo "gitleaks is missing. Install it: apt-get install gitleaks, brew install gitleaks, or go install github.com/zricethezav/gitleaks/v8@v8.18.4" >&2; exit 1; }
+	git rev-list $(SECRET_LOG) >/dev/null
+	gitleaks detect --source . --log-opts="$(SECRET_LOG)" --redact --no-banner --exit-code 1
+	gitleaks protect --source . --redact --no-banner --exit-code 1
+	gitleaks protect --source . --staged --redact --no-banner --exit-code 1
+	@command -v actionlint >/dev/null || { echo "actionlint is missing. Install it: brew install actionlint, or go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9" >&2; exit 1; }
+	actionlint
 
 # Four side by side. Each journey is named when it starts, and again with its time when it ends; the slowest are
 # listed last. One that runs for 240 s has its stacks printed: it says where it hangs.
