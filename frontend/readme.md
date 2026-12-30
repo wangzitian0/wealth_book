@@ -35,7 +35,8 @@ it stays away for a week (`src/lib/install.ts`). It is light or dark as the devi
 **Add**, on every page, opens a panel that takes files, a trade, a typed value or a journal entry
 (`src/app/(app)/AddSheet.tsx`); its forms are those of the pages.
 
-A wide screen lists the pages at the side. A phone has one row of tabs at the bottom (Files, To confirm, Reports,
+A wide screen lists the pages at the side, in a bar that folds to its icons, and keeps a tab of each page that was
+opened above the page, until it is closed or the person signs out. A phone has one row of tabs at the bottom (Files, To confirm, Reports,
 Chat), Add among them, and More, which lists the other pages.
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`

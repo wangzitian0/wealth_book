@@ -585,3 +585,47 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
 
     page.goto("/journal")
     expect(page.get_by_role("listitem", name="Cash to a friend")).to_contain_text("SGD 25.00")
+
+
+def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(page):
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    opened = page.get_by_role("navigation", name="Open tabs")
+    for title in ("Payers", "Journal", "Reports"):  # home has no tab
+        nav.get_by_role("link", name=title).click()
+        expect(page.get_by_role("heading", level=1)).to_have_text(title)
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
+    opened.get_by_role("link", name="Journal").click()
+    expect(opened.get_by_role("link", name="Journal")).to_have_attribute("aria-current", "page")
+    opened.get_by_role("link", name="Journal").press("ArrowRight")  # from the last one round to the first
+    expect(page).to_have_url("/files")
+
+    # The tabs are there after a reload, and one is closed.
+    page.reload()
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
+    opened.get_by_role("button", name="Close Payers tab").click()
+    expect(opened.get_by_role("link")).to_have_text(["Files", "Journal"])
+    expect(page).to_have_url("/files")
+
+    # The sidebar folds to its icons, the page takes the room, and every link keeps its name.
+    main = page.get_by_role("main")
+    wide, room = nav.bounding_box()["width"], main.bounding_box()["x"]
+    page.get_by_role("button", name="Collapse sidebar").click()
+    expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
+    assert nav.bounding_box()["width"] < wide / 2 and main.bounding_box()["x"] < room
+    nav.get_by_role("link", name="Accounts").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Accounts")
+    assert_no_sideways_scroll(page)
+    page.get_by_role("button", name="Expand sidebar").click()
+    assert nav.bounding_box()["width"] == wide
+
+    # A phone has neither.
+    page.set_viewport_size(PHONE)
+    expect(opened).to_be_hidden()
+    expect(page.get_by_role("button", name="Collapse sidebar")).to_be_hidden()
+    assert_no_sideways_scroll(page)
+
+    # The next person at this browser finds no tabs of this one.
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url("/login")
+    assert page.evaluate("localStorage.getItem('open-tabs')") is None

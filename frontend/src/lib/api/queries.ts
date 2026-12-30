@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
 import type { Standard } from "@/lib/standards";
+import { forgetTabs } from "@/lib/tabs";
 
 import {
   ask,
@@ -87,6 +88,7 @@ export function useSignOut() {
     // A new document, once: the next person at this browser finds nothing of this one in memory.
     onSuccess: () => {
       sessionStorage.clear(); // nor in what the tab kept, as answers that were not saved
+      forgetTabs();
       window.location.assign("/login");
     },
   });
