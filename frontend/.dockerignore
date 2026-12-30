@@ -2,3 +2,7 @@ node_modules
 .next
 next-env.d.ts
 *.tsbuildinfo
+tmp
+.env*
+.git
+.DS_Store
