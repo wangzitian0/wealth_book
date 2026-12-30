@@ -46,6 +46,14 @@ def undo(app, transaction_id: str) -> None:
     assert done.status_code == 204, done.text
 
 
+def read_again(app, read_files) -> None:
+    """Every file is read once more, and has new rows."""
+    for file in app.get("/files").json()["items"]:
+        assert app.post(f"/files/{file['id']}/reading").status_code == 202
+    read_files(app)
+    booked(app)
+
+
 def spent(app) -> Decimal:
     return Decimal(report(app, "income-statement", start_date="2026-01-01", end_date="2026-01-31")["total_expenses"])
 
@@ -102,6 +110,13 @@ def test_a_category_and_a_split_are_kept_and_taken_back(start, sign_in, work, mo
     assert one["needs_look"] is True
     assert spent(app) == 130
 
+    (file,) = app.get("/files").json()["items"]
+    assert app.delete(f"/files/{file['id']}").status_code == 204
+    booked(app)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    purchase = row(app, "XK 4471")["id"]
+    assert [of["category"] for of in transaction(app, purchase)["lines"]] == [None, "DINING", "OFFICE", "TO_CONFIRM"]
+
     undo(app, purchase)  # the split: the category holds again
     assert [of["category"] for of in transaction(app, purchase)["lines"]] == [None, "DINING"]
     undo(app, purchase)  # and then nothing was said
@@ -127,6 +142,10 @@ def test_a_row_that_is_not_real_is_struck_out_and_can_come_back(start, sign_in, 
 
     assert one["evidence"][0]["struck"] is True
 
+    read_again(app, read_files)
+
+    assert transaction(app, twice[0])["lines"] == [] and "Unexplained on a statement" not in ids_by_memo(app)
+
     say(app, twice[0], "void", restore=True)
 
     assert transaction(app, twice[0])["evidence"][0]["struck"] is False
@@ -151,10 +170,7 @@ def test_an_amount_read_wrong_is_put_right_and_holds_when_the_file_is_read_again
     # The statement prints what the account held: the difference shows as money that no row explains.
     assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"]) == closing
 
-    file = app.get("/files").json()["items"][0]["id"]
-    assert app.post(f"/files/{file}/reading").status_code == 202
-    read_files(app)
-    booked(app)
+    read_again(app, read_files)
 
     assert [Decimal(of["amount"]) for of in transaction(app, purchase)["lines"]] == [95, 95]
     undo(app, purchase)
@@ -175,6 +191,8 @@ def test_rows_that_a_person_keeps_apart_are_two_movements(start, sign_in, work, 
     assert len(apart) == 2 and {of["rows"] for of in apart} == {1}
     other = next(of["id"] for of in apart if of["id"] != one)
     assert transaction(app, other)["changes"][-1]["aspect"] == "alone"
+    read_again(app, read_files)
+    assert [of["rows"] for of in listed(app)["items"] if of["memo"].startswith("XK 4471")] == [1, 1]
 
     undo(app, other)  # they were one after all
 
