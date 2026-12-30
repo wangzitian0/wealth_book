@@ -118,6 +118,12 @@ async def _answer(question: str, number: int) -> dict[int, dict] | llm.ModelCall
     return {each["index"]: each for each in llm.json_objects(reply) if isinstance(each.get("index"), int)}
 
 
+def _from_one(answer: dict[int, dict], asked: int) -> bool:
+    """Whether an answer numbers the payers from 1: it would give each one the category of the one before it. It is
+    not moved back, for which of its numbers mean which payer is then a guess."""
+    return 0 not in answer and asked in answer
+
+
 def _agreed(answers: Sequence[dict[int, dict]], number: int) -> tuple[Category, str] | None:
     """The category that most answers give a payer, and why. Answers that all differ leave it to confirm."""
     given = [each.get(number, {}) for each in answers]
@@ -183,7 +189,9 @@ async def ask(movements: Sequence[Movement], known: Mapping[Payer, Category]) ->
         )
         question = _question(part + beside, asked)
         replies = await asyncio.gather(*(_answer(question, number) for number in range(1, ANSWERS + 1)))
-        answers = [reply for reply in replies if not isinstance(reply, llm.ModelCallFailed)]
+        answers = [
+            reply for reply in replies if not isinstance(reply, llm.ModelCallFailed) and not _from_one(reply, len(part))
+        ]
         for number, (of, rows) in enumerate(part):
             if answers and (agreed := _agreed(answers, number)):
                 judged[of] = _settled(of, rows, *agreed)
