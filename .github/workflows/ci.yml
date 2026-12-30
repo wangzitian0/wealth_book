@@ -144,6 +144,12 @@ jobs:
         env:
           JOURNEYS_AREA: ${{ matrix.area }}
 
+      # The one journey whose jobs are done by the `worker` of docker-compose.yml, so it runs where `make up` started
+      # that. `API journeys` leaves it out: the worker there is a process that the job starts by hand.
+      - name: The worker of the stack takes a job
+        if: ${{ !matrix.files }} # in one job: each matrix has exactly one area without `files`
+        run: uv run --locked pytest -v tests/journeys/test_csv.py::test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it
+
       - name: Say what was measured
         run: |
           echo "Web journeys, ${{ matrix.area }}: passed in a browser, on the invented household." >> "$GITHUB_STEP_SUMMARY"
@@ -168,12 +174,12 @@ jobs:
               test_write_off.py test_in_transit.py test_opening_balance.py
           - area: reports
             files: >-
-              test_sources.py test_reports.py test_packages.py test_package_sections.py test_quality.py
+              test_reports.py test_packages.py test_package_sections.py test_quality.py
               test_disclosures.py test_report_filters.py test_view_currency.py test_two_currencies.py test_exports.py
           - area: trades
             files: test_trades.py test_performance.py test_dividends.py test_chat_investments.py
-          - area: holdings
-            files: test_holdings.py test_prices.py test_valuations.py test_allocation.py
+          - area: holdings-and-sources
+            files: test_sources.py test_holdings.py test_prices.py test_valuations.py test_allocation.py
           - area: sign-in-chat-and-the-rest
     steps:
       - uses: actions/checkout@v7
@@ -222,7 +228,8 @@ jobs:
           PREFECT_HOME=/tmp/prefect setsid uv run --locked python -m wealth_book.app worker >/tmp/worker.log 2>&1 &
           worker_pid=$!
           trap cleanup EXIT
-          uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys.xml
+          uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys.xml \
+            --deselect tests/journeys/test_csv.py::test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it
           EOF
 
       - uses: actions/upload-artifact@v7
