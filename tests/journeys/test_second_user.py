@@ -6,6 +6,7 @@ import pytest
 from chat_client import answered, ask
 from household_books import booked, report
 from test_csv import upload
+from test_file_page import sheets
 from test_reports import HOME, LAYOUT, SAID
 
 
@@ -15,6 +16,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     owner = sign_in(start(REGISTRATION_OPEN="true", **model.settings))
     file_id = owner.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).json()["id"]
     assert owner.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    pictured = owner.post("/files", files={"file": ("statement.pdf", sheets("Page one"))}).json()["id"]
     package_id = owner.post("/reports/packages", json={}).json()["id"]
     session_id = answered(ask(owner, "Hello?"))
     flat = {"kind": "property_value", "name": "Harbour flat", "day": "2026-01-15", "currency": "SGD", "value": "1"}
@@ -32,7 +34,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/reports/packages").json() == {"items": []}
     assert other.get("/chat/sessions").json() == {"items": []}
     assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
-    assert other.get("/trades").json() == {"items": [], "open": [], "accounts": []}
+    assert other.get("/trades").json() == {"items": [], "open": [], "lots": [], "sold": [], "accounts": []}
     assert other.get("/reports/balance-sheet", params={"as_of_date": "2026-01-31"}).json()["assets"] == []
 
     # Every route that takes an id. A new one fails here until it is checked too.
@@ -40,10 +42,14 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
+    typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post"}
+    of_page = {"/files/{file_id}/pages/{page}"}
+    of_reading = {"/files/{file_id}/readings", "/files/{file_id}/pages"}
     of_chat = {"/chat/sessions/{session_id}"}
     taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
     taken_back["/trades/{trade_id}"] = trade_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
+    of_every |= of_page | of_reading
     assert by_id == of_every | taken_back.keys()
     for path, record in taken_back.items():
         theirs, nobodys = (other.delete(path.rsplit("/", 1)[0] + f"/{of}") for of in (record, uuid.uuid4()))
@@ -54,6 +60,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
+        ("PATCH", "/files/{file_id}", {"note": "not theirs"}),
         ("POST", "/files/{file_id}/reading", None),
         ("POST", "/files/{file_id}/password", {"password": "not theirs"}),
         ("DELETE", "/chat/sessions/{session_id}", None),
@@ -67,8 +74,12 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     lines = [{"account_id": of, "direction": way, "amount": "1"} for of, way in ((first, "debit"), (second, "credit"))]
     entry = owner.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines})
     assert entry.status_code == 201, entry.text
+    draft = owner.post("/journal-entries", json={"day": "2026-01-06", "memo": "Later", "lines": lines, "draft": True})
+    assert draft.status_code == 201, draft.text
     for method, path, body, of in (
         ("POST", "/journal-entries/{entry_id}/void", {"reason": "not theirs"}, entry.json()["id"]),
+        ("POST", "/journal-entries/{entry_id}/post", None, draft.json()["id"]),
+        ("DELETE", "/journal-entries/{entry_id}", None, draft.json()["id"]),
         ("PATCH", "/accounts/{account_id}", {"name": "not theirs"}, first),
         ("DELETE", "/accounts/{account_id}", None, first),
     ):
@@ -89,13 +100,21 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     )
     assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
     assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]
-    for path in by_id - only_changes - typed - taken_back.keys():
+    drafts = owner.get("/journal-entries", params={"status": "draft"}).json()["items"]
+    assert [(of["memo"], of["draft"]) for of in drafts] == [("Later", True)]
+    for path in by_id - only_changes - typed - of_page - taken_back.keys():
         owned = path.format(file_id=file_id, package_id=package_id, session_id=session_id)
         assert owner.get(owned).status_code == 200
         theirs = other.get(owned)
         nobodys = other.get(path.format(file_id=uuid.uuid4(), package_id=uuid.uuid4(), session_id=uuid.uuid4()))
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
+
+    # A page is a picture of the file: the owner sees it, and a stranger is told what is told of a file that nobody has.
+    assert owner.get(f"/files/{pictured}/pages/1").status_code == 200
+    theirs, nobodys = (other.get(f"/files/{of}/pages/1") for of in (pictured, uuid.uuid4()))
+    assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found")
+    assert theirs.json()["detail"] == nobodys.json()["detail"]
 
     # The same bytes are one file per user, not one in the whole app.
     assert other.post("/files", files={"file": ("statement.csv", b"date,amount\n")}).status_code == 201

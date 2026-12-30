@@ -27,7 +27,7 @@ def shown(app, **asked: object) -> tuple[list[tuple], list[Decimal], list[list[D
 @pytest.mark.uc("UC-31")
 def test_the_income_statement_is_of_one_side_or_of_some_categories_where_asked(start, sign_in, work, model, read_files):
     app, _ = a_month_of_books(start, sign_in, work, model, read_files)
-    interest, fees = ("Income - Interest", "USD"), [("Expense - Fees", "SGD"), ("Expense - Fees", "USD")]
+    interest, fees = ("Income - Interest", "USD"), [("Expense - Fees (SGD)", "SGD"), ("Expense - Fees (USD)", "USD")]
     everything = ([*fees, interest], [Decimal("12.5"), Decimal("47.5"), -35])
     assert shown(app)[:2] == everything
 
@@ -46,8 +46,8 @@ def test_the_income_statement_is_of_one_side_or_of_some_categories_where_asked(s
     # The export is of what is shown.
     rows = exported(app, "income_statement", JANUARY, account_type="expense")
     assert [(name, amount) for name, amount, _ in amounts(rows, "income_statement")] == [
-        ("Expense - Fees", 10),
-        ("Expense - Fees", Decimal("37.5")),
+        ("Expense - Fees (SGD)", 10),
+        ("Expense - Fees (USD)", Decimal("37.5")),
         ("Total income", 0),
         ("Total expenses", Decimal("47.5")),
         ("Net income", Decimal("-47.5")),

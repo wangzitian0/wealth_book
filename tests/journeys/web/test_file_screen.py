@@ -144,7 +144,8 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
 
     # On the list of files, the question stands at its file.
     nav.get_by_role("link", name="Files").click()
-    account = page.get_by_role("form", name="Questions on loose.csv")
+    # Looked for in the list of files: the page before it has a form of the same name until it is gone.
+    account = page.get_by_role("list", name="Files", exact=True).get_by_role("form", name="Questions on loose.csv")
     account.get_by_label("Bank that loose.csv is from").fill("Kite Credit Union")
     account.get_by_role("button", name="Confirm").click()
     expect(account).to_have_count(0)

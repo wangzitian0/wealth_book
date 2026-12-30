@@ -139,7 +139,7 @@ def test_a_package_holds_each_line_of_its_reports_with_its_sources(start, sign_i
                 assert Decimal(of["amount"]) == Decimal(line["native_amount"]) == total, of
                 assert sorted({s["file_name"] for entry in of["entries"] for s in entry["sources"]}) == line["files"]
 
-    fees = appendix["income_statement", "expenses", "Expense - Fees", "USD"]
+    fees = appendix["income_statement", "expenses", "Expense - Fees (USD)", "USD"]
     ((source,),) = [entry["sources"] for entry in fees["entries"]]
     assert (fees["basis"], source["file_name"], source["file_id"]) == ("files", "dollars.csv", dollars)
     assert source["text"] == "SERVICE CHARGE" and source["position"] is not None
@@ -154,7 +154,7 @@ def test_a_package_holds_each_line_of_its_reports_with_its_sources(start, sign_i
         (row["line"], Decimal(row["native_amount"]), row["day"], row["files"], row["source_row"])
         for row in rows
         if row["statement"] == "traceability"
-        and row["section"] == "income_statement / expenses / Expense - Fees"
+        and row["section"] == "income_statement / expenses / Expense - Fees (USD)"
         and row["native_currency"] == "USD"
     ]
     assert of_fees == [("SERVICE CHARGE", 30, "2026-01-20", "dollars.csv", f"{source['position']}: SERVICE CHARGE")]
