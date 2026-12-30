@@ -376,3 +376,13 @@ def test_a_person_records_a_dividend_that_no_file_lists(page):  # noqa: F811
     expect(recorded).to_contain_text("SGD 70.00 arrived")
     expect(recorded).to_contain_text("Gross SGD 100.00, tax withheld SGD 30.00")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-39")
+def test_a_person_reads_the_years_realized_gain_and_dividend_income(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    performance = page.get_by_role("region", name="Performance")
+    expect(performance).to_contain_text(f"Realized gain in {date.today().year}")
+    expect(performance).to_contain_text(f"Dividend income in {date.today().year}")
+    assert_no_sideways_scroll(page)

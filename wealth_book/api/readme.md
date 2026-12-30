@@ -59,7 +59,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
 | `GET /reports/net-worth` | total assets, total liabilities and net assets over `start_date` (1 January) to `end_date` (today): for each day, or for each month of a period longer than 92 days |
-| `GET /reports/performance` | how the investments did from `start_date` (1 January) to `end_date` (today): XIRR, the return of the period, the dividend yield, and why one is not there |
+| `GET /reports/performance` | how the investments did from `start_date` (1 January) to `end_date` (today): XIRR, the return of the period, the dividend yield, the realized gain and dividend income of the year, and why one is not there |
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today); `include_disposed=true` lists what was held before and is not |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |

@@ -146,8 +146,9 @@ def _of(dividend: portfolio.Dividend, securities: set[str]) -> bool:
 
 
 async def performance(user_id: UUID, books: Books, start: date, end: date) -> dict:
-    """The return of all that was invested up to `end`, the return from `start` to `end`, and what the dividends of
-    the year up to `end` are of what is held then. A figure that cannot be told is None, and a note says why."""
+    """The return of all that was invested up to `end`, the return from `start` to `end`, what the dividends of
+    the 365 days up to `end` are of what is held then, and what was gained by sales and paid as dividends from
+    1 January to `end`. A figure that cannot be told is None, and a note says why."""
     accounts, entries = await ledger.journal(user_id, until=end)
     paid = [of for of in await portfolio.dividends(user_id, accounts, entries) if of.entry]
     # What went into the investments is below zero, what came out of them above.
@@ -167,16 +168,17 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
     held = _aliases(books, {(of.symbol or of.name).upper() for of in positions})
     left_out = sum(1 for of in paid if not _of(of, held | set(bought)))
     year = [(of.day, of.gross, of.currency) for of in paid if of.day > end - timedelta(days=365) and _of(of, held)]
-    received = [
-        (of.day, of.gross, of.currency)
-        for of in paid
-        if _of(of, {said for said, day in bought.items() if day <= of.day})
-    ]
-    amounts = [*traded, *received, *year]
+    returned = [of for of in paid if _of(of, {said for said, day in bought.items() if day <= of.day})]
+    received = [(of.day, of.gross, of.currency) for of in returned]
+    of_year = [of for of in paid if of.day.year == end.year and _of(of, held | set(bought))]
+    income = [(of.day, of.gross, of.currency) for of in of_year]
+    sales = [of for of in portfolio.lots_of(books.holdings.trades, end).sales if of.trade.day.year == end.year]
+    gains = [(of.trade.day, of.gain, of.trade.currency) for of in sales if of.gain is not None]
+    amounts = [*traded, *received, *year, *income]
     unrated = {currency for day, _, currency in amounts if not rated(books, currency, day)}
-    traded, received, year = (
+    traded, received, year, income, gains = (
         [(day, closing(books, amount, currency, day)) for day, amount, currency in of]
-        for of in (traded, received, year)
+        for of in (traded, received, year, income, gains)
     )
     flows = [*traded, *received]
 
@@ -192,6 +194,9 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
             else f"{left_out} dividends name no security that was bought or is held: they are"
         )
         notes.append(f"{many} in no figure of the investments.")
+    unknown = sorted({of.trade.symbol for of in sales if of.gain is None})
+    if unknown:
+        notes.append(f"More of {', '.join(unknown)} was sold than is recorded as bought: the gain is not known.")
 
     rate = weighted = dividend_yield = None
     if not traded:
@@ -224,6 +229,8 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
         "bought": of_period([(day, amount) for day, amount in traded if amount < 0]),
         "sold": of_period([(day, amount) for day, amount in traded if amount > 0]),
         "dividends": of_period(received),
+        "realized_gain": None if unrated or unknown else sum((amount for _, amount in gains), ZERO),
+        "dividend_income": None if unrated else sum((amount for _, amount in income), ZERO),
         "xirr": None if rate is None else Ratio(rate).to_percent(),
         "time_weighted_return": weighted,
         "dividend_yield": dividend_yield,

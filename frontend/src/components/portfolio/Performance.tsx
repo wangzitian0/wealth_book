@@ -1,5 +1,6 @@
-// How the investments did: the return of all that was invested, the return of this year, and what the dividends are of
-// what is held. A figure that cannot be told is not there, and the report says why.
+// How the investments did: the return of all that was invested, the return of this year, what the dividends are of
+// what is held, and what was gained and paid this year. A figure that cannot be told is not there, and the report
+// says why.
 
 import type { Performance as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
@@ -11,12 +12,15 @@ export function Performance({ report }: { report: Report }) {
     [`Since ${day(start_date)}`, report.time_weighted_return],
     ["Dividend yield, last 12 months", report.dividend_yield],
   ] as const;
+  const year = end_date.slice(0, 4);
   const amounts = [
     [`Held on ${day(start_date)}`, report.value_at_start],
     [`Held on ${day(end_date)}`, report.value],
     ["Bought since", report.bought],
     ["Sold since", report.sold],
     ["Dividends since", report.dividends],
+    [`Realized gain in ${year}`, report.realized_gain],
+    [`Dividend income in ${year}`, report.dividend_income],
   ] as const;
   return (
     <section aria-label="Performance" className="card">

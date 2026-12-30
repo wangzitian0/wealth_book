@@ -240,6 +240,8 @@ class Performance(BaseModel):
     bought: Decimal | None  # after start_date
     sold: Decimal | None
     dividends: Decimal | None
+    realized_gain: Decimal | None  # by the sales from 1 January of the year of end_date to end_date
+    dividend_income: Decimal | None  # gross, over the same days
     xirr: Decimal | None  # a year, in percent, of every trade and dividend up to end_date
     time_weighted_return: Decimal | None  # from start_date to end_date, in percent
     dividend_yield: Decimal | None  # the dividends of the 365 days up to end_date of the value then, in percent

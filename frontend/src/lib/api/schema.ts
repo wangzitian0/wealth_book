@@ -2859,6 +2859,10 @@ export interface components {
             sold: string | null;
             /** Dividends */
             dividends: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividend Income */
+            dividend_income: string | null;
             /** Xirr */
             xirr: string | null;
             /** Time Weighted Return */
