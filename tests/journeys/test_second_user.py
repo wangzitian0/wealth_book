@@ -90,8 +90,10 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     # Nobody else's transaction can be spoken of.
     of_owner = owner.get("/transactions").json()["items"]
     assert of_owner and other.get("/transactions").json() == {"items": [], "total": 0, "to_look": 0}
+    own_group = other.get("/tags").json()["items"][0]["id"]  # a label of one's own does not open theirs
     for method, path, body in (
         ("GET", "/transactions/{id}", None),
+        ("POST", "/transactions/{id}/words", {"aspect": "tag", "group_id": own_group, "tag_id": None}),
         ("POST", "/transactions/{id}/words", {"aspect": "void"}),
         ("POST", "/transactions/{id}/undo", {"act": str(uuid.uuid4())}),
     ):
