@@ -24,6 +24,12 @@ _OF_A_UNIT = Decimal("0.01")  # of the value of a line, for each unit of it
 _OF_A_LINE = Decimal("0.005")  # of the value of a line, or of the total of a list, as a share of it
 _AT_LEAST, _AT_LEAST_OF_A_TOTAL = Decimal("0.001"), Decimal("0.05")
 
+_TURNED = (
+    "the opening balance plus the rows gives the closing balance only if both balances are what the holder owes, as on "
+    "a credit card, and you did not say that this is a card. If it is one, set card to true. If it is not, money in and "
+    "money out are swapped: read again which column or mark of the page says which."
+)
+
 _HEADER = """
 
 Check results of your previous answer:
@@ -130,7 +136,7 @@ def _named(rows: list[Row] | tuple[Row, ...]) -> str:
 
 
 def findings(accounts: list[Account]) -> list[Finding]:
-    found = []
+    found = [Finding(account, None, _TURNED) for account in accounts if account.turned]
     for ledger in _ledgers(accounts):
         of = (ledger.account, ledger.currency)
         breaks, difference = _breaks(ledger), ledger.difference
@@ -205,6 +211,7 @@ def better(new: list[Account], old: list[Account]) -> bool:
             sum(map(abs, wrong), Decimal(0)),
             sum(len(_unread(ledger)) + len(_outside(ledger)) for ledger in ledgers),
             len(wrong) - len(differences),  # the more that add up, the better
+            sum(account.turned for account in accounts),  # a card that is said to be one, or rows read the right way
         )
 
     def size(accounts: list[Account], name: str) -> int:

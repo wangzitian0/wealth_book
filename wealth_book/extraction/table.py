@@ -81,6 +81,7 @@ class Account:
     balances: list[Balance]
     listed: HoldingList | None = None  # None: the file prints no list of securities of this account
     receipt: bool = False  # a photo of one payment: which account paid, it does not say
+    turned: bool = False  # not said to be a card, and its rows reach the printed balances only as what is owed
 
 
 def named_as_card(institution: str | None) -> bool:

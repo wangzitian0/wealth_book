@@ -64,6 +64,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - What the page shows to be wrong is put right: a line that only states a balance is no row; a year outside the
   statement period is moved into it; a direction that the running balance contradicts is turned.
 - What the holder owes is below zero, so that opening + money in - money out = closing for a card too.
+- A statement that is not said to be a card, and that adds up only as what is owed, is taken for one. The same figures
+  come of a bank account read with every direction swapped, so the model is asked once which of the two it is. Where it
+  gives the same answer again, the account stays a debt: code cannot tell.
 - The model copies each account number as the page prints it, and the code cuts it to its last four: a model that
   is asked to cut it takes the wrong digits.
 - Of a broker it also writes down the securities that a page lists as held: symbol, name, units, price, value,

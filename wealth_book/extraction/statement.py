@@ -433,11 +433,12 @@ def _within_period(rows: list[Row], start: date, end: date) -> list[Row]:
     return [replace(row, date=moved_in(row.date)) for row in rows]
 
 
-def _signed(rows: list[Row], found: _Currency, card: bool) -> tuple[list[Row], _Currency]:
+def _signed(rows: list[Row], found: _Currency, card: bool) -> tuple[list[Row], _Currency, bool]:
     """Give balances that are owed their minus sign, so that opening + rows = closing.
 
     A card prints what is owed. When its rows add up only the other way round, the model took purchases as money in.
-    A statement that is not said to be a card, and that adds up only with its balances turned, prints what is owed.
+    A statement that is not said to be a card, and that adds up only with its balances turned, prints what is owed:
+    then the third result is true, because the same figures come of a bank account read with every direction swapped.
     """
     owed, turned_rows = card, False
     if found.opening is not None and found.closing is not None and (net := moved(rows)):
@@ -451,9 +452,9 @@ def _signed(rows: list[Row], found: _Currency, card: bool) -> tuple[list[Row], _
         other = {"in": "out", "out": "in", None: None}
         rows = [replace(row, direction=other[row.direction]) for row in rows]
     if not owed:
-        return rows, found
+        return rows, found, False
     rows = [replace(row, balance_after=None if row.balance_after is None else -row.balance_after) for row in rows]
-    return rows, _Currency(*(None if end is None else -end for end in (found.opening, found.closing)))
+    return rows, _Currency(*(None if end is None else -end for end in (found.opening, found.closing))), not card
 
 
 def _proven_directions(rows: list[Row], opening: Decimal | None) -> list[Row]:
@@ -528,17 +529,19 @@ def _account(
     rows = _without_balance_lines([_row(line, currency, card) for line in lines], ends)
     if fix:
         rows = _within_period(rows, *period)
-    balances = []
+    balances, turned = [], False
     for code in dict.fromkeys([*ends, *(row.currency for row in rows)]):
         places = [place for place, row in enumerate(rows) if row.currency == code]
-        own, found = _signed([rows[place] for place in places], ends.get(code, _Currency()), card)
+        own, found, inferred = _signed([rows[place] for place in places], ends.get(code, _Currency()), card)
+        turned = turned or inferred
         for place, row in zip(places, _proven_directions(own, found.opening), strict=True):
             rows[place] = row
         for kind, amount, on in (("opening", found.opening, period[0]), ("closing", found.closing, period[1])):
             if amount is not None:
                 balances.append(Balance(kind, amount, code, on))
     listed = _listed(entries, currency, period[1])
-    return Account(number, institution, card or owes_at_both_ends(balances), rows, balances, listed)
+    card = card or owes_at_both_ends(balances)
+    return Account(number, institution, card, rows, balances, listed, turned=turned)
 
 
 def accounts_of(parts: Sequence[Reply]) -> list[Account]:
