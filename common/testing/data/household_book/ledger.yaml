@@ -249,7 +249,8 @@ statements:
     to: 2026-03-31
     holder: Teo Marlow Kai
     reworded: {rent-03: RENT PAYMENT TEMBUSU RESIDENCES REF 0301}
-  - {id: dbs-savings-2026-03, account: dbs_savings, from: 2026-03-01, to: 2026-03-31, holder: M K TEO}
+  - {id: dbs-savings-2026-03, account: dbs_savings, from: 2026-03-01, to: 2026-03-31, holder: M K TEO,
+     interest_by_day: true}
   - {id: ocbc-savings-2026-03, account: ocbc_savings, from: 2026-03-01, to: 2026-03-31, holder: TEO KAI MARLOW}
   - {id: citibank-usd-2026-03, account: citi_usd, from: 2026-03-01, to: 2026-03-31, holder: Marlow Teo}
   - {id: uob-credit-card-2026-03, account: uob_card, from: 2026-03-01, to: 2026-03-31, holder: MR TEO KAI M}

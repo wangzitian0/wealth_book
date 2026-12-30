@@ -103,6 +103,9 @@ class Statement:
     reworded: Mapping[str, str]
     format: str = CSV
     positions: tuple[Position, ...] = ()
+    # A PDF as some banks lay it out: no running balance, and after the rows the interest of each day, which one row
+    # of the list books as a month's total.
+    interest_by_day: bool = False
 
     @property
     def filename(self) -> str:
@@ -248,6 +251,7 @@ def parse_ledger(data: Mapping[str, Any]) -> Ledger:
             reworded=dict(item.get("reworded", {})),
             format=item.get("format") or exports.get(item["account"], CSV),
             positions=tuple(_position(entry, item["id"]) for entry in item.get("positions", [])),
+            interest_by_day=item.get("interest_by_day", False),
         )
         for item in data["statements"]
     )

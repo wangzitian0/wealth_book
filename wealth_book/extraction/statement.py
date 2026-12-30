@@ -76,7 +76,9 @@ Rules:
    same are two transactions. When a second section only mirrors a movement of an account that a row already
    states, report the movement once.
 2. A line that only states a balance ("Balance brought forward", "Balance carried forward", "B/F", "C/F", an
-   opening or closing balance) is NOT a transaction.
+   opening or closing balance) is NOT a transaction. Nor is a line of a table that only shows how an amount was
+   worked out, such as the interest of each day beside that day's balance: the amount itself is a row of the list of
+   transactions. Interest that the list of transactions books day by day is a row each time.
 3. Amounts are strings without commas or currency signs. The amount of a transaction has no sign: "direction" says
    whether it is money in to the account ("IN") or out of it ("OUT"). Where the table has two amount columns (Debit
    and Credit, Withdrawal and Deposit, Paid out and Paid in), the column that holds the amount decides the

@@ -51,6 +51,17 @@ class PrintedRow:
     balance_after: Decimal | None
 
 
+# A month of days takes three pages, as a bank runs such a table over several.
+_DAYS_PER_PAGE = 12
+
+
+@dataclass(frozen=True, slots=True)
+class Day:
+    day: date
+    balance: Decimal  # at the end of the day before
+    interest: Decimal
+
+
 @dataclass(frozen=True, slots=True)
 class Page:
     """What one page prints. A balance that the page does not print is None."""
@@ -63,6 +74,8 @@ class Page:
     carried_forward: Decimal | None = None
     # A broker's page lists holdings where a bank's lists rows.
     positions: tuple[Position, ...] = ()
+    # How the interest that a row books was worked out. Its lines are no transactions.
+    daily: tuple[Day, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +100,17 @@ class Document:
 def _layout(institution: str) -> dict[str, Any]:
     name = institution.lower().split()[0]
     return yaml.safe_load((TEMPLATES / f"household_{name}.yaml").read_text(encoding="utf-8"))
+
+
+def _days(ledger: Ledger, statement: Statement) -> list[Day]:
+    """Each day of the period, with its share of the interest that the statement books."""
+    interest = sum((row.amount for row, _ in ledger.listed(statement) if row.category == "INTEREST"), Decimal("0"))
+    days = [statement.start + timedelta(days=n) for n in range((statement.end - statement.start).days + 1)]
+    cents, over = divmod(int(interest * 100), len(days))
+    return [
+        Day(day, ledger.balance(statement.account, day - timedelta(days=1)), Decimal(cents + (n < over)).scaleb(-2))
+        for n, day in enumerate(days)
+    ]
 
 
 def document(ledger: Ledger, statement: Statement) -> Document:
@@ -114,7 +138,7 @@ def document(ledger: Ledger, statement: Statement) -> Document:
     running, printed = opening, []
     for row, text in ledger.listed(statement):
         running += row.amount
-        printed.append(PrintedRow(row.day, text, row.amount, None if debt else running))
+        printed.append(PrintedRow(row.day, text, row.amount, None if debt or statement.interest_by_day else running))
     closing = running
 
     size = int(layout["rows_per_page"])
@@ -126,7 +150,7 @@ def document(ledger: Ledger, statement: Statement) -> Document:
     for position, chunk in enumerate(chunks):
         after = before + sum((r.amount for r in chunk), Decimal("0"))
         first, last = position == 0, position == len(chunks) - 1
-        carried = bool(layout.get("carried_forward"))
+        carried = bool(layout.get("carried_forward")) and not statement.interest_by_day
         pages.append(
             Page(
                 len(pages) + 1,
@@ -138,6 +162,10 @@ def document(ledger: Ledger, statement: Statement) -> Document:
             )
         )
         before = after
+    if statement.interest_by_day:
+        days = _days(ledger, statement)
+        for start in range(0, len(days), _DAYS_PER_PAGE):
+            pages.append(Page(len(pages) + 1, daily=tuple(days[start : start + _DAYS_PER_PAGE])))
     if layout.get("notices_page"):
         pages.append(Page(len(pages) + 1))
     return printed_document(pages, debt)
@@ -263,11 +291,18 @@ class _Printer:
             if page.positions:
                 cells = [[_holding(c["field"], position) for c in self._columns()] for position in page.positions]
                 elements.append(self._table(cells, body_font, body_size))
+            if page.daily:
+                if page.daily[0].day == statement.start:
+                    line("Interest Details")
+                elements.append(self._daily(page.daily, body_font, body_size))
+                if page.daily[-1].day == statement.end:
+                    total = sum((of.interest for one in printed.pages for of in one.daily), Decimal("0"))
+                    line(f"Total Interest Credited: {printed.currency} {_money(total)}")
             if page.carried_forward is not None:
                 line(f"Carried Forward: {printed.currency} {_money(page.carried_forward)}")
             if page.closing is not None:
                 line(f"{layout['closing_label']}: {printed.currency} {_money(page.closing)}")
-            if not page.rows and not page.positions and page.opening is None:
+            if not page.rows and not page.positions and not page.daily and page.opening is None:
                 for notice in NOTICES:
                     line(notice)
 
@@ -296,6 +331,12 @@ class _Printer:
     def _columns(self) -> list[dict[str, Any]]:
         return self.layout["tables"]["transaction_details"]["columns"]
 
+    def _daily(self, days: Sequence[Day], font: str, size: int) -> Table:
+        style = self.layout["date_format"]
+        data = [["Date", "Day-end Balance", "Interest"]]
+        data += [[of.day.strftime(style), _money(of.balance), _money(of.interest)] for of in days]
+        return Table(data, style=[("FONTNAME", (0, 0), (-1, -1), font), ("FONTSIZE", (0, 0), (-1, -1), size)])
+
     def _table(self, cells: Sequence[list[str]], font: str, size: int) -> Table:
         config = self.layout["tables"]["transaction_details"]
         head_font, head_size = self._font("table_header")
@@ -321,4 +362,9 @@ class _Printer:
 
 def render(printed: Document) -> bytes:
     """The PDF file of one statement."""
-    return _Printer(printed.institution).build(printed)
+    printer = _Printer(printed.institution)
+    if printed.statement.interest_by_day:  # no running balance: nothing on a row then tells a breakdown from a row
+        table = printer.layout["tables"]["transaction_details"]
+        columns = [column for column in table["columns"] if column["field"] != "balance"]
+        printer.layout = {**printer.layout, "tables": {"transaction_details": {**table, "columns": columns}}}
+    return printer.build(printed)

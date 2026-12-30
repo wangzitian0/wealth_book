@@ -43,7 +43,7 @@ _USER = UUID(int=1)
 _CENT = Decimal("0.01")
 _STORED = Decimal("0.0001")  # the scale at which the database holds an amount
 # The app wants its whole environment. Only the model is used here, and none of these is ever connected to.
-_UNUSED = ("DATABASE_URL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "PREFECT_API_URL")
+_UNUSED = ("DATABASE_URL", "REDIS_URL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "PREFECT_API_URL")
 
 
 def _money(value: Decimal) -> str:
