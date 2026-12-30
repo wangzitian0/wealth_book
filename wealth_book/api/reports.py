@@ -45,6 +45,7 @@ class IncomeLine(ReportLine):
 class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
+    include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
     assets: list[ReportLine]
     liabilities: list[ReportLine]
     equity: list[ReportLine]
@@ -347,19 +348,28 @@ async def currencies(user_id: CurrentUser):
 
 @router.get("/overview", response_model=Overview)
 async def overview(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    include_restricted: bool = True,
 ):
     start, end = period(start_date, end_date)
-    return reporting.overview(await reporting.books_for(user_id, end, start, view=view), start, end)
+    books = await reporting.books_for(user_id, end, start, view=view)
+    return reporting.overview(books, start, end, include_restricted)
 
 
 @router.get("/net-worth", response_model=NetWorth)
 async def net_worth(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    include_restricted: bool = True,
 ):
     start, end = reporting.period_of(start_date, end_date)
     books = await reporting.books_for(user_id, end, *reporting.points_of(start, end), view=view)
-    return reporting.net_worth(books, start, end)
+    return reporting.net_worth(books, start, end, include_restricted)
 
 
 @router.get("/quality", response_model=Quality)
@@ -369,9 +379,11 @@ async def quality(user_id: CurrentUser, as_of_date: date | None = None):
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
-async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
+async def balance_sheet(
+    user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None, include_restricted: bool = True
+):
     day = as_of_date or date.today()
-    return reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day)
+    return reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day, include_restricted)
 
 
 @router.get("/allocation", response_model=Allocation)

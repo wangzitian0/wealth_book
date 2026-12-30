@@ -21,9 +21,11 @@ async def _csv(user_id: CurrentUser, statement: str, report: dict, days: str) ->
 
 
 @router.get("/balance-sheet/export", **_CSV)
-async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
+async def balance_sheet(
+    user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None, include_restricted: bool = True
+):
     day = as_of_date or date.today()
-    report = reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day)
+    report = reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day, include_restricted)
     return await _csv(user_id, "balance_sheet", report, f"{day}")
 
 

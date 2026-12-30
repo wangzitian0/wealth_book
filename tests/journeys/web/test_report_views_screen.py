@@ -5,7 +5,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_screens import assert_no_sideways_scroll, drop, page, sign_up, total, web  # noqa: F401 (the journeys' fixtures)
+from test_values_screen import type_value
 
 EVERYDAY = (
     b"Everyday account of,555-000-888\n"
@@ -53,4 +54,31 @@ def test_a_person_reads_one_side_or_one_category_of_the_income_statement(page, w
     expect(page.get_by_role("link", name="Download CSV")).to_have_attribute("href", re.compile("tags=SALARY"))
     chips.get_by_role("button", name="Clear all").click()
     expect(spent).to_contain_text("Fees")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-37")
+def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model):  # noqa: F811
+    book(page, work, model)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
+
+    page.goto(f"/?report=balance-sheet&{MARCH}")
+    assets = page.get_by_role("region", name="Assets", exact=True)
+    switch = page.get_by_label("Include restricted holdings")
+    expect(switch).to_be_checked()
+    expect(total(page, "Total assets")).to_have_text("SGD 3,715.00")
+    switch.click()
+    expect(switch).not_to_be_checked()
+    expect(total(page, "Total assets")).to_have_text("SGD 3,090.00")
+    expect(assets).not_to_contain_text("Pelican grant")
+    expect(page.get_by_text("Balanced")).to_be_visible()
+    href = re.compile("include_restricted=false")
+    expect(page.get_by_role("link", name="Download CSV")).to_have_attribute("href", href)
+    # The choice stays on the other report that it changes.
+    page.get_by_role("navigation", name="Reports").get_by_role("link", name="Overview").click()
+    expect(switch).not_to_be_checked()
+    sheet = page.get_by_role("article", name="Balance sheet")
+    expect(sheet).to_contain_text("Liquid net worth")
+    expect(sheet).not_to_contain_text("SGD 3,715.00")
     assert_no_sideways_scroll(page)

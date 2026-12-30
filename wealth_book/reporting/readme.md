@@ -22,6 +22,9 @@ withheld from a dividend (`portfolio`).
   whose name has the whole name of such a thing (`Harbour flat loan`), never a card, or a typed mortgage when no
   property can be had. A shared word is not enough, so a debt that is not clearly tied stays counted. So assets =
   liabilities + equity + net income + the four.
+  With `include_restricted=false` the sheet, the overview, net worth over time and the sheet's CSV leave those lines
+  out, debts and all, and every total is of what can be had; a debt of the books that is left out then stands in
+  `valuation_adjustment`. A package always keeps everything, and says both figures.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.

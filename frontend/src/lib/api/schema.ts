@@ -1383,6 +1383,11 @@ export interface components {
             as_of_date: string;
             /** Currency */
             currency: string;
+            /**
+             * Include Restricted
+             * @default true
+             */
+            include_restricted: boolean;
             /** Assets */
             assets: components["schemas"]["ReportLine"][];
             /** Liabilities */
@@ -1983,6 +1988,11 @@ export interface components {
             as_of_date: string;
             /** Currency */
             currency: string;
+            /**
+             * Include Restricted
+             * @default true
+             */
+            include_restricted: boolean;
             /** Assets */
             assets: components["schemas"]["FrozenLine"][];
             /** Liabilities */
@@ -4904,6 +4914,7 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4937,6 +4948,7 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -5000,6 +5012,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;
@@ -5329,6 +5342,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_restricted?: boolean;
             };
             header?: never;
             path?: never;

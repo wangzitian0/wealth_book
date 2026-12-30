@@ -10,6 +10,9 @@ assets = liabilities + equity + net income + unrealized FX + translation adjustm
 
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
 entries whose debits and credits differ: `unbalanced` names them.
+
+Without the restricted, what cannot be had and what is owed on it are on no line and in no total. A debt of the books
+that is left out stands in the typed values, so the sheet still adds up.
 """
 
 from collections import Counter
@@ -37,7 +40,7 @@ from wealth_book.reporting.typed_values import out_of_reach, typed_values
 _OWN = (Nature.BANK, Nature.CARD)
 
 
-def balance_sheet(books: Books, day: date) -> dict:
+def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> dict:
     held = [entry for entry in books.entries if entry.day <= day]
     securities = valuation(books, day)
     typed = typed_values(books, day)
@@ -95,6 +98,11 @@ def balance_sheet(books: Books, day: date) -> dict:
     for each in typed.lines:
         lines[each["type"]].append(each)
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
+    if not include_restricted:
+        held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
+        for side, left_out in ((AccountType.ASSET, held_back), (AccountType.LIABILITY, owed_on_it)):
+            lines[side] = [each for each in lines[side] if each not in left_out]
+        adjustment += sum((each["amount"] for each in owed_on_it), ZERO) - sum((of["amount"] for of in held_back), ZERO)
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     translation = income_booked - net_income + settled
     difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
@@ -103,6 +111,7 @@ def balance_sheet(books: Books, day: date) -> dict:
     return {
         "as_of_date": day,
         "currency": books.base,
+        "include_restricted": include_restricted,
         "assets": by_name(lines[AccountType.ASSET]),
         "liabilities": by_name(lines[AccountType.LIABILITY]),
         "equity": by_name(lines[AccountType.EQUITY]),

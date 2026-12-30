@@ -60,6 +60,8 @@ const REPORTS = [
 const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
 /** A score has no currency: every other report is read in the one that is chosen. */
 const NO_CURRENCY: readonly string[] = ["quality"];
+/** The reports where what cannot be had is left in or out. */
+const WITH_RESTRICTED: readonly string[] = ["overview", "balance-sheet"];
 /** The reports that can be downloaded by themselves, as CSV. */
 const AS_CSV: readonly string[] = ["balance-sheet", "income-statement", "cash-flow"];
 
@@ -68,6 +70,8 @@ interface TabProps {
   end: string;
   /** That the report adds up in; none is the base currency. */
   currency?: string;
+  /** False: without what is restricted or illiquid, and what is owed on it. */
+  restricted: boolean;
   address: (changes: Record<string, string | undefined>) => string;
   onOpen: (target: Target) => void;
 }
@@ -85,9 +89,9 @@ function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; ch
   );
 }
 
-function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useOverview(start, end, currency);
-  const history = useNetWorth(start, end, currency);
+function OverviewTab({ start, end, currency, restricted, address, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useOverview(start, end, currency, restricted);
+  const history = useNetWorth(start, end, currency, restricted);
   return (
     <div className="space-y-4">
       <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
@@ -100,8 +104,8 @@ function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
   );
 }
 
-function BalanceSheetTab({ end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency);
+function BalanceSheetTab({ end, currency, restricted, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency, restricted);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <BalanceSheet report={data} onOpen={onOpen} />}
@@ -225,6 +229,7 @@ function csvOf(report: string, { start, end }: { start: string; end: string }, p
   const asked = new URLSearchParams(days);
   const currency = params.get("currency");
   if (currency) asked.set("currency", currency);
+  if (report === "balance-sheet" && params.get("include_restricted") === "false") asked.set("include_restricted", "false");
   if (report === "income-statement") {
     const { account_type, tags } = incomeFilters(params);
     if (account_type) asked.set("account_type", account_type);
@@ -255,6 +260,7 @@ function Reports() {
   const ready = asked.preset !== "All" || !firstDay.isPending;
   const period = readPeriod(params, now, firstDay.data?.first_day);
   const currency = params.get("currency") ?? undefined;
+  const restricted = params.get("include_restricted") !== "false";
   const base = useSettings().data?.base_currency;
   const currencies = useCurrencies().data;
 
@@ -300,6 +306,16 @@ function Reports() {
               onChoose={(to) => router.push(address({ currency: to }))}
             />
           )}
+          {WITH_RESTRICTED.includes(shown) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={restricted}
+                onChange={(event) => router.push(address({ include_restricted: event.target.checked ? undefined : "false" }))}
+              />
+              Include restricted holdings
+            </label>
+          )}
           {ready && AS_CSV.includes(shown) && (
             <a href={csvOf(shown, period, params)} download className="btn-secondary">
               Download CSV
@@ -307,7 +323,14 @@ function Reports() {
           )}
         </div>
         {ready ? (
-          <Tab start={period.start} end={period.end} currency={currency} address={address} onOpen={setTarget} />
+          <Tab
+            start={period.start}
+            end={period.end}
+            currency={currency}
+            restricted={restricted}
+            address={address}
+            onOpen={setTarget}
+          />
         ) : (
           <Loading label="Loading the report" />
         )}

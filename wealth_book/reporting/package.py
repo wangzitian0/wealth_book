@@ -125,7 +125,8 @@ def _totals(section: str, of: Mapping, *fields: tuple[str, str]) -> Iterator[dic
 def _balance_sheet(of: Mapping) -> Iterator[dict]:
     for side in ("assets", "liabilities", "equity"):
         yield from (_line(side.capitalize(), line) for line in of[side])
-    typed = ("Typed values, less what is typed as owed", "valuation_adjustment")
+    kept = of.get("include_restricted", True)
+    typed = ("Typed values, less what is typed as owed" if kept else "Typed values and what is left out", "valuation_adjustment")
     yield from _totals(
         "Totals",
         of,
