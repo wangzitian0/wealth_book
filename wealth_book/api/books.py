@@ -11,8 +11,8 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, llm, pricing, reporting
-from wealth_book.api.deps import CurrentUser, Offset
-from wealth_book.platform import errors, jobs, users
+from wealth_book.api.deps import CurrentUser, Offset, enqueue_job
+from wealth_book.platform import errors, users
 from wealth_book.platform.database import session
 
 router = APIRouter(tags=["books"])
@@ -540,7 +540,7 @@ async def judge_again(user_id: CurrentUser):
     """Have the model judge every payer that no person said, once more."""
     await book.judging_asked(user_id)
     try:
-        await jobs.enqueue(JUDGE_JOB, {"user_id": str(user_id)})
+        await enqueue_job(JUDGE_JOB, {"user_id": str(user_id)})
     except errors.Unavailable:
         await book.judging_not_queued(user_id)
         raise

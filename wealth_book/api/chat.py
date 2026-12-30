@@ -1,13 +1,12 @@
 """`/chat`: ask about the books of the user, and read and delete the conversations."""
 
-import json
-from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
+from infra2_sdk.service import sse_response
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from wealth_book import assistant, llm
@@ -57,8 +56,10 @@ class Messages(BaseModel):
     items: list[MessageOut]
 
 
-def _event(name: str, data: dict) -> str:
-    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+def _on_error(error: BaseException) -> tuple[int, str, str]:
+    if isinstance(error, llm.ModelCallFailed) and error.kind is llm.ModelFailureKind.NOT_CONFIGURED:
+        return (503, "not_configured", _NOT_SET_UP)
+    return (503, "no_answer", _NO_ANSWER)
 
 
 @router.post(
@@ -66,23 +67,11 @@ def _event(name: str, data: dict) -> str:
     response_class=StreamingResponse,
     responses={200: {"description": "Server-sent events", "content": {"text/event-stream": {}}}},
 )
-async def ask(body: Question, user_id: CurrentUser) -> StreamingResponse:
+async def ask(body: Question, user_id: CurrentUser):
     """The reply as it is written: `delta` events with its `text`, then `done` with the `session_id` under which the
     question and the answer are kept. A reply that fails ends with `error` and its `detail`, and nothing is kept."""
     session_id, pieces = await assistant.ask(user_id, body.session_id, body.message)
-
-    async def events() -> AsyncIterator[str]:
-        try:
-            async for piece in pieces:
-                yield _event("delta", {"text": piece})
-        except llm.ModelCallFailed as error:
-            detail = _NOT_SET_UP if error.kind is llm.ModelFailureKind.NOT_CONFIGURED else _NO_ANSWER
-            yield _event("error", {"detail": detail})
-        else:
-            yield _event("done", {"session_id": str(session_id)})
-
-    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-    return StreamingResponse(events(), media_type="text/event-stream", headers=headers)
+    return await sse_response(pieces, done={"session_id": str(session_id)}, on_error=_on_error)
 
 
 @router.get("/sessions", response_model=ConversationList)

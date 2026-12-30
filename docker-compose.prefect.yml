@@ -8,6 +8,7 @@ services:
   prefect:
     environment:
       PREFECT_SERVER_DATABASE_CONNECTION_URL: postgresql+asyncpg://testkit:testkit-postgres@postgres:5432/prefect
+      PREFECT_SERVER_CONCURRENCY_LEASE_STORAGE: prefect.server.concurrency.lease_storage.filesystem
     depends_on:
       postgres: {condition: service_healthy}
 

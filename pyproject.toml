@@ -49,7 +49,3 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "BLE"]
 # Line length is the formatter's job.
 ignore = ["E501"]
-
-[tool.alembic]
-script_location = "%(here)s/migrations"
-prepend_sys_path = ["."]

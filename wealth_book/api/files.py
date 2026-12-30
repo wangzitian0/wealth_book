@@ -13,9 +13,8 @@ from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from wealth_book import book, extraction, ledger
-from wealth_book.api.deps import CurrentUser, Name, Offset
+from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job
 from wealth_book.money import Currency
-from wealth_book.platform import jobs
 from wealth_book.platform.errors import Invalid, NotFound, Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -143,7 +142,7 @@ async def upload(
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
     file_id = await extraction.add_file(user_id, file.filename or "", content, said)
     try:
-        await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
+        await enqueue_job(READ_JOB, {"file_id": str(file_id)})
     except Unavailable:
         await extraction.discard(user_id, file_id)
         raise
@@ -186,7 +185,7 @@ async def say(file_id: UUID, body: Said, user_id: CurrentUser) -> None:
 async def _queue_again(user_id: UUID, file_id: UUID, said: dict[str, object]) -> None:
     before = await extraction.queue_again(user_id, file_id, said)
     try:
-        await jobs.enqueue(READ_JOB, {"file_id": str(file_id)})
+        await enqueue_job(READ_JOB, {"file_id": str(file_id)})
     except Unavailable:
         await extraction.put_back(file_id, before)
         raise

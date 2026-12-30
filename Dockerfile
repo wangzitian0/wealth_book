@@ -4,6 +4,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.18 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --compile-bytecode
+COPY alembic.ini ./
 COPY wealth_book wealth_book
 COPY migrations migrations
 ARG GIT_COMMIT_SHA=unknown

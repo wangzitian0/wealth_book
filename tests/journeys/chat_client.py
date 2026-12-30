@@ -11,7 +11,11 @@ def ask(app: httpx.Client, message: str, session_id: str | None = None) -> list[
     assert found.status_code == 200, found.text
     assert found.headers["content-type"].startswith("text/event-stream")
     frames = [frame.split("\n", 1) for frame in found.text.split("\n\n") if frame]
-    return [(name.removeprefix("event: "), json.loads(data.removeprefix("data: "))) for name, data in frames]
+    return [
+        (event, json.loads(data.removeprefix("data: ")))
+        for name, data in frames
+        if (event := name.removeprefix("event: ")) != "meta"
+    ]
 
 
 def said(events: list[tuple[str, dict]]) -> str:

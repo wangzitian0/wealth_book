@@ -9,7 +9,6 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 | `users` | `register`, `get_user`, `settings_of`, `update_settings` |
 | `auth` | `login` (an unknown email takes as long as a wrong password), `current_user` (FastAPI dependency), the limits of 5 logins a minute for each address and e-mail, and of 10 registrations in 10 minutes for each address |
 | `files` | `put` and `get` of stored bytes under a key; nothing deletes them |
-| `jobs` | `enqueue(kind, payload)` and `run(handlers, at_start)`; Prefect is behind both, and no other module imports it |
 | `errors` | `AppError` and its kinds; `api` maps each kind to a status |
 | `digest` | `text_digest`, `canonical_json_digest` |
 

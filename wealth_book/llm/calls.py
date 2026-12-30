@@ -152,7 +152,7 @@ async def stream(
         if isinstance(event.part, ToolReturnPart):
             on_tool(event.part.tool_name, event.part.content)
 
-    agent = _agent(call_site, role, decoding, instructions=system, tools=tools, capabilities=[hooks])
+    agent = _agent(call_site, role, decoding, instructions=system, tools=tools, capabilities=[hooks], max_attempts=3)
     earlier = [_TURNS[turn["role"]](turn["content"]) for turn in history]
     try:
         async with agent:

@@ -238,8 +238,8 @@ def test_a_question_about_an_item_of_a_page_survives_a_reply_that_breaks_off(sta
 
     assert said(events) == "It was a "  # what came is shown, and then why there is no more
     name, data = events[-1]
-    assert name == "error" and "ask it again" in data["detail"]
-    assert "stand-in" not in data["detail"]  # what the provider said is not passed on
+    assert name == "error" and "ask it again" in data["error"]
+    assert "stand-in" not in data["error"]  # what the provider said is not passed on
     assert owner.get("/chat/sessions").json() == {"items": []}
 
     # Asked again, it is answered, and kept once.
@@ -262,10 +262,10 @@ def test_a_question_about_an_item_of_a_page_survives_a_reply_that_breaks_off(sta
     assert ask(owner, "And the rest?", session)[-1][0] == "error"
     assert owner.get(f"/chat/sessions/{session}").json()["items"] == kept
 
-    # Without a model the app says so.
+    # Without a model the app says so before opening the stream.
     bare = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
-    [(name, data)] = ask(bare, question)
-    assert name == "error" and data["detail"].startswith("No AI model is set up")
+    refused = bare.post("/chat", json={"message": question})
+    assert refused.status_code == 503 and refused.json()["detail"].startswith("No AI model is set up")
     assert bare.get("/chat/sessions").json() == {"items": []}
 
 
