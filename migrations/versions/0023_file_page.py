@@ -1,7 +1,7 @@
 """the page of a file: its bank, words and pages that help to read it, and each attempt to read it
 
 Revision ID: 0023
-Revises: 0019
+Revises: 0021
 """
 
 import sqlalchemy as sa
@@ -9,7 +9,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "0023"
-down_revision = "0019"
+down_revision = "0021"
 
 
 def upgrade() -> None:
