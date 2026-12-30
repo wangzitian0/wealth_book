@@ -23,7 +23,7 @@ Work that does not serve this waits.
 
 A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload.
 
-What is worked out is then matched to the transactions that are stored, by the rows that both rest on. So a transaction keeps its identity and its history while files are added, read again or taken away, and what a person says of it stays on it. Nothing stored of a transaction is rewritten: a change adds a state to it, with what made it.
+What is worked out is then matched to the transactions that are stored, by the rows that both rest on. So a transaction keeps its identity and its history while files are added, read again or taken away. Nothing stored of a transaction is rewritten: a change adds a state to it, with what made it.
 
 What no row says is booked and marked `to confirm`. It never stops a report.
 

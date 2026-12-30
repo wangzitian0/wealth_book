@@ -17,10 +17,13 @@ EVERYDAY = export(
     "Everyday account of", "111-222-333", "2026-01-01", "2026-01-31", "1000.00", "500.00",
     "2026-01-10,TO ZEPHYR SAVINGS,-500.00",
 )  # fmt: skip
-SAVINGS = export(
-    "Savings account of", "444-555-666", "2026-01-01", "2026-01-31", "200.00", "700.00",
-    "2026-01-12,FROM ZEPHYR EVERYDAY,500.00",
-)  # fmt: skip
+
+
+def savings(arrives: str) -> bytes:
+    return export(
+        "Savings account of", "444-555-666", "2026-01-01", "2026-01-31", "200.00", "700.00",
+        f"{arrives},FROM ZEPHYR EVERYDAY,500.00",
+    )  # fmt: skip
 
 
 def journal(app) -> list[dict]:
@@ -115,14 +118,15 @@ def test_a_second_reading_that_gets_a_figure_right_changes_the_transaction_and_n
 
 
 @pytest.mark.uc("UC-51")
-def test_a_transfer_between_own_accounts_is_one_transaction(start, sign_in, work, model, read_files):
+@pytest.mark.parametrize("arrives", ["2026-01-10", "2026-01-12"])
+def test_a_transfer_between_own_accounts_is_one_transaction(start, sign_in, work, model, read_files, arrives):
     # A model that takes the two sides for spending and pay, so that nothing joins them until a person says.
     model.judges = judged_as({"TO ZEPHYR SAVINGS": "SHOPPING", "FROM ZEPHYR EVERYDAY": "SALARY"})
     model.says("Everyday account of", LAYOUT)
     model.says("Savings account of", LAYOUT)
     app = sign_in(start())
     work(**model.settings)
-    upload_all(app, read_files, {"everyday.csv": EVERYDAY, "savings.csv": SAVINGS})
+    upload_all(app, read_files, {"everyday.csv": EVERYDAY, "savings.csv": savings(arrives)})
     apart = ids_by_memo(app)
     out, back = apart["TO ZEPHYR SAVINGS"], apart["FROM ZEPHYR EVERYDAY"]
     assert out != back
@@ -131,19 +135,19 @@ def test_a_transfer_between_own_accounts_is_one_transaction(start, sign_in, work
     said = [{"row_id": of["row_id"], "category": "TRANSFER"} for of in items]
     assert app.put("/judgements", json={"items": said}).status_code == 204
 
-    # One transaction with a part on each day, each part balanced. The other one says where it went.
+    # One transaction with two sides, each with its own day and words. The other one says where it went.
     parts = [entry for entry in journal(app) if entry["id"] in (out, back)]
     assert [(entry["id"], entry["day"], len(entry["lines"])) for entry in parts] == [
         (parts[0]["id"], "2026-01-10", 2),
-        (parts[0]["id"], "2026-01-12", 2),
+        (parts[0]["id"], arrives, 2),
     ]
     one, other = parts[0]["id"], ({out, back} - {parts[0]["id"]}).pop()
     assert [entry["memo"] for entry in parts] == ["TO ZEPHYR SAVINGS", "FROM ZEPHYR EVERYDAY"]
-    assert rests_on(app, one) == [("2026-01-10", "5E+2", True), ("2026-01-12", "5E+2", True)]
+    assert rests_on(app, one) == [("2026-01-10", "5E+2", True), (arrives, "5E+2", True)]
     taken = transaction(app, other)
     assert (taken["lines"], taken["successor_id"], taken["history"][-1]["cause"]) == ([], one, "answer")
-    assert [of["day"] for of in transaction(app, one)["lines"]] == ["2026-01-10"] * 2 + ["2026-01-12"] * 2
-    # The money is on its way between the two days, and in the total all the same.
+    assert [of["day"] for of in transaction(app, one)["lines"]] == ["2026-01-10"] * 2 + [arrives] * 2
+    # Between the two days the money is on its way, and in the total all the same.
     for day in ("2026-01-09", "2026-01-11", "2026-01-31"):
         assert Decimal(report(app, "balance-sheet", as_of_date=day)["total_assets"]) == 1200
 
@@ -152,3 +156,31 @@ def test_a_transfer_between_own_accounts_is_one_transaction(start, sign_in, work
     assert app.put("/judgements", json={"items": back_again}).status_code == 204
 
     assert ids_by_memo(app) == apart
+
+
+@pytest.mark.uc("UC-51")
+def test_what_a_person_typed_for_a_row_is_known_by_its_own_id(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    of_file = ids_by_memo(app)["XK 4471"]
+    (everyday,) = [of for of in app.get("/accounts").json()["items"] if of["type"] == "asset"]
+    stationery = {"name": "Stationery", "type": "expense", "currency": "SGD"}
+    spent = app.post("/accounts", json=stationery).json()["id"]
+    lines = [
+        {"account_id": of, "direction": way, "amount": "90"}
+        for of, way in ((spent, "debit"), (everyday["id"], "credit"))
+    ]
+
+    typed = app.post("/journal-entries", json={"day": "2026-01-12", "memo": "Paper", "lines": lines})
+
+    # The typed one stands for the row, under the id of the record. The one of the file says where it went.
+    assert typed.status_code == 201, typed.text
+    typed = typed.json()["id"]
+    assert ids_by_memo(app)["Paper"] == typed
+    assert "XK 4471" not in ids_by_memo(app)
+    assert transaction(app, of_file)["successor_id"] == typed
+
+    assert app.post(f"/journal-entries/{typed}/void", json={"reason": "typed twice"}).status_code == 204
+    assert ids_by_memo(app)["XK 4471"] == of_file

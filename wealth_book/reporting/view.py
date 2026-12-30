@@ -59,9 +59,9 @@ def in_currency(books: Books, view: str) -> Books:
     if view == books.base:
         return books
     entries = [_entry(books, view, entry) for entry in books.entries]
-    seen = {entry.id: entry for entry in entries}
+    seen = {entry.part: entry for entry in entries}
     booked = {
-        trade: portfolio.Booked(seen[of.entry.id], _line(books, view, of.line, of.entry.day))
+        trade: portfolio.Booked(seen[of.entry.part], _line(books, view, of.line, of.entry.day))
         for trade, of in books.holdings.booked.items()
     }
     return replace(

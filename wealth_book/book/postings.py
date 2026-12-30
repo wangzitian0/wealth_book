@@ -87,6 +87,7 @@ def evidence_of(events: Iterable[Event], *, counted: bool = True) -> tuple[Evide
             row.id,
             row.position,
             counted and at == 0,
+            row.text,
         )
         for event in events
         for at, row in enumerate(event.rows)

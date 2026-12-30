@@ -129,8 +129,8 @@ class Line:
 
 @dataclass(frozen=True)
 class Entry:
-    """A transaction as it is booked, or what of it is of one day: every line that is read back is of the day of its
-    entry."""
+    """A transaction as it is booked, or one side of it: every line that is read back is of the day of its entry. Only a
+    transfer between own accounts has two sides."""
 
     id: UUID
     day: date
@@ -143,6 +143,11 @@ class Entry:
     gap_to: date | None = None
     typed: bool = False  # True: a person typed it, and `id` is that of their record
     evidence: tuple[Evidence, ...] = ()  # given when the entry is booked, not read back with it
+
+    @property
+    def part(self) -> tuple[UUID, date, UUID]:
+        """What tells this entry from every other that is read back: two sides of a transfer have one id."""
+        return self.id, self.day, self.source_id
 
 
 @dataclass(frozen=True)
@@ -250,6 +255,7 @@ class EvidenceRow(IdMixin, Base):
     row_id: Mapped[UUID | None]
     position: Mapped[int | None]
     counted: Mapped[bool]
+    text: Mapped[str]
 
 
 def sign(line: Line, kind: AccountType) -> int:
@@ -278,15 +284,16 @@ def balanced(entry: Entry) -> bool:
     return all(abs(difference) <= _TOLERANCE for difference in differences(entry).values())
 
 
-def _by_day(entry: Entry) -> list[tuple[date, list[Line]]]:
-    days: dict[date, list[Line]] = {}
+def _parts(entry: Entry) -> list[tuple[date, list[Line]]]:
+    """The lines of each side: those that have a day or a source of their own apart from those of the entry."""
+    parts: dict[tuple[date, UUID | None], list[Line]] = {}
     for line in entry.lines:
-        days.setdefault(line.day or entry.day, []).append(line)
-    return list(days.items())
+        parts.setdefault((line.day or entry.day, line.source_id), []).append(line)
+    return [(day, lines) for (day, _), lines in parts.items()]
 
 
 def _check(entry: Entry) -> None:
-    for day, lines in _by_day(entry):
+    for day, lines in _parts(entry):
         if not balanced(replace(entry, lines=tuple(lines))):
             raise Invalid(f"The debits and credits of the entry of {day} differ")
 
@@ -334,7 +341,7 @@ def _line(row: LineRow) -> Line:
 
 def _evidence(row: EvidenceRow) -> Evidence:
     of = (row.kind, row.file_id, row.day, row.money_in, row.amount, row.currency)
-    return Evidence(*of, row.row_id, row.position, row.counted)
+    return Evidence(*of, row.row_id, row.position, row.counted, row.text)
 
 
 def _account(row: AccountRow) -> Account:
@@ -354,12 +361,21 @@ def _account(row: AccountRow) -> Account:
     )
 
 
-def _part(transaction_id: UUID, head: VersionRow, day: date, lines: Sequence[Line]) -> Entry:
-    """The entry of the lines of one day. The first line that says a memo or a source of its own says it for them."""
-    memo = next((line.memo for line in lines if line.memo), head.memo)
-    source = next((line.source_id for line in lines if line.source_id), head.source_id)
+def _part(transaction_id: UUID, head: VersionRow, lines: Sequence[Line]) -> Entry:
+    """The entry of the lines of one side. Lines that have a memo and a source of their own say them; the others are of
+    those of the transaction."""
+    first = lines[0]
+    memo, source = first.memo or head.memo, first.source_id or head.source_id
     return Entry(
-        transaction_id, day, memo, source, head.base_currency, tuple(lines), head.gap_from, head.gap_to, head.typed
+        transaction_id,
+        first.day,
+        memo,
+        source,
+        head.base_currency,
+        tuple(lines),
+        head.gap_from,
+        head.gap_to,
+        head.typed,
     )
 
 
@@ -438,8 +454,11 @@ async def record(
     await _keep_accounts(db, user_id, accounts)
     stored = await _stored(db, user_id)
     found = match(
-        [Candidate(entry.id, entry.id, entry.evidence) for entry in new],
-        [Candidate(key, head.derived_id, entry.evidence, not head.gone) for key, (head, entry) in stored.items()],
+        [Candidate(entry.id, entry.id, entry.evidence, typed=entry.typed) for entry in new],
+        [
+            Candidate(key, head.derived_id, entry.evidence, not head.gone, head.typed)
+            for key, (head, entry) in stored.items()
+        ],
     )
     ids = {entry.id: found.get(entry.id) or (uuid4() if entry.id in stored else entry.id) for entry in new}
 
@@ -531,22 +550,24 @@ async def entries(
 ) -> list[Entry]:
     """The entries of a user, day by day: all of them, or only those that are `typed` or are not, and with `account_id`
     only those that have a line on that account."""
-    day, key = LineRow.day, VersionRow.transaction_id
-    query = _current(user_id).with_only_columns(key, day).group_by(key, day)
-    query = query.order_by(*((day.desc(), key.desc()) if newest_first else (day, key)))
+    day, key, side = LineRow.day, VersionRow.transaction_id, LineRow.source_id
+    query = _current(user_id).with_only_columns(key, day, side).group_by(key, day, side)
+    order = (day.desc(), key.desc(), side.desc()) if newest_first else (day, key, side.asc().nulls_first())
+    query = query.order_by(*order)
     if typed is not None:
         query = query.where(VersionRow.typed.is_(typed))
     if account_id is not None:
         query = query.having(func.bool_or(LineRow.account_id == account_id))
     async with session() as db:
         wanted = list((await db.execute(query.limit(limit).offset(offset))).all())
-        of_these = _current(user_id).where(VersionRow.transaction_id.in_([key for key, _ in wanted]))
+        of_these = _current(user_id).where(VersionRow.transaction_id.in_([key for key, _, _ in wanted]))
         heads: dict[UUID, VersionRow] = {}
-        lines: defaultdict[tuple[UUID, date], list[Line]] = defaultdict(list)
+        lines: defaultdict[tuple[UUID, date, UUID | None], list[Line]] = defaultdict(list)
         for head, line in await db.execute(of_these.order_by(LineRow.position)):
             heads[head.transaction_id] = head
-            lines[head.transaction_id, line.day].append(_line(line))
-    return [_part(key, heads[key], day, lines[key, day]) for key, day in wanted]
+            lines[head.transaction_id, line.day, line.source_id].append(_line(line))
+    # Books that are booked anew between the two reads can have taken one away: it is left out.
+    return [_part(part[0], heads[part[0]], lines[part]) for part in map(tuple, wanted) if part in lines]
 
 
 async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
@@ -564,16 +585,16 @@ async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], l
     )
     found: dict[UUID, Account] = {}
     heads: dict[UUID, VersionRow] = {}
-    lines: dict[tuple[UUID, date], list[Line]] = {}
+    lines: dict[tuple[UUID, date, UUID | None], list[Line]] = {}
     async with session() as db:
         for head, line, account in await db.execute(query):
             heads[head.transaction_id] = head
-            lines.setdefault((head.transaction_id, line.day), []).append(_line(line))
+            lines.setdefault((head.transaction_id, line.day, line.source_id), []).append(_line(line))
             found[account.id] = _account(account)
         of_user = select(AccountRow).where(AccountRow.user_id == user_id, AccountRow.listed)
         for row in await db.scalars(of_user):
             found.setdefault(row.id, _account(row))
-    return found, [_part(key, heads[key], day, of) for (key, day), of in lines.items()]
+    return found, [_part(key, heads[key], of) for (key, _, _), of in lines.items()]
 
 
 async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
@@ -586,14 +607,14 @@ async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
             raise NotFound("There is no such transaction of yours")
         head = versions[-1][0]
         of_head = select(LineRow).where(LineRow.version_id == head.id).order_by(LineRow.position)
-        lines: dict[date, list[Line]] = {}
+        lines: dict[tuple[date, UUID | None], list[Line]] = {}
         for row in await db.scalars(of_head):
-            lines.setdefault(row.day, []).append(_line(row))
+            lines.setdefault((row.day, row.source_id), []).append(_line(row))
         evidence = select(EvidenceRow).where(EvidenceRow.version_id == head.id)
         rests_on = [_evidence(row) for row in await db.scalars(evidence.order_by(EvidenceRow.day, EvidenceRow.id))]
     return Transaction(
         transaction_id,
-        [_part(transaction_id, head, day, of) for day, of in sorted(lines.items())],
+        [_part(transaction_id, head, of) for _, of in sorted(lines.items(), key=lambda part: part[0][0])],
         rests_on,
         [Version(version.number, audit.at, audit.cause, version.gone) for version, audit in versions],
         head.successor_id,

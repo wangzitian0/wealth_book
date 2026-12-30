@@ -19,7 +19,6 @@ still adds up.
 from collections import Counter
 from datetime import date
 from decimal import Decimal
-from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
@@ -54,14 +53,14 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     for key, of in securities.replaced.items():
         found[key].native -= of.native
         found[key].booked -= of.booked
-        replaced: Counter[UUID] = Counter()
+        replaced: Counter[tuple] = Counter()  # by `Entry.part`
         for entry, amount in of.entries:
-            replaced[entry.id] += amount
-        left: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
+            replaced[entry.part] += amount
+        left: dict[tuple, tuple[ledger.Entry, Decimal]] = {}
         for entry, amount in found[key].entries:
-            left[entry.id] = entry, amount + left.get(entry.id, (entry, ZERO))[1]
+            left[entry.part] = entry, amount + left.get(entry.part, (entry, ZERO))[1]
         found[key].entries = [
-            (entry, amount - replaced[entry.id]) for entry, amount in left.values() if amount != replaced[entry.id]
+            (entry, amount - replaced[at]) for at, (entry, amount) in left.items() if amount != replaced[at]
         ]
         paid += of.booked
     for (account_id, currency), of in found.items():

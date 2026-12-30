@@ -90,6 +90,7 @@ def upgrade() -> None:
         sa.Column("row_id", sa.Uuid()),
         sa.Column("position", sa.Integer()),
         sa.Column("counted", sa.Boolean(), nullable=False),
+        sa.Column("text", sa.String(), nullable=False),
     )
     op.create_index("ix_transaction_evidence_version_id", "transaction_evidence", ["version_id"])
 

@@ -904,11 +904,16 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
         ]
 
 
-async def rows_of_transactions(user_id: UUID, transaction_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+async def rows_of_transactions(
+    user_id: UUID, transaction_ids: Sequence[UUID], *, on: UUID | None = None
+) -> dict[UUID, list[UUID]]:
     """The source rows of each of these transactions: two files that both list the movement each have a row of it, a
-    transfer has those of both sides, and a typed entry has the rows that it stands for."""
+    transfer has those of both sides, and a typed entry has the rows that it stands for. `on`: only those of the rows
+    that are on this own account."""
     key = ResolutionRow.transaction_id
     query = select(key, ResolutionRow.row_id).where(ResolutionRow.user_id == user_id, key.in_(transaction_ids))
+    if on is not None:
+        query = query.where(ResolutionRow.account_id == on)
     found: defaultdict[UUID, list[UUID]] = defaultdict(list)
     async with session() as db:
         for transaction_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
