@@ -136,6 +136,8 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
         form.get_by_label("A sale takes").select_option(value=method)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
+        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        expect(form.get_by_label("Units")).to_have_value("")
 
     expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,300.00, gain +SGD 200.00")
     lots = trades.get_by_role("list", name="Open lots")
@@ -305,6 +307,8 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
             form.get_by_label("Money paid from").select_option(index=1)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
+        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        expect(form.get_by_label("Units")).to_have_value("")
 
     buy("2026-02-10", paid_from=False, count=1)
     expect(typed.first).to_contain_text("To confirm")

@@ -55,8 +55,8 @@ def test_the_allocation_adds_what_is_held_and_owed_by_class_liquidity_and_curren
     assert totals == [548900, 300900, 248000]
     flat_and_loan = [
         ("liability", "liability", "SGD", -900, Decimal("-0.36"), ["Income tax (tax payable)"]),
-        ("public_equity", "liquid", "SGD", 6000, Decimal("2.42"), ["Harbour Brokers 3333 holdings"]),
-        ("public_equity", "liquid", "USD", 400, Decimal("0.16"), ["Harbour Brokers 3333 holdings"]),
+        ("public_equity", "liquid", "SGD", 6000, Decimal("2.42"), ["Harbour Brokers 3333 holdings (SGD)"]),
+        ("public_equity", "liquid", "USD", 400, Decimal("0.16"), ["Harbour Brokers 3333 holdings (USD)"]),
         ("real_estate", "illiquid", "SGD", 500000, Decimal("201.61"), ["Harbour flat (property)"]),
         ("real_estate", "liability", "SGD", -300000, Decimal("-120.97"), ["Harbour flat loan (mortgage balance)"]),
         ("restricted_comp", "restricted", "SGD", 42000, Decimal("16.94"), ["Orchard grant (restricted stock units)"]),
