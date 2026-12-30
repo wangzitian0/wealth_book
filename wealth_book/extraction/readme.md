@@ -71,7 +71,8 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
   nothing is held is a list too.
 - Its printed balances are kept as printed, also a total of the account: which of them is money, `book` says.
 - A file may hold several accounts, each in one currency or several. The pages of one account that different calls
-  read are put together by the number, or by the running balance when a call misread it. The rows of a
+  read are put together by the number, or, when a call misread one character of it, by the running balance or by the
+  printed balances: neither part adds up alone and the two together do. The rows of a
   supplementary card are of the card that has the balances.
 - A picture may be a receipt or a slip of one payment. The model says so, and it gives one row, with the shop or the
   payee as its text, of an account without a number, an institution or balances (`receipt`): the shop is not the bank
