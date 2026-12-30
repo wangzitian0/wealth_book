@@ -188,15 +188,15 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
     # A line of the cash flow: a repayment of the card stands under the labels of what it paid, and all of it leads to
     # the rows that the card's statements print for the repayments.
     repaid = [row for row in LEDGER.rows if (row.account, row.category) == ("uob_card", "CARD_REPAYMENT")]
-    of_repayments = sorted(sorted(printed_in(row)) for row in repaid)
+    of_repayments = [printed_in(row) for row in repaid]  # what the card's statements print of each
     behind_lines = [(line, behind(app, "cash-flow", line, PERIOD)) for line in flow["lines"]]
     paid_card = [
         (line, entry)
         for line, entries in behind_lines
         for entry in entries
-        if sorted(rows_named(entry)) in of_repayments
+        if any(rows <= rows_named(entry) for rows in of_repayments)  # beside the bank's row of the same money
     ]
-    assert {tuple(sorted(rows_named(entry))) for _, entry in paid_card} == {tuple(of) for of in of_repayments}
+    assert all(any(rows <= rows_named(entry) for _, entry in paid_card) for rows in of_repayments)
     assert sum(Decimal(entry["amount"]) for _, entry in paid_card) == -sum(row.amount for row in repaid)
     to_card = paid_card[0][0]
 

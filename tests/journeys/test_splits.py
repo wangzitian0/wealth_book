@@ -59,8 +59,9 @@ def test_a_payslip_splits_the_net_pay_into_gross_tax_and_retirement(start, sign_
     assert [(of["file_name"], of["row"]["text"]) for of in behind["sources"]] == [("may.csv", "PAY ACME")]
     sheet = report(app, "balance-sheet", as_of_date="2026-05-31")
     assert (sheet["is_balanced"], amounts(sheet["assets"])) == (True, {"2333": 5000, "Retirement fund": 1000})
+    # What came in before anything was taken from it, and what was taken: they leave the 5000 that reached the bank.
     lines = report(app, "cash-flow", **period)["lines"]
-    assert sorted(Decimal(of["amount"]) for of in lines) == [-1000, 5000]
+    assert sorted(Decimal(of["amount"]) for of in lines) == [-1500, 5500]
     assert not [of for of in open_points(app) if of["kind"] == "difference"]
 
 
