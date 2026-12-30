@@ -30,7 +30,7 @@ class Listed:
     order: int  # the place of the file in the order of upload
     on: date
     dated: bool  # False: the file prints no day, and the day of the upload stands in
-    currency_said: bool  # False: the file leaves a currency out, and the one taken at its upload stands in
+    unsaid: frozenset[str]  # the securities whose currency is left out: the one taken at the upload stands in
     holdings: Sequence[extraction.Holding]
 
 
@@ -87,7 +87,7 @@ def lists_of(headers: Sequence[extraction.FileHeader], holders: Mapping[UUID, bo
             order=files[header.file_id],
             on=header.listed.on or header.uploaded_at.date(),
             dated=header.listed.on is not None,
-            currency_said=not header.currency_unsaid,
+            unsaid=frozenset((of.symbol or of.name).upper() for of in header.listed.holdings if of.currency is None),
             holdings=[replace(of, currency=of.currency or header.taken_currency) for of in header.listed.holdings],
         )
         for header in headers
@@ -506,6 +506,7 @@ def positions(held: Holdings, day: date) -> list[Position]:
             lines[(of.symbol or of.name).upper(), of.currency].append(of)
         for (_, currency), of in sorted(lines.items()):
             symbol, name = of[0].symbol, of[0].name
+            said = not any((symbol or name).upper() in listed.unsaid for listed in latest)
             units = _sum([line.units for line in of])
             value = _sum([pricing.printed_value(line.value, line.units, line.price) for line in of])
             listed = pricing.Worth(of[0].price, first.on, currency, value)
@@ -526,9 +527,7 @@ def positions(held: Holdings, day: date) -> list[Position]:
                     cost_currency=currency,
                     listed_on=first.on,
                     file_id=first.file_id,
-                    confirmed=(
-                        first.holder.confirmed and first.dated and first.currency_said and now.value is not None
-                    ),
+                    confirmed=first.holder.confirmed and first.dated and said and now.value is not None,
                     sector=next((line.sector for line in of if line.sector), None),
                     geography=next((line.geography for line in of if line.geography), None),
                 )

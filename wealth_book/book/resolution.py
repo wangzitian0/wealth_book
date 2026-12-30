@@ -86,10 +86,10 @@ NEAR = timedelta(days=3)
 
 def payer(text: str) -> str:
     """Who is on the other side, as far as the text says it: the text without dates, references and numbers, and
-    without the months that end it. A month further inside may be part of a name."""
+    without the months that end it. A month further inside, or right after TO or FROM, may be part of a name."""
     plain = _BRACKETS.sub(lambda found: " " if found[0].endswith(")") else found[0], text.upper())
     words = [word for word in re.sub(r"[#*/:_-]", " ", plain).split() if not re.search(r"\d{3,}", word)]
-    while len(words) > 1 and _MONTH.fullmatch(words[-1]):
+    while len(words) > 1 and _MONTH.fullmatch(words[-1]) and words[-2] not in ("TO", "FROM"):
         words.pop()
     return " ".join(words)[:_PAYER_LENGTH] or "?"
 

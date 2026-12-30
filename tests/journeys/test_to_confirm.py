@@ -519,3 +519,11 @@ def test_an_employer_that_writes_the_month_in_each_payment_is_one_payer(start, s
     assert (Decimal(asked["amount"]), len(asked["movements"])) == (3000, 3)
     say(app, asked["movements"][0]["row_id"], "SALARY", for_payer=True)
     assert spent_and_earned(app) == {"Income - Salary": 3000}
+
+    # After "to", a month is who was paid: two people are two payers.
+    sent = export("Pay account of", "888-000-222", "2026-04-01", "2026-04-30", "3000.00", "2970.00",
+                  "2026-04-02,PAYNOW TO JUNE,-10.00",
+                  "2026-04-03,PAYNOW TO JAN,-20.00")  # fmt: skip
+    upload_all(app, read_files, {"april.csv": sent})
+    names = sorted(of["name"] for of in open_points(app) if of["kind"] == "payer")
+    assert names == ["PAYNOW TO JAN", "PAYNOW TO JUNE"]
