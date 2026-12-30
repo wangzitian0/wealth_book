@@ -185,6 +185,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/{file_id}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readings
+         * @description Each attempt to read the file, the newest first, with what it found.
+         */
+        get: operations["readings_files__file_id__readings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files/{file_id}/pages": {
         parameters: {
             query?: never;
@@ -1286,6 +1306,38 @@ export interface components {
             /** Href */
             href: string;
         };
+        /** AttemptOut */
+        AttemptOut: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Reason */
+            reason: string | null;
+            /** Note */
+            note: string | null;
+            /** Keywords */
+            keywords: string[];
+            /** Pages */
+            pages: number[];
+            /** Model */
+            model: string | null;
+            /** Rows */
+            rows: number;
+            /** Accounts */
+            accounts: components["schemas"]["FoundAccount"][];
+        };
+        /** Attempts */
+        Attempts: {
+            /** Items */
+            items: components["schemas"]["AttemptOut"][];
+        };
         /** BalanceSheet */
         BalanceSheet: {
             /**
@@ -1828,6 +1880,22 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * FoundAccount
+         * @description One account that an attempt read. `difference`: the first that its printed balances leave unexplained.
+         */
+        FoundAccount: {
+            /** Account */
+            account: string | null;
+            /** Institution */
+            institution: string | null;
+            /** Difference */
+            difference: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Holdings */
+            holdings: number;
         };
         /** FrozenBalanceSheet */
         FrozenBalanceSheet: {
@@ -3762,6 +3830,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readings_files__file_id__readings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempts"];
                 };
             };
             /** @description Validation Error */

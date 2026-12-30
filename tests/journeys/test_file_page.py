@@ -240,3 +240,49 @@ def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, wor
 
     for refused in ({"keywords": ["x" * 65]}, {"keywords": ["a"] * 21}, {"pages": [0]}, {"pages": list(range(1, 27))}):
         assert app.post(f"/files/{statement}/reading", json=refused).status_code == 422, refused
+
+
+def test_each_attempt_to_read_a_file_is_kept_with_what_it_found(start, sign_in, work, model, read_files):
+    paid = {"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}
+    account = {"account_number": "777-888-999", "currency": "SGD", "transactions": [paid]}
+
+    def statement(closing: str) -> dict:
+        printed = account | {"opening_balance": "100.00", "closing_balance": closing}
+        return {"institution": "Invented Bank", "accounts": [printed]}
+
+    work(**model.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    file_id = upload(app, "statement.pdf", sheets("Page one"))  # the model cannot tell: it fails
+    assert read_files(app)["statement.pdf"]["stage"] == "failed"
+
+    def read_again(reply: dict, said: dict | None = None) -> list[dict]:
+        model.sees = lambda pictures: reply
+        assert app.post(f"/files/{file_id}/reading", json=said).status_code == 202
+        read_files(app)
+        booked(app)
+        found = app.get(f"/files/{file_id}/readings")
+        assert found.status_code == 200, found.text
+        return found.json()["items"]
+
+    read_again(statement("90.00"))  # 2.00 more than the rows leave
+    third, second, first = read_again(statement("88.00"), {"note": "The fee is on page 1", "keywords": ["fee"]})
+
+    assert first["reason"] == "The AI model gave an answer that cannot be used."
+    assert (first["rows"], first["accounts"], first["model"], first["note"]) == (0, [], None, None)
+    for reading, difference in ((second, "2.0000"), (third, "0.0000")):
+        assert (reading["reason"], reading["rows"]) == (None, 1)
+        assert reading["accounts"] == [
+            {
+                "account": "8999",
+                "institution": "Invented Bank",
+                "difference": difference,
+                "currency": "SGD",
+                "holdings": 0,
+            }
+        ]
+    assert (second["note"], second["keywords"]) == (None, [])
+    assert (third["note"], third["keywords"], third["pages"]) == ("The fee is on page 1", ["fee"], [])
+    assert first["started_at"] < second["started_at"] < third["started_at"] <= third["ended_at"]
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.get(f"/files/{file_id}/readings").status_code == 404

@@ -140,9 +140,10 @@ file with a difference is read all the same.
 ## Tables and interface
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`,
-`source_holdings`, `row_pictures`.
+`source_holdings`, `row_pictures`, and `reading_runs`: each attempt to read a file, also a failed one, with what went
+with it.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`,
-`list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `sources`,
-`Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back` run in a
-worker; `accounts_in` takes the bytes of one file; the others take the user.
+`list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
+`sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
+run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

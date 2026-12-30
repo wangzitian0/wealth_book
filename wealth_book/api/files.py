@@ -5,6 +5,7 @@ before, and `null` takes it back.
 """
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
@@ -46,6 +47,32 @@ class FileList(BaseModel):
 class Pages(BaseModel):
     shown: int  # the pages that can be asked for; 0: there is nothing to look at
     count: int  # the pages of the file
+
+
+class FoundAccount(BaseModel):
+    """One account that an attempt read. `difference`: the first that its printed balances leave unexplained."""
+
+    account: str | None  # the last four of its number
+    institution: str | None
+    difference: Decimal | None  # None: the file prints not both balances
+    currency: str | None
+    holdings: int
+
+
+class AttemptOut(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    reason: str | None  # why it failed
+    note: str | None
+    keywords: list[str]
+    pages: list[int]
+    model: str | None
+    rows: int
+    accounts: list[FoundAccount]
+
+
+class Attempts(BaseModel):
+    items: list[AttemptOut]
 
 
 class Password(BaseModel):
@@ -175,6 +202,40 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
     await extraction.delete_file(user_id, file_id)
     await book.rebuild(user_id)  # what the file brought leaves the books before the answer
+
+
+def _found(header: extraction.FileHeader) -> FoundAccount:
+    # The first that does not add up, else one that does.
+    check = next((of for of in header.checks if of.difference), next(iter(header.checks), None))
+    return FoundAccount(
+        account=header.account,
+        institution=header.institution,
+        difference=check.difference if check else None,
+        currency=check.currency if check else None,
+        holdings=len(header.listed.holdings) if header.listed else 0,
+    )
+
+
+@router.get("/{file_id}/readings", response_model=Attempts)
+async def readings(file_id: UUID, user_id: CurrentUser):
+    """Each attempt to read the file, the newest first, with what it found."""
+    await extraction.get_file(user_id, file_id)
+    return Attempts(
+        items=[
+            AttemptOut(
+                started_at=of.started_at,
+                ended_at=of.ended_at,
+                reason=of.reason,
+                note=of.note,
+                keywords=of.keywords,
+                pages=of.pages,
+                model=of.model,
+                rows=of.rows,
+                accounts=[_found(header) for header in of.accounts],
+            )
+            for of in await extraction.attempts(user_id, file_id)
+        ]
+    )
 
 
 @router.get("/{file_id}/pages", response_model=Pages)

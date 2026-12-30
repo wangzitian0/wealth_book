@@ -51,6 +51,35 @@ class Reading(IdMixin, OwnedMixin, Base):
     prompt_version: Mapped[str]
 
 
+class ReadingRun(IdMixin, OwnedMixin, Base):
+    """One attempt to read a file, also one that failed: what went with it, and what came of it."""
+
+    __tablename__ = "reading_runs"
+
+    file_id: Mapped[UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), index=True)
+    reading_id: Mapped[UUID | None] = mapped_column(ForeignKey("readings.id", ondelete="CASCADE"))  # what it read
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    reason: Mapped[str | None]  # why it failed
+    note: Mapped[str | None]
+    keywords: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    pages: Mapped[list[int] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+def _run(file: File, *, reading_id: UUID | None = None, reason: str | None = None) -> ReadingRun:
+    """The record of the attempt that has just ended, on the file as it was claimed."""
+    return ReadingRun(
+        user_id=file.user_id,
+        file_id=file.id,
+        reading_id=reading_id,
+        started_at=file.stage_at,
+        reason=reason,
+        note=file.said_note,
+        keywords=file.said_keywords,
+        pages=file.said_pages,
+    )
+
+
 class ReadingAccount(IdMixin, Base):
     """One account of a reading: its rows and printed balances name it."""
 
@@ -203,7 +232,7 @@ async def accounts_in(
     return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
-async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> None:
+async def _save(db: AsyncSession, file: File, accounts: list[Account], model: str, prompt_version: str) -> UUID:
     reading = Reading(
         id=uuid4(),
         user_id=file.user_id,
@@ -236,14 +265,16 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
         db.add_all(
             SourceHolding(**of, **asdict(holding)) for holding in (account.listed or HoldingList(None, [])).holdings
         )
+    return reading.id
 
 
-async def _failed(file_id: UUID, reason: str) -> None:
+async def _failed(file: File, reason: str) -> None:
     """A file that was read before stays `read`, with its old reading; any other one is `failed`."""
     async with session() as db:
-        before = await db.scalar(select(Reading.id).where(Reading.file_id == file_id).limit(1))
+        db.add(_run(file, reason=reason))
+        before = await db.scalar(select(Reading.id).where(Reading.file_id == file.id).limit(1))
         stage = Stage.FAILED if before is None else Stage.READ
-        await set_stage(db, file_id, stage, reason if before is None else f"{_KEPT} {reason}")
+        await set_stage(db, file.id, stage, reason if before is None else f"{_KEPT} {reason}")
 
 
 async def read(file_id: UUID) -> bool:
@@ -263,7 +294,8 @@ async def read(file_id: UUID) -> bool:
                 file.said_pages or (),
             )
             async with session() as db:
-                await _save(db, file, accounts, model, prompt_version)
+                reading_id = await _save(db, file, accounts, model, prompt_version)
+                db.add(_run(file, reading_id=reading_id))
                 await set_stage(db, file_id, Stage.READ)
     except TimeoutError:
         reason = _TOO_LONG
@@ -273,11 +305,11 @@ async def read(file_id: UUID) -> bool:
     except AppError as error:
         reason = str(error)
     except Exception:
-        await _failed(file_id, _UNEXPECTED)  # a file never stays at "reading"
+        await _failed(file, _UNEXPECTED)  # a file never stays at "reading"
         raise
     if reason is not None:
         logger.info("file not read: file_id=%s", file_id)
-        await _failed(file_id, reason)
+        await _failed(file, reason)
     return True
 
 
@@ -418,9 +450,9 @@ def _days(
     return of.get("opening") or min(days, default=None), of.get("closing") or max(days, default=None)
 
 
-async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHeader]:
-    """A header for each account of each file that was read, in the order of upload. All of them, or those of one
-    file."""
+async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUID | None = None) -> list[FileHeader]:
+    """A header for each account of each file that was read, in the order of upload. All of them, those of one file, or
+    those of one reading, which a newer one may have replaced."""
     query = (
         select(
             ReadingAccount,
@@ -432,7 +464,8 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
         )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
-        .where(Reading.id.in_(_latest_readings(user_id)))
+        .where(Reading.id.in_(_latest_readings(user_id) if reading_id is None else [reading_id]))
+        .where(Reading.user_id == user_id)
         .order_by(File.created_at, File.id, ReadingAccount.position)
     )
     if file_id is not None:
@@ -504,3 +537,45 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
             )
         )
     return found
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """One attempt to read a file, and what it found: nothing where it failed."""
+
+    started_at: datetime
+    ended_at: datetime
+    reason: str | None
+    note: str | None
+    keywords: list[str]
+    pages: list[int]
+    model: str | None
+    rows: int
+    accounts: list[FileHeader]
+
+
+async def attempts(user_id: UUID, file_id: UUID) -> list[Attempt]:
+    """The attempts to read a file, the newest first."""
+    rows = select(func.count()).where(SourceRow.reading_id == ReadingRun.reading_id).scalar_subquery()
+    query = (
+        select(ReadingRun, Reading.model, rows)
+        .outerjoin(Reading, Reading.id == ReadingRun.reading_id)
+        .where(ReadingRun.user_id == user_id, ReadingRun.file_id == file_id)
+        .order_by(ReadingRun.started_at.desc())
+    )
+    async with session() as db:
+        found = (await db.execute(query)).all()
+    return [
+        Attempt(
+            run.started_at,
+            run.ended_at,
+            run.reason,
+            run.note,
+            run.keywords or [],
+            run.pages or [],
+            model,
+            count,
+            [] if run.reading_id is None else await headers(user_id, reading_id=run.reading_id),
+        )
+        for run, model, count in found
+    ]

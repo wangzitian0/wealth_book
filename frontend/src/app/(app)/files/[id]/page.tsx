@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import { FileList } from "@/components/files/FileList";
+import { Attempts } from "@/components/files/Attempts";
 import { Pages } from "@/components/files/Pages";
 import { Reading } from "@/components/files/Reading";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
@@ -13,6 +14,7 @@ import {
   useCategories,
   useDeleteFile,
   useFile,
+  useAttempts,
   useFileReading,
   usePages,
   useReadFileAgain,
@@ -27,6 +29,7 @@ export default function FilePage() {
   const router = useRouter();
   const file = useFile(id);
   const reading = useFileReading(file.data);
+  const attempts = useAttempts(file.data);
   const pages = usePages(file.data);
   const books = useBookRows(file.data);
   const categories = useCategories();
@@ -76,6 +79,7 @@ export default function FilePage() {
                   stage={file.data.stage}
                 />
               )}
+              {attempts.data && attempts.data.length > 0 && <Attempts attempts={attempts.data} />}
             </div>
           </div>
         </>

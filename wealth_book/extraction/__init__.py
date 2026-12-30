@@ -22,6 +22,7 @@ from wealth_book.extraction.files import (
     unlock,
 )
 from wealth_book.extraction.readings import (
+    Attempt,
     BalanceState,
     Check,
     FileHeader,
@@ -29,6 +30,7 @@ from wealth_book.extraction.readings import (
     RowState,
     Source,
     accounts_in,
+    attempts,
     headers,
     latest_readings,
     look,
@@ -41,6 +43,7 @@ from wealth_book.extraction.table import NOTE_LENGTH, Holding, HoldingList
 __all__ = [
     "MAX_FILE_BYTES",
     "NOTE_LENGTH",
+    "Attempt",
     "BalanceState",
     "Check",
     "FileHeader",
@@ -53,6 +56,7 @@ __all__ = [
     "Source",
     "Stage",
     "accounts_in",
+    "attempts",
     "add_file",
     "delete_file",
     "discard",

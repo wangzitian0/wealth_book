@@ -12,6 +12,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
+| `GET /files/{id}/readings` | each attempt to read the file, the newest first: when, why it failed, what went with it, and what it found (rows, accounts, whether they add up) |
 | `GET /files/{id}/pages`, `GET /files/{id}/pages/{page}` | how many pages can be looked at (`shown`, `count`; a CSV export has none), and one of them as a picture |
 | `PATCH /files/{id}` | answer what a file does not say (`account_id`, `currency`, `institution`): nothing is read again, and the books follow before the answer is back (`204`) |
 | `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`). What helps to read it can go with it: `note`, `keywords` that it prints (20 of 64 characters) and `pages` to look at closely (25 of 1-500) |

@@ -159,6 +159,15 @@ export function useBanks() {
   return [...new Set([...own.sort(), ...BANKS])];
 }
 
+/** Each attempt to read a file, asked anew when its stage moves. */
+export function useAttempts(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["files", file?.id, "readings", file?.stage_at],
+    queryFn: async () => (await get(`/files/${file!.id}/readings` as "/files/{file_id}/readings")).items,
+    enabled: file !== undefined,
+  });
+}
+
 /** How many pages of a file can be looked at. A locked one shows none until it is opened. */
 export function usePages(file: FileState | undefined) {
   return useQuery({

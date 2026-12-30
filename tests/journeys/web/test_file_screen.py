@@ -100,6 +100,12 @@ def test_the_pages_of_a_file_stand_beside_its_rows(page, work, model, rates):  #
     while 'Keywords: ["BOOK SHOP", "fee"] Target pages: [2]' not in model.prompts[-1]:
         assert time.monotonic() < deadline, model.prompts[-1][-300:]
         page.wait_for_timeout(200)
+    # Every attempt is listed with what it was told and what it found.
+    attempts = page.get_by_role("region", name="Reading attempts").get_by_role("listitem")
+    expect(attempts).to_have_count(2, timeout=120_000)
+    expect(attempts.first).to_contain_text("Keywords: BOOK SHOP, fee")
+    expect(attempts.first).to_contain_text("Invented Bank 8999")
+    expect(attempts.last).to_contain_text("Attempt 1")
 
 
 def test_a_person_names_the_bank_with_an_upload(page, work, model, rates):  # noqa: F811
