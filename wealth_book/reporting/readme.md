@@ -24,6 +24,7 @@ withheld from a dividend (`portfolio`).
   liabilities + equity + net income + the four.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
+  `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
   investing or financing by its other side: cards, loans and own accounts outside these books are financing,
   investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is

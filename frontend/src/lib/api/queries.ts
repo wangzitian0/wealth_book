@@ -612,10 +612,15 @@ export function useBalanceSheet(asOf: string, currency?: string) {
   });
 }
 
-export function useIncomeStatement(start: string, end: string, currency?: string) {
+export function useIncomeStatement(
+  start: string,
+  end: string,
+  currency?: string,
+  filters: { account_type?: "income" | "expense"; tags?: string[] } = {},
+) {
   return useQuery({
-    queryKey: ["reports", "income-statement", start, end, currency],
-    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "income-statement", start, end, currency, filters],
+    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end, currency, ...filters }),
     placeholderData: keepPreviousData,
   });
 }

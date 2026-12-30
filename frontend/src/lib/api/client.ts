@@ -51,7 +51,10 @@ async function send<Result>(path: string, init: RequestInit): Promise<Result> {
 
 export function get<Path extends PathWith<"get">>(path: Path, query: Query<paths[Path]["get"]> | object = {}) {
   const search = new URLSearchParams(
-    Object.entries(query).filter(([, value]) => value !== undefined) as [string, string][],
+    Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      // A list is its name once for each of its values.
+      .flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((each) => [name, each as string])),
   ).toString();
   return send<Answer<paths[Path]["get"]>>(search ? `${path}?${search}` : path, {});
 }

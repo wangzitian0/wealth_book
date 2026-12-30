@@ -2244,6 +2244,11 @@ export interface components {
             }[];
             /** Trends */
             trends: components["schemas"]["Trend"][];
+            /**
+             * Categories
+             * @default []
+             */
+            categories: string[];
         };
         /** FrozenLine */
         FrozenLine: {
@@ -2510,6 +2515,11 @@ export interface components {
             }[];
             /** Trends */
             trends: components["schemas"]["Trend"][];
+            /**
+             * Categories
+             * @default []
+             */
+            categories: string[];
         };
         /** JudgingOut */
         JudgingOut: {
@@ -5185,6 +5195,8 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                account_type?: ("income" | "expense") | null;
+                tags?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -5350,6 +5362,8 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                account_type?: ("income" | "expense") | null;
+                tags?: string[] | null;
             };
             header?: never;
             path?: never;

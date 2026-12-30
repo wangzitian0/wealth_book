@@ -19,6 +19,9 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 # The currency that a report is read in, by its ISO 4217 code. None: the base currency.
 ViewCurrency = Annotated[str | None, Query(alias="currency")]
+# The filters of the income statement: one of its sides, and the categories of its lines.
+OneSide = Annotated[Literal["income", "expense"] | None, Query()]
+Tags = Annotated[list[str] | None, Query()]
 
 
 class ReportLine(BaseModel):
@@ -80,6 +83,7 @@ class IncomeStatement(BaseModel):
     net_income: Decimal
     fx_warnings: list[dict[str, str]]
     trends: list[Trend]
+    categories: list[str] = []  # that the period has, filtered or not
 
 
 class CashFlowLine(BaseModel):
@@ -410,10 +414,16 @@ async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = N
 
 @router.get("/income-statement", response_model=IncomeStatement)
 async def income_statement(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    account_type: OneSide = None,
+    tags: Tags = None,
 ):
     start, end = period(start_date, end_date)
-    return reporting.income_statement(await reporting.books_for(user_id, end, view=view), start, end)
+    books = await reporting.books_for(user_id, end, view=view)
+    return reporting.income_statement(books, start, end, account_type, tags or ())
 
 
 @router.get("/income-statement/entries", response_model=Behind)

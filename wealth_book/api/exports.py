@@ -6,7 +6,7 @@ from fastapi import APIRouter, Response
 
 from wealth_book import reporting
 from wealth_book.api.deps import CurrentUser
-from wealth_book.api.reports import ViewCurrency
+from wealth_book.api.reports import OneSide, Tags, ViewCurrency
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -29,10 +29,16 @@ async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None, vi
 
 @router.get("/income-statement/export", **_CSV)
 async def income_statement(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    account_type: OneSide = None,
+    tags: Tags = None,
 ):
     start, end = reporting.period_of(start_date, end_date)
-    report = reporting.income_statement(await reporting.books_for(user_id, end, view=view), start, end)
+    books = await reporting.books_for(user_id, end, view=view)
+    report = reporting.income_statement(books, start, end, account_type, tags or ())
     return await _csv(user_id, "income_statement", report, f"{start}-to-{end}")
 
 

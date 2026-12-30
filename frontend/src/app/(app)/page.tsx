@@ -11,6 +11,7 @@ import { CashFlow } from "@/components/reports/CashFlow";
 import { CashFlowChart } from "@/components/reports/CashFlowChart";
 import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
+import { IncomeFilter, type IncomeFilters } from "@/components/reports/IncomeFilter";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
 import { NetWorth } from "@/components/reports/NetWorth";
@@ -25,6 +26,7 @@ import {
   useBehind,
   useBrief,
   useCashFlow,
+  useCategories,
   useCurrencies,
   useFirstDay,
   useFreeze,
@@ -107,12 +109,33 @@ function BalanceSheetTab({ end, currency, onOpen }: TabProps) {
   );
 }
 
-function IncomeStatementTab({ start, end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency);
+/** The filters of the income statement, as the address says them. */
+function incomeFilters(params: Pick<URLSearchParams, "get">): IncomeFilters {
+  const side = params.get("account_type");
+  return {
+    account_type: side === "income" || side === "expense" ? side : undefined,
+    tags: params.get("tags")?.split(",").filter(Boolean) ?? [],
+  };
+}
+
+function IncomeStatementTab({ start, end, currency, address, onOpen }: TabProps) {
+  const router = useRouter();
+  const chosen = incomeFilters(useSearchParams());
+  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency, chosen);
+  const known = useCategories().data;
+  const categories = [...new Set([...(data?.categories ?? []), ...chosen.tags])].map((code) => ({
+    code,
+    label: known?.find((of) => of.code === code)?.label ?? code,
+  }));
+  const choose = (to: IncomeFilters) =>
+    router.push(address({ account_type: to.account_type, tags: to.tags.join(",") }));
   return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <IncomeStatement report={data} onOpen={onOpen} />}
-    </Frame>
+    <div className="space-y-4">
+      <IncomeFilter chosen={chosen} categories={categories} onChange={choose} />
+      <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+        {data && <IncomeStatement report={data} onOpen={onOpen} />}
+      </Frame>
+    </div>
   );
 }
 
@@ -196,10 +219,18 @@ function questionOfFigure({ name, query }: Target, amount: string) {
   return `What makes up "${name}", ${amount} ${days}?`;
 }
 
-/** The address of one report as CSV, of the days and in the currency that are shown. */
-function csvOf(report: string, { start, end }: { start: string; end: string }, currency?: string) {
+/** The address of one report as CSV, of the days and in the currency that are shown, filtered as it is shown. */
+function csvOf(report: string, { start, end }: { start: string; end: string }, params: URLSearchParams) {
   const days: Record<string, string> = ONE_DAY.includes(report) ? { as_of_date: end } : { start_date: start, end_date: end };
-  return `/api/reports/${report}/export?${new URLSearchParams(currency ? { ...days, currency } : days)}`;
+  const asked = new URLSearchParams(days);
+  const currency = params.get("currency");
+  if (currency) asked.set("currency", currency);
+  if (report === "income-statement") {
+    const { account_type, tags } = incomeFilters(params);
+    if (account_type) asked.set("account_type", account_type);
+    for (const tag of tags) asked.append("tags", tag);
+  }
+  return `/api/reports/${report}/export?${asked}`;
 }
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -270,7 +301,7 @@ function Reports() {
             />
           )}
           {ready && AS_CSV.includes(shown) && (
-            <a href={csvOf(shown, period, currency)} download className="btn-secondary">
+            <a href={csvOf(shown, period, params)} download className="btn-secondary">
               Download CSV
             </a>
           )}
