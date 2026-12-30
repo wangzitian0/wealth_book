@@ -1,15 +1,17 @@
 "use client";
 
+import { AiForm } from "@/components/settings/AiForm";
 import { BaseCurrencyForm } from "@/components/settings/BaseCurrencyForm";
 import { ReportingStandardForm } from "@/components/settings/ReportingStandardForm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useSaveBaseCurrency, useSaveReportingStandard, useSettings } from "@/lib/api/queries";
+import { useSaveAi, useSaveBaseCurrency, useSaveReportingStandard, useSettings } from "@/lib/api/queries";
 
 export default function SettingsPage() {
   const settings = useSettings();
   const save = useSaveBaseCurrency();
   const standard = useSaveReportingStandard();
-  const error = settings.error ?? save.error ?? standard.error;
+  const saveAi = useSaveAi();
+  const error = settings.error ?? save.error ?? standard.error ?? saveAi.error;
   return (
     <div className="space-y-4">
       <PageHeader title="Settings" />
@@ -23,6 +25,8 @@ export default function SettingsPage() {
             saving={standard.isPending}
             onSave={standard.mutate}
           />
+          <AiForm current={settings.data} saving={saveAi.isPending} onSave={saveAi.mutate} />
+          {saveAi.isSuccess && <p className="text-sm">Saved your AI settings.</p>}
         </>
       ) : (
         !error && <Loading label="Loading your settings" />

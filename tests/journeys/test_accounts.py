@@ -156,6 +156,12 @@ def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign
     def kinds() -> dict[str, str | None]:
         return {name.split()[0]: of["nature"] for name, of in accounts(app).items() if of["type"] != "expense"}
 
+    # While the person has the classification of the AI off, nothing is asked.
+    assert app.patch("/settings", json={"ai_classification": False}).status_code == 200
+    assert app.post("/accounts/kind-suggestions").json() == {"asked": 0, "suggested": 0}
+    assert model.prompts == []
+    assert app.patch("/settings", json={"ai_classification": True}).status_code == 200
+
     # What the model says of an account counts only where it is a kind of its type.
     model.says(
         "Say what each account",

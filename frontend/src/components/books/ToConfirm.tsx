@@ -216,7 +216,8 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
                     <li key={movement.row_id} className="space-y-1 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <span className="min-w-0 break-words">
-                          {day(movement.day)} · {movement.text}{" "}
+                          {day(movement.day)} · {movement.text}
+                          {movement.picture && ` · ${movement.picture}`}{" "}
                           <Ask
                             about={`${movement.text} on ${day(movement.day)}`}
                             onAsk={() => onAsk(questionOfPayment(point, movement))}

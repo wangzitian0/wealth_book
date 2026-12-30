@@ -38,6 +38,7 @@ class UserSettings:
     base_currency: str
     reporting_standard: str | None
     look_budget_tokens: int
+    ai_classification: bool  # False: the model says of no payer what it is; the person does
 
 
 def normalize_email(email: str) -> str:
@@ -81,6 +82,7 @@ async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
         base_currency=user.base_currency,
         reporting_standard=user.reporting_standard,
         look_budget_tokens=user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
+        ai_classification=user.settings.get("ai_classification", True),
     )
 
 
@@ -94,6 +96,7 @@ async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str,
             raise Invalid("base_currency is not an ISO 4217 currency code") from error
     if "reporting_standard" in changes:
         user.reporting_standard = changes["reporting_standard"]
-    if "look_budget_tokens" in changes:
-        user.settings = {**user.settings, "look_budget_tokens": changes["look_budget_tokens"]}
+    kept = {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}
+    if kept:
+        user.settings = {**user.settings, **kept}
     return await settings_of(db, user_id)

@@ -27,7 +27,7 @@ from wealth_book.book.books import (
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
-from wealth_book.book.resolution import Event, Row, judge, payer, speaker
+from wealth_book.book.resolution import Event, Row, judge, payer_of, speaker, word_on
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -45,6 +45,8 @@ class Movement:
     text: str
     amount: Decimal
     by_person: bool  # a person said what this movement is, apart from its payer
+    picture: str  # what a picture in a file says of it, in words; empty without one
+    file_ids: tuple[UUID, ...]  # of the files that list it
 
 
 @dataclass(frozen=True)
@@ -97,8 +99,17 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
         judge([event], words, said)
         row = speaker(event.rows, words)
         own = next((of for of in event.rows if of.id in said), row)
-        movement = Movement(own.id, own.file_id, row.on, own.text, row.amount, event.stated)
-        of = (payer(row.text), row.money_in, row.currency, event.category, event.account, transfer)
+        movement = Movement(
+            own.id,
+            own.file_id,
+            row.on,
+            own.text,
+            row.amount,
+            event.stated,
+            row.picture,
+            tuple(dict.fromkeys(of.file_id for of in event.rows)),
+        )
+        of = (payer_of(row), row.money_in, row.currency, event.category, event.account, transfer)
         groups[of].append((movement, row))
 
     points = []
@@ -106,16 +117,17 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
         of_payer.sort(key=lambda each: (each[0].day, each[1].text, str(each[1].id)))
         movements = tuple(movement for movement, _ in of_payer)
         values = [_worth(of.amount, currency, of.day, base, rates) for of in movements]
-        word = words.get((name, money_in))
+        latest = of_payer[-1][1]
+        word = word_on(latest, words)
         points.append(
             Point(
                 "payer",
-                of_payer[-1][1].text,
+                latest.party or latest.memo or latest.text,
                 money_in=money_in,
                 currency=currency,
                 amount=sum((of.amount for of in movements), Decimal(0)),
                 base_amount=None if None in values else sum(values, Decimal(0)),
-                row_id=of_payer[-1][1].id,
+                row_id=latest.id,
                 category=category,
                 account=account,
                 by_person=bool(word and word.by_person),
@@ -192,6 +204,19 @@ async def _unsorted(user_id: UUID) -> list[Point]:
         key=lambda of: (of.name.lower(), of.currency, str(of.id)),
     )
     return [Point("account", of.name, account_id=of.id, currency=of.currency) for of in found]
+
+
+async def files_to_look_at(user_id: UUID) -> list[UUID]:
+    """The files with money in the books that nobody knows the purpose of, the largest movement first."""
+    base, rates = await _rates(user_id)
+    waiting = [
+        (_worth(of.amount, point.currency, of.day, base, rates) or of.amount, of)
+        for point in await _payers(user_id, base, rates)
+        if point.category is Category.TO_CONFIRM and not point.transfer
+        for of in point.movements
+    ]
+    waiting.sort(key=lambda each: (-each[0], str(each[1].row_id)))
+    return list(dict.fromkeys(file_id for _, of in waiting for file_id in of.file_ids))
 
 
 async def payer_list(user_id: UUID) -> list[Point]:

@@ -283,7 +283,11 @@ async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None
 
 async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
     """Ask the model what kind the accounts are that nobody knows the kind of, and keep what it says as a suggestion.
-    How many were asked about, and how many got one. The call holds no transaction."""
+    How many were asked about, and how many got one. None is asked about while the person has the classification off.
+    The call holds no transaction."""
+    async with session() as db:
+        if not (await users.settings_of(db, user_id)).ai_classification:
+            return 0, 0
     asked = kinds.unknown(await ledger.accounts(user_id))[: kinds.AT_ONCE]
     if not asked:
         return 0, 0

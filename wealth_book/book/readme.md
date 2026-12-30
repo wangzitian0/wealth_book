@@ -61,6 +61,26 @@ nothing on that category, it is income, `Refunds`; other income needs money in. 
 row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
+The setting `ai_classification` turns this off: no payer is asked about, no picture is looked at and no kind of account
+is suggested, so every new payer is to confirm until the person says what it is. What was judged before stays.
+
+## Pictures
+
+After the books have the files of an upload, the pictures in them are looked at (`extraction`), the PDF with the
+largest movement that is to confirm first. What a picture names is the payer of its row from then on: it is judged, and
+the books follow. A person's word wins, on the pictured payer and else on the printed one; then the model's word on the
+pictured payer, then on the printed one, and a picture that the model cannot judge takes no category away.
+
+The setting `look_budget_tokens` (150,000) bounds the tokens of a look and of judging what it names, for the files of
+one upload; it starts again with the next file that is read, and 0 turns the looking off. A reading is looked at once,
+and a file that is read again is looked at again. A look that fails changes nothing.
+
+## Judging again
+
+A payer is judged once. A person can have the model judge every payer that they did not say themselves once more,
+for example with a better model or after a file was read again with a hint. It runs as a job; a payer that the model
+gives no answer for stays as it was.
+
 ## Accounts that a person names
 
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
@@ -130,7 +150,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
 `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,

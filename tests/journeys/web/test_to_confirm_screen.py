@@ -2,6 +2,7 @@
 what it was."""
 
 from playwright.sync_api import expect
+from test_pictures import a_model_of_the_cheques, pdf
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 from test_to_confirm import FILES, a_model_of_these_files
 
@@ -68,3 +69,22 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     xk.filter(has_text="SGD 90.00").get_by_label("Category of XK 4471", exact=True).select_option("take back")
     page.get_by_role("button", name="Save 1 answer").click()
     expect(xk.filter(has_text="SGD 90.00")).to_contain_text("no file says what for")
+
+    # A statement names no payee for a cheque; the picture in the file does, and the list says so.
+    a_model_of_the_cheques(model)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Files").click()
+    drop(page, {"march.pdf": pdf("March")})
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES) + 1, timeout=120_000)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Payers").click()
+    league = payers.filter(has_text="City League")
+    league.get_by_text("The payments").click()
+    expect(league.get_by_role("list", name="Payments of City League")).to_contain_text(
+        "CHECK 101 · paid to City League, for fees"
+    )
+
+    # A person has the payers judged once more, here by a model that has learnt what it did not know.
+    judge = model.judges
+    model.judges = lambda listed: [{**said, "category": "OFFICE", "why": "learnt"} for said in judge(listed)]
+    page.get_by_role("button", name="Judge the payers again").click()
+    expect(page.get_by_text("Judged ", exact=False)).to_be_visible(timeout=120_000)
+    expect(payers.filter(has_text="City League")).to_contain_text("Office")

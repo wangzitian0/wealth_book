@@ -49,6 +49,7 @@ export default function AccountsPage() {
         <>
           <UnknownKinds
             accounts={accounts.data}
+            ai={settings.data.ai_classification}
             asking={suggestion.isPending}
             answer={suggestion.data}
             error={suggestion.error}

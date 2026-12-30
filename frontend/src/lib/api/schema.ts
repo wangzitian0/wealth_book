@@ -416,6 +416,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payers/judging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Judging */
+        get: operations["judging_payers_judging_get"];
+        put?: never;
+        /**
+         * Judge Again
+         * @description Have the model judge every payer that no person said, once more.
+         */
+        post: operations["judge_again_payers_judging_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/to-confirm": {
         parameters: {
             query?: never;
@@ -2229,6 +2250,13 @@ export interface components {
             /** Trends */
             trends: components["schemas"]["Trend"][];
         };
+        /** JudgingOut */
+        JudgingOut: {
+            /** Running */
+            running: boolean;
+            /** Judged */
+            judged: number | null;
+        };
         /**
          * Kind
          * @enum {string}
@@ -2335,6 +2363,8 @@ export interface components {
             amount: string;
             /** By Person */
             by_person: boolean;
+            /** Picture */
+            picture: string;
         };
         /**
          * Nature
@@ -2803,6 +2833,8 @@ export interface components {
             reporting_standard: string | null;
             /** Look Budget Tokens */
             look_budget_tokens: number;
+            /** Ai Classification */
+            ai_classification: boolean;
         };
         /** SettingsChanges */
         SettingsChanges: {
@@ -2812,6 +2844,8 @@ export interface components {
             reporting_standard?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
+            /** Ai Classification */
+            ai_classification?: boolean | null;
         };
         /** Share */
         Share: {
@@ -2878,6 +2912,8 @@ export interface components {
             balance_after: string | null;
             /** Cells */
             cells: string[];
+            /** Picture */
+            picture: string;
         };
         /** SpanOut */
         SpanOut: {
@@ -4051,6 +4087,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PointList"];
+                };
+            };
+        };
+    };
+    judging_payers_judging_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgingOut"];
+                };
+            };
+        };
+    };
+    judge_again_payers_judging_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgingOut"];
                 };
             };
         };

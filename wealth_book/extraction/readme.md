@@ -70,6 +70,14 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
   be used.
 
+## Pictures in a PDF
+
+A statement can name no payee for a cheque that a picture on a later page shows. When the books ask (`look`), the
+model is asked which pages show pictures of cheques, deposit slips or receipts, and each of those is read twice: the
+whole page, and the pictures cut out of it. Code matches a picture to a row by its number, amount and day; one that
+fits no row, or two, is dropped. What it says is kept beside the row - who is on the other side, and what for - and
+the row itself stays as it was read. A PDF without a picture costs no call.
+
 ## What leaves the machine
 
 Only what goes to the model provider of `LLM_*`, and only to read a file or to say what a payer is.
@@ -79,7 +87,8 @@ Only what goes to the model provider of `LLM_*`, and only to read a file or to s
   as `x`, whether it is the number of an account, of a card or of something else; dates and amounts with a fraction
   stay. E-mail addresses are taken out. Names, descriptions, amounts and balances are sent as the file has them.
 - Of a statement: the drawn pages of a PDF, or the picture. They show all that the pages show, whole account numbers,
-  names and addresses too: nothing on a picture is masked.
+  names and addresses too: nothing on a picture is masked. A look at pictures sends pages and parts of pages the same
+  way.
 - A photo is turned as the camera says and sent without what the camera wrote beside it, such as the place.
 - Of the books (`book`): the text of one movement of each payer, how often, the total, and the institution and last
   four of its account, with numbers masked as above.
@@ -110,8 +119,8 @@ file with a difference is read all the same.
 ## Tables and interface
 
 Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source_rows`, `printed_balances`,
-`source_holdings`.
+`source_holdings`, `row_pictures`.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `queue_again`, `put_back`, `delete_file`, `discard`, `list_files`,
-`get_file`, `original`, `read`, `rows`, `headers`, `sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
-`owner_of` and `take_back` run in a worker; `accounts_in` takes the bytes of one file; the others take the user.
+`get_file`, `original`, `read`, `look`, `latest_readings`, `rows`, `headers`, `sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`,
+`look`, `owner_of` and `take_back` run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

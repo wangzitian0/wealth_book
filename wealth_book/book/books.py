@@ -26,7 +26,9 @@ from wealth_book.book.resolution import (
     judge,
     pair_transfers,
     payer,
+    payer_of,
     stood_for,
+    word_on,
 )
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.platform import users
@@ -137,6 +139,9 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                 currency=of.currency or base,
                 text=of.text,
                 position=of.position,
+                party=of.party,
+                memo=of.memo,
+                picture=of.picture,
             )
         )
     of_listing: defaultdict[tuple[UUID, str], list[Row]] = defaultdict(list)
@@ -691,43 +696,47 @@ def movements_of(read: Read) -> list[payers.Movement]:
     return movements
 
 
-async def judge_payers(user_id: UUID) -> None:
-    """Ask the model for the payers that nobody has judged. The call holds no transaction."""
+async def judge_payers(user_id: UUID, *, again: bool = False) -> int:
+    """Ask the model for the payers that nobody has judged, and with `again` for every payer that no person said.
+    Answers how many it judged. The call holds no transaction."""
     async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
-    movements = movements_of(await _read(user_id, base))
-    known = {of: word.category for of, word in _payer_words(await _judgements(user_id)).items()}
-    judged = await payers.ask(movements, known)
+        settings = await users.settings_of(db, user_id)
+    if not settings.ai_classification:
+        return 0
+    movements = movements_of(await _read(user_id, settings.base_currency))
+    words = _payer_words(await _judgements(user_id))
+    judged = await payers.ask(
+        movements, {of: word.category for of, word in words.items() if word.by_person or not again}
+    )
     if not judged:
-        return
+        return 0
     async with session() as db:
-        await db.execute(
-            upsert(Judgement)
-            .values(
-                [
-                    {
-                        "id": uuid4(),
-                        "user_id": user_id,
-                        "subject": f"{'in' if money_in else 'out'} {name}",
-                        "category": category.value,
-                        "reason": why[:500],
-                        "by_person": False,
-                    }
-                    for (name, money_in), (category, why) in judged.items()
-                ]
-            )
-            .on_conflict_do_nothing()
+        said = upsert(Judgement).values(
+            [
+                {
+                    "id": uuid4(),
+                    "user_id": user_id,
+                    "subject": f"{'in' if money_in else 'out'} {name}",
+                    "category": category.value,
+                    "reason": why[:500],
+                    "by_person": False,
+                }
+                for (name, money_in), (category, why) in judged.items()
+            ]
         )
+        # A word of a person stays, also one that was said while the model was asked.
+        await db.execute(
+            said.on_conflict_do_update(
+                index_elements=[Judgement.user_id, Judgement.subject],
+                set_={"category": said.excluded.category, "reason": said.excluded.reason},
+                where=Judgement.by_person.is_(False),
+            )
+        )
+    return len(judged)
 
 
-async def file_was_read(user_id: UUID, file_id: UUID) -> None:
-    """The step of the books after a file was read or failed. Nobody presses anything.
-
-    The last file of an upload asks what the payers are, with all of them in front of the model.
-    """
-    if not await extraction.is_reading(user_id):
-        await judge_payers(user_id)
-    await rebuild(user_id)
+async def taken_in(user_id: UUID, file_id: UUID) -> None:
+    """Mark that the books have this reading of the file."""
     async with session() as db:
         await db.execute(upsert(BookedFile).values(file_id=file_id, user_id=user_id).on_conflict_do_nothing())
 
@@ -742,6 +751,15 @@ class Answer:
     account: str | None = None  # an account of the category, named by the person: it is there from then on
 
 
+def _payer_subject(row: Row, words: Mapping[tuple[str, bool], Word], category: Category | None) -> str:
+    """What a word on the payer of a row is kept under: the payer that a picture names, else the printed one. A word is
+    taken back where it is."""
+    name = payer_of(row)
+    if category is None and word_on(row, words) is not words.get((name, row.money_in)):
+        name = payer(row.text)
+    return f"{'in' if row.money_in else 'out'} {name}"
+
+
 async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
     """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
     async with session() as db:
@@ -752,10 +770,11 @@ async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
         raise NotFound("Row not found")
     if any(of.account and (of.category is None or CATEGORIES[of.category].type is None) for of in answers):
         raise Invalid("Only an income, a spending, a loan or an investment can have an account of its own")
+    words = _payer_words(await _judgements(user_id))
     async with session() as db:
         for answer in answers:
             row = rows[answer.row_id]
-            subject = f"{'in' if row.money_in else 'out'} {payer(row.text)}" if answer.for_payer else subjects[row.id]
+            subject = _payer_subject(row, words, answer.category) if answer.for_payer else subjects[row.id]
             if answer.category is None:
                 await db.execute(delete(Judgement).where(Judgement.user_id == user_id, Judgement.subject == subject))
             else:

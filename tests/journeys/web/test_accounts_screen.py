@@ -124,6 +124,19 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     form.get_by_role("button", name="Add account").click()
     unknown = page.get_by_role("region", name="Unknown kinds")
     expect(unknown).to_contain_text("2 accounts are of no known kind.")
+
+    def classification(on: bool) -> None:
+        nav.get_by_role("link", name="Settings").click()
+        page.get_by_label("Enable AI classification").set_checked(on)
+        page.get_by_role("button", name="Save AI settings").click()
+        expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+        nav.get_by_role("link", name="Accounts").click()
+
+    # With the classification of the AI off, it is not offered.
+    classification(False)
+    expect(unknown).to_contain_text("2 accounts are of no known kind.")
+    expect(unknown.get_by_role("button", name="Suggest with AI")).to_have_count(0)
+    classification(True)
     model.says("Say what each account", [{"index": 0, "kind": "bank"}, {"index": 1, "kind": None}])
     unknown.get_by_role("button", name="Suggest with AI").click()
     expect(unknown).to_contain_text("The AI made 1 suggestion.")

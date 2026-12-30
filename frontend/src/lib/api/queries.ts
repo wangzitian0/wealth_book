@@ -62,6 +62,8 @@ export type TradeList = components["schemas"]["TradeList"];
 export type NewTrade = components["schemas"]["TradeIn"];
 export type Allocation = components["schemas"]["Allocation"];
 export type Performance = components["schemas"]["Performance"];
+export type Judging = components["schemas"]["JudgingOut"];
+export type AiSettings = Pick<components["schemas"]["SettingsChanges"], "ai_classification" | "look_budget_tokens">;
 
 // --- who is signed in
 
@@ -316,6 +318,31 @@ export function usePayers() {
   return useQuery({ queryKey: ["reports", "payers"], queryFn: async () => (await get("/payers")).items });
 }
 
+/** Whether the payers are being judged again, asked for until they are. Then what the books add up is read again. */
+export function useJudging() {
+  const client = useQueryClient();
+  const judging = useQuery({
+    queryKey: ["judging"],
+    queryFn: () => get("/payers/judging"),
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+  });
+  const running = judging.data?.running;
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current && running === false) void client.invalidateQueries({ queryKey: ["reports"] });
+    ran.current = running === true;
+  }, [running, client]);
+  return judging;
+}
+
+export function useJudgeAgain() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => post("/payers/judging"),
+    onSuccess: (judging) => client.setQueryData(["judging"], judging),
+  });
+}
+
 export function useCategories() {
   return useQuery({ queryKey: ["categories"], queryFn: async () => (await get("/categories")).items });
 }
@@ -437,6 +464,15 @@ export function useDeleteWithheld() {
   return useMutation({
     mutationFn: removeWithheld,
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+/** How the AI works for the person. It changes nothing that is in the books. */
+export function useSaveAi() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: AiSettings) => patch("/settings", changes),
+    onSuccess: (saved) => client.setQueryData(["settings"], saved),
   });
 }
 

@@ -17,12 +17,14 @@ class Settings(BaseModel):
     base_currency: str
     reporting_standard: str | None
     look_budget_tokens: int
+    ai_classification: bool
 
 
 class SettingsChanges(BaseModel):
     base_currency: str | None = None
     reporting_standard: Text | None = None
     look_budget_tokens: int | None = Field(default=None, ge=0)
+    ai_classification: bool | None = None
 
 
 @router.get("", response_model=Settings)

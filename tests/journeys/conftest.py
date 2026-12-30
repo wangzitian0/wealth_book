@@ -222,9 +222,10 @@ class Breaks:
 class Model:
     """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
 
-    `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text. A reply that is not a
-    string is the JSON of the reply. A request with pictures is answered by `sees(pictures)` instead, and the
-    question what payers are by `judges(payers)`, with each payer that the question lists.
+    `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text, with or without pictures.
+    A reply that is not a string is the JSON of the reply, and `Breaks` breaks off. A request with pictures for which
+    nothing was said is answered by `sees(pictures)`, and the question what payers are by `judges(payers)`, with each
+    payer that the question lists.
 
     A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a list of
     `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those requests.
@@ -236,6 +237,7 @@ class Model:
         self.holds = 0  # the number of requests that are left without an answer
         self.released = threading.Event()
         self.pictures: list[list[bytes]] = []  # the pictures of each request that had some
+        self.shown: list[tuple[str, int]] = []  # of each of those, the prompt and how many pictures it had
         self.sees = lambda pictures: "I cannot tell."
         self.questions: list[str] = []  # the questions what payers are
         self.judges = lambda payers: "I cannot tell."
@@ -270,13 +272,17 @@ class Model:
                     for part in ([] if isinstance(content, str) else content)
                     if part.get("type") == "image_url"
                 ]
+                said = next((reply for text, reply in model.replies if text in prompt), None)
                 if pictures:
                     model.pictures.append(pictures)
-                    self._answer(model.sees(pictures))
-                else:
-                    self._answer(next((reply for text, reply in model.replies if text in prompt), "I cannot tell."))
+                    model.shown.append((prompt, len(pictures)))
+                    said = model.sees(pictures) if said is None else said
+                self._answer("I cannot tell." if said is None else said)
 
             def _answer(self, reply: object) -> None:
+                if isinstance(reply, Breaks):
+                    self._chat(reply)
+                    return
                 reply = reply if isinstance(reply, str) else json.dumps(reply)
                 self._stream(({"role": "assistant", "content": reply}, None), ({}, "stop"))
 
@@ -305,6 +311,8 @@ class Model:
                 for delta, finish in deltas:
                     choice = {"index": 0, "delta": delta, "finish_reason": finish}
                     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m"}
+                    if finish:  # the last chunk says what the call cost, as a provider does
+                        chunk["usage"] = {"prompt_tokens": 900, "completion_tokens": 100, "total_tokens": 1000}
                     self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
                 if broken:
                     self.wfile.write(b'data: {"error": {"message": "the stand-in broke off"}}\n\n')
@@ -324,7 +332,8 @@ class Model:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def says(self, text_in_the_prompt: str, reply: object) -> None:
-        self.replies.append((text_in_the_prompt, reply if isinstance(reply, str) else json.dumps(reply)))
+        reply = reply if isinstance(reply, str | Breaks) else json.dumps(reply)
+        self.replies.append((text_in_the_prompt, reply))
 
 
 @pytest.fixture

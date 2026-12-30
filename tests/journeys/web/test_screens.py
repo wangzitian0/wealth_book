@@ -343,10 +343,10 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     currency = page.get_by_label("Base currency")
     expect(currency).to_have_value("SGD")
     currency.fill("xxq")
-    page.get_by_role("button", name="Save").click()
+    page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("alert").filter(has_text="not an ISO 4217 currency code")).to_be_visible()
     currency.fill("usd")
-    page.get_by_role("button", name="Save").click()
+    page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
 
     custom_report(page, "Balance sheet")
@@ -355,8 +355,20 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
     expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
 
+    page.goto("/settings")
+    budget = page.get_by_label("Tokens for the pictures of one upload")
+    expect(budget).to_have_value("150000")
+    budget.fill("0")
+    classify = page.get_by_label("Enable AI classification")
+    expect(classify).to_be_checked()
+    classify.uncheck()
+    page.get_by_role("button", name="Save AI settings").click()
+    expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+
     page.set_viewport_size(PHONE)
     page.goto("/settings")
+    expect(page.get_by_label("Tokens for the pictures of one upload")).to_have_value("0")
+    expect(page.get_by_label("Enable AI classification")).not_to_be_checked()
     expect(page.get_by_label("Base currency")).to_have_value("USD")
     assert_no_sideways_scroll(page)
 

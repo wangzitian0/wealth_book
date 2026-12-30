@@ -1,5 +1,5 @@
-"""What was read from a file: readings, their accounts, source rows, printed balances and holdings. Added, never
-edited."""
+"""What was read from a file: readings, their accounts, source rows, printed balances and holdings, and what the
+pictures in it say of rows. Added, never edited."""
 
 import asyncio
 import logging
@@ -9,13 +9,14 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Numeric, String, false, func, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, statement
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pages import pictures_of
+from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
 from wealth_book.extraction.table import Account, Holding, HoldingList, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
@@ -84,6 +85,16 @@ class SourceRow(IdMixin, Base):
     cells: Mapped[list[str]] = mapped_column(JSONB)  # the line as the file has it
 
 
+class RowPicture(Base):
+    """What a picture in the file says of a row: who is on the other side, and what it was for."""
+
+    __tablename__ = "row_pictures"
+
+    row_id: Mapped[UUID] = mapped_column(ForeignKey("source_rows.id", ondelete="CASCADE"), primary_key=True)
+    party: Mapped[str]
+    memo: Mapped[str]
+
+
 class SourceHolding(IdMixin, Base):
     __tablename__ = "source_holdings"
 
@@ -125,6 +136,13 @@ class RowState:
     text: str
     balance_after: Decimal | None
     cells: list[str]
+    party: str = ""  # who is on the other side, as a picture in the file says
+    memo: str = ""  # what it was for, as a picture says
+
+    @property
+    def picture(self) -> str:
+        """What the picture of the file says of this row, in words. Empty without one."""
+        return said_by_picture(self.direction == "in", self.party, self.memo)
 
 
 @dataclass(frozen=True)
@@ -268,7 +286,7 @@ def _latest_readings(user_id: UUID):
     )
 
 
-def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
+def _row(row: SourceRow, file_id: UUID, said_currency: str | None, picture: RowPicture | None = None) -> RowState:
     return RowState(
         id=row.id,
         file_id=file_id,
@@ -281,6 +299,8 @@ def _row(row: SourceRow, file_id: UUID, said_currency: str | None) -> RowState:
         text=row.text,
         balance_after=row.balance_after,
         cells=row.cells,
+        party=picture.party if picture else "",
+        memo=picture.memo if picture else "",
     )
 
 
@@ -288,9 +308,10 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID |
     """The source rows of a user: file by file in the order of upload, and line by line. All of them, or those of one
     file."""
     query = (
-        select(SourceRow, Reading.file_id, File.said_currency)
+        select(SourceRow, Reading.file_id, File.said_currency, RowPicture)
         .join(Reading, Reading.id == SourceRow.reading_id)
         .join(File, File.id == Reading.file_id)
+        .outerjoin(RowPicture, RowPicture.row_id == SourceRow.id)
         .where(Reading.id.in_(_latest_readings(user_id)))
         .order_by(File.created_at, File.id, SourceRow.position)
         .limit(limit)
@@ -299,7 +320,46 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID |
     if file_id is not None:
         query = query.where(Reading.file_id == file_id)
     async with session() as db:
-        return [_row(row, of, said) for row, of, said in await db.execute(query)]
+        return [_row(*found) for found in await db.execute(query)]
+
+
+@dataclass(frozen=True)
+class Latest:
+    """The newest reading of a file."""
+
+    id: UUID
+    at: datetime
+    pdf: bool  # its pages can be looked at
+
+
+async def latest_readings(user_id: UUID) -> dict[UUID, Latest]:
+    """The newest reading of each file that was read, by the file."""
+    query = select(Reading.file_id, Reading.id, Reading.created_at, File.name)
+    query = query.join(File, File.id == Reading.file_id).where(Reading.id.in_(_latest_readings(user_id)))
+    async with session() as db:
+        return {
+            file_id: Latest(reading_id, at, content_type_of(name) == "application/pdf")
+            for file_id, reading_id, at, name in await db.execute(query)
+        }
+
+
+async def look(reading_id: UUID) -> int:
+    """Look at the pictures of the PDF of this reading, and keep what they say beside its rows. How many rows."""
+    async with session() as db:
+        key = await db.scalar(
+            select(File.stored_key).join(Reading, Reading.file_id == File.id).where(Reading.id == reading_id)
+        )
+        rows = [
+            PicturedRow(row.id, row.date, row.direction == "in", row.amount, row.text)
+            for row in await db.scalars(select(SourceRow).where(SourceRow.reading_id == reading_id))
+            if row.date and row.direction and row.amount
+        ]
+    said = match(await read_pictures(await store.get(key)), rows)  # no transaction is open meanwhile
+    if said:
+        values = [{"row_id": row_id, "party": party, "memo": memo} for row_id, (party, memo) in said.items()]
+        async with session() as db:
+            await db.execute(insert(RowPicture).values(values).on_conflict_do_nothing())
+    return len(said)
 
 
 async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
@@ -309,9 +369,10 @@ async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
     A reading that a newer one has replaced is found too: the books hold it until they are worked out anew.
     """
     of_rows = (
-        select(SourceRow, File.id, File.name, File.said_currency)
+        select(SourceRow, File.id, File.name, File.said_currency, RowPicture)
         .join(Reading, Reading.id == SourceRow.reading_id)
         .join(File, File.id == Reading.file_id)
+        .outerjoin(RowPicture, RowPicture.row_id == SourceRow.id)
         .where(Reading.user_id == user_id, LIVE, SourceRow.id.in_(ids))
     )
     of_balances = (
@@ -324,8 +385,8 @@ async def sources(user_id: UUID, ids: set[UUID]) -> dict[UUID, Source]:
     async with session() as db:
         found = {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_files)}
         found |= {key: Source(file_id, name, None) for key, file_id, name in await db.execute(of_balances)}
-        for row, file_id, name, said in await db.execute(of_rows):
-            found[row.id] = Source(file_id, name, _row(row, file_id, said))
+        for row, file_id, name, said, picture in await db.execute(of_rows):
+            found[row.id] = Source(file_id, name, _row(row, file_id, said, picture))
     return found
 
 

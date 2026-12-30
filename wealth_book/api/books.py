@@ -11,10 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, llm, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Offset
-from wealth_book.platform import errors, users
+from wealth_book.platform import errors, jobs, users
 from wealth_book.platform.database import session
 
 router = APIRouter(tags=["books"])
+JUDGE_JOB = "book.judge"  # judges the payers of a user again
 
 
 class BalanceOut(BaseModel):
@@ -166,6 +167,7 @@ class MovementOut(BaseModel):
     text: str
     amount: Decimal
     by_person: bool
+    picture: str  # what a picture in the file says of it; empty without one
 
 
 class PointOut(BaseModel):
@@ -443,6 +445,30 @@ async def categories(user_id: CurrentUser):
 @router.get("/payers", response_model=PointList)
 async def payers(user_id: CurrentUser):
     return {"items": await book.payer_list(user_id)}
+
+
+class JudgingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    running: bool
+    judged: int | None  # how many payers the last one judged; null: none ran, or it has not ended
+
+
+@router.get("/payers/judging", response_model=JudgingOut)
+async def judging(user_id: CurrentUser):
+    return await book.judging(user_id)
+
+
+@router.post("/payers/judging", status_code=202, response_model=JudgingOut)
+async def judge_again(user_id: CurrentUser):
+    """Have the model judge every payer that no person said, once more."""
+    await book.judging_asked(user_id)
+    try:
+        await jobs.enqueue(JUDGE_JOB, {"user_id": str(user_id)})
+    except errors.Unavailable:
+        await book.judging_not_queued(user_id)
+        raise
+    return await book.judging(user_id)
 
 
 @router.get("/to-confirm", response_model=PointList)

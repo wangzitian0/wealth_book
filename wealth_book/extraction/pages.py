@@ -1,7 +1,7 @@
-"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded; and the
-copy of a locked PDF without its password.
+"""The pictures of a statement that a model is shown: the pages of a PDF, or the picture that was uploaded; parts of
+pages, and which pages hold a picture; and the copy of a locked PDF without its password.
 
-Both are made in a process of their own, which runs this file. They can take any time, and only a process can be
+All are made in a process of their own, which runs this file. They can take any time, and only a process can be
 stopped in the middle of it. So the file imports nothing else of the app at its top: that process starts at once.
 """
 
@@ -24,6 +24,10 @@ _MAX_SIDE = 3000  # pixels
 _MAX_PNG_BYTES = 1_500_000
 _REFUSED = 3  # the exit status of a file that cannot be drawn or opened; what it says is then why
 _UNLOCK = "unlock"  # the argument that asks for the copy without the password, not for pictures
+_SHOWN = "shown"  # which pages hold a picture
+_PARTS = "parts"  # parts of pages, drawn
+# A picture of a cheque covers some percent of a page; logos and rules cover less than this.
+_PICTURE_SHARE = 0.01
 LOCKED = "This PDF is locked with a password."
 
 
@@ -31,13 +35,16 @@ class _Refused(Exception):
     pass
 
 
+def _image_areas(page: pypdfium2.PdfPage) -> list[float]:
+    boxes = (image.get_bounds() for image in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]))
+    return [max(0, right - left) * max(0, top - bottom) for left, bottom, right, top in boxes]
+
+
 def _is_scan(page: pypdfium2.PdfPage) -> bool:
     width, height = page.get_size()
     if max(width, height) > _LONG_SIDE_OF_A3:
         return False
-    boxes = (image.get_bounds() for image in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]))
-    covered = sum(max(0, right - left) * max(0, top - bottom) for left, bottom, right, top in boxes)
-    return covered >= _SCAN_SHARE * width * height
+    return sum(_image_areas(page)) >= _SCAN_SHARE * width * height
 
 
 def _saved(image: Image.Image, kind: str, **options) -> tuple[str, bytes]:
@@ -46,11 +53,38 @@ def _saved(image: Image.Image, kind: str, **options) -> tuple[str, bytes]:
     return f"image/{kind.lower()}", out.getvalue()
 
 
-def _page(page: pypdfium2.PdfPage) -> tuple[str, bytes]:
-    scale = min(_SCAN_SCALE if _is_scan(page) else _SCALE, _MAX_SIDE / max(page.get_size()))
-    image = page.render(scale=scale).to_pil().convert("RGB")
+def _encoded(image: Image.Image) -> tuple[str, bytes]:
     media_type, data = _saved(image, "PNG")
     return (media_type, data) if len(data) <= _MAX_PNG_BYTES else _saved(image, "JPEG", quality=85)
+
+
+def _page(page: pypdfium2.PdfPage) -> tuple[str, bytes]:
+    scale = min(_SCAN_SCALE if _is_scan(page) else _SCALE, _MAX_SIDE / max(page.get_size()))
+    return _encoded(page.render(scale=scale).to_pil().convert("RGB"))
+
+
+def _part(page: pypdfium2.PdfPage, box: list[int], scale: float) -> tuple[str, bytes]:
+    """A box of a page: left, top, right and bottom, in thousandths of the page."""
+    width, height = page.get_size()
+    left, top, right, bottom = (side / 1000 for side in box)
+    scale = min(scale, _MAX_SIDE / max((right - left) * width, (bottom - top) * height))
+    cut = (left * width, (1 - bottom) * height, (1 - right) * width, top * height)  # off the left, bottom, right, top
+    return _encoded(page.render(scale=scale, crop=cut).to_pil().convert("RGB"))
+
+
+def _shown(content: bytes) -> list[int]:
+    """The pages, from 0, that hold a picture that is large enough to be one of a cheque or a slip."""
+    with pypdfium2.PdfDocument(content) as document:
+        return [
+            index
+            for index, page in enumerate(document)
+            if any(area >= _PICTURE_SHARE * page.get_width() * page.get_height() for area in _image_areas(page))
+        ]
+
+
+def _parts(content: bytes, scale: float, parts: list) -> list[tuple[str, bytes]]:
+    with pypdfium2.PdfDocument(content) as document:
+        return [_part(document[number], box, scale) for number, box in parts]
 
 
 def _photo(content: bytes) -> tuple[str, bytes]:
@@ -114,11 +148,10 @@ async def unlocked(content: bytes, password: str) -> bytes:
     return await _apart(_UNLOCK, json.dumps(password).encode() + b"\n" + content)
 
 
-async def pictures_of(content: bytes, content_type: str) -> list:
-    """One picture for each page, as parts of a call to a model."""
+def _unpacked(drawn: bytes) -> list:
+    """The pictures that the other process wrote, as parts of a call to a model."""
     from wealth_book import llm
 
-    drawn = await _apart(content_type, content)
     # One line that says the type and the length of each picture, then the pictures.
     head, _, data = drawn.partition(b"\n")
     pictures, at = [], 0
@@ -128,13 +161,36 @@ async def pictures_of(content: bytes, content_type: str) -> list:
     return pictures
 
 
+async def pictures_of(content: bytes, content_type: str) -> list:
+    """One picture for each page, as parts of a call to a model."""
+    return _unpacked(await _apart(content_type, content))
+
+
+async def pages_with_a_picture(content: bytes) -> list[int]:
+    """The pages of a PDF, from 0, that hold a picture. It costs no call to a model."""
+    return json.loads(await _apart(_SHOWN, content))
+
+
+async def parts_of(content: bytes, scale: float, parts: list[tuple[int, tuple[int, int, int, int]]]) -> list:
+    """Each (page, box) of a PDF, drawn at this many pixels for one point, as parts of a call to a model."""
+    return _unpacked(await _apart(_PARTS, json.dumps([scale, parts]).encode() + b"\n" + content))
+
+
+def _packed(pictures: list[tuple[str, bytes]]) -> bytes:
+    head = json.dumps([(media_type, len(data)) for media_type, data in pictures])
+    return b"\n".join([head.encode(), b"".join(data for _, data in pictures)])
+
+
 def _main(argument: str, content: bytes) -> bytes:
     if argument == _UNLOCK:
         password, _, content = content.partition(b"\n")
         return _unlock(content, json.loads(password))
-    pictures = _draw(content, argument)
-    head = json.dumps([(media_type, len(data)) for media_type, data in pictures])
-    return b"\n".join([head.encode(), b"".join(data for _, data in pictures)])
+    if argument == _SHOWN:
+        return json.dumps(_shown(content)).encode()
+    if argument == _PARTS:
+        asked, _, content = content.partition(b"\n")
+        return _packed(_parts(content, *json.loads(asked)))
+    return _packed(_draw(content, argument))
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ class SourceRowOut(BaseModel):
     text: str
     balance_after: Decimal | None
     cells: list[str]
+    picture: str  # what a picture in the file says of the row; empty without one
 
 
 class SourceRowList(BaseModel):
