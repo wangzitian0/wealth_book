@@ -113,9 +113,9 @@ function Fields({ type, kind, onKind, parent, onParent, holders }: FieldsProps) 
   return (
     <>
       {KINDS[type] && (
-        <label className="flex flex-col gap-1 text-xs text-content-muted">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs text-content-muted">
           What is this account?
-          <select className="input py-1 text-sm" value={kind} onChange={(e) => onKind(e.target.value)}>
+          <select className="input w-full py-1 text-sm" value={kind} onChange={(e) => onKind(e.target.value)}>
             <option value="">Not sure yet</option>
             {KINDS[type].map(([value, label]) => (
               <option key={value} value={value}>
