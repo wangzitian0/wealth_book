@@ -227,8 +227,9 @@ class Model:
     nothing was said is answered by `sees(pictures)`, and the question what payers are by `judges(payers)`, with each
     payer that the question lists.
 
-    A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a list of
-    `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those requests.
+    A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a tuple of strings
+    is said in so many pieces, a list of `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those
+    requests.
     """
 
     def __init__(self) -> None:
@@ -242,7 +243,7 @@ class Model:
         self.questions: list[str] = []  # the questions what payers are
         self.judges = lambda payers: "I cannot tell."
         self.chats: list[dict] = []
-        self.turns: list[str | list | Breaks] = []
+        self.turns: list[str | tuple | list | Breaks] = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -286,11 +287,14 @@ class Model:
                 reply = reply if isinstance(reply, str) else json.dumps(reply)
                 self._stream(({"role": "assistant", "content": reply}, None), ({}, "stop"))
 
-            def _chat(self, turn: str | list | Breaks) -> None:
+            def _chat(self, turn: str | tuple | list | Breaks) -> None:
                 if isinstance(turn, Breaks):
                     self._stream(({"role": "assistant", "content": turn.after}, None), broken=True)
                 elif isinstance(turn, str):
                     self._answer(turn)
+                elif isinstance(turn, tuple):
+                    deltas = [({"role": "assistant", "content": piece}, None) for piece in turn]
+                    self._stream(*deltas, ({}, "stop"))
                 else:
                     calls = [
                         {
