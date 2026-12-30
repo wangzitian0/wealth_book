@@ -1,7 +1,7 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
-That list holds the files that could not be read, what a file does not say of its currency or its account, the money
-between printed balances that no row explains, the lists of holdings that do not add up, the payers that nobody knows,
+That list holds the files that could not be read and those with rows that could not be, what a file does not say of its
+currency or its account, the money between printed balances that no row explains, the lists of holdings that do not add up, the payers that nobody knows,
 the receipts of which nobody has said which account paid, and the accounts of which nobody knows what kind they are. All
 of it is read from the records of the books: nothing is worked out here.
 """
@@ -64,7 +64,7 @@ class Point:
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
-    reason: str | None = None  # why a file could not be read, or what of its list of holdings does not add up
+    reason: str | None = None  # why a file or rows of it could not be read, or what of its holdings does not add up
     money_in: bool | None = None
     currency: str | None = None
     amount: Decimal | None = None
