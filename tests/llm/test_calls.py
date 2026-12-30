@@ -253,10 +253,19 @@ def test_the_chat_sends_instructions_and_history_and_runs_a_tool(provider) -> No
     def balance(context: llm.RunContext, account: str) -> str:
         return f"{account} of {context.deps}: 12.50"
 
+    seen: list[tuple[str, object]] = []
     provider.replies = [says(call=("balance", {"account": "Savings"})), says("It ", "is 12.50")]
     history = [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}]
-    pieces = chat_pieces("q2", system="Be brief.", history=history, tools=[llm.Tool(balance)], deps="the household")
+    pieces = chat_pieces(
+        "q2",
+        system="Be brief.",
+        history=history,
+        tools=[llm.Tool(balance)],
+        deps="the household",
+        on_tool=lambda name, gave: seen.append((name, gave)),
+    )
     assert pieces == ["It ", "is 12.50"]
+    assert seen == [("balance", "Savings of the household: 12.50")]
 
     first, second = provider.requests
     assert first["model"] == "glm-5.3"
@@ -271,11 +280,17 @@ def test_the_chat_sends_instructions_and_history_and_runs_a_tool(provider) -> No
 
 def test_the_chat_runs_a_tool_that_is_called_after_some_words(provider) -> None:
     provider.replies = [says("Let me ", "look.", call=("balance", {})), says("It is 12.50")]
+    seen: list[tuple[str, object]] = []
 
     def balance() -> str:
         return "12.50"
 
-    assert chat_pieces(tools=[llm.Tool(balance)]) == ["Let me ", "look.", "\n\nIt is 12.50"]
+    assert chat_pieces(tools=[llm.Tool(balance)], on_tool=lambda name, gave: seen.append((name, gave))) == [
+        "Let me ",
+        "look.",
+        "\n\nIt is 12.50",
+    ]
+    assert seen == [("balance", "12.50")]
     assert provider.requests[1]["messages"][-1]["content"] == "12.50"
 
 
