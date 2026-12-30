@@ -199,7 +199,7 @@ Tables: `resolutions`, `file_accounts`, `words`, `booked_files`, `looks`, `judge
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
-`strike`, `keep_apart`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
+`strike`, `struck`, `keep_apart`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` and `tests/replies` run them.

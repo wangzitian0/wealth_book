@@ -55,6 +55,7 @@ from wealth_book.book.on_transaction import (
     split,
     states,
     strike,
+    struck,
     undo,
 )
 from wealth_book.book.questions import Question, questions
@@ -121,6 +122,7 @@ __all__ = [
     "split",
     "states",
     "strike",
+    "struck",
     "suggest_kinds",
     "to_confirm",
     "type_dividend",

@@ -125,8 +125,11 @@ def test_a_row_that_is_not_real_is_struck_out_and_can_come_back(start, sign_in, 
     assert spent(app) == 130
     assert listed(app)["total"] == 4  # it is still there to be looked at
 
-    undo(app, twice[0])
+    assert one["evidence"][0]["struck"] is True
 
+    say(app, twice[0], "void", restore=True)
+
+    assert transaction(app, twice[0])["evidence"][0]["struck"] is False
     assert len(transaction(app, twice[0])["lines"]) == 2
     assert "Unexplained on a statement" in ids_by_memo(app)
 

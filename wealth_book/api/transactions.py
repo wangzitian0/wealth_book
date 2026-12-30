@@ -58,6 +58,7 @@ class EvidenceOut(BaseModel):
     read_day: date | None  # what the file says, where a person put another day or amount
     read_amount: Decimal | None
     counted: bool  # False: it lists money that something else counts, or a person struck it out
+    struck: bool  # a person said that the row is not real
 
 
 class VersionOut(BaseModel):
@@ -114,6 +115,7 @@ class SplitChange(_Change):
 
 class VoidChange(_Change):
     aspect: Literal["void"]
+    restore: bool = False  # True: the row is real after all
 
 
 class AloneChange(_Change):
@@ -193,6 +195,7 @@ async def transactions(
 
 async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[EvidenceOut]:
     sources = await extraction.sources(user_id, {of.row_id or of.file_id for of in rests_on})
+    struck = await book.struck(user_id)
     found = []
     for of in rests_on:
         source = sources.get(of.row_id or of.file_id)
@@ -212,6 +215,7 @@ async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[Evid
                 read_day=row.date if row and row.date != of.day else None,
                 read_amount=row.amount if row and row.amount != of.amount else None,
                 counted=of.counted,
+                struck=of.row_id in struck,
             )
         )
     return found
@@ -254,7 +258,7 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             shares = [book.Share(of.category, str(of.amount), of.account) for of in body.shares]
             await book.split(user_id, transaction_id, shares, row_id=body.row_id)
         case VoidChange():
-            await book.strike(user_id, transaction_id, row_id=body.row_id)
+            await book.strike(user_id, transaction_id, row_id=body.row_id, restore=body.restore)
         case AloneChange():
             await book.keep_apart(user_id, transaction_id, row_id=body.row_id)
         case AmountChange():
