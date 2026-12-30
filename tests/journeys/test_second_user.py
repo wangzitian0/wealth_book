@@ -53,7 +53,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     taken_back["/trades/{trade_id}"] = trade_id
     taken_back["/auth/api-keys/{key_id}"] = api_key_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
-    of_every |= of_page | of_reading
+    of_every |= of_page | of_reading | {"/transactions/{transaction_id}"}
     assert by_id == of_every | taken_back.keys()
     for path, record in taken_back.items():
         theirs, nobodys = (other.delete(path.rsplit("/", 1)[0] + f"/{of}") for of in (record, uuid.uuid4()))
@@ -111,10 +111,12 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     drafts = owner.get("/journal-entries", params={"status": "draft"}).json()["items"]
     assert [(of["memo"], of["draft"]) for of in drafts] == [("Later", True)]
     for path in by_id - only_changes - typed - of_page - taken_back.keys():
-        owned = path.format(file_id=file_id, package_id=package_id, session_id=session_id)
+        of_owner = {"file_id": file_id, "package_id": package_id, "session_id": session_id}
+        of_owner["transaction_id"] = entry.json()["id"]
+        owned = path.format(**of_owner)
         assert owner.get(owned).status_code == 200
         theirs = other.get(owned)
-        nobodys = other.get(path.format(file_id=uuid.uuid4(), package_id=uuid.uuid4(), session_id=uuid.uuid4()))
+        nobodys = other.get(path.format(**{key: uuid.uuid4() for key in of_owner}))
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), path
         assert theirs.json()["detail"] == nobodys.json()["detail"]
 

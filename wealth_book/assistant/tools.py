@@ -340,10 +340,11 @@ async def _movements(user_id: UUID) -> list[dict]:
     names = {of.id: of.name for of in await extraction.list_files(user_id, limit=sys.maxsize, offset=0)}
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
     entries = await ledger.entries(user_id, limit=sys.maxsize, offset=0, typed=False)
-    # The events that the books count as income or spending.
+    # The transactions that the books count as income or spending.
     counted = {of.id for of in entries if any(_is_what_for(accounts[line.account_id]) for line in of.lines)}
     resolved = await book.resolutions(user_id, limit=sys.maxsize, offset=0)
     event_of = {of.row_id: of.event_id for of in resolved}
+    booked_in = {of.row_id: of.transaction_id for of in resolved}
     listed_in: defaultdict[UUID, set[str]] = defaultdict(set)  # the own accounts whose files list each event
     for of in resolved:
         listed_in[of.event_id].add(accounts[of.account_id].name)
@@ -362,7 +363,7 @@ async def _movements(user_id: UUID) -> list[dict]:
                 "account_named_by_the_user": point.account,
                 "through": sorted(listed_in[event_of[of.row_id]]),
                 # An exchange between own accounts has its difference on an account of spending or income.
-                "between_own_accounts": point.transfer or event_of[of.row_id] not in counted,
+                "between_own_accounts": point.transfer or booked_in[of.row_id] not in counted,
                 "file": names.get(of.file_id),
             }
             for point in await book.payer_list(user_id)

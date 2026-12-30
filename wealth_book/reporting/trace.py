@@ -23,21 +23,26 @@ def _holding(position: portfolio.Position) -> str:
 async def behind(user_id: UUID, line: dict) -> list[dict]:
     """The entries of a line, day by day, each with what it adds to the line in the line's own currency.
 
-    An entry of a movement is from its source row, and from each other file that lists the same movement. A typed one
-    is from the rows that it stands for, if any. One of a printed balance is from the file that prints it. A line of
+    An entry of a movement is from its source row, and from each other file that lists the same movement. Of a line of
+    an own account, only from the rows on that account: a transfer has rows on two. A typed one is from the rows that
+    it stands for, if any. One of a printed balance is from the file that prints it. A line of
     holdings has no entries: each of its securities is from the file that lists it. A typed value has none either, and
     no file: it is what was typed.
     """
     if "typed" in line:
         return [_typed(line["typed"])]
-    held: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
+    held: dict[tuple, tuple[ledger.Entry, Decimal]] = {}  # by `Entry.part`
     for entry, amount in line["entries"]:
-        held[entry.id] = entry, amount + held.get(entry.id, (entry, Decimal(0)))[1]
-    listed = await book.rows_of_transactions(user_id, list(held))
-    of_entry = {
-        key: [entry.source_id, *(row for row in listed.get(key, []) if row != entry.source_id)]
-        for key, (entry, _) in held.items()
-    }
+        held[entry.part] = entry, amount + held.get(entry.part, (entry, Decimal(0)))[1]
+    ids = list({entry.id for entry, _ in held.values()})
+    listed = await book.rows_of_transactions(user_id, ids)
+    here = await book.rows_of_transactions(user_id, ids, on=line["account_id"]) if "account_id" in line else {}
+    of_entry = {}
+    for key, (entry, _) in held.items():
+        rows = here.get(entry.id) or listed.get(entry.id, [])
+        elsewhere = set(listed.get(entry.id, [])) - set(rows)
+        first = [] if entry.source_id in elsewhere else [entry.source_id]
+        of_entry[key] = [*first, *(row for row in rows if row != entry.source_id)]
     positions = line.get("positions", [])
     ids = {one for of in of_entry.values() for one in of} | {position.file_id for position in positions}
     sources = await extraction.sources(user_id, ids)
@@ -54,7 +59,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     ]
     return listed_as_held + [
         {
-            "entry_id": key,
+            "entry_id": entry.id,
             "typed": entry.typed,
             "day": entry.day,
             "memo": entry.memo,

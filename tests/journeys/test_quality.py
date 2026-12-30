@@ -56,7 +56,7 @@ def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in
     ):
         sql(
             f"UPDATE journal_lines SET amount = amount + {more} WHERE position = 1 AND currency = '{currency}' "
-            f"AND entry_id IN (SELECT id FROM journal_entries WHERE memo = '{memo}')"
+            f"AND version_id IN (SELECT id FROM transaction_versions WHERE memo = '{memo}')"
         )
 
     sheet = report(app, "balance-sheet", as_of_date=DAY)
@@ -126,7 +126,7 @@ def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign
     work.stop(worker)
     sql(
         "UPDATE journal_lines SET amount = amount + 1 WHERE position = 1 "
-        "AND entry_id IN (SELECT id FROM journal_entries WHERE memo = 'QR 7F3K')"
+        "AND version_id IN (SELECT id FROM transaction_versions WHERE memo = 'QR 7F3K')"
     )
     assert quality(app) == (60, "C", clean | {"equation": (0, 1)})
     # Figures that contradict each other are what the readiness of a package holds against them: it is blocked. It can
