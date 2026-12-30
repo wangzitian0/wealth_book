@@ -40,6 +40,7 @@ services:
       args:
         GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
     init: true
+    stop_grace_period: 45s
     restart: unless-stopped
     environment: *app
     depends_on:
