@@ -1,14 +1,14 @@
 """a typed entry that is kept as a draft, the typed entry of a recorded dividend, and the evidence of a typed value
 
 Revision ID: 0024
-Revises: 0020
+Revises: 0023
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0024"
-down_revision = "0020"
+down_revision = "0023"
 
 
 def upgrade() -> None:
