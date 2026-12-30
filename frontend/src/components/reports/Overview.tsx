@@ -55,7 +55,7 @@ function linesOf({ balance_sheet, income_statement, cash_flow }: Report, shown: 
       target: incomeLine(line, income_statement),
     }));
   }
-  return [...cash_flow.operating, ...cash_flow.investing, ...cash_flow.financing].map((line) => ({
+  return cash_flow.lines.map((line) => ({
     key: line.line_id,
     name: line.description,
     amount: line.amount,
@@ -88,9 +88,8 @@ export function Overview({ report, address, onOpen }: Props) {
       ["Savings rate", report.savings_rate === null ? "—" : percent(report.savings_rate)],
     ],
     "cash-flow": [
-      ["Operating", signed(cash.summary.operating_activities, currency)],
-      ["Investing", signed(cash.summary.investing_activities, currency)],
-      ["Financing", signed(cash.summary.financing_activities, currency)],
+      ["Cash at the start", money(cash.summary.beginning_cash, currency)],
+      ["Cash at the end", money(cash.summary.ending_cash, currency)],
       ["Net change", signed(cash.summary.net_cash_flow, currency)],
     ],
   };
@@ -105,7 +104,11 @@ export function Overview({ report, address, onOpen }: Props) {
           <article key={key} aria-label={title} className="card p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">{title}</h2>
-              <Link href={address(key)} aria-label={`Open the ${title.toLowerCase()}`} className="text-xs text-accent hover:underline">
+              <Link
+                href={key === "cash-flow" ? `/cash-flow?start=${cash.start_date}&end=${cash.end_date}` : address(key)}
+                aria-label={`Open the ${title.toLowerCase()}`}
+                className="text-xs text-accent hover:underline"
+              >
                 Open
               </Link>
             </div>

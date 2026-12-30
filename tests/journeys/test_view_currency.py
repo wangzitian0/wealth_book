@@ -67,7 +67,7 @@ def test_a_report_is_read_in_a_currency_that_is_chosen_for_it(start, sign_in, wo
     assert flow["currency"] == "USD" and flow["cash_bridge"]["reconciles"]
     assert near(flow["summary"]["beginning_cash"], 1000 + 510 / 1.3)
     assert Decimal(flow["summary"]["ending_cash"]) == Decimal("1292.5")
-    assert near(flow["summary"]["operating_activities"], 10 - 30 - 10 / 1.5)
+    assert near(flow["cash_bridge"]["classified_activity"], 10 - 30 - 10 / 1.5)
 
     overview = report(app, "overview", currency="USD", **JANUARY)
     assert overview["balance_sheet"]["total_assets"] == sheet["total_assets"]

@@ -24,7 +24,6 @@ for _col in (
     Column("updated_at", DateTime(timezone=True), nullable=False, default=now, onupdate=now, server_default=func.now()),
     Column("name", String, nullable=True),
     Column("base_currency", String(3), nullable=False, default=DEFAULT_BASE_CURRENCY, server_default=text("'SGD'")),
-    Column("reporting_standard", String, nullable=True),
     Column("settings", JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")),
 ):
     _users.append_column(_col)
@@ -39,7 +38,6 @@ class User(Base):
 @dataclass(frozen=True)
 class UserSettings:
     base_currency: str
-    reporting_standard: str | None
     look_budget_tokens: int
     ai_classification: bool
 
@@ -58,7 +56,6 @@ async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
     user = await get_user(db, user_id)
     return UserSettings(
         user.base_currency,
-        user.reporting_standard,
         user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
         user.settings.get("ai_classification", True),
     )
@@ -68,8 +65,6 @@ async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str,
     user = await get_user(db, user_id)
     if "base_currency" in changes:
         user.base_currency = Currency(changes["base_currency"]).code
-    if "reporting_standard" in changes:
-        user.reporting_standard = changes["reporting_standard"]
     if kept := {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}:
         user.settings = {**user.settings, **kept}
     return await settings_of(db, user_id)

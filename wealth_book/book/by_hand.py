@@ -64,7 +64,6 @@ class NewLine:
     direction: ledger.Direction
     amount: Decimal
     rate: Decimal | None = None  # of one unit of the account's currency in the base currency
-    cash_flow_type: ledger.CashFlowType | None = None  # what the person says the cash against this line was
 
 
 async def _base_of(user_id: UUID) -> str:
@@ -144,7 +143,6 @@ async def _keep(
                         amount=line.amount,
                         currency=line.currency,
                         rate=line.rate,
-                        cash_flow_type=line.cash_flow_type,
                     )
                 )
     await books.rebuild(user_id, "typed")
@@ -188,10 +186,7 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     for line in lines:
         currency = accounts[line.account_id].currency
         rate = None if currency == base else line.rate or await _rate_of(user_id, base, currency, day)
-        said = line.cash_flow_type
-        typed_lines.append(
-            ledger.Line(line.account_id, line.direction, line.amount, currency, rate, cash_flow_type=said)
-        )
+        typed_lines.append(ledger.Line(line.account_id, line.direction, line.amount, currency, rate))
     entry_id = uuid4()
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
@@ -276,10 +271,7 @@ async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
 
 
 def _as_entry(of: typed.Hand) -> ledger.Entry:
-    lines = tuple(
-        ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate, cash_flow_type=at.cash_flow_type)
-        for at in of.lines
-    )
+    lines = tuple(ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate) for at in of.lines)
     return ledger.Entry(of.id, of.day, of.memo, of.id, of.base_currency, lines, typed=True)
 
 

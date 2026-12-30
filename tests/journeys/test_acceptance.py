@@ -404,3 +404,93 @@ def test_what_fills_a_gap_of_a_statement_counts_and_a_split_typed_after_an_answe
     typed = type_entry(app, "2026-01-12", "Gym and lunches", *[(of, way, amount) for way, of, amount in body])
     assert typed.status_code == 201, typed.text
     assert spending(app) == {"Gym": 4000, "Meals": 1010}
+
+
+CARD = ("Card account of", "4000-0000-0000-4321")
+# The card owed 60 before its first file. In November a meal and clothes are bought and a part of the clothes goes back;
+# in December a ride is bought and the bank pays the card 400.
+CARD_NOVEMBER = export(
+    *CARD, "2025-11-01", "2025-11-30", "-60.00", "-510.00",
+    "2025-11-03,NOODLE HOUSE,-300.00",
+    "2025-11-05,THREADS SHOP,-200.00",
+    "2025-11-10,THREADS SHOP RETURN,50.00",
+)  # fmt: skip
+CARD_DECEMBER = export(
+    *CARD, "2025-12-01", "2025-12-31", "-510.00", "-150.00",
+    "2025-12-08,METRO TOPUP,-40.00",
+    "2025-12-20,PAYMENT RECEIVED,400.00",
+)  # fmt: skip
+PAYING = export(*ACCOUNT, "2025-12-01", "2025-12-31", "5000.00", "4600.00", "2025-12-20,CARD PAYMENT,-400.00")
+CARD_SAID = {
+    "NOODLE HOUSE": "DINING",
+    "THREADS SHOP": "SHOPPING",
+    "THREADS SHOP RETURN": "SHOPPING",
+    "METRO TOPUP": "TRANSPORT",
+    "PAYMENT RECEIVED": "CARD_REPAYMENT",
+    "CARD PAYMENT": "CARD_REPAYMENT",
+}
+
+
+def moved(app, start: str, end: str) -> dict[str, Decimal]:
+    """What the cash flow statement says, by label."""
+    found = report(app, "cash-flow", start_date=start, end_date=end)
+    assert found["cash_bridge"]["reconciles"]
+    return {of["description"]: Decimal(of["amount"]) for of in found["lines"]}
+
+
+def paid(found: list[dict]) -> list[tuple[str, Decimal]]:
+    return sorted((of["memo"], Decimal(of["amount"])) for of in found)
+
+
+@pytest.mark.uc("UC-29", "UC-45")
+def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(start, sign_in, work, model, read_files):
+    """S10: November's meal is November's spending and December's money, under the label of the meal."""
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": CARD_SAID[of["text"]], "why": "printed"} for of in payers
+    ]
+    model.says(CARD[0], LAYOUT | {"card": True})
+    model.says(ACCOUNT[0], LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"card-november.csv": CARD_NOVEMBER, "card-december.csv": CARD_DECEMBER})
+    upload_all(app, read_files, {"bank.csv": PAYING})
+    november, december = ("2025-11-01", "2025-11-30"), ("2025-12-01", "2025-12-31")
+
+    # Spent when the card was used; no money moved then.
+    spent = {"Expense - Dining": Decimal(300), "Expense - Shopping": Decimal(150)}
+    assert spending(app, *november) == spent
+    assert moved(app, *november) == {}
+    assert spending(app, *december) == {"Expense - Transport": 40}
+
+    # The 400 paid the oldest first, and what came back paid off its own purchase. What was owed before the first file
+    # has no label.
+    cash = {"未打标签": -60, "生活开销 › 餐饮": -300, "生活开销 › 购物": -40}
+    assert moved(app, *december) == cash
+    by_label = report(app, "cash-flow", start_date=december[0], end_date=december[1])["by_label"]
+    assert [(of["name"], Decimal(of["total"])) for of in by_label if of["parent_id"] is None] == [
+        ("生活开销", -340),
+        ("未打标签", -60),
+    ]
+
+    # A line of the statement opens to the payment, and says which purchases of its label it paid.
+    (meal,) = [
+        of
+        for of in report(app, "cash-flow", start_date=december[0], end_date=december[1])["lines"]
+        if of["description"] == "生活开销 › 餐饮"
+    ]
+    params = {"start_date": december[0], "end_date": december[1], "line_id": meal["line_id"]}
+    (behind,) = app.get("/reports/cash-flow/entries", params=params).json()["items"]
+    assert paid(behind["paid_for"]) == [("NOODLE HOUSE", -300)]
+
+    # A transaction says what it paid, and a purchase when it was paid.
+    listed = app.get("/transactions", params={"start": november[0], "end": december[1]}).json()["items"]
+    by_memo = {of["memo"]: of["id"] for of in listed}
+    (payment,) = [of for of in listed if of["transfer"]]
+    assert paid(transaction(app, payment["id"])["settles"]) == [("", 60), ("NOODLE HOUSE", 300), ("THREADS SHOP", 40)]
+    assert paid(transaction(app, by_memo["NOODLE HOUSE"])["settled_by"]) == [(payment["memo"], 300)]
+    assert transaction(app, by_memo["METRO TOPUP"])["settled_by"] == []
+
+    # It is worked out when it is read: another label on November's meal moves December's money with it.
+    labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
+    say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["用途"]["id"], tag_id=labels["居住"]["id"])
+    assert moved(app, *december) == {"未打标签": -60, "生活开销 › 居住": -300, "生活开销 › 购物": -40}

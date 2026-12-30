@@ -214,61 +214,6 @@ def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work
 
 
 @pytest.mark.uc("UC-26")
-def test_a_typed_line_says_what_the_cash_against_it_was(start, sign_in):
-    app = sign_in(start())
-
-    def make(name: str, type_: str, **more) -> str:
-        made = app.post("/accounts", json={"name": name, "type": type_, "currency": "SGD"} | more)
-        assert made.status_code == 201, made.text
-        return made.json()["id"]
-
-    bank = make("Everyday", "asset", kind="bank")
-    lent = make("Lent to a friend", "asset")
-    owed = make("Owed for the sofa", "liability")
-    fares = make("Fares", "expense")
-
-    def paid(month: int, to: str, cash_flow_type: str | None) -> None:
-        line = {"account_id": to, "direction": "debit", "amount": "10", "cash_flow_type": cash_flow_type}
-        out = {"account_id": bank, "direction": "credit", "amount": "10"}
-        body = {"day": f"2026-{month:02}-02", "memo": f"Paid {month}", "lines": [line, out]}
-        made = app.post("/journal-entries", json=body)
-        assert made.status_code == 201, made.text
-
-    def activity(month: int) -> str:
-        flow = report(app, "cash-flow", start_date=f"2026-{month:02}-01", end_date=f"2026-{month:02}-28")
-        (found,) = [of for of in ("operating", "investing", "financing") if flow[of]]
-        return found
-
-    paid(1, lent, None)
-    paid(2, lent, "INVESTMENT_TRADE")
-    paid(3, owed, "LOAN_PRINCIPAL")
-    paid(4, owed, "CARD_REPAYMENT")
-    paid(5, owed, "SETTLEMENT")
-    paid(6, fares, "INVESTMENT_TRADE")  # no investment is a fare: what cannot be of the account says nothing
-    expected = ["operating", "investing", "financing", "financing", "operating", "operating"]
-    assert [activity(month) for month in range(1, 7)] == expected
-    said = {of["memo"]: of["lines"][0]["cash_flow_type"] for of in journal(app)}
-    assert (said["Paid 1"], said["Paid 3"]) == (None, "LOAN_PRINCIPAL")
-
-    # What is said on the line holds over what the account is.
-    assert app.patch(f"/accounts/{lent}", json={"kind": "investment"}).status_code == 204
-    assert [activity(month) for month in (1, 2)] == ["investing", "investing"]
-    paid(7, lent, "SETTLEMENT")
-    assert activity(7) == "operating"
-
-    # A draft keeps it until it is posted.
-    line = {"account_id": owed, "direction": "debit", "amount": "5", "cash_flow_type": "LOAN_PRINCIPAL"}
-    out = {"account_id": bank, "direction": "credit", "amount": "5"}
-    body = {"day": "2026-08-02", "memo": "Later", "lines": [line, out], "draft": True}
-    waiting = app.post("/journal-entries", json=body).json()["id"]
-    assert journal(app, status="draft")[0]["lines"][0]["cash_flow_type"] == "LOAN_PRINCIPAL"
-    assert app.post(f"/journal-entries/{waiting}/post").status_code == 204
-    assert activity(8) == "financing"
-    wrong = {"day": "2026-08-03", "memo": "Wrong", "lines": [line | {"cash_flow_type": "GIFT"}, out]}
-    assert app.post("/journal-entries", json=wrong).status_code == 422
-
-
-@pytest.mark.uc("UC-26")
 def test_a_draft_is_in_no_report_until_it_is_posted_and_can_be_deleted(start, sign_in, work, model, read_files):
     a_model_of_these_files(model)
     app = sign_in(start(REGISTRATION_OPEN="true"))

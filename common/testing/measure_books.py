@@ -33,7 +33,7 @@ from common.testing.household_ledger import (
     truth_lines,
 )
 from common.testing.household_pdf import document, render
-from wealth_book import extraction, ledger, portfolio, reporting
+from wealth_book import book, extraction, ledger, portfolio, reporting
 from wealth_book.book import books, payers
 from wealth_book.book.resolution import Word, payer
 from wealth_book.llm import ModelCallFailed
@@ -147,7 +147,7 @@ def _reports(truth: Ledger, built, rates: dict, held: portfolio.Holdings, file_o
     """The figures of the three reports that are not the ledger's, and how many figures there are."""
     accounts = {account.id: account for account in built.accounts}
     entries = sorted(built.entries, key=lambda entry: (entry.day, entry.id))
-    of_books = reporting.Books(truth.base_currency, None, accounts, entries, rates, held)
+    of_books = reporting.Books(truth.base_currency, accounts, entries, rates, book.default_tagging(_USER), held)
     names = {
         of: truth.accounts[file_of[listing.file_id].account].name
         for of, own in built.own.items()

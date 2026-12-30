@@ -302,15 +302,12 @@ def assert_the_reports(app) -> None:
 
     # What no file says shows as such.
     assert {line["name"] for line in income["expenses"] if not line["confirmed"]} == {"Expense - To Confirm"}
-    assert [line["subcategory"] for line in flow["operating"] if not line["confirmed"]] == ["Expense - To Confirm"]
+    assert {line["description"] for line in flow["lines"] if not line["confirmed"]} == {"未打标签"}
 
     # The cash flow starts and ends on the ledger's cash and says all that lies between, month by month too.
     bridge = flow["cash_bridge"]
     assert bridge["reconciles"] and Decimal(bridge["discrepancy"]) == 0
     assert (flow["proof_state"], Decimal(bridge["opening_stock_adjustment"])) == ("proven", 0)
-    # A repayment of the card of these books is financing; a bill of a card without a statement here is spending.
-    to_card = sum(row.amount for row in LEDGER.rows if (row.account, row.category) == ("uob_card", "CARD_REPAYMENT"))
-    assert Decimal(flow["summary"]["financing_activities"]) == -to_card
     trends = {trend["period_end"]: trend for trend in income["trends"]}
     start = LEDGER.start
     for day in LEDGER.checkpoints():

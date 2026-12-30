@@ -14,7 +14,7 @@ from wealth_book.reporting.trace import behind
 LISTS = {
     "balance_sheet": (("assets", "liabilities", "equity"), "name"),
     "income_statement": (("income", "expenses"), "name"),
-    "cash_flow": (("operating", "investing", "financing"), "description"),
+    "cash_flow": (("lines",), "description"),
 }
 
 

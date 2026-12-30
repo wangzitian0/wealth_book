@@ -112,7 +112,7 @@ def test_a_package_says_how_the_investments_did(start, sign_in, work, model, rea
 LINES = (
     ("balance_sheet", ("assets", "liabilities", "equity"), "name"),
     ("income_statement", ("income", "expenses"), "name"),
-    ("cash_flow", ("operating", "investing", "financing"), "description"),
+    ("cash_flow", ("lines",), "description"),
 )
 
 

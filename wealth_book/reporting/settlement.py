@@ -1,0 +1,169 @@
+"""What a repayment of a card paid: the debt on the card, oldest first. It is worked out when read and not stored.
+
+A refund pays off its own purchase first. What was owed before the first file, and what is paid before it is owed, has
+no purchase behind it.
+"""
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from wealth_book import ledger
+from wealth_book.ledger import AccountType, Direction, Nature
+from wealth_book.money import to_money
+
+
+@dataclass(frozen=True)
+class Owed:
+    """A part of the debt of a card: what made it, and how much of it, in the card's currency."""
+
+    entry: ledger.Entry | None  # the purchase; None: none is known
+    category: str | None
+    account_id: UUID | None  # what the purchase was booked to
+    amount: Decimal
+
+
+Part = tuple[UUID, date, UUID]  # `ledger.Entry.part`: a transaction, on one day
+Key = tuple[Part, UUID, str]  # an entry that pays, the card, and the currency of the debt
+
+
+@dataclass(frozen=True)
+class Settled:
+    """One side of a payment, as a transaction shows it: what it paid, or what paid for it."""
+
+    transaction_id: UUID | None  # None: no purchase is known
+    day: date | None
+    memo: str
+    amount: Decimal
+    currency: str
+
+
+@dataclass
+class _Card:
+    """The debt on one card in one currency, and what was paid before it was owed."""
+
+    open: list[Owed]  # the oldest first
+    ahead: list[tuple[Key, Decimal]]  # payments that no debt has met yet
+
+
+def _moves(entry: ledger.Entry, cards: set[UUID]) -> dict[tuple[UUID, str], Decimal]:
+    """What the entry adds to the debt of each card, below zero where it pays it down."""
+    found: dict[tuple[UUID, str], Decimal] = defaultdict(Decimal)
+    for line in entry.lines:
+        if line.account_id in cards:
+            found[line.account_id, line.currency] -= ledger.sign(line, AccountType.ASSET) * line.amount
+    return found
+
+
+def _made(entry: ledger.Entry, card: UUID, amount: Decimal, accounts: Mapping[UUID, ledger.Account]) -> list[Owed]:
+    """The parts of a new debt, by what each was booked to."""
+    others = [line for line in entry.lines if line.account_id != card and line.direction is Direction.DEBIT]
+    whole = sum((line.amount for line in others), Decimal(0))
+    if not whole:
+        return [Owed(None, None, None, amount)]
+    found, left = [], amount
+    for number, line in enumerate(others, 1):
+        part = left if number == len(others) else min(left, to_money(amount * line.amount / whole))
+        left -= part
+        # A balance that a file states says nothing was bought.
+        known = None if accounts[line.account_id].type is AccountType.EQUITY else entry
+        found.append(Owed(known, line.category if known else None, line.account_id, part))
+    return [of for of in found if of.amount]
+
+
+def _refunded(entry: ledger.Entry, card: UUID, accounts: Mapping[UUID, ledger.Account]) -> set[UUID]:
+    """The accounts of spending that the money comes back from."""
+    return {
+        line.account_id
+        for line in entry.lines
+        if line.account_id != card
+        and line.direction is Direction.CREDIT
+        and accounts[line.account_id].type is AccountType.EXPENSE
+    }
+
+
+def _pay(of: _Card, amount: Decimal, refunded: set[UUID]) -> tuple[list[Owed], Decimal]:
+    """Pay debt off: what a refund is of first, the same amount before any other and the latest before an older one, then
+    the oldest. Returns what was paid and what is left over."""
+    own = [at for at, owed in enumerate(of.open) if owed.account_id in refunded]
+    own.sort(key=lambda at: (of.open[at].amount != amount, -at))
+    order = [*own, *(at for at in range(len(of.open)) if at not in own)]
+    paid, left = [], dict(enumerate(of.open))
+    for at in order:
+        if not amount:
+            break
+        owed = left[at]
+        part = min(owed.amount, amount)
+        amount -= part
+        paid.append(replace(owed, amount=part))
+        left[at] = replace(owed, amount=owed.amount - part)
+    of.open = [owed for owed in left.values() if owed.amount]
+    return paid, amount
+
+
+def settled(accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry]) -> dict[Key, list[Owed]]:
+    """For each entry that pays a card down: the debt that it paid. `entries` are all of the books up to a day, in the
+    order of their days."""
+    cards = {account.id for account in accounts.values() if account.nature is Nature.CARD}
+    moves = [(entry, _moves(entry, cards)) for entry in entries]
+    # Of one day, what is bought is owed before what is paid.
+    moves.sort(key=lambda each: (each[0].day, sum(each[1].values()) < 0))
+    of_cards: dict[tuple[UUID, str], _Card] = defaultdict(lambda: _Card([], []))
+    found: dict[Key, list[Owed]] = defaultdict(list)
+    for entry, of_entry in moves:
+        for (card, currency), amount in of_entry.items():
+            of = of_cards[card, currency]
+            if amount > 0:
+                for owed in _made(entry, card, amount, accounts):
+                    while of.ahead and owed.amount:
+                        key, waiting = of.ahead[0]
+                        part = min(waiting, owed.amount)
+                        found[key].append(replace(owed, amount=part))
+                        owed = replace(owed, amount=owed.amount - part)
+                        of.ahead[0] = (key, waiting - part)
+                        if not of.ahead[0][1]:
+                            of.ahead.pop(0)
+                    if owed.amount:
+                        of.open.append(owed)
+            elif amount < 0:
+                paid, over = _pay(of, -amount, _refunded(entry, card, accounts))
+                found[entry.part, card, currency] += paid
+                if over:
+                    of.ahead.append(((entry.part, card, currency), over))
+    for of in of_cards.values():
+        for key, amount in of.ahead:
+            found[key].append(Owed(None, None, None, amount))
+    return dict(found)
+
+
+async def of_transaction(user_id: UUID, transaction_id: UUID) -> tuple[list[Settled], list[Settled]]:
+    """What a transaction paid of the debt of a card, and what paid for it, each by the other transaction."""
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    it = await ledger.transaction(user_id, transaction_id)
+    if not any(accounts[line.account_id].nature is Nature.CARD for part in it.parts for line in part.lines):
+        return [], []
+    _, entries = await ledger.journal(user_id, until=date.max)
+    paid: dict[tuple, Decimal] = defaultdict(Decimal)  # by the other transaction and the currency
+    paid_by: dict[tuple, Decimal] = defaultdict(Decimal)
+    of_id: dict[UUID, ledger.Entry] = {}
+    for entry in entries:
+        of_id.setdefault(entry.id, entry)
+    for (part, _, currency), debts in settled(accounts, entries).items():
+        for owed in debts:
+            bought = owed.entry.id if owed.entry else None
+            if part[0] == transaction_id:
+                paid[bought, currency] += owed.amount
+            if bought == transaction_id:
+                paid_by[part[0], currency] += owed.amount
+
+    def shown(found: Mapping[tuple, Decimal]) -> list[Settled]:
+        of = [
+            Settled(other, of_id[other].day if other else None, of_id[other].memo if other else "", amount, currency)
+            for (other, currency), amount in found.items()
+        ]
+        return sorted(of, key=lambda each: (each.day or date.min, each.memo))
+
+    return shown(paid), shown(paid_by)

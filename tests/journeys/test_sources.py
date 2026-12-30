@@ -132,7 +132,7 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
     for report, days, sections in (
         ("balance-sheet", {"as_of_date": END}, (sheet["assets"], sheet["liabilities"], sheet["equity"])),
         ("income-statement", PERIOD, (income["income"], income["expenses"])),
-        ("cash-flow", PERIOD, (flow["operating"], flow["investing"], flow["financing"])),
+        ("cash-flow", PERIOD, (flow["lines"],)),
     ):
         for line in [line for section in sections for line in section]:
             check_files(behind(app, report, line, days))
@@ -185,12 +185,20 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
     nothing = app.get("/reports/holdings/entries", params=query | {"security": "NO SUCH"})
     assert (nothing.status_code, nothing.json()["error_id"]) == (404, "not_found")
 
-    # A line of the cash flow: what went to the card, from the rows that the card's statements print for it.
-    (to_card,) = flow["financing"]
+    # A line of the cash flow: a repayment of the card stands under the labels of what it paid, and all of it leads to
+    # the rows that the card's statements print for the repayments.
     repaid = [row for row in LEDGER.rows if (row.account, row.category) == ("uob_card", "CARD_REPAYMENT")]
-    assert Decimal(to_card["amount"]) == -sum(row.amount for row in repaid)
-    entries = behind(app, "cash-flow", to_card, PERIOD)
-    assert sorted(map(sorted, map(rows_named, entries))) == sorted(sorted(printed_in(row)) for row in repaid)
+    of_repayments = sorted(sorted(printed_in(row)) for row in repaid)
+    behind_lines = [(line, behind(app, "cash-flow", line, PERIOD)) for line in flow["lines"]]
+    paid_card = [
+        (line, entry)
+        for line, entries in behind_lines
+        for entry in entries
+        if sorted(rows_named(entry)) in of_repayments
+    ]
+    assert {tuple(sorted(rows_named(entry))) for _, entry in paid_card} == {tuple(of) for of in of_repayments}
+    assert sum(Decimal(entry["amount"]) for _, entry in paid_card) == -sum(row.amount for row in repaid)
+    to_card = paid_card[0][0]
 
     # A line that the report of these days does not have is not there.
     for report, params in (

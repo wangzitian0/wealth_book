@@ -172,7 +172,7 @@ def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, 
     days = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
     sheet = report(owner, "balance-sheet", as_of_date=days["end_date"])
     fees = report(owner, "income-statement", **days)["expenses"][0]
-    paid = report(owner, "cash-flow", **days)["operating"][0]
+    paid = report(owner, "cash-flow", **days)["lines"][0]
     for name, params in (
         ("balance-sheet", {"as_of_date": days["end_date"], "account_id": sheet["assets"][0]["account_id"]}),
         ("income-statement", {**days, "account_id": fees["account_id"]}),
@@ -189,5 +189,5 @@ def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, 
     mine, theirs = (of.get("/reports/overview", params=days).json() for of in (owner, other))
     assert mine["balance_sheet"]["assets"] and mine["change_since"]
     assert theirs["change_since"] is None
-    for statement, part in (("balance_sheet", "assets"), ("income_statement", "expenses"), ("cash_flow", "operating")):
+    for statement, part in (("balance_sheet", "assets"), ("income_statement", "expenses"), ("cash_flow", "lines")):
         assert theirs[statement][part] == [], statement

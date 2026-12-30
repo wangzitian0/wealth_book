@@ -289,6 +289,11 @@ class Tagging:
         return Filed(ids, by)
 
 
+def default_tagging(user_id: UUID) -> Tagging:
+    """What files a transaction when nobody has said a word: the labels that the product brings, by category."""
+    return Tagging(tree_of(user_id, []), {}, {})
+
+
 async def tagging(user_id: UUID) -> Tagging:
     holding = await words.holding(user_id)
     found = tree_of(user_id, holding)

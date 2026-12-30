@@ -107,7 +107,8 @@ async def get_income_statement(context: Context, start_date: date | None = None,
 
 
 async def get_cash_flow(context: Context, start_date: date | None = None, end_date: date | None = None) -> str:
-    """Where the money of the bank accounts came from and went to in a period: operating, investing and financing.
+    """Where the money of the bank accounts came from and went to in a period, by the label of what it was for. A card
+    repayment shows as what it paid.
 
     Args:
         start_date: the first day; left out, 1 January of the year of the last day.
@@ -121,7 +122,7 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
             "end_date": end,
             "currency": flow["currency"],
             "summary": flow["summary"],
-            **{part: _lines(flow[part], "subcategory") for part in ("operating", "investing", "financing")},
+            "lines": _lines(flow["lines"], "description"),
             "effect_of_exchange_rates": flow["cash_bridge"]["fx_effect"],
             "money_that_no_row_explains": flow["cash_bridge"]["opening_stock_adjustment"],
             "warnings": _warnings(flow),

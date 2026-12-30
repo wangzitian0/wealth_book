@@ -15,7 +15,7 @@ from sqlalchemy import ForeignKey, Numeric, String, UniqueConstraint, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.ledger import AccountType, CashFlowType, Direction
+from wealth_book.ledger import AccountType, Direction
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin
 
 
@@ -39,7 +39,6 @@ class TypedLine(IdMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     currency: Mapped[str] = mapped_column(String(3))
     rate: Mapped[Decimal | None] = mapped_column(Numeric(19, 6))
-    cash_flow_type: Mapped[str | None]
 
 
 class AccountWord(IdMixin, OwnedMixin, Base):
@@ -73,7 +72,6 @@ class HandLine:
     amount: Decimal
     currency: str
     rate: Decimal | None = None
-    cash_flow_type: CashFlowType | None = None
 
 
 @dataclass(frozen=True)
@@ -125,9 +123,8 @@ async def hands(db: AsyncSession, user_id: UUID, *, voided: bool = False, drafts
     lines: defaultdict[UUID, list[HandLine]] = defaultdict(list)
     of_these = select(TypedLine).where(TypedLine.entry_id.in_([entry.id for entry in found]))
     for row in await db.scalars(of_these.order_by(TypedLine.position)):
-        said = None if row.cash_flow_type is None else CashFlowType(row.cash_flow_type)
         lines[row.entry_id].append(
-            HandLine(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, said)
+            HandLine(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate)
         )
     return [Hand(of.id, of.day, of.memo, of.base_currency, tuple(lines[of.id]), of.void_reason) for of in found]
 

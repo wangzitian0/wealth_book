@@ -26,16 +26,12 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     form.get_by_role("button", name="Book entry").click()
     expect(form.get_by_role("alert")).to_contain_text("debits and credits")  # nothing is booked
     form.get_by_label("Amount of line 2").fill("1,025")
-    # Offered for a line of what is had or owed, not of an expense.
-    expect(form.get_by_label("Cash-flow type of line 1")).to_have_count(0)
-    form.get_by_label("Cash-flow type of line 2").select_option(label="Money owed to you, collected or paid out")
     form.get_by_role("button", name="Book entry").click()
 
     entry = page.get_by_role("listitem", name="Cash to a friend")
     expect(entry).to_contain_text("Typed")
     expect(page.get_by_role("listitem", name="PAY ACME")).to_have_count(0)  # what files say is under 审计
     expect(entry).to_contain_text("SGD 1,025.00")
-    expect(entry).to_contain_text("Money owed to you, collected or paid out")
     expect(form.get_by_label("Memo")).to_have_value("")
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)

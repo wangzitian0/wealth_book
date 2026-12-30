@@ -65,6 +65,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
             "memo": entry.memo,
             "amount": amount,
             "sources": [sources[one] for one in of_entry[key] if one in sources],
+            "paid_for": line.get("paid_for", {}).get(key, []),
         }
         for key, (entry, amount) in held.items()
     ]

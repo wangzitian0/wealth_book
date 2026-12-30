@@ -21,8 +21,7 @@ gained or lost.
 - `journal` and `entries` give each side of a transaction as one entry with the id of the transaction.
 - A balance is above zero on the side by which its type grows: assets and expenses with debits, the rest with
   credits. So what a card is owed is above zero.
-- A line keeps its own currency and, where one is stored, its rate to the base currency. A line that a person typed
-  may also keep what they said the cash of it was (`cash_flow_type`).
+- A line keeps its own currency and, where one is stored, its rate to the base currency.
 - An account has a type and, where that does not say enough, a nature (`Nature`): what it holds or what it is owed for.
 
 Tables: `accounts`, `transactions`, `transaction_versions`, `journal_lines`, `transaction_evidence`, `audits`. Import

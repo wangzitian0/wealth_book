@@ -471,8 +471,7 @@ def typed_entry(
     for line in of.lines:
         account_id = now.get(line.account_id, line.account_id)
         category = accounts[account_id].category if account_id in accounts else None
-        said = line.cash_flow_type
-        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category, said))
+        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category))
     entry = ledger.Entry(of.id, of.day, of.memo, of.id, base, tuple(lines), typed=True)
     # It balanced when it was typed. What other rates no longer let balance is an exchange difference.
     for unit, difference in ledger.differences(entry).items():
@@ -499,7 +498,7 @@ def _derived(
             account = _other_account(user_id, base, of.of, of.currency)
             accounts[account.id] = account
         return ledger.Line(
-            account.id, of.direction, of.amount, of.currency, of.rate, _category(of.of), None, of.on, of.memo, of.source
+            account.id, of.direction, of.amount, of.currency, of.rate, _category(of.of), of.on, of.memo, of.source
         )
 
     return [

@@ -40,6 +40,12 @@ the day; the note keeps what the money was for.
 
 The design is accepted when the scenarios in `tests/journeys/test_acceptance.py` run.
 
+## Which day a report takes
+
+Spending is of the day that it was spent; the cash flow is of the day that money moved, under the labels of what it
+paid for. A card is therefore spent in the income statement when it is used, and reaches the cash flow when it is
+paid: the oldest debt first. This is worked out when it is read and stored nowhere.
+
 ## One owner for each decision
 
 A package exists because it owns a decision. A second place that takes the same decision is a defect, even when both give the same answer today.

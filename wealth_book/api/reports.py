@@ -100,20 +100,25 @@ class IncomeStatement(BaseModel):
 
 class CashFlowLine(BaseModel):
     line_id: str
-    category: str
-    subcategory: str
+    tag_id: UUID | None  # None: nothing files it
+    path: list[str]  # the names of the label and those above it, below the group
+    direction: Literal["in", "out"]
     description: str
-    account_id: UUID
     confirmed: bool
     amount: Decimal
     source_currency: str
     native_amount: Decimal
 
 
+class CashFlowLabel(BaseModel):
+    tag_id: UUID | None  # None: what nothing files
+    parent_id: UUID | None  # None: a label of the group itself
+    name: str
+    total: Decimal  # with what is under it
+    own: Decimal  # by itself
+
+
 class CashFlowSummary(BaseModel):
-    operating_activities: Decimal
-    investing_activities: Decimal
-    financing_activities: Decimal
     net_cash_flow: Decimal
     beginning_cash: Decimal
     ending_cash: Decimal
@@ -139,9 +144,9 @@ class CashFlow(BaseModel):
     start_date: date
     end_date: date
     currency: str
-    operating: list[CashFlowLine]
-    investing: list[CashFlowLine]
-    financing: list[CashFlowLine]
+    group_id: UUID  # the group of labels that the movements are filed by
+    lines: list[CashFlowLine]  # the largest first
+    by_label: list[CashFlowLabel] = []  # a label before those under it
     summary: CashFlowSummary
     cash_bridge: CashBridge
     unconverted_cash: list[UnconvertedCash]
@@ -318,6 +323,13 @@ class Source(BaseModel):
     row: SourceRowOut | None  # None: the file prints a balance, or lists what is held
 
 
+class PaidFor(BaseModel):
+    transaction_id: UUID | None  # None: owed before the first file, or paid before it was owed
+    day: date | None
+    memo: str
+    amount: Decimal  # its part of the entry's amount
+
+
 class EntryBehind(BaseModel):
     entry_id: UUID | None  # None: a security that a list says is held
     typed: bool  # True: a person typed it
@@ -325,6 +337,7 @@ class EntryBehind(BaseModel):
     memo: str
     amount: Decimal  # what it adds to the line, in the currency of the line
     sources: list[Source]
+    paid_for: list[PaidFor] = []  # of a payment of a card: the purchases of this line that it paid
 
 
 class Behind(BaseModel):
@@ -479,18 +492,25 @@ async def income_statement_entries(
 
 @router.get("/cash-flow", response_model=CashFlow)
 async def cash_flow(
-    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+    user_id: CurrentUser,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+    group_id: UUID | None = None,
 ):
     start, end = period(start_date, end_date)
-    return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end)
+    return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end, group_id)
 
 
 @router.get("/cash-flow/entries", response_model=Behind)
 async def cash_flow_entries(
-    user_id: CurrentUser, line_id: str, start_date: date | None = None, end_date: date | None = None
+    user_id: CurrentUser,
+    line_id: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    group_id: UUID | None = None,
 ):
     start, end = period(start_date, end_date)
-    flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end)
-    lines = [*flow["operating"], *flow["investing"], *flow["financing"]]
-    lines.append({"line_id": "stated", **flow["stated_balances"]})
+    flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end, group_id)
+    lines = [*flow["lines"], {"line_id": "stated", **flow["stated_balances"]}]
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

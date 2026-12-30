@@ -1980,12 +1980,18 @@ export interface components {
             end_date: string;
             /** Currency */
             currency: string;
-            /** Operating */
-            operating: components["schemas"]["CashFlowLine"][];
-            /** Investing */
-            investing: components["schemas"]["CashFlowLine"][];
-            /** Financing */
-            financing: components["schemas"]["CashFlowLine"][];
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Lines */
+            lines: components["schemas"]["CashFlowLine"][];
+            /**
+             * By Label
+             * @default []
+             */
+            by_label: components["schemas"]["CashFlowLabel"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["CashBridge"];
             /** Unconverted Cash */
@@ -2004,21 +2010,34 @@ export interface components {
                 [key: string]: string;
             }[];
         };
+        /** CashFlowLabel */
+        CashFlowLabel: {
+            /** Tag Id */
+            tag_id: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Name */
+            name: string;
+            /** Total */
+            total: string;
+            /** Own */
+            own: string;
+        };
         /** CashFlowLine */
         CashFlowLine: {
             /** Line Id */
             line_id: string;
-            /** Category */
-            category: string;
-            /** Subcategory */
-            subcategory: string;
+            /** Tag Id */
+            tag_id: string | null;
+            /** Path */
+            path: string[];
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
             /** Description */
             description: string;
-            /**
-             * Account Id
-             * Format: uuid
-             */
-            account_id: string;
             /** Confirmed */
             confirmed: boolean;
             /** Amount */
@@ -2030,12 +2049,6 @@ export interface components {
         };
         /** CashFlowSummary */
         CashFlowSummary: {
-            /** Operating Activities */
-            operating_activities: string;
-            /** Investing Activities */
-            investing_activities: string;
-            /** Financing Activities */
-            financing_activities: string;
             /** Net Cash Flow */
             net_cash_flow: string;
             /** Beginning Cash */
@@ -2043,12 +2056,6 @@ export interface components {
             /** Ending Cash */
             ending_cash: string;
         };
-        /**
-         * CashFlowType
-         * @description What a person says the cash was that moved against a typed line.
-         * @enum {string}
-         */
-        CashFlowType: "INVESTMENT_TRADE" | "LOAN_PRINCIPAL" | "CARD_REPAYMENT" | "SETTLEMENT";
         /**
          * Category
          * @enum {string}
@@ -2300,8 +2307,6 @@ export interface components {
         };
         /** Document */
         Document: {
-            /** Reporting Standard */
-            reporting_standard: string | null;
             balance_sheet: components["schemas"]["FrozenBalanceSheet"];
             income_statement: components["schemas"]["FrozenIncomeStatement"];
             cash_flow: components["schemas"]["FrozenCashFlow"];
@@ -2335,6 +2340,11 @@ export interface components {
             amount: string;
             /** Sources */
             sources: components["schemas"]["Source"][];
+            /**
+             * Paid For
+             * @default []
+             */
+            paid_for: components["schemas"]["PaidFor"][];
         };
         /** EntryList */
         EntryList: {
@@ -2658,12 +2668,18 @@ export interface components {
             end_date: string;
             /** Currency */
             currency: string;
-            /** Operating */
-            operating: components["schemas"]["FrozenCashLine"][];
-            /** Investing */
-            investing: components["schemas"]["FrozenCashLine"][];
-            /** Financing */
-            financing: components["schemas"]["FrozenCashLine"][];
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Lines */
+            lines: components["schemas"]["CashFlowLine"][];
+            /**
+             * By Label
+             * @default []
+             */
+            by_label: components["schemas"]["CashFlowLabel"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["CashBridge"];
             /** Unconverted Cash */
@@ -2681,22 +2697,28 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
+            /** Operating */
+            operating: components["schemas"]["FrozenCashLine"][];
+            /** Investing */
+            investing: components["schemas"]["FrozenCashLine"][];
+            /** Financing */
+            financing: components["schemas"]["FrozenCashLine"][];
         };
         /** FrozenCashLine */
         FrozenCashLine: {
             /** Line Id */
             line_id: string;
-            /** Category */
-            category: string;
-            /** Subcategory */
-            subcategory: string;
+            /** Tag Id */
+            tag_id: string | null;
+            /** Path */
+            path: string[];
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
             /** Description */
             description: string;
-            /**
-             * Account Id
-             * Format: uuid
-             */
-            account_id: string;
             /** Confirmed */
             confirmed: boolean;
             /** Amount */
@@ -3265,7 +3287,6 @@ export interface components {
             base_amount: string | null;
             /** Category */
             category: string | null;
-            cash_flow_type: components["schemas"]["CashFlowType"] | null;
         };
         /**
          * Liquidity
@@ -3611,6 +3632,17 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** PaidFor */
+        PaidFor: {
+            /** Transaction Id */
+            transaction_id: string | null;
+            /** Day */
+            day: string | null;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+        };
         /**
          * PairChange
          * @description Of a note: whether it is the line of this row.
@@ -3676,8 +3708,6 @@ export interface components {
             end_date?: string | null;
             /** Currency */
             currency?: string | null;
-            /** Reporting Standard */
-            reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
             /** Include Restricted */
             include_restricted?: boolean | null;
         };
@@ -3994,8 +4024,6 @@ export interface components {
         Settings: {
             /** Base Currency */
             base_currency: string;
-            /** Reporting Standard */
-            reporting_standard: string | null;
             /** Look Budget Tokens */
             look_budget_tokens: number;
             /** Ai Classification */
@@ -4005,12 +4033,23 @@ export interface components {
         SettingsChanges: {
             /** Base Currency */
             base_currency?: string | null;
-            /** Reporting Standard */
-            reporting_standard?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
             /** Ai Classification */
             ai_classification?: boolean | null;
+        };
+        /** SettledOut */
+        SettledOut: {
+            /** Transaction Id */
+            transaction_id: string | null;
+            /** Day */
+            day: string | null;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
         };
         /** Share */
         Share: {
@@ -4223,6 +4262,11 @@ export interface components {
             amount: string;
             /** Sources */
             sources: components["schemas"]["TracedSource"][];
+            /**
+             * Paid For
+             * @default []
+             */
+            paid_for: components["schemas"]["PaidFor"][];
         };
         /**
          * TracedLine
@@ -4375,7 +4419,6 @@ export interface components {
             base_amount: string | null;
             /** Category */
             category: string | null;
-            cash_flow_type: components["schemas"]["CashFlowType"] | null;
             /**
              * Day
              * Format: date
@@ -4434,6 +4477,10 @@ export interface components {
             noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
+            /** Settles */
+            settles: components["schemas"]["SettledOut"][];
+            /** Settled By */
+            settled_by: components["schemas"]["SettledOut"][];
             /** Evidence */
             evidence: components["schemas"]["EvidenceOut"][];
             /** History */
@@ -4537,7 +4584,6 @@ export interface components {
             amount: number | string;
             /** Rate */
             rate?: number | string | null;
-            cash_flow_type?: components["schemas"]["CashFlowType"] | null;
         };
         /** TypedValue */
         TypedValue: {
@@ -6999,6 +7045,7 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
+                group_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -7032,6 +7079,7 @@ export interface operations {
                 line_id: string;
                 start_date?: string | null;
                 end_date?: string | null;
+                group_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -7231,7 +7279,6 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
-                reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
                 include_restricted?: boolean | null;
             };
             header?: never;
@@ -7266,7 +7313,6 @@ export interface operations {
                 start_date?: string | null;
                 end_date?: string | null;
                 currency?: string | null;
-                reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
                 include_restricted?: boolean | null;
             };
             header?: never;

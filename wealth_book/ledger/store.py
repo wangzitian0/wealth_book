@@ -80,15 +80,6 @@ class Nature(StrEnum):
 SECURITIES = (Nature.INVESTMENT, Nature.FUND)
 
 
-class CashFlowType(StrEnum):
-    """What a person says the cash was that moved against a typed line."""
-
-    INVESTMENT_TRADE = "INVESTMENT_TRADE"
-    LOAN_PRINCIPAL = "LOAN_PRINCIPAL"
-    CARD_REPAYMENT = "CARD_REPAYMENT"
-    SETTLEMENT = "SETTLEMENT"  # money owed to or by the person, collected or paid
-
-
 class Direction(StrEnum):
     DEBIT = "debit"
     CREDIT = "credit"
@@ -120,7 +111,6 @@ class Line:
     currency: str
     rate: Decimal | None = None  # to the base currency; None in the base currency, and where no rate is stored
     category: str | None = None
-    cash_flow_type: CashFlowType | None = None  # only a person says it, of a line that they type
     # None: that of the transaction. Only the second side of a transfer between own accounts has others.
     day: date | None = None
     memo: str | None = None
@@ -240,7 +230,6 @@ class LineRow(IdMixin, Base):
     currency: Mapped[str] = mapped_column(String(3))
     rate: Mapped[Decimal | None] = mapped_column(_RATE)
     category: Mapped[str | None]
-    cash_flow_type: Mapped[str | None]
     memo: Mapped[str | None]
     source_id: Mapped[UUID | None]
 
@@ -372,7 +361,6 @@ def _content(entry: Entry) -> tuple:
 
 
 def _line(row: LineRow) -> Line:
-    said = None if row.cash_flow_type is None else CashFlowType(row.cash_flow_type)
     return Line(
         row.account_id,
         Direction(row.direction),
@@ -380,7 +368,6 @@ def _line(row: LineRow) -> Line:
         row.currency,
         row.rate,
         row.category,
-        said,
         row.day,
         row.memo,
         row.source_id,

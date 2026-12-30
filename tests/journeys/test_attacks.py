@@ -293,7 +293,6 @@ def test_a_zero_byte_and_a_huge_offset_are_refused_and_not_logged(start, sign_in
     ):
         assert app.post(path, json=body).status_code == 422, (path, body)
     assert app.post("/auth/login", data={"username": "a\0@example.com", "password": PASSWORD}).status_code == 400
-    assert app.patch("/settings", json={"reporting_standard": "a\0b"}).status_code == 422
     for path in ("/files", "/source-rows", "/journal-entries", "/resolutions"):
         assert app.get(path, params={"offset": 10**21}).status_code == 422, path
     body = b'--edge\r\nContent-Disposition: form-data; name="file"; filename="a\x00.csv"\r\n\r\nx\r\n--edge--\r\n'

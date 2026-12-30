@@ -140,14 +140,13 @@ def _restricted_treatment(books: Books, sheet: Mapping) -> str:
 def _notes(books: Books, reports: Mapping, start: date, end: date) -> dict:
     sheet = reports["balance_sheet"]
     currency = sheet["currency"]
-    standard = "HK-like" if books.standard == "personal_hkfrs_like" else "US-like"
     restricted = _restricted_treatment(books, sheet)
     notes = [
         (
             "basis-of-preparation",
             "Basis of Preparation",
-            "The package assembles personal finance statements and schedules for management use, under the "
-            f"{standard} standard. It does not assert compliance with a statutory accounting framework.",
+            "The package assembles personal finance statements and schedules for management use. It does not assert "
+            "compliance with a statutory accounting framework.",
         ),
         (
             "reporting-period-and-currency",
