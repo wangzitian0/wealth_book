@@ -28,6 +28,8 @@ _SHOWN = "shown"  # which pages hold a picture
 _PARTS = "parts"  # parts of pages, drawn
 # A picture of a cheque covers some percent of a page; logos and rules cover less than this.
 _PICTURE_SHARE = 0.01
+CLOSER = "application/pdf;closer"  # the content type that asks for the pages of a PDF drawn larger, to look again
+_CLOSER_BY = 1.5
 LOCKED = "This PDF is locked with a password."
 
 
@@ -98,8 +100,15 @@ def _photo(content: bytes) -> tuple[str, bytes]:
         raise _Refused("This picture cannot be opened. It may be damaged.") from error
 
 
+def _closer_page(page: pypdfium2.PdfPage) -> tuple[str, bytes]:
+    scale = (_SCAN_SCALE if _is_scan(page) else _SCALE) * _CLOSER_BY
+    image = page.render(scale=min(scale, _MAX_SIDE / max(page.get_size()))).to_pil().convert("RGB")
+    media_type, data = _saved(image, "PNG")
+    return (media_type, data) if len(data) <= _MAX_PNG_BYTES else _saved(image, "JPEG", quality=85)
+
+
 def _draw(content: bytes, content_type: str) -> list[tuple[str, bytes]]:
-    if content_type != "application/pdf":
+    if content_type not in ("application/pdf", CLOSER):
         return [_photo(content)]
     try:
         with pypdfium2.PdfDocument(content) as document:
@@ -107,7 +116,8 @@ def _draw(content: bytes, content_type: str) -> list[tuple[str, bytes]]:
                 raise _Refused(
                     f"This PDF has {len(document)} pages. At most {MAX_PAGES} are read: split it and upload the parts."
                 )
-            return [_page(page) for page in document]
+            draw = _closer_page if content_type == CLOSER else _page
+            return [draw(page) for page in document]
     except pypdfium2.PdfiumError as error:
         locked = error.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD
         raise _Refused(LOCKED if locked else "This file cannot be opened as a PDF. It may be damaged.") from error

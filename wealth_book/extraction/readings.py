@@ -13,9 +13,8 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.extraction import csv_table, statement
+from wealth_book.extraction import csv_table, reread, statement
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
-from wealth_book.extraction.pages import pictures_of
 from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
 from wealth_book.extraction.table import Account, Holding, HoldingList, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
@@ -195,8 +194,7 @@ async def accounts_in(content: bytes, content_type: str, note: str | None = None
     """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
-    pictures = await pictures_of(content, content_type)
-    accounts = await statement.read_statement(pictures, note, picture=content_type.startswith("image/"))
+    accounts = await reread.read_statement(content, content_type, note)
     return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 

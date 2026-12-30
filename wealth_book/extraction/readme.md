@@ -70,6 +70,23 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
   be used.
 
+## Reading again
+
+The printed balances say whether a statement was read right: for each account and currency the opening balance plus
+the rows is the closing one, each balance beside a row follows from the one before it, and each row has a date within
+the period, an amount and a direction.
+
+- When the opening and closing balance do not prove the rows, because they do not add up or one was not read, the
+  model is asked once for the printed balances alone. They fill what the rows were read without, and replace a
+  balance only when the file then checks better.
+- When a check fails, the model is shown the pages it is about once more, the pages of a PDF drawn larger, with what
+  was found wrong. What still fails is shown all pages of its account once more: three passes at most.
+- A reading is replaced only by another reading of the file that checks better. It never keeps fewer printed
+  balances or holdings, and it has fewer rows only when more of its sums then add up. No amount is changed or made up
+  to close a sum: what still does not add up is kept as it was read, and shows as the difference.
+- A second look that gives no usable answer, or takes more than what is left of the time of the read, is given up: the
+  file is read with what was read before it.
+
 ## Pictures in a PDF
 
 A statement can name no payee for a cheque that a picture on a later page shows. When the books ask (`look`), the
