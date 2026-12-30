@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+import yaml
 from infra2_sdk.llm import LlmStandIn
 from infra2_sdk.storage import S3, Postgres
 
@@ -50,13 +51,33 @@ def _own_port() -> int:
             return port
 
 
-def pytest_collection_modifyitems(config, items):
-    """Keep this job's share of the journeys, and put the user cases that one proves into its result, where
-    `common.testing.user_cases` reads them.
+def _of_area(items: list, area: str) -> list:
+    """The journeys of one CI job. The matrices of `ci.yml` are the one list of areas and of their files. The area of a
+    matrix that names no `files` takes every file that the others of its matrix do not name, so a new file runs there.
+    The files of an area run in the order in which it lists them: the one with the longest journey starts first.
     """
-    if shard := os.environ.get("JOURNEYS_SHARD"):  # "1/2": the first of two CI jobs that share the journeys
-        number, of = map(int, shard.split("/"))
-        mine = sorted(items, key=lambda item: item.nodeid)[number - 1 :: of]
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    for job in jobs.values():
+        entries = job.get("strategy", {}).get("matrix", {}).get("include", [])
+        files = {entry["area"]: entry.get("files", "").split() for entry in entries}
+        if area in files:
+            break
+    else:
+        raise pytest.UsageError(f"ci.yml has no area {area!r}")
+    named = [name for of_one in files.values() for name in of_one]
+    if len(named) != len(set(named)) or sum(not of_one for of_one in files.values()) != 1:
+        raise pytest.UsageError(f"the matrix of {area!r} needs each file once, and one area without `files`")
+    if mine := files[area]:
+        return sorted((item for item in items if item.path.name in mine), key=lambda item: mine.index(item.path.name))
+    return [item for item in items if item.path.name not in named]
+
+
+def pytest_collection_modifyitems(config, items):
+    """Keep the journeys of the area that `JOURNEYS_AREA` names, and put the user cases that one proves into its
+    result, where `common.testing.user_cases` reads them.
+    """
+    if area := os.environ.get("JOURNEYS_AREA"):
+        mine = _of_area(items, area)
         config.hook.pytest_deselected(items=[item for item in items if item not in mine])
         items[:] = mine
     for item in items:
