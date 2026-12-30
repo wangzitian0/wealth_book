@@ -268,6 +268,12 @@ async def status(user_id: CurrentUser, period: Annotated[Period, Query()]):
     return (await _reports(user_id, period))[3]
 
 
+@router.get("/preview", response_model=Document)
+async def preview(user_id: CurrentUser, period: Annotated[Period, Query()]):
+    """What a package of a period would hold if it were frozen now. Nothing is kept."""
+    return (await _reports(user_id, period))[3]
+
+
 @router.get("", response_model=PackageList)
 async def list_packages(
     user_id: CurrentUser,

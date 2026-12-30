@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import type { Package, PackageReadiness, PackageSummary } from "@/lib/api/queries";
+import type { Package, PackageDocument, PackageReadiness, PackageSummary } from "@/lib/api/queries";
 import { day, moment } from "@/lib/format";
 import { standardName, type Standard } from "@/lib/standards";
 
@@ -26,30 +26,12 @@ const EXPORTS = [
 
 const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_date)}`;
 
-function Frozen({ of }: { of: Package }) {
-  const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, quality, readiness, open_points, notes } = of.document;
-  const { investment_performance: performance, traceability } = of.document;
+/** The reports of a package, frozen or looked at before that. */
+function Sections({ document }: { document: PackageDocument }) {
+  const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, notes, traceability } = document;
+  const performance = document.investment_performance;
   return (
-    <article aria-label="Frozen package" className="space-y-4">
-      <div className="card space-y-2 p-4">
-        <h2 className="font-semibold">{period(of)}</h2>
-        <p className="text-sm text-content-muted">
-          Frozen {moment(of.created_at)}, in {of.currency}, under the {standardName(of.document.reporting_standard)}{" "}
-          standard. Data quality then: {quality.score} of 100, grade {quality.grade}.
-        </p>
-        <p className="flex flex-wrap gap-2 print:hidden">
-          {EXPORTS.map(([format, label]) => (
-            <a key={format} href={`/api/reports/packages/${of.id}/export?format=${format}`} download className="btn-secondary">
-              Download {label}
-            </a>
-          ))}
-          {/* The browser prints the package alone, and saves it as PDF where the person chooses that. */}
-          <button type="button" onClick={() => window.print()} className="btn-secondary">
-            Print / Save as PDF
-          </button>
-        </p>
-      </div>
-      {readiness && <PackageStatus readiness={readiness} points={open_points} />}
+    <>
       <h3 className="text-lg font-semibold">Balance sheet</h3>
       <BalanceSheet report={balance_sheet} />
       <h3 className="text-lg font-semibold">Income statement</h3>
@@ -82,6 +64,53 @@ function Frozen({ of }: { of: Package }) {
           <PackageTraceability appendix={traceability} />
         </>
       )}
+    </>
+  );
+}
+
+function Frozen({ of }: { of: Package }) {
+  const { quality, readiness, open_points } = of.document;
+  return (
+    <article aria-label="Frozen package" className="space-y-4">
+      <div className="card space-y-2 p-4">
+        <h2 className="font-semibold">{period(of)}</h2>
+        <p className="text-sm text-content-muted">
+          Frozen {moment(of.created_at)}, in {of.currency}, under the {standardName(of.document.reporting_standard)}{" "}
+          standard. Data quality then: {quality.score} of 100, grade {quality.grade}.
+        </p>
+        <p className="flex flex-wrap gap-2 print:hidden">
+          {EXPORTS.map(([format, label]) => (
+            <a key={format} href={`/api/reports/packages/${of.id}/export?format=${format}`} download className="btn-secondary">
+              Download {label}
+            </a>
+          ))}
+          {/* The browser prints the package alone, and saves it as PDF where the person chooses that. */}
+          <button type="button" onClick={() => window.print()} className="btn-secondary">
+            Print / Save as PDF
+          </button>
+        </p>
+      </div>
+      {readiness && <PackageStatus readiness={readiness} points={open_points} />}
+      <Sections document={of.document} />
+    </article>
+  );
+}
+
+/** What a package of the period would hold now. Its readiness and open points stand above, so they are not repeated. */
+function Preview({ start, end, document }: { start: string; end: string; document: PackageDocument }) {
+  const { quality, balance_sheet } = document;
+  return (
+    <article aria-label="Package preview" className="space-y-4">
+      <div className="card space-y-2 p-4">
+        <h2 className="font-semibold">
+          {day(start)} to {day(end)}, not frozen
+        </h2>
+        <p className="text-sm text-content-muted">
+          The reports as they are now, in {balance_sheet.currency}, under the {standardName(document.reporting_standard)}{" "}
+          standard. They change as the books do. Data quality: {quality.score} of 100, grade {quality.grade}.
+        </p>
+      </div>
+      <Sections document={document} />
     </article>
   );
 }
@@ -92,6 +121,10 @@ interface Props {
   end: string;
   packages?: PackageSummary[];
   chosen?: Package;
+  /** Whether the package of the period above is looked at, and what it holds once that is there. */
+  previewing: boolean;
+  preview?: PackageDocument;
+  previewAddress: string;
   freezing: boolean;
   /** Of a package of the period above, if it were made now. */
   status?: PackageReadiness;
@@ -104,6 +137,7 @@ interface Props {
 
 export function Packages(props: Props) {
   const { start, end, packages, chosen, freezing, status, address, standard, onStandard, onFreeze } = props;
+  const { previewing, preview, previewAddress } = props;
   return (
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4 print:hidden">
@@ -112,6 +146,9 @@ export function Packages(props: Props) {
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <StandardSelect value={standard} onChange={onStandard} />
+          <Link href={previewAddress} aria-current={previewing ? "true" : undefined} className="btn-secondary">
+            Preview
+          </Link>
           <button type="button" onClick={onFreeze} disabled={freezing} className="btn-secondary">
             {freezing ? "Freezing…" : `Freeze ${day(start)} – ${day(end)}`}
           </button>
@@ -140,6 +177,8 @@ export function Packages(props: Props) {
           ))}
         </ul>
       )}
+      {previewing && !preview && <Loading label="Loading the preview" />}
+      {previewing && preview && <Preview start={start} end={end} document={preview} />}
       {chosen && <Frozen of={chosen} />}
     </div>
   );

@@ -35,6 +35,7 @@ import {
   useNetWorth,
   useOverview,
   usePackage,
+  usePackagePreview,
   usePackages,
   usePackageStatus,
   useQuality,
@@ -177,16 +178,19 @@ function QualityTab({ end, address }: TabProps) {
 
 function PackagesTab({ start, end, currency, address }: TabProps) {
   const router = useRouter();
+  // `package` names a frozen one, or the preview of the period.
   const chosen = useSearchParams().get("package");
+  const previewing = chosen === "preview";
   const listed = usePackages();
-  const shown = usePackage(chosen);
+  const shown = usePackage(previewing ? null : chosen);
   const freeze = useFreeze((id) => router.push(address({ package: id })));
   const settings = useSettings();
   const [picked, setPicked] = useState<Standard>();
   // None picked: the one of the settings.
   const standard = picked ?? standardOf(settings.data?.reporting_standard);
   const status = usePackageStatus(start, end, currency, picked);
-  const error = listed.error ?? shown.error ?? freeze.error ?? status.error;
+  const preview = usePackagePreview(previewing, start, end, currency, picked);
+  const error = listed.error ?? shown.error ?? freeze.error ?? status.error ?? preview.error;
   return (
     <div className="space-y-4">
       {error && <ErrorAlert message={error.message} />}
@@ -195,6 +199,9 @@ function PackagesTab({ start, end, currency, address }: TabProps) {
         end={end}
         packages={listed.data}
         chosen={shown.data}
+        previewing={previewing}
+        preview={preview.data}
+        previewAddress={address({ package: "preview" })}
         freezing={freeze.isPending}
         status={status.data}
         address={(id) => address({ package: id })}

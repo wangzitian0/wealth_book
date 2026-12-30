@@ -141,7 +141,8 @@ A package also says about itself, as of when it was made:
   no rate and so is in no total, each with its reason; else `ready`, or `draft` where there is nothing to report on.
 
 None of this stops a package: it is made and keeps what was so. The CSV does not hold it; the JSON does, and the
-`manifest.json` of the ZIP holds the readiness. The same is told before a package is made (`/reports/packages/status`).
+`manifest.json` of the ZIP holds the readiness. The same is told before a package is made (`/reports/packages/status`),
+and the whole document can be read before it is frozen (`/reports/packages/preview`).
 
 ## Home, and what a line is made of
 

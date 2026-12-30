@@ -45,6 +45,7 @@ export type Quality = components["schemas"]["Quality"];
 export type Package = components["schemas"]["Package"];
 export type PackageSummary = components["schemas"]["PackageSummary"];
 export type PackageReadiness = components["schemas"]["Status"];
+export type PackageDocument = Package["document"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 export type BookRow = components["schemas"]["BookRowOut"];
@@ -712,6 +713,16 @@ export function usePackageStatus(start: string, end: string, currency?: string, 
     queryKey: ["reports", "package-status", start, end, currency, standard],
     queryFn: () =>
       get("/reports/packages/status", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+  });
+}
+
+/** What a package of these days would hold if it were frozen now, while it is looked at. */
+export function usePackagePreview(asked: boolean, start: string, end: string, currency?: string, standard?: Standard) {
+  return useQuery({
+    queryKey: ["reports", "package-preview", start, end, currency, standard],
+    queryFn: () =>
+      get("/reports/packages/preview", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+    enabled: asked,
   });
 }
 
