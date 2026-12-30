@@ -414,7 +414,14 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
     """A header for each account of each file that was read, in the order of upload. All of them, or those of one
     file."""
     query = (
-        select(ReadingAccount, Reading.file_id, File.created_at, File.said_currency, File.said_beside)
+        select(
+            ReadingAccount,
+            Reading.file_id,
+            File.created_at,
+            File.said_currency,
+            File.said_beside,
+            File.said_institution,
+        )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
         .where(Reading.id.in_(_latest_readings(user_id)))
@@ -425,7 +432,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
     async with session() as db:
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, _, currency, _ in accounts}
+        said = {account.id: currency for account, _, _, currency, _, _ in accounts}
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -465,7 +472,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside in accounts:
+    for account, of, uploaded_at, _, beside, institution in accounts:
         listed = HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None
         start, end = _days(balances[account.id], rows[account.id], listed, uploaded_at)
         found.append(
@@ -473,7 +480,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 file_id=of,
                 account_id=account.id,
                 account=account.number,
-                institution=account.institution,
+                institution=institution or account.institution,
                 card=account.card,
                 balances=balances[account.id],
                 checks=_checks(rows[account.id], balances[account.id]),

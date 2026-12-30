@@ -121,3 +121,26 @@ def test_the_pages_of_a_file_are_shown_as_pictures(start, sign_in):
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     for path in ("pages", "pages/1"):
         assert other.get(f"/files/{two}/{path}").status_code == 404
+
+
+def test_a_person_names_the_bank_of_a_file_also_one_that_no_file_names(start, sign_in, work, model):
+    model.says("Everyday account", {key: value for key, value in LAYOUT.items() if key != "institution"})
+    work(**model.settings)
+    app = sign_in(start())
+    given = {"institution": "Kite Credit Union"}
+    sent = app.post("/files", files={"file": ("everyday.csv", EVERYDAY)}, data=given)
+    assert sent.status_code == 201, sent.text
+    file_id = sent.json()["id"]
+    booked(app)
+
+    def named() -> tuple[str | None, str]:
+        [header] = app.get("/file-headers", params={"file_id": file_id}).json()["items"]
+        return header["institution"], header["book_account"]
+
+    assert named() == ("Kite Credit Union", "Kite Credit Union 2333")
+    assert app.post(f"/files/{file_id}/reading", json={"institution": "Heron Bank"}).status_code == 202
+    booked(app)
+    assert named() == ("Heron Bank", "Heron Bank 2333")
+    assert app.post(f"/files/{file_id}/reading", json={"institution": None}).status_code == 202
+    booked(app)
+    assert named() == (None, "2333")

@@ -134,6 +134,30 @@ export function useFileReading(file: FileState | undefined) {
   });
 }
 
+// The banks that the old app offered; a person can name any other.
+const BANKS = [
+  "DBS",
+  "OCBC",
+  "UOB",
+  "HSBC",
+  "Citibank",
+  "Standard Chartered",
+  "Chase",
+  "Bank of America",
+  "Wells Fargo",
+  "American Express",
+];
+
+/** The names that a bank can be chosen from: those that the files of the person have, then the usual ones. */
+export function useBanks() {
+  const headers = useQuery({
+    queryKey: ["reports", "banks"],
+    queryFn: async () => (await get("/file-headers")).items,
+  });
+  const own = (headers.data ?? []).flatMap((header) => header.institution ?? []);
+  return [...new Set([...own.sort(), ...BANKS])];
+}
+
 /** How many pages of a file can be looked at. A locked one shows none until it is opened. */
 export function usePages(file: FileState | undefined) {
   return useQuery({

@@ -88,3 +88,18 @@ def test_the_pages_of_a_file_stand_beside_its_rows(page, work, model, rates):  #
     page.set_viewport_size({"width": 390, "height": 844})
     assert pages.bounding_box()["y"] < rows.bounding_box()["y"]
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_a_person_names_the_bank_with_an_upload(page, work, model, rates):  # noqa: F811
+    model.says("Everyday account", {key: value for key, value in LAYOUT.items() if key != "institution"})
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    page.get_by_text("Say what the next files are").click()
+    bank = page.get_by_label("Bank of the next files")
+    # The usual banks are offered, and any other can be written.
+    offered = page.locator(f"#{bank.get_attribute('list').replace(':', '\\:')} option")
+    assert offered.count() >= 10
+    bank.fill("Kite Credit Union")
+    files_in_the_books(page, {"everyday.csv": EVERYDAY})
+    open_file(page, "everyday.csv")
+    expect(page.get_by_role("region", name="Kite Credit Union · 2333")).to_contain_text("Kite Credit Union 2333")

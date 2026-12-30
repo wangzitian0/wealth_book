@@ -9,7 +9,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | drop the cookie |
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, whether the model judges payers, token budget of the look at pictures |
-| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency` and `note` may say what it is of |
+| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason and whether they are in the books (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/pages`, `GET /files/{id}/pages/{page}` | how many pages can be looked at (`shown`, `count`; a CSV export has none), and one of them as a picture |

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from wealth_book import book, extraction, ledger
-from wealth_book.api.deps import CurrentUser, Offset
+from wealth_book.api.deps import CurrentUser, Name, Offset
 from wealth_book.money import Currency
 from wealth_book.platform import jobs
 from wealth_book.platform.errors import NotFound, Unavailable
@@ -56,6 +56,7 @@ class Said(BaseModel):
 
     account_id: UUID | None = None  # one of their own accounts
     currency: str | None = None  # of the amounts for which the file names none
+    institution: Name | None = None  # the bank, card issuer or broker, over what the file prints
     note: str | None = Field(None, max_length=extraction.NOTE_LENGTH)  # what helps to read it
 
 
@@ -63,6 +64,8 @@ async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, ob
     """What was said, as the file keeps it. An account or a currency that does not exist is refused."""
     given = said.model_dump(exclude_unset=True)
     kept: dict[str, object] = {}
+    if "institution" in given:
+        kept["said_institution"] = said.institution
     if "note" in given:
         kept["said_note"] = (said.note or "").strip() or None
     if "currency" in given:
@@ -85,9 +88,10 @@ async def upload(
     user_id: CurrentUser,
     account_id: Annotated[UUID | None, Form()] = None,
     currency: Annotated[str | None, Form()] = None,
+    institution: Annotated[Name | None, Form()] = None,
     note: Annotated[str | None, Form(max_length=extraction.NOTE_LENGTH)] = None,
 ) -> Added:
-    given = {"account_id": account_id, "currency": currency, "note": note}
+    given = {"account_id": account_id, "currency": currency, "institution": institution, "note": note}
     said = await _said(user_id, Said(**{name: value for name, value in given.items() if value is not None}), None)
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)

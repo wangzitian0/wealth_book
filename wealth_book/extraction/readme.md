@@ -14,9 +14,10 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
   the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
   is `failed`. Asking while the file waits to be read or is being read is a conflict.
-- A person may say of a file the currency of its amounts, which file is of the same account, and words that help to
-  read it. It holds over every reading until they say otherwise. The rows and headers name that currency only where the
-  file names none. The words go to the model that reads the file, as data and not as an instruction.
+- A person may say of a file the currency of its amounts, which file is of the same account, the bank, card issuer or
+  broker that it is from, and words that help to read it. It holds over every reading until they say otherwise. The
+  rows and headers name that currency only where the file names none; the bank that a person names counts over the
+  printed one. The words go to the model that reads the file, as data and not as an instruction.
 - A PDF that opens only with a password fails and says so. With the password, a copy without it takes its place, is
   read, and is what is given back. The password is used for that alone: it is neither stored nor logged. The same
   locked bytes stay a conflict.

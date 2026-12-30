@@ -1362,6 +1362,8 @@ export interface components {
             account_id?: string | null;
             /** Currency */
             currency?: string | null;
+            /** Institution */
+            institution?: string | null;
             /** Note */
             note?: string | null;
         };
@@ -2924,6 +2926,8 @@ export interface components {
             account_id?: string | null;
             /** Currency */
             currency?: string | null;
+            /** Institution */
+            institution?: string | null;
             /** Note */
             note?: string | null;
         };
