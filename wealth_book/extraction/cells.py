@@ -9,6 +9,7 @@ from wealth_book.money import ISO_4217_CODES, normalize_currency_code, to_money
 _DATE = re.compile(
     r"(?<!\d)(?:\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?"
     r"|\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/. ]\d{4}"
+    r"|(?<![A-Za-z])(?i:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[A-Za-z]{0,6}\.? \d{1,2},? (?:19|20)\d{2}"
     r"|20\d{6})(?!\d)"
 )
 # Day first: the month comes first only where the day cannot be read as one.
@@ -24,12 +25,22 @@ _DATE_FORMATS = (
     "%d %b %Y",
     "%d-%b-%Y",
     "%d %B %Y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%b. %d, %Y",
+    "%b %d %Y",
+    "%B %d %Y",
     "%m/%d/%Y",
 )
-_CURRENCY_MARKS = re.compile(r"\s|US\$|S\$|HK\$|[$¥￥元]|人民币|^[A-Z]{3}|[A-Z]{3}$")
+_CURRENCY_MARKS = re.compile(r"\s|US\$|S\$|HK\$|[$¥￥元€£₩₹₫฿₱]|人民币|^[A-Z]{3}|[A-Z]{3}$")
 # A comma only between groups of digits, so that "1.234,56" is not read as 1.23456. At most 15 digits: what the
 # database column holds.
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{2,3}){0,3},\d{3}|\d{1,15})(?:\.\d+)?")
+# Dots between the groups and a comma before the decimals, as much of Europe writes. A comma before one or two digits
+# separates no thousands, so neither form can be read as a number of the other.
+_COMMA_DECIMAL = re.compile(r"[+-]?(?:\d{1,3}(?:\.\d{3}){1,4},\d+|\d{1,15},\d{1,2})")
+# "CR" or "DR" after a number: which side of the account it is on.
+_SIDE = re.compile(r"(?<=[\d)\s])\s*([CD]R)\.?\s*$", re.IGNORECASE)
 _NUMBER_IN_TEXT = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 # Groups joined by a space or a hyphen: each ends in a digit, or is mask marks only. A separator between two groups
 # is needed, so that a long run of digits is matched in one way and never by trial and error. A number starts where a
@@ -64,6 +75,12 @@ def _day_of(text: str, date_format: str | None) -> date | None:
     return next((day for known in _DATE_FORMATS if (day := _parse(found.group(), known))), None)
 
 
+def side_of(text: str) -> tuple[str, str | None]:
+    """A cell without the "CR" or "DR" at its end, and which of the two it was."""
+    found = _SIDE.search(text)
+    return (text, None) if found is None else (text[: found.start()], found[1].upper())
+
+
 def amount_of(text: str) -> Decimal | None:
     """The amount that is the whole cell, at the stored places. Brackets mean below zero."""
     number = number_of(text)
@@ -76,9 +93,12 @@ def number_of(text: str, places: int = 8) -> Decimal | None:
     owed = bare.startswith("(") and bare.endswith(")")
     if owed:
         bare = bare[1:-1]
-    if not _PLAIN_NUMBER.fullmatch(bare):
+    if _PLAIN_NUMBER.fullmatch(bare):
+        bare = bare.replace(",", "")
+    elif _COMMA_DECIMAL.fullmatch(bare):
+        bare = bare.replace(".", "").replace(",", ".")
+    else:
         return None
-    bare = bare.replace(",", "")
     number = -Decimal(bare) if owed else Decimal(bare)
     return number if -number.as_tuple().exponent <= places else round(number, places)
 

@@ -15,7 +15,7 @@ from itertools import combinations
 from pydantic import BaseModel, ValidationError
 
 from wealth_book import llm
-from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4, number_of
+from wealth_book.extraction.cells import amount_of, currency_of, date_of, last4, number_of, side_of
 from wealth_book.extraction.table import (
     Account,
     Balance,
@@ -223,13 +223,24 @@ async def ask(content: list[str | llm.Part]) -> Reply:
 
 
 def _amount(said: Said) -> Decimal | None:
-    return None if said is None else amount_of(str(said))
+    return None if said is None else amount_of(side_of(str(said))[0])
+
+
+def _balance(said: Said, card: bool) -> Decimal | None:
+    """A printed balance with the sign that a reply gives one: below zero for an overdraft, and on a card for money in
+    the holder's favour. A page may say it with "CR" or "DR" instead, which the model may copy."""
+    amount = _amount(said)
+    side = None if said is None else side_of(str(said))[1]
+    if amount is None or side is None:
+        return amount
+    return -abs(amount) if side == ("CR" if card else "DR") else abs(amount)
 
 
 def _direction(line: _Line) -> str | None:
     said = _DIRECTIONS.get((line.direction or "").strip().upper())
+    side = None if line.amount is None else side_of(str(line.amount))[1]
     amount = _amount(line.amount)
-    return said or ("out" if amount is not None and amount < 0 else None)
+    return said or _DIRECTIONS.get(side or "") or ("out" if amount is not None and amount < 0 else None)
 
 
 # --- Which entries are one account --------------------------------------------------------------
@@ -256,7 +267,8 @@ def _runs_on(before: list[_Entry], after: list[_Entry]) -> bool:
     later = [line for entry in after for line in entry.transactions]
     if not (earlier and later):
         return False
-    start, end, amount = _amount(earlier[-1].balance_after), _amount(later[0].balance_after), _amount(later[0].amount)
+    start, end = (_balance(of.balance_after, False) for of in (earlier[-1], later[0]))
+    amount = _amount(later[0].amount)
     way = _direction(later[0])
     if start is None or end is None or amount is None or way is None:
         return False
@@ -326,7 +338,7 @@ def _by_account(parts: Sequence[Reply], institution: str | None) -> list[tuple[s
 # --- One account --------------------------------------------------------------------------------
 
 
-def _row(line: _Line, currency: str | None) -> Row:
+def _row(line: _Line, currency: str | None, card: bool) -> Row:
     amount = _amount(line.amount)
     text = (line.description or "").strip()
     reference = "" if line.reference is None else str(line.reference).strip()
@@ -337,7 +349,7 @@ def _row(line: _Line, currency: str | None) -> Row:
         amount=None if amount is None else abs(amount),
         currency=currency_of(line.currency) or currency,
         text=text if reference in text else f"{text} {reference}".strip(),
-        balance_after=_amount(line.balance_after),
+        balance_after=_balance(line.balance_after, card),
         cells=[],
     )
 
@@ -350,13 +362,13 @@ class _Currency:
     closing: Decimal | None = None
 
 
-def _ends(entries: list[_Entry], currency: str | None) -> dict[str | None, _Currency]:
+def _ends(entries: list[_Entry], currency: str | None, card: bool) -> dict[str | None, _Currency]:
     """Per currency: the opening of the first pages that print one, and the closing of the last."""
     ends: dict[str | None, _Currency] = {}
     for entry in entries:
         said = [_Ends(currency=currency, opening=entry.opening_balance, closing=entry.closing_balance)]
         for balance in [*said, *(entry.balances or [])]:
-            opening, closing = _amount(balance.opening), _amount(balance.closing)
+            opening, closing = _balance(balance.opening, card), _balance(balance.closing, card)
             if opening is None and closing is None:
                 continue
             found = ends.setdefault(currency_of(balance.currency) or currency, _Currency())
@@ -486,11 +498,11 @@ def _account(
     of_rows = {currency_of(line.currency) for line in lines} - {None}
     stated = next(filter(None, (currency_of(entry.currency) for entry in entries)), None)
     currency = stated or (of_rows.pop() if len(of_rows) == 1 else None)
-    ends = _ends(entries, currency)
-    rows = _without_balance_lines([_row(line, currency) for line in lines], ends)
+    card = named_as_card(institution) or any(entry.card for entry in entries)
+    ends = _ends(entries, currency, card)
+    rows = _without_balance_lines([_row(line, currency, card) for line in lines], ends)
     if fix:
         rows = _within_period(rows, *period)
-    card = named_as_card(institution) or any(entry.card for entry in entries)
     balances = []
     for code in dict.fromkeys([*ends, *(row.currency for row in rows)]):
         places = [place for place, row in enumerate(rows) if row.currency == code]

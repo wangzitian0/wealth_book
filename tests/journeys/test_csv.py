@@ -184,7 +184,7 @@ ROWS = {
         (2, "2026-11-03", "out", "4.8000", None, "COFFEE BAR", None),
         (3, "2026-11-04", "in", "12.0000", None, "REFUND BOOK SHOP", None),
         (4, "2026-11-05", None, None, None, "HOTEL DEPOSIT", None),
-        (5, "2026-11-06", None, None, None, "TRAVEL AGENT", None),
+        (5, "2026-11-06", "out", "1234.5600", None, "TRAVEL AGENT", None),  # a comma before the decimals
         (6, "2026-11-07", "out", "1234.5600", None, "AIRLINE", None),
         (7, None, "out", "9000.0000", None, "", None),
     ],
