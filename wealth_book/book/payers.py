@@ -5,6 +5,7 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 from wealth_book import llm
 from wealth_book.book.categories import CATEGORIES, Category, fits
@@ -140,14 +141,25 @@ def _settled(of: Payer, movements: list[Movement], category: Category, why: str)
     return (category, why) if fits(category, of[1]) else (Category.TO_CONFIRM, why)
 
 
-def _given_back(judged: dict[Payer, tuple[Category, str]], known: Mapping[Payer, Category]) -> None:
-    """Money in with a spending category gives spending back, so it needs money that the owner spent on it. The model
-    also names one for money back that no purchase here explains: that is a refund."""
-    spent = {category for (_, money_in), category in known.items() if not money_in}
-    spent |= {category for (_, money_in), (category, _) in judged.items() if not money_in}
+def _given_back(
+    judged: dict[Payer, tuple[Category, str]],
+    known: Mapping[Payer, Category],
+    by_payer: Mapping[Payer, Sequence[Movement]],
+) -> None:
+    """Money in with a spending category gives spending back, so the owner must have spent at least as much on it, in
+    that currency. The model also names one for money back that no purchase here explains: that is a refund."""
+    spent: defaultdict[tuple[Category, str | None], Decimal] = defaultdict(Decimal)
+    for of, category in [*known.items(), *((of, category) for of, (category, _) in judged.items())]:
+        if not of[1]:
+            for each in by_payer.get(of, ()):
+                spent[category, each.row.currency] += each.row.amount
     for of, (category, why) in judged.items():
-        if of[1] and CATEGORIES[category].type is AccountType.EXPENSE and category not in spent:
-            judged[of] = (Category.REFUND, why)
+        if of[1] and CATEGORIES[category].type is AccountType.EXPENSE:
+            back: defaultdict[str | None, Decimal] = defaultdict(Decimal)
+            for each in by_payer[of]:
+                back[each.row.currency] += each.row.amount
+            if any(amount > spent.get((category, currency), Decimal(0)) for currency, amount in back.items()):
+                judged[of] = (Category.REFUND, why)
 
 
 async def ask(movements: Sequence[Movement], known: Mapping[Payer, Category]) -> Mapping[Payer, tuple[Category, str]]:
@@ -175,5 +187,5 @@ async def ask(movements: Sequence[Movement], known: Mapping[Payer, Category]) ->
         for number, (of, rows) in enumerate(part):
             if answers and (agreed := _agreed(answers, number)):
                 judged[of] = _settled(of, rows, *agreed)
-    _given_back(judged, known)
+    _given_back(judged, known, by_payer)
     return judged

@@ -67,7 +67,7 @@ receipt is not asked about its account.
 The model judges each payer once, with all payers in front of it, when no file of the user still waits to be read. It
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. Money back from a
 seller - a refund or a reversal - takes the category of the purchase and lowers that spending. Where the owner spent
-nothing on that category, it is income, `Refunds`; other income needs money in. A person's word, on one
+less on that category, in that currency, than came back, it is income, `Refunds`; other income needs money in. A person's word, on one
 row or on its payer, wins and can be taken back: what was said before it, by the model or on the payer, holds again. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 

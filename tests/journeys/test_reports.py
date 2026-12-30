@@ -496,6 +496,29 @@ CARD_SAID = {
 }
 
 
+@pytest.mark.uc("UC-29")
+def test_money_back_beyond_what_was_spent_on_it_is_income(start, sign_in, work, model, read_files):
+    said = {"SKYWAYS FARE": "TRAVEL", "SKYWAYS FARE REFUND": "TRAVEL"}
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": said[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Paying account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv",
+           b"Paying account of,222-333-444\n"
+           b"From,2026-01-01,To,2026-01-31,Opening,1000.00,Closing,1400.00\n"
+           b"Date,Details,Amount\n"
+           b"2026-01-05,SKYWAYS FARE,-100.00\n"
+           b"2026-01-20,SKYWAYS FARE REFUND,500.00\n")  # fmt: skip
+    read_files(app)
+    booked(app)
+
+    income = report(app, "income-statement", **JANUARY)
+    assert lines_of(income["income"]) == [("Income - Refunds", "SGD", 500, 500)]
+    assert lines_of(income["expenses"]) == [("Expense - Travel", "SGD", 100, 100)]
+
+
 @pytest.mark.uc("UC-29", "UC-42")
 def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start, sign_in, work, model, read_files):
     model.judges = lambda payers: [
