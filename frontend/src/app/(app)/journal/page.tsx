@@ -5,11 +5,21 @@ import { useState } from "react";
 import { EntryForm } from "@/components/journal/EntryForm";
 import { EntryList } from "@/components/journal/EntryList";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type JournalShown, useAccounts, useJournal, useSettings, useTypeEntry, useVoidEntry } from "@/lib/api/queries";
+import {
+  type JournalShown,
+  useAccounts,
+  useDeleteDraft,
+  useJournal,
+  usePostEntry,
+  useSettings,
+  useTypeEntry,
+  useVoidEntry,
+} from "@/lib/api/queries";
 
 const SHOWN = [
   ["all", "All"],
   ["typed", "Typed"],
+  ["draft", "Drafts"],
   ["void", "Voided"],
 ] as const;
 
@@ -23,7 +33,9 @@ export default function JournalPage() {
   const entries = useJournal(shown, limit);
   const typing = useTypeEntry();
   const voiding = useVoidEntry();
-  const failed = entries.error ?? accounts.error ?? settings.error ?? voiding.error;
+  const posting = usePostEntry();
+  const deleting = useDeleteDraft();
+  const failed = entries.error ?? accounts.error ?? settings.error ?? voiding.error ?? posting.error ?? deleting.error;
 
   return (
     <div className="space-y-4">
@@ -67,8 +79,10 @@ export default function JournalPage() {
           <EntryList
             entries={entries.data}
             accounts={accounts.data}
-            busy={voiding.isPending}
+            busy={voiding.isPending || posting.isPending || deleting.isPending}
             onVoid={(id, reason) => voiding.mutate({ id, reason })}
+            onPost={(id) => posting.mutate(id)}
+            onDelete={(id) => deleting.mutate(id)}
           />
           {entries.data.length === limit && limit < 5000 && (
             <button type="button" className="btn-secondary text-sm" onClick={() => setLimit(limit + PAGE)}>

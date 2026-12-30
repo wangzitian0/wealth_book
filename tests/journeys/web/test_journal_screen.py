@@ -45,3 +45,18 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     expect(entry).to_have_count(0)
     shown.get_by_role("button", name="Voided").click()
     expect(entry).to_contain_text("Voided: Typed twice")
+
+    # Kept as a draft, then posted.
+    shown.get_by_role("button", name="All").click()
+    form.get_by_label("Post immediately").uncheck()
+    form.get_by_label("Date").fill("2026-02-04")
+    form.get_by_label("Memo").fill("Not yet paid")
+    form.get_by_label("Account of line 1").select_option(label="Expense - To Confirm (SGD)")
+    form.get_by_label("Amount of line 1").fill("5")
+    form.get_by_label("Account of line 2").select_option(label="2333 (SGD)")
+    form.get_by_label("Amount of line 2").fill("5")
+    form.get_by_role("button", name="Save draft").click()
+    draft = page.get_by_role("listitem", name="Not yet paid")
+    expect(draft).to_contain_text("Draft")
+    draft.get_by_role("button", name="Post Not yet paid").click()
+    expect(draft.get_by_role("button", name="Void Not yet paid")).to_be_visible()

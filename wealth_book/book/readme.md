@@ -98,7 +98,7 @@ long as a word names it, is of the type of the category, and takes what its word
 An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
 debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
 exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
-is not voided.
+is not voided. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
 A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
 line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
@@ -122,7 +122,7 @@ investments, a card or a loan) and put it under another one, never under itself.
 offer it for nothing new - no entry, opening balance, part or file - while what is on it stays in the books and in every
 report, and a file of it is still booked. What they said is kept apart from the files and holds when the books are
 worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
-that a person made, with nothing on it, is deleted; what was part of it moves to where it was.
+that a person made, with nothing on it and no draft of it, is deleted; what was part of it moves to where it was.
 
 ## The kind that the model suggests
 
@@ -162,9 +162,9 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `type_trade`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
-`set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `questions`, `resolutions`,
-`rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `holders`, `named_accounts`,
-`Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The steps
-between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
+`type_entry`, `type_trade`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
+`change_account`, `delete_account`, `made_accounts`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
+`to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`,
+`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
+steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

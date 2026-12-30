@@ -395,13 +395,48 @@ export interface paths {
         };
         /**
          * Journal Entries
-         * @description The entries of the books, or the voided ones that a person typed. With `account_id`: those of one account.
+         * @description The entries of the books, or those of a person that are voided or still drafts. With `account_id`: those of
+         *     one account.
          */
         get: operations["journal_entries_journal_entries_get"];
         put?: never;
         /** Type Entry */
         post: operations["type_entry_journal_entries_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Entry */
+        post: operations["post_entry_journal_entries__entry_id__post_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/journal-entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Draft */
+        delete: operations["delete_draft_journal_entries__entry_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1775,6 +1810,8 @@ export interface components {
             gap_to: string | null;
             /** Typed */
             typed: boolean;
+            /** Draft */
+            draft: boolean;
             /** Void Reason */
             void_reason: string | null;
             /** Files */
@@ -3260,6 +3297,11 @@ export interface components {
             memo: string;
             /** Lines */
             lines: components["schemas"]["TypedLine"][];
+            /**
+             * Draft
+             * @default false
+             */
+            draft: boolean;
         };
         /** TypedLine */
         TypedLine: {
@@ -4241,7 +4283,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                status?: "posted" | "void";
+                status?: "posted" | "void" | "draft";
                 newest_first?: boolean;
                 typed?: boolean | null;
                 account_id?: string | null;
@@ -4293,6 +4335,64 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Created"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_entry_journal_entries__entry_id__post_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_draft_journal_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

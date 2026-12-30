@@ -27,8 +27,10 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /accounts/kind-suggestions` | ask the model what kind the accounts are that nobody knows the kind of (`asked`, `suggested`); its answers hold until a person says otherwise. `503` without a model |
 | `PUT /accounts/opening-balances` | what accounts held, or what was owed on them, at the start of `day` (`balances`: amount by account id; `memo` if wanted); each is a typed entry that replaces the one typed before for its account. All are kept, or none (`204`) |
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
-| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, `typed=true` lists only those and `account_id` only those of one account; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first |
-| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422` |
+| `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, `typed=true` lists only those and `account_id` only those of one account; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first; `status=draft`: those that wait to be posted |
+| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422`. `draft`: keep it, and book it only once it is posted |
+| `POST /journal-entries/{id}/post` | take a draft into the books (`204`) |
+| `DELETE /journal-entries/{id}` | delete a draft (`204`); what is in the books is voided, not deleted (`404`) |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
 | `GET /book-rows` | for each row of the file `file_id` that is in the books: its category, a named account, the other side of a transfer, and whether a person said it, of the row or of its payer |

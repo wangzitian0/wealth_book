@@ -39,6 +39,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
   const [day, setDay] = useState(today);
   const [memo, setMemo] = useState("");
   const [lines, setLines] = useState<Line[]>([line(1, "debit"), line(2, "credit")]);
+  const [posts, setPosts] = useState(true);
   const change = (key: number, to: Partial<Line>) =>
     setLines((all) => all.map((each) => (each.key === key ? { ...each, ...to } : each)));
 
@@ -47,6 +48,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
     const entry: NewEntry = {
       day,
       memo,
+      draft: !posts,
       lines: lines.map((each) => ({
         account_id: each.account,
         direction: each.direction,
@@ -153,8 +155,12 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
         >
           Add line
         </button>
+        <label className="ml-auto flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={posts} onChange={(e) => setPosts(e.target.checked)} />
+          Post immediately
+        </label>
         <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
-          {saving ? "Booking…" : "Book entry"}
+          {saving ? "Booking…" : posts ? "Book entry" : "Save draft"}
         </button>
       </div>
     </form>

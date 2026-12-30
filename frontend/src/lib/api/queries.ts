@@ -18,6 +18,7 @@ import {
   readFileAgain,
   removeAccount,
   removeConversation,
+  removeDraft,
   removeFile,
   removeTrade,
   removeValuation,
@@ -302,15 +303,19 @@ export function useAccounts() {
   return useQuery({ queryKey: ["reports", "all-accounts"], queryFn: async () => (await get("/accounts")).items });
 }
 
-export type JournalShown = "all" | "typed" | "void";
+export type JournalShown = "all" | "typed" | "draft" | "void";
 
-/** The newest entries of what is shown, at most `limit` of them. */
+/** The newest entries of what is shown, at most `limit` of them. All and Typed begin with the drafts. */
 export function useJournal(shown: JournalShown, limit: number) {
   return useQuery({
     queryKey: ["reports", "journal", shown, limit],
     queryFn: async () => {
-      const asked = shown === "void" ? { status: "void" } : { newest_first: true, typed: shown === "typed" || undefined };
-      return (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
+      const of = async (asked: object) =>
+        (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
+      if (shown === "void") return of({ status: "void" });
+      if (shown === "draft") return of({ status: "draft" });
+      const posted = of({ newest_first: true, typed: shown === "typed" || undefined });
+      return (await Promise.all([of({ status: "draft" }), posted])).flat().slice(0, limit);
     },
     placeholderData: keepPreviousData,
   });
@@ -367,6 +372,14 @@ export function useSuggestKinds() {
 
 export function useTypeEntry() {
   return useBooksChange((entry: NewEntry) => post("/journal-entries", entry));
+}
+
+export function usePostEntry() {
+  return useBooksChange((id: string) => post(`/journal-entries/${id}/post` as "/journal-entries/{entry_id}/post"));
+}
+
+export function useDeleteDraft() {
+  return useBooksChange((id: string) => removeDraft(id));
 }
 
 export function useVoidEntry() {

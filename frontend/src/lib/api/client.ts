@@ -101,6 +101,10 @@ export function removeAccount(id: string) {
   return send<undefined>(`/accounts/${id}`, { method: "DELETE" });
 }
 
+export function removeDraft(id: string) {
+  return send<undefined>(`/journal-entries/${id}`, { method: "DELETE" });
+}
+
 export function removeValuation(id: string) {
   return send<undefined>(`/valuations/${id}`, { method: "DELETE" });
 }

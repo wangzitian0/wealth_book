@@ -100,6 +100,7 @@ class EntryOut(BaseModel):
     gap_from: date | None
     gap_to: date | None
     typed: bool  # True: a person typed it
+    draft: bool  # True: it is in no report until it is posted
     void_reason: str | None
     files: list[FileRef]  # those that the entry is from; a typed one, those of the rows that it stands for
 
@@ -213,6 +214,7 @@ class TypedEntry(BaseModel):
     day: date
     memo: Memo
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
+    draft: bool = False  # True: kept, and in the books only once it is posted
 
 
 class KindSuggestions(BaseModel):
@@ -338,7 +340,9 @@ async def _files_of(user_id: UUID, entries: list[ledger.Entry]) -> dict[UUID, li
     return found
 
 
-def _entry_out(entry: ledger.Entry, files: list[FileRef], void_reason: str | None = None) -> EntryOut:
+def _entry_out(
+    entry: ledger.Entry, files: list[FileRef], void_reason: str | None = None, draft: bool = False
+) -> EntryOut:
     return EntryOut(
         id=entry.id,
         day=entry.day,
@@ -360,6 +364,7 @@ def _entry_out(entry: ledger.Entry, files: list[FileRef], void_reason: str | Non
         gap_from=entry.gap_from,
         gap_to=entry.gap_to,
         typed=entry.typed,
+        draft=draft,
         void_reason=void_reason,
         files=files,
     )
@@ -410,20 +415,25 @@ async def journal_entries(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
-    status: Literal["posted", "void"] = "posted",
+    status: Literal["posted", "void", "draft"] = "posted",
     newest_first: bool = False,
     typed: bool | None = None,
     account_id: UUID | None = None,
 ):
-    """The entries of the books, or the voided ones that a person typed. With `account_id`: those of one account."""
-    if status == "void":
+    """The entries of the books, or those of a person that are voided or still drafts. With `account_id`: those of
+    one account."""
+    if status != "posted":
+        if status == "void":
+            apart = await book.voided(user_id)
+        else:
+            apart = [(entry, None) for entry in await book.drafts(user_id)]
         of_account = [
             (entry, reason)
-            for entry, reason in await book.voided(user_id)
+            for entry, reason in apart
             if account_id is None or any(line.account_id == account_id for line in entry.lines)
         ]
-        voided = of_account[offset : offset + limit]
-        return {"items": [_entry_out(entry, [], reason) for entry, reason in voided]}
+        page = of_account[offset : offset + limit]
+        return {"items": [_entry_out(entry, [], reason, status == "draft") for entry, reason in page]}
     if account_id and account_id not in {of.id for of in await ledger.accounts(user_id)}:
         raise errors.NotFound("There is no such account of yours")
     found = await ledger.entries(
@@ -436,7 +446,17 @@ async def journal_entries(
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
     lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
-    return {"id": await book.type_entry(user_id, body.day, body.memo, lines)}
+    return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft)}
+
+
+@router.post("/journal-entries/{entry_id}/post", status_code=204)
+async def post_entry(entry_id: UUID, user_id: CurrentUser) -> None:
+    await book.post_entry(user_id, entry_id)
+
+
+@router.delete("/journal-entries/{entry_id}", status_code=204)
+async def delete_draft(entry_id: UUID, user_id: CurrentUser) -> None:
+    await book.delete_draft(user_id, entry_id)
 
 
 @router.post("/journal-entries/{entry_id}/void", status_code=204)
