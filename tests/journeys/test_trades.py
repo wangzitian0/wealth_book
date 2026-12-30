@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
-from test_holdings import COLUMNS, UNNAMED
+from test_holdings import COLUMNS, UNNAMED, cash, holding, picture, statement
 from test_holdings import EXPORT as HOLDINGS
 from test_journal import account, bank_account, journal, type_entry
 from test_reports import LAYOUT, lines_of
@@ -471,3 +471,165 @@ def test_a_sale_keeps_its_account_when_a_list_without_a_number_is_read_again(sta
     booked(app)
     assert said() != before  # the account of the list has another id now
     assert units() == ["2222"]  # and it is still the one that sold
+
+
+JANUARY_BANK = (
+    b"From,2026-01-01,To,2026-01-31,Opening,5500.00,Closing,5000.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-05,HARBOUR BROKERS BUY QZM,-500.00\n"
+)
+FEBRUARY_BANK = (
+    b"Everyday account of,555-000-333\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,5000.00,Closing,3400.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-11,HARBOUR BROKERS BUY QZM,-1600.00\n"
+)
+TEN = "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD"
+
+
+def worth(app, day: str = "2026-02-28") -> Decimal:
+    sheet = report(app, "balance-sheet", as_of_date=day)
+    assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet
+    return Decimal(sheet["net_assets"])
+
+
+def typed_of(app) -> list[tuple[str, bool]]:
+    """Each typed trade, the newest day first: its day, and whether it is to confirm."""
+    return [(of["day"], of["to_confirm"]) for of in app.get("/trades").json()["items"]]
+
+
+@pytest.mark.uc("UC-33")
+def test_a_purchase_that_the_books_have_adds_its_units_until_a_list_says_them(start, sign_in, work, model, read_files):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    upload(app, "list.csv", of_account("1111", "2026-01-31", TEN))
+    read_files(app)
+    booked(app)
+
+    # No statement has the money yet: the purchase changes nothing, and says why.
+    trade(app, "QZM", "BUY", "2026-02-10", "10", "160")
+    assert units_on(app, "2026-02-28") == {"QZM": 10} and worth(app) == 6500
+    assert typed_of(app) == [("2026-02-10", True)]
+    # One of before the list is in it.
+    trade(app, "QZM", "BUY", "2026-01-15", "10", "100")
+    assert typed_of(app) == [("2026-02-10", True), ("2026-01-15", False)]
+
+    upload(app, "february.csv", FEBRUARY_BANK)
+    read_files(app)
+    booked(app)
+    assert typed_of(app) == [("2026-02-10", False), ("2026-01-15", False)]
+    # 3400 of money and twenty units at the 150 of the list.
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+    assert units_on(app, "2026-02-09") == {"QZM": 10} and worth(app, "2026-02-09") == 6500
+
+    upload(app, "later.csv", of_account("1111", "2026-02-28", "QZM,Quartz Meadow Fund,20,155.00,3100.00,SGD"))
+    read_files(app)
+    booked(app)
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6500
+
+
+@pytest.mark.uc("UC-33")
+def test_a_purchase_that_says_what_paid_it_moves_that_money_once(start, sign_in, work, model, read_files):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    upload(app, "list.csv", of_account("1111", "2026-01-31", TEN))
+    read_files(app)
+    booked(app)
+    [bank] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
+
+    purchase = trade(app, "QZM", "BUY", "2026-02-10", "10", "160", cash_account_id=bank)
+    assert typed_of(app) == [("2026-02-10", False)]
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+    assert app.delete(f"/trades/{purchase}").status_code == 204
+    assert units_on(app, "2026-02-28") == {"QZM": 10} and worth(app) == 6500
+
+    # The statement comes after the word, and its row is that movement.
+    purchase = trade(app, "QZM", "BUY", "2026-02-10", "10", "160", cash_account_id=bank)
+    upload(app, "february.csv", FEBRUARY_BANK)
+    read_files(app)
+    booked(app)
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+    # And before it.
+    assert app.delete(f"/trades/{purchase}").status_code == 204
+    trade(app, "QZM", "BUY", "2026-02-10", "10", "160", cash_account_id=bank)
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+
+    # A sale of them says where its money went: the units go, and the money is there with what it gained.
+    trade(app, "QZM", "SELL", "2026-03-10", "5", "170", cash_account_id=bank)
+    assert units_on(app, "2026-03-31") == {"QZM": 15} and worth(app, "2026-03-31") == 6500
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+
+    dollars = {"symbol": "QZM", "side": "BUY", "day": "2026-02-10", "units": "1", "price": "1", "currency": "USD"}
+    assert app.post("/trades", json=dollars | {"cash_account_id": bank}).status_code == 422
+
+
+@pytest.mark.uc("UC-33")
+def test_a_price_with_more_places_than_money_moves_what_the_bank_moves(start, sign_in, work, model, read_files):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    upload(app, "list.csv", of_account("1111", "2026-01-31", TEN))
+    # 10.5 units at 9.523 are 99.9915, and the bank takes 99.99.
+    upload(app, "february.csv", FEBRUARY_BANK.replace(b"-1600.00", b"-99.99").replace(b"3400.00", b"4900.01"))
+    read_files(app)
+    booked(app)
+    [bank] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
+    trade(app, "QZM", "BUY", "2026-02-10", "10.5", "9.523", cash_account_id=bank)
+    assert typed_of(app) == [("2026-02-10", False)]
+    assert units_on(app, "2026-02-28") == {"QZM": Decimal("20.5")}
+    # The money left once: 4900.01 in the bank, and 20.5 units at the list's 150.
+    assert worth(app) == Decimal("7975.01")
+
+
+@pytest.mark.uc("UC-33")
+def test_a_purchase_paid_before_its_broker_had_a_list_is_not_counted_beside_it(start, sign_in, work, model, read_files):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    read_files(app)
+    booked(app)
+    [bank] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
+    trade(app, "QZN", "BUY", "2026-02-10", "10", "100", cash_account_id=bank)
+    # 4000 of money, the 1000 that was paid, and the 500 of the January purchase.
+    assert worth(app) == 5500
+
+    upload(app, "list.csv", of_account("1111", "2026-02-28", "QZN,Quartz Nook Fund,10,110.00,1100.00,SGD"))
+    read_files(app)
+    booked(app)
+    assert units_on(app, "2026-02-28") == {"QZN": 10} and worth(app) == 5100
+
+
+@pytest.mark.uc("UC-33")
+def test_a_purchase_paid_from_the_brokers_own_money_is_replaced_once_by_its_list(
+    start, sign_in, work, model, read_files
+):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    # The account with the money is the broker's: its list carries the same number.
+    upload(app, "list.csv", of_account("333", "2026-01-31", TEN))
+    read_files(app)
+    booked(app)
+    [broker] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
+
+    # One that is like it but says no account does not take its movement.
+    trade(app, "QZM", "BUY", "2026-02-09", "10", "160")
+    trade(app, "QZM", "BUY", "2026-02-10", "10", "160", cash_account_id=broker)
+    assert typed_of(app) == [("2026-02-10", False), ("2026-02-09", True)]
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+
+    upload(app, "later.csv", of_account("333", "2026-02-28", "QZM,Quartz Meadow Fund,20,155.00,3100.00,SGD"))
+    read_files(app)
+    booked(app)
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6500
+    trade(app, "QZM", "SELL", "2026-03-10", "5", "170", cash_account_id=broker)
+    # 4250 of money and fifteen units at the 155 of the list.
+    assert units_on(app, "2026-03-31") == {"QZM": 15} and worth(app, "2026-03-31") == 6575
+
+
+@pytest.mark.uc("UC-33")
+def test_a_purchase_stays_beside_a_list_that_says_no_units(start, sign_in, work, model, read_files):
+    model.sees = lambda pictures: statement(
+        ("2026-01-01", "2026-01-31"), cash("0.00", "0.00"), [], [holding("QZM", None, None, "1500.00")]
+    )
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    upload(app, "pelican.png", picture(101))
+    upload(app, "february.csv", FEBRUARY_BANK)
+    read_files(app)
+    booked(app)
+    trade(app, "QZM", "BUY", "2026-02-10", "10", "160")
+
+    # 3400 of money, the value that the list says, what was paid since, and January's 500 that names no broker.
+    assert worth(app) == 7000

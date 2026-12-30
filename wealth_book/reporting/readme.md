@@ -91,8 +91,10 @@ changes nothing: every report is there whatever it says.
 
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
 the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
-names the files that it is from. It is exported as CSV, one table with the lines and totals of the four reports and
-their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
+names the files that it is from. Beside them it holds the annualized income schedule: the income of the 365 days up to
+its last day, each currency at its mean rate of them, with what of it is salary, bonus and dividends by the name of the
+account or, else, as a payment of an investment; and the ESOP, restricted stock and options of typed values, with their
+total. It is exported as CSV, one table with the lines and totals of the reports and the schedule and their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
 and a `manifest.json` with the period, the tax year (that of the last day), the currency, the quality of the data then,
 the readiness, and the SHA-256 and size of each CSV.
 
@@ -121,6 +123,9 @@ None of this stops a package: it is made and keeps what was so. The CSV does not
 Books that begin later are counted from the end of their first day: what they open with is no change. The first day of
 the books, which `first_day` says, is that of the first entry or list of holdings. `savings_rate` is net income in
 percent of income.
+
+`net_worth` is the balance sheet at the end of each day of a period, or of each of its months where it is longer than
+92 days, from the day the books begin: the same figures as the sheet of that day.
 
 Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
 the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement

@@ -13,7 +13,8 @@ import pytest
 from household_books import booked, report
 from test_csv import upload
 from test_holdings import EXPORT, MARCH_FIRST
-from test_reports import DOLLARS, HOME, a_model_of_both_accounts
+from test_journal import bank_account, type_entry
+from test_reports import DOLLARS, HOME, LAYOUT, a_model_of_both_accounts
 
 JANUARY = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
 # One dollar at 1.25: 980 dollars and 500 are held, 1760 was there at first, and fees were more than the interest.
@@ -44,7 +45,8 @@ def table(text: str) -> list[dict]:
 
 def amounts(rows: list[dict], statement: str) -> list[tuple[str, Decimal, str]]:
     """The lines of one report of an export: what each amounts to, and the files that it names."""
-    return [(row["line"], Decimal(row["amount"]), row["files"]) for row in rows if row["statement"] == statement]
+    of_it = [row for row in rows if row["statement"] == statement and row["section"] != "Note"]
+    return [(row["line"], Decimal(row["amount"]), row["files"]) for row in of_it]
 
 
 def figures(sheet: dict) -> dict:
@@ -151,7 +153,7 @@ def test_the_package_of_a_year_is_an_archive_with_a_manifest_that_holds_each_fil
     found = export(app, package["id"], "zip", year["end_date"])
     assert found.headers["content-type"] == "application/zip"
     archive = zipfile.ZipFile(io.BytesIO(found.content))
-    reports = ["balance_sheet.csv", "income_statement.csv", "cash_flow.csv", "holdings.csv"]
+    reports = ["balance_sheet.csv", "income_statement.csv", "cash_flow.csv", "holdings.csv", "annualized_income.csv"]
     assert sorted(archive.namelist()) == sorted([*reports, "manifest.json"]) and archive.testzip() is None
 
     manifest = json.loads(archive.read("manifest.json"))
@@ -218,3 +220,65 @@ def test_a_package_follows_the_standard_that_it_is_frozen_under(start, sign_in, 
     assert frozen() == ("personal_hkfrs_like", Decimal("-47.5"), Decimal("12.5"))
     assert frozen(reporting_standard="personal_us_gaap_like") == ("personal_us_gaap_like", -35, 0)
     assert app.post("/reports/packages", json=JANUARY | {"reporting_standard": "other"}).status_code == 422
+
+
+# Pay of thirteen months and a day, a dividend and interest; the first pay is a day older than the year that counts.
+SALARIED = (
+    b"Everyday account of,555-000-888\n"
+    b"From,2025-03-01,To,2026-03-31,Opening,0.00,Closing,6075.00\n"
+    b"Date,Details,Amount\n"
+    b"2025-03-31,SALARY ACME,1000.00\n"
+    b"2025-04-01,SALARY ACME,2000.00\n"
+    b"2026-03-10,DIVIDEND QZX FUND,70.00\n"
+    b"2026-03-20,INTEREST PAID,5.00\n"
+    b"2026-03-31,SALARY ACME,3000.00\n"
+)
+
+
+@pytest.mark.uc("UC-46")
+def test_a_package_says_the_income_of_a_year_and_the_stock_that_cannot_be_sold_yet(
+    start, sign_in, work, model, read_files
+):
+    said = {"SALARY": "SALARY", "DIVIDEND": "INVESTMENT_INCOME", "INTEREST": "INTEREST"}
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": said[of["text"].split()[0]], "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "salaried.csv", SALARIED)
+    read_files(app)
+    booked(app)
+    withheld = {"day": "2026-03-10", "currency": "SGD", "net": "70", "tax": "30"}
+    assert app.put("/dividends", json=withheld).status_code == 204
+    bonus = app.post("/accounts", json={"name": "Year-end bonus", "type": "income", "currency": "SGD"}).json()["id"]
+    typed = type_entry(
+        app, "2026-02-01", "Bonus in cash", (bank_account(app)["id"], "debit", "400"), (bonus, "credit", "400")
+    )
+    assert typed.status_code == 201, typed.text
+    state_rate(app, "1.25")
+    stock = {"kind": "rsu", "name": "Pelican grant", "day": "2026-01-15", "currency": "USD", "value": "500"}
+    assert app.put("/valuations", json=stock | {"note": "Vests each April to 2028"}).status_code == 204
+    flat = {"kind": "property_value", "name": "Harbour flat", "day": "2026-01-15", "currency": "SGD", "value": "900"}
+    assert app.put("/valuations", json=flat).status_code == 204
+
+    quarter = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
+    package = freeze(app, quarter)
+    found = package["document"]["annualized_income"]
+    assert (found["start_date"], found["end_date"], found["currency"]) == ("2025-04-01", "2026-03-31", "SGD")
+    assert [Decimal(found[name]) for name in ("salary", "bonus", "dividend", "total")] == [5000, 400, 100, 5505]
+    assert [(of["name"], of["label"], Decimal(of["value"]), Decimal(of["amount"])) for of in found["restricted"]] == [
+        ("Pelican grant", "Restricted stock units", 500, 625)
+    ]
+    assert found["restricted"][0]["note"] == "Vests each April to 2028"
+    assert Decimal(found["restricted_total"]) == 625 and found["fx_warnings"] == []
+
+    rows = table(export(app, package["id"], "csv", quarter["end_date"]).text)
+    assert amounts(rows, "annualized_income")[:6] == [
+        ("Salary", 5000, ""),
+        ("Bonus", 400, ""),
+        ("Dividends and coupons", 100, ""),
+        ("All income", 5505, ""),
+        ("Pelican grant", 625, ""),
+        ("Total restricted", 625, ""),
+    ]

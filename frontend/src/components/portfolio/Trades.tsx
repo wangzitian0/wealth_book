@@ -2,23 +2,30 @@
 
 import { useState } from "react";
 
-import type { NewTrade, TradeList } from "@/lib/api/queries";
+import type { Account, NewTrade, TradeList } from "@/lib/api/queries";
 import { day, money, plain, signed } from "@/lib/format";
 
 interface Props {
   trades: TradeList;
+  accounts: Account[];
   disabled: boolean;
   onSave: (trade: NewTrade, saved: () => void) => void;
   onDelete: (id: string) => void;
 }
 
-const NOTHING_TYPED = { sell: false, symbol: "" };
+const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
 
-export function Trades({ trades, disabled, onSave, onDelete }: Props) {
+export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) {
   // What the form says so far: a sale of what several accounts hold has to say which one sold.
   const [typed, setTyped] = useState(NOTHING_TYPED);
+  // A form of its own after each save: what a reset leaves behind would not be heard when it is typed again.
+  const [saved, setSaved] = useState(0);
   const listed = trades.accounts.filter((of) => of.symbols.includes(typed.symbol));
-  const sellers = listed.length > 0 ? listed : trades.accounts;
+  const holders = listed.length > 0 ? listed : trades.accounts;
+  // Money can have moved on an account that holds money, in the currency of the trade.
+  const paying = accounts.filter(
+    (of) => (of.nature === "bank" || of.nature === "card") && of.currency === typed.currency,
+  );
   return (
     <section aria-label="Trades" className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">Trades and cost basis</h2>
@@ -48,10 +55,20 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
                   {Number(of.fees) !== 0 && ` · fees ${money(of.fees, of.currency)}`}
                   {of.side === "SELL" && ` · ${of.method}`}
                   {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${account.name}`)}
+                  {accounts
+                    .filter((account) => account.id === of.cash_account_id)
+                    .map((account) => ` · ${of.side === "BUY" ? "paid from" : "received in"} ${account.name}`)}
                 </span>
               </span>
               <span className="shrink-0 tabular-nums">{money(of.amount, of.currency)}</span>
             </p>
+            {of.to_confirm && (
+              <p className="flex flex-wrap items-center gap-2 text-xs text-content-muted">
+                <span className="badge-warning">To confirm</span>
+                Its money is in no file and no entry, and no list of that day or later says what is held: it changes no
+                holding and no money. Upload the statement, or type it again with the account that the money moved on.
+              </p>
+            )}
             <p className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-content-muted">
                 {of.side === "BUY" ? null : of.gain === null || of.cost === null ? (
@@ -77,21 +94,23 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
         ))}
       </ul>
       <form
+        key={saved}
         aria-label="Record a trade"
         className="grid grid-cols-2 gap-2 border-t px-4 py-3 text-sm sm:grid-cols-4"
         onSubmit={(event) => {
           event.preventDefault();
-          const form = event.currentTarget;
-          const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
+          const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
           const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
-          onSave({ ...trade, fees: said.fees || "0", account_id: said.account_id || null }, () => {
-            form.reset();
+          const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
+          onSave({ ...trade, fees: said.fees || "0", ...named }, () => {
+            setSaved((count) => count + 1);
             setTyped(NOTHING_TYPED);
           });
         }}
         onChange={(event) => {
           const said = new FormData(event.currentTarget);
-          setTyped({ sell: said.get("side") === "SELL", symbol: String(said.get("symbol") ?? "").toUpperCase() });
+          const upper = (name: string) => String(said.get(name) ?? "").toUpperCase();
+          setTyped({ sell: said.get("side") === "SELL", symbol: upper("symbol"), currency: upper("currency") });
         }}
       >
         {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
@@ -135,12 +154,12 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
               <option value="AvgCost">At the average cost</option>
             </select>
           </label>
-          {typed.sell && trades.accounts.length > 0 && (
+          {trades.accounts.length > 0 && (
             <label className="col-span-2 grid gap-1">
-              <span className="text-xs text-content-muted">Sold from</span>
+              <span className="text-xs text-content-muted">{typed.sell ? "Sold from" : "Bought into"}</span>
               <select name="account_id" required={listed.length > 1} className="input">
                 <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
-                {sellers.map((of) => (
+                {holders.map((of) => (
                   <option key={of.id} value={of.id}>
                     {of.name}
                   </option>
@@ -148,6 +167,17 @@ export function Trades({ trades, disabled, onSave, onDelete }: Props) {
               </select>
             </label>
           )}
+          <label className="col-span-2 grid gap-1">
+            <span className="text-xs text-content-muted">{typed.sell ? "Money received in" : "Money paid from"}</span>
+            <select name="cash_account_id" className="input">
+              <option value="">As a statement says</option>
+              {paying.map((of) => (
+                <option key={of.id} value={of.id}>
+                  {of.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button type="submit" className="btn-primary col-span-full">
             Save trade
           </button>

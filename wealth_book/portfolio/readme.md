@@ -29,7 +29,17 @@ It stores what a person says of a dividend, the tax withheld and the security th
   than the sale, of the account that the bank names, else of one that shows the security, so they are not there as money
   and as a holding. What the books credit for them goes with what the lists take the place of, unless the books have
   their purchase beside the lists.
-- Else the units of a holding follow from the lists: a purchase, and a sale that the books do not have, change none.
+- A trade can say which account paid it or received its money (`cash_account_id`, in the currency of the trade). The
+  money then moves as an entry that the person typed (`book`): a row of that account of the same amount within three
+  days is that entry and counts once. Deleting the trade voids the entry. A trade that no movement of the books is and
+  that no list of its day or a later one covers is to confirm: it changes no holding and no money.
+- A purchase that the books have, dated after the latest list of its account, adds its units to what the account
+  holds, until a list of that day or later says what it holds. The account is the one that the purchase says, else the
+  one that the bank names, else the one that shows the security; a purchase that nobody says, of a security that a list
+  of that day or later shows, adds none. What the books carry for it goes with what the lists take the place of. A new
+  security is at the price of the purchase until there is a later one.
+- A list that says what a security is worth and not how many units has none to add to: what was paid stays beside it.
+- Else the units of a holding follow from the lists.
 
 ## Dividends and withholding tax
 
@@ -40,7 +50,8 @@ It stores what a person says of a dividend, the tax withheld and the security th
   more dividend income at the rate of the payment. So income is the gross dividend and the cash is what arrived.
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
-Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `fetch_prices`,
+Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `sold_since`, `bought_since`,
+`fetch_prices`, `broker_account`, `unfound`, `movements`,
 `Holdings`, `Listed`, `Position`, `Booked`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
 `load_trades`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,

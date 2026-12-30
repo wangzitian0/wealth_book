@@ -13,6 +13,7 @@ import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
+import { NetWorth } from "@/components/reports/NetWorth";
 import type { Target } from "@/components/reports/lines";
 import { Overview } from "@/components/reports/Overview";
 import { Packages } from "@/components/reports/Packages";
@@ -28,6 +29,7 @@ import {
   useFreeze,
   useHoldings,
   useIncomeStatement,
+  useNetWorth,
   useOverview,
   usePackage,
   usePackages,
@@ -82,10 +84,16 @@ function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; ch
 
 function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
   const { data, error, isPlaceholderData } = useOverview(start, end, currency);
+  const history = useNetWorth(start, end, currency);
   return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <Overview report={data} address={(report) => address({ report })} onOpen={onOpen} />}
-    </Frame>
+    <div className="space-y-4">
+      <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
+        {data && <Overview report={data} address={(report) => address({ report })} onOpen={onOpen} />}
+      </Frame>
+      <Frame loaded={history.data !== undefined} error={history.error} stale={history.isPlaceholderData}>
+        {history.data && <NetWorth report={history.data} />}
+      </Frame>
+    </div>
   );
 }
 

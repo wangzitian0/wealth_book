@@ -8,6 +8,7 @@ import { standardName, type Standard } from "@/lib/standards";
 
 import { StandardSelect } from "../StandardSelect";
 import { Loading } from "../ui";
+import { AnnualizedIncome } from "./AnnualizedIncome";
 import { BalanceSheet } from "./BalanceSheet";
 import { CashFlow } from "./CashFlow";
 import { Holdings } from "./Holdings";
@@ -24,7 +25,7 @@ const EXPORTS = [
 const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_date)}`;
 
 function Frozen({ of }: { of: Package }) {
-  const { balance_sheet, income_statement, cash_flow, holdings, quality, readiness, open_points, notes } = of.document;
+  const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, quality, readiness, open_points, notes } = of.document;
   return (
     <article aria-label="Frozen package" className="space-y-4">
       <div className="card space-y-2 p-4">
@@ -50,6 +51,12 @@ function Frozen({ of }: { of: Package }) {
       <CashFlow report={cash_flow} />
       <h3 className="text-lg font-semibold">Holdings</h3>
       <Holdings report={holdings} />
+      {annualized_income && (
+        <>
+          <h3 className="text-lg font-semibold">Annualized income schedule</h3>
+          <AnnualizedIncome report={annualized_income} />
+        </>
+      )}
       {notes && (
         <>
           <h3 className="text-lg font-semibold">Notes and disclosures</h3>

@@ -312,6 +312,11 @@ def opening_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
     return _other_account(user_id, base, Side.OPENING, currency)
 
 
+def investments_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """Where what was paid for securities stands when no account of a broker is told."""
+    return _other_account(user_id, base, Category.INVESTMENT_TRADE, currency)
+
+
 def locate(
     known: Sequence[typed.Known], own: Mapping[UUID, ledger.Account], files: Mapping[tuple[UUID, str], Sequence[UUID]]
 ) -> dict[UUID, UUID]:

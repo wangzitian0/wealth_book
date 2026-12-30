@@ -154,6 +154,28 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     return entry_id
 
 
+async def type_trade(
+    user_id: UUID, day: date, memo: str, cash_id: UUID, into_id: UUID | None, amount: Decimal, buys: bool
+) -> UUID:
+    """Move the money of a trade that a person typed, on the account that they say paid it or received it. The other
+    side is the account of investments of `into_id`, where that is one, else `Investments` of the currency."""
+    accounts = await _accounts(user_id, cash_id)
+    cash, base = accounts[cash_id], await _base_of(user_id)
+    into = accounts.get(into_id)
+    if into is None or into.nature is not ledger.Nature.INVESTMENT or into.currency != cash.currency or into == cash:
+        into = books.investments_account(user_id, base, cash.currency)
+    accounts[into.id] = into
+    debit, credit = (into, cash) if buys else (cash, into)
+    rate = await _rate_of(user_id, base, cash.currency, day)
+    lines = (
+        ledger.Line(debit.id, ledger.Direction.DEBIT, amount, cash.currency, rate),
+        ledger.Line(credit.id, ledger.Direction.CREDIT, amount, cash.currency, rate),
+    )
+    entry_id = uuid4()
+    await _keep(user_id, [ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)], accounts)
+    return entry_id
+
+
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
     """Take an entry that a person typed out of the books. It stays, with why. One that files say is not voided."""
     async with session() as db:

@@ -6,6 +6,7 @@ from wealth_book.reporting.books import Books, load, period_of, sums
 from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
+from wealth_book.reporting.net_worth import net_worth, points_of
 from wealth_book.reporting.open_points import open_points
 from wealth_book.reporting.overview import first_day, overview
 from wealth_book.reporting.package import (
@@ -39,12 +40,14 @@ __all__ = [
     "income_statement",
     "keep",
     "load",
+    "net_worth",
     "open_points",
     "overview",
     "package",
     "packages",
     "performance",
     "period_of",
+    "points_of",
     "quality",
     "report_csv",
     "sums",

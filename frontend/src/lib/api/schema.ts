@@ -535,6 +535,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Net Worth */
+        get: operations["net_worth_reports_net_worth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/quality": {
         parameters: {
             query?: never;
@@ -1143,6 +1160,42 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["AllocationLine"][];
         };
+        /**
+         * AnnualizedIncome
+         * @description The income of the 365 days up to the end of the period, in the base currency.
+         */
+        AnnualizedIncome: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Salary */
+            salary: string;
+            /** Bonus */
+            bonus: string;
+            /** Dividend */
+            dividend: string;
+            /** Total */
+            total: string;
+            /** Restricted */
+            restricted: components["schemas"]["RestrictedHolding"][];
+            /** Restricted Total */
+            restricted_total: string;
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+            /** Notes */
+            notes: string[];
+        };
         /** AnswerLink */
         AnswerLink: {
             /** Label */
@@ -1500,6 +1553,7 @@ export interface components {
             income_statement: components["schemas"]["FrozenIncomeStatement"];
             cash_flow: components["schemas"]["FrozenCashFlow"];
             holdings: components["schemas"]["FrozenHoldings"];
+            annualized_income?: components["schemas"]["AnnualizedIncome"] | null;
             quality: components["schemas"]["Quality"];
             readiness?: components["schemas"]["Readiness"] | null;
             /**
@@ -2288,6 +2342,43 @@ export interface components {
          * @enum {string}
          */
         Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment" | "opening";
+        /** NetWorth */
+        NetWorth: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Points */
+            points: components["schemas"]["NetWorthPoint"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** NetWorthPoint */
+        NetWorthPoint: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Total Assets */
+            total_assets: string;
+            /** Total Liabilities */
+            total_liabilities: string;
+            /** Net Assets */
+            net_assets: string;
+            /** Net Assets Without Restricted */
+            net_assets_without_restricted: string;
+        };
         /** NewAccount */
         NewAccount: {
             /** Name */
@@ -2675,6 +2766,23 @@ export interface components {
             /** Typed Id */
             typed_id: string | null;
         };
+        /** RestrictedHolding */
+        RestrictedHolding: {
+            /** Name */
+            name: string;
+            kind: components["schemas"]["Kind"];
+            /** Label */
+            label: string;
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string;
+            /** Amount */
+            amount: string | null;
+            basis: components["schemas"]["Basis"] | null;
+            /** Note */
+            note: string | null;
+        };
         /**
          * Said
          * @description What a person says a file is of.
@@ -2838,6 +2946,8 @@ export interface components {
             method: components["schemas"]["Method"];
             /** Account Id */
             account_id?: string | null;
+            /** Cash Account Id */
+            cash_account_id?: string | null;
         };
         /** TradeList */
         TradeList: {
@@ -2873,6 +2983,8 @@ export interface components {
             method: components["schemas"]["Method"];
             /** Account Id */
             account_id?: string | null;
+            /** Cash Account Id */
+            cash_account_id?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2886,6 +2998,8 @@ export interface components {
             gain: string | null;
             /** In Reports */
             in_reports: boolean;
+            /** To Confirm */
+            to_confirm: boolean;
         };
         /** Trend */
         Trend: {
@@ -4125,6 +4239,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    net_worth_reports_net_worth_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"];
                 };
             };
             /** @description Validation Error */
