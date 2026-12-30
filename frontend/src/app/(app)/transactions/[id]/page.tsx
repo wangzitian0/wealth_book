@@ -140,8 +140,8 @@ function One({ of, accounts, categories }: { of: Transaction; accounts: Map<stri
   const shown = movement(of, accounts);
   const rows = of.evidence.filter((each) => each.row_id);
   const own = new Set([...of.paid_from, ...of.paid_to]);
-  // What the money was for: the lines that have a category, and those on no own account.
-  const shares = of.lines.filter((line) => line.category || !own.has(line.account_id));
+  // What the money was for: the lines that have a category, and of no transfer also those on no own account.
+  const shares = of.lines.filter((line) => line.category || (!of.transfer && !own.has(line.account_id)));
   // Rows on both sides: two files list it, one the money that left and one the money that arrived.
   const twoSides = new Set(rows.map((each) => each.money_in)).size === 2;
   const moneyIn = rows.length ? rows[0].money_in : of.moved.some((each) => !each.amount.startsWith("-"));
