@@ -6,16 +6,14 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from uuid import UUID, uuid4
 
-from sqlalchemy import URL, DateTime, ForeignKey, make_url, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from infra2_sdk.service import ProbeResult
+from infra2_sdk.storage import Postgres
+from sqlalchemy import DateTime, ForeignKey
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy.pool import NullPool
 
 from wealth_book.platform.config import config
 from wealth_book.platform.errors import NotFound
-
-# Milliseconds: a statement, a wait for a lock, and a transaction that does nothing.
-_TIME_LIMITS = {"statement_timeout": "30000", "lock_timeout": "15000", "idle_in_transaction_session_timeout": "60000"}
 
 
 class Base(DeclarativeBase):
@@ -39,26 +37,15 @@ class TimeMixin:
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
-def database_url() -> URL:
-    return make_url(config().database_url.get_secret_value()).set(drivername="postgresql+asyncpg")
-
-
 @lru_cache
-def _sessions() -> async_sessionmaker[AsyncSession]:
-    engine = create_async_engine(
-        database_url(),
-        hide_parameters=True,  # SQL parameters never appear in error text
-        pool_size=15,
-        max_overflow=0,
-        connect_args={"command_timeout": 30, "server_settings": _TIME_LIMITS},
-    )
-    return async_sessionmaker(engine, expire_on_commit=False)
+def postgres() -> Postgres:
+    return Postgres(url=config().database_url.get_secret_value())
 
 
 @asynccontextmanager
 async def session() -> AsyncIterator[AsyncSession]:
     """One transaction: committed at the end of the block, rolled back when the block raises."""
-    async with _sessions().begin() as db:
+    async with postgres().async_session() as db, db.begin():
         yield db
 
 
@@ -72,12 +59,6 @@ async def owned[Row: OwnedMixin](
     return row
 
 
-async def probe() -> bool:
+def probe() -> ProbeResult:
     """For `/health`, on a connection of its own: a full request pool does not report the database as down."""
-    engine = create_async_engine(database_url(), poolclass=NullPool, hide_parameters=True)
-    try:
-        async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
-    finally:
-        await engine.dispose()
-    return True
+    return Postgres(url=config().database_url.get_secret_value(), connect_timeout=1.0, statement_timeout=1.0).probe()

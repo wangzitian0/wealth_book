@@ -2,6 +2,7 @@
 *
 !pyproject.toml
 !uv.lock
+!alembic.ini
 !wealth_book
 !migrations
 **/__pycache__

@@ -12,13 +12,14 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import FastAPI
+from infra2_sdk.jobs import Jobs
 from infra2_sdk.service import init_service, serve
 from infra2_sdk.telemetry import Telemetry
 from sqlalchemy.exc import SQLAlchemyError
 
 from wealth_book import book, extraction, llm, portfolio
 from wealth_book.api import books, errors, files, routers
-from wealth_book.platform import database, jobs, users
+from wealth_book.platform import database, users
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
 
@@ -93,9 +94,11 @@ async def _take_up_what_was_left() -> None:
         except (SQLAlchemyError, OSError) as error:
             logger.warning("the database is not ready: %s", type(error).__name__)
             await asyncio.sleep(2)
+    settings = config()
+    worker_jobs = Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url)
     for kind, file_ids in ((files.READ_JOB, waiting), (BOOK_JOB, unbooked)):
         for file_id in file_ids:
-            await jobs.enqueue(kind, {"file_id": str(file_id)})
+            await worker_jobs.enqueue(kind, {"file_id": str(file_id)})
 
 
 async def _price_each_day() -> None:
@@ -116,10 +119,21 @@ async def _price_each_day() -> None:
 
 
 def run_worker() -> None:
-    config()
+    settings = config()
     _worker_telemetry()
+    tasks: list[asyncio.Task[None]] = []
+
+    async def _at_start() -> None:
+        await _take_up_what_was_left()
+        tasks.append(asyncio.create_task(_price_each_day()))
+
     handlers = {files.READ_JOB: _read_file, BOOK_JOB: _book_file, books.JUDGE_JOB: _judge_again}
-    jobs.run(handlers, _take_up_what_was_left, beside=_price_each_day)
+    Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url).run(
+        handlers,
+        at_start=_at_start,
+        service_name="wealth-book-worker",
+        manifest=manifest(),
+    )
 
 
 if __name__ == "__main__":

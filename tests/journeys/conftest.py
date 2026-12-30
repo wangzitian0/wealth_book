@@ -7,8 +7,6 @@ own, so the journeys can run side by side. `DATABASE_URL`, `S3_ENDPOINT`, `S3_AC
 
 from __future__ import annotations
 
-import asyncio
-import base64
 import contextlib
 import itertools
 import json
@@ -26,10 +24,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import asyncpg
 import httpx
 import pytest
-from infra2_sdk.storage import S3
+from infra2_sdk.llm import LlmStandIn
+from infra2_sdk.storage import S3, Postgres
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "a long enough password"
@@ -91,14 +89,8 @@ def stack(testkit_env: dict[str, str]) -> dict[str, str]:
 
 
 def _sql(url: str, statement: str) -> None:
-    async def run() -> None:
-        connection = await asyncpg.connect(url, command_timeout=60)  # without one, a statement can wait for ever
-        try:
-            await connection.execute(statement)
-        finally:
-            await connection.close()
-
-    asyncio.run(run())
+    with Postgres(url=url, statement_timeout=60.0).connect(autocommit=True) as connection:
+        connection.execute(statement)
 
 
 @pytest.fixture(scope="session")
@@ -219,8 +211,8 @@ class Breaks:
     after: str
 
 
-class Model:
-    """A stand-in for the model provider: it answers a chat request as a stream, as the provider does.
+class _StandIn:
+    """A stand-in for the model provider built on `infra2_sdk.llm.LlmStandIn`.
 
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text, with or without pictures.
     A reply that is not a string is the JSON of the reply, and `Breaks` breaks off. A request with pictures for which
@@ -228,13 +220,12 @@ class Model:
     payer that the question lists.
 
     A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a tuple of strings
-    is said in so many pieces, a list of `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those
-    requests.
+    is joined, a list of `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those requests.
     """
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
-        self.replies: list[tuple[str, str]] = []
+        self.replies: list[tuple[str, str | Breaks]] = []
         self.holds = 0  # the number of requests that are left without an answer
         self.released = threading.Event()
         self.pictures: list[list[bytes]] = []  # the pictures of each request that had some
@@ -244,109 +235,70 @@ class Model:
         self.judges = lambda payers: "I cannot tell."
         self.chats: list[dict] = []
         self.turns: list[str | tuple | list | Breaks] = []
-        model = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args) -> None:
-                pass
-
-            def do_POST(self) -> None:
-                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                if body.get("tools"):
-                    model.chats.append(body)
-                    self._chat(model.turns.pop(0) if model.turns else "I cannot tell.")
-                    return
-                content = body["messages"][-1]["content"]
-                prompt = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
-                if prompt.startswith("These are the payers"):  # asked by the books, not by the reading of a file
-                    model.questions.append(prompt)
-                    listed = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
-                    self._answer(model.judges(listed))
-                    return
-                model.prompts.append(prompt)
-                if model.holds:
-                    model.holds -= 1
-                    model.released.wait(60)
-                    return
-                pictures = [
-                    base64.b64decode(part["image_url"]["url"].split(",", 1)[1])
-                    for part in ([] if isinstance(content, str) else content)
-                    if part.get("type") == "image_url"
-                ]
-                said = next((reply for text, reply in model.replies if text in prompt), None)
-                if pictures:
-                    model.pictures.append(pictures)
-                    model.shown.append((prompt, len(pictures)))
-                    said = model.sees(pictures) if said is None else said
-                self._answer("I cannot tell." if said is None else said)
-
-            def _answer(self, reply: object) -> None:
-                if isinstance(reply, Breaks):
-                    self._chat(reply)
-                    return
-                reply = reply if isinstance(reply, str) else json.dumps(reply)
-                self._stream(({"role": "assistant", "content": reply}, None), ({}, "stop"))
-
-            def _chat(self, turn: str | tuple | list | Breaks) -> None:
-                if isinstance(turn, Breaks):
-                    self._stream(({"role": "assistant", "content": turn.after}, None), broken=True)
-                elif isinstance(turn, str):
-                    self._answer(turn)
-                elif isinstance(turn, tuple):
-                    deltas = [({"role": "assistant", "content": piece}, None) for piece in turn]
-                    self._stream(*deltas, ({}, "stop"))
-                else:
-                    calls = [
-                        {
-                            "index": index,
-                            "id": f"call-{len(model.chats)}-{index}",
-                            "type": "function",
-                            "function": {"name": name, "arguments": json.dumps(arguments)},
-                        }
-                        for index, (name, arguments) in enumerate(turn)
-                    ]
-                    self._stream(({"role": "assistant", "tool_calls": calls}, None), ({}, "tool_calls"))
-
-            def _stream(self, *deltas: tuple[dict, str | None], broken: bool = False) -> None:
-                self.send_response(200)
-                self.send_header("content-type", "text/event-stream")
-                self.send_header("connection", "close")
-                self.end_headers()
-                for delta, finish in deltas:
-                    choice = {"index": 0, "delta": delta, "finish_reason": finish}
-                    chunk = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m"}
-                    if finish:  # the last chunk says what the call cost, as a provider does
-                        chunk["usage"] = {"prompt_tokens": 900, "completion_tokens": 100, "total_tokens": 1000}
-                    self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
-                if broken:
-                    self.wfile.write(b'data: {"error": {"message": "the stand-in broke off"}}\n\n')
-                else:
-                    self.wfile.write(b"data: [DONE]\n\n")
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.daemon_threads = True
+        self._stand_in = LlmStandIn(api_key="stand-in-key", environ={"ENVIRONMENT": "local_test"})
+        self._stand_in.on_request(self._handle)
+        self._stand_in.start()
         self.settings = {
             "LLM_PROVIDER": "zai",
-            "LLM_BASE_URL": f"http://127.0.0.1:{self.server.server_address[1]}/v1",
+            "LLM_BASE_URL": self._stand_in.base_url,
             "LLM_API_KEY": "stand-in-key",
             "LLM_SMALL_MODEL": "glm-5.3-flash",
             "LLM_LARGE_MODEL": "glm-5.3",
             "LLM_MULTIMODAL_MODEL": "glm-5.3v-flash",
         }
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def _to_reply(self, reply: object) -> LlmStandIn.StreamBreak | LlmStandIn.Reply:
+        if isinstance(reply, Breaks):
+            return LlmStandIn.StreamBreak(text=reply.after, error="the stand-in broke off")
+        text = reply if isinstance(reply, str) else json.dumps(reply)
+        return LlmStandIn.Reply(text=text)
+
+    def _chat(self, turn: str | tuple | list | Breaks) -> LlmStandIn.StreamBreak | LlmStandIn.Reply:
+        if isinstance(turn, Breaks):
+            return LlmStandIn.StreamBreak(text=turn.after, error="the stand-in broke off")
+        if isinstance(turn, str):
+            return LlmStandIn.Reply(text=turn)
+        if isinstance(turn, tuple):
+            return LlmStandIn.Reply(text="".join(turn))
+        calls = [
+            {"id": f"call-{len(self.chats)}-{index}", "name": name, "arguments": arguments}
+            for index, (name, arguments) in enumerate(turn)
+        ]
+        return LlmStandIn.Reply(tool_calls=calls)
+
+    def _handle(self, prompt: str, pictures: list[bytes], body: dict) -> LlmStandIn.StreamBreak | LlmStandIn.Reply:
+        if body.get("tools"):
+            self.chats.append(body)
+            return self._chat(self.turns.pop(0) if self.turns else "I cannot tell.")
+        if prompt.startswith("These are the payers"):  # asked by the books, not by the reading of a file
+            self.questions.append(prompt)
+            listed = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
+            return self._to_reply(self.judges(listed))
+        self.prompts.append(prompt)
+        if self.holds:
+            self.holds -= 1
+            self.released.wait(60)
+        said = next((reply for text, reply in self.replies if text in prompt), None)
+        if pictures:
+            self.pictures.append(pictures)
+            self.shown.append((prompt, len(pictures)))
+            said = self.sees(pictures) if said is None else said
+        return self._to_reply("I cannot tell." if said is None else said)
 
     def says(self, text_in_the_prompt: str, reply: object) -> None:
-        reply = reply if isinstance(reply, str | Breaks) else json.dumps(reply)
-        self.replies.append((text_in_the_prompt, reply))
+        kept = reply if isinstance(reply, str | Breaks) else json.dumps(reply)
+        self.replies.append((text_in_the_prompt, kept))
+
+    def close(self) -> None:
+        self.released.set()
+        self._stand_in.close()
 
 
 @pytest.fixture
 def model():
-    stand_in = Model()
+    stand_in = _StandIn()
     yield stand_in
-    stand_in.released.set()
-    stand_in.server.shutdown()
-    stand_in.server.server_close()
+    stand_in.close()
 
 
 class Rates:

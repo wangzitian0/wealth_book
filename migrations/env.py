@@ -3,11 +3,10 @@
 import asyncio
 
 from alembic import context
-from sqlalchemy import Connection, pool
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import Connection
 
 import wealth_book.api  # noqa: F401  -- loads the tables of every package that the app uses
-from wealth_book.platform.database import Base, database_url
+from wealth_book.platform.database import Base, postgres
 
 
 def _run(connection: Connection) -> None:
@@ -17,7 +16,7 @@ def _run(connection: Connection) -> None:
 
 
 async def _migrate() -> None:
-    engine = create_async_engine(database_url(), poolclass=pool.NullPool)
+    engine = postgres().thread_async_engine()
     async with engine.connect() as connection:
         await connection.run_sync(_run)
     await engine.dispose()

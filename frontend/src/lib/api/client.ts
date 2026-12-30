@@ -148,7 +148,7 @@ export async function ask(message: string, session_id: string | null, onText: (t
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(question),
   });
-  // Server-sent events: `delta` with a piece of the reply, then `done`, or `error` with why there is no reply.
+  // Server-sent events: `meta` (ignored), `delta` with a piece of the reply, then `done`, or `error` with why.
   const events = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let waiting = "";
   for (let read = await events.read(); !read.done; read = await events.read()) {
@@ -157,9 +157,10 @@ export async function ask(message: string, session_id: string | null, onText: (t
     for (const frame of frames) {
       const [name, data] = frame.split("\n");
       const said = JSON.parse(data.slice("data: ".length));
+      if (name === "event: meta") continue;
       if (name === "event: delta") onText(said.text);
       else if (name === "event: done") return said.session_id as string;
-      else throw new Error(said.detail);
+      else throw new Error(said.error ?? said.detail);
     }
   }
   throw new Error("The answer broke off. Ask again.");
