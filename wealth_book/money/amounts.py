@@ -70,7 +70,7 @@ class Money:
 
 
 def for_display(money: Money) -> Decimal:
-    """Round to the places of the currency, half to even. The result is shown, never stored."""
+    """Round to the places of the currency, half to even: what is shown, and what a bank moves."""
     places = DISPLAY_PLACES.get(money.currency.code, 2)
     return money.amount.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_EVEN)
 

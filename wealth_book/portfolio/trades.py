@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import book, ledger
-from wealth_book.money import Currency, InvalidCurrencyError, to_money
+from wealth_book.money import Currency, InvalidCurrencyError, Money, for_display, to_money
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
 from wealth_book.platform.errors import Invalid
 
@@ -74,9 +74,10 @@ class Trade:
 
     @property
     def amount(self) -> Decimal:
-        """The money of the trade: what a purchase cost, or what a sale brought."""
+        """The money of the trade: what a purchase cost, or what a sale brought, in the smallest unit of its currency,
+        as a bank moves it."""
         fees = self.fees if self.side is Side.BUY else -self.fees
-        return to_money(self.units * self.price + fees)
+        return to_money(for_display(Money(self.units * self.price + fees, self.currency)))
 
 
 @dataclass(frozen=True)

@@ -172,7 +172,8 @@ async def type_trade(
         ledger.Line(credit.id, ledger.Direction.CREDIT, amount, cash.currency, rate),
     )
     entry_id = uuid4()
-    return await _keep(user_id, ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True), accounts)
+    await _keep(user_id, [ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)], accounts)
+    return entry_id
 
 
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:

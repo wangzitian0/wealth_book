@@ -562,6 +562,22 @@ def test_a_purchase_that_says_what_paid_it_moves_that_money_once(start, sign_in,
 
 
 @pytest.mark.uc("UC-33")
+def test_a_price_with_more_places_than_money_moves_what_the_bank_moves(start, sign_in, work, model, read_files):
+    app = broker_books(start, sign_in, work, model, JANUARY_BANK)
+    upload(app, "list.csv", of_account("1111", "2026-01-31", TEN))
+    # 10.5 units at 9.523 are 99.9915, and the bank takes 99.99.
+    upload(app, "february.csv", FEBRUARY_BANK.replace(b"-1600.00", b"-99.99").replace(b"3400.00", b"4900.01"))
+    read_files(app)
+    booked(app)
+    [bank] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
+    trade(app, "QZM", "BUY", "2026-02-10", "10.5", "9.523", cash_account_id=bank)
+    assert typed_of(app) == [("2026-02-10", False)]
+    assert units_on(app, "2026-02-28") == {"QZM": Decimal("20.5")}
+    # The money left once: 4900.01 in the bank, and 20.5 units at the list's 150.
+    assert worth(app) == Decimal("7975.01")
+
+
+@pytest.mark.uc("UC-33")
 def test_a_purchase_paid_before_its_broker_had_a_list_is_not_counted_beside_it(start, sign_in, work, model, read_files):
     app = broker_books(start, sign_in, work, model, JANUARY_BANK)
     read_files(app)

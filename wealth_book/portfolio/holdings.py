@@ -289,7 +289,7 @@ def bought_since(held: Holdings, day: date, base: str) -> list[Booked]:
     """What the books carry beside the lists for units that are counted as held, or that a list shows though its money
     stands elsewhere: a list takes the place of it, as of what was paid before it."""
     lists = latest(held, day)
-    counted = [*_bought(held, day, base), *_listed_since(held, day, base)]
+    counted = dict.fromkeys([*_bought(held, day, base), *_listed_since(held, day, base)])  # each once
     return [held.booked[key] for key in counted if not _covered(held.booked[key], lists)]
 
 
