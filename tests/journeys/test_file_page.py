@@ -2,12 +2,16 @@
 file does not name, a reading again with hints, and the history of the readings. The files are invented."""
 
 import io
+from decimal import Decimal
 
-from household_books import booked
+import pytest
+from household_books import booked, report
 from PIL import Image
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.pdfgen.canvas import Canvas
 from test_csv import upload
+from test_judge_again import categories, judged_again
+from test_to_confirm import open_points, say
 
 LAYOUT = {
     "header_line": 1,
@@ -209,6 +213,7 @@ def test_what_a_file_does_not_name_is_asked_and_the_answer_books_it(start, sign_
     assert len(model.prompts) == read  # no file is read again
 
 
+@pytest.mark.uc("UC-10")
 def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, work, model, read_files):
     paid = {"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}
     account = {"account_number": "777-888-999", "currency": "SGD", "transactions": [paid]}
@@ -240,6 +245,66 @@ def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, wor
 
     for refused in ({"keywords": ["x" * 65]}, {"keywords": ["a"] * 21}, {"pages": [0]}, {"pages": list(range(1, 27))}):
         assert app.post(f"/files/{statement}/reading", json=refused).status_code == 422, refused
+
+
+def judged_as(said: dict[str, str]):
+    """A model that says of each payer what `said` says of it."""
+    return lambda listed: [{"index": of["index"], "category": said[of["text"]], "why": "printed"} for of in listed]
+
+
+@pytest.mark.uc("UC-10")
+def test_a_hint_brings_the_row_that_was_missed_and_the_payers_can_be_judged_anew(
+    start, sign_in, work, model, read_files
+):
+    shop = {"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}
+    fee = {"date": "2026-02-28", "description": "CARD FEE", "amount": "30.00", "direction": "OUT"}
+
+    def statement(*rows: dict) -> dict:
+        printed = {"opening_balance": "100.00", "closing_balance": "58.00"}
+        account = {"account_number": "777-888-999", "currency": "SGD", "transactions": list(rows)} | printed
+        return {"institution": "Invented Bank", "accounts": [account]}
+
+    # The reading misses the fee each time it looks, until the person names what the page prints.
+    model.sees = lambda pictures: statement(shop)
+    model.says('Keywords: ["CARD FEE"]', statement(shop, fee))
+    model.judges = judged_as({"BOOK SHOP": "TO_CONFIRM", "CARD FEE": "TO_CONFIRM"})
+    work(**model.settings)
+    app = sign_in(start())
+    file_id = upload(app, "statement.pdf", sheets("Page one", "Page two"))
+    booked(app)
+
+    def spent() -> dict[str, Decimal]:
+        found = report(app, "income-statement", start_date="2026-02-01", end_date="2026-02-28")["expenses"]
+        return {of["name"]: Decimal(of["amount"]) for of in found}
+
+    def stand() -> tuple:
+        """The lines of the file, what the income statement of its month says was spent on what, and the open money."""
+        rows = app.get("/source-rows", params={"file_id": file_id}).json()["items"]
+        unexplained = [Decimal(of["amount"]) for of in open_points(app) if of["kind"] == "difference"]
+        return [row["text"] for row in rows], spent(), unexplained
+
+    assert stand() == (["BOOK SHOP"], {"Expense - To Confirm": 12, "Unexplained on statements": 30}, [30])
+
+    assert app.post(f"/files/{file_id}/reading", json={"keywords": ["CARD FEE"], "pages": [2]}).status_code == 202
+    read_files(app)
+    booked(app)
+    assert stand() == (["BOOK SHOP", "CARD FEE"], {"Expense - To Confirm": 42}, [])
+    again, first = app.get(f"/files/{file_id}/readings").json()["items"]
+    assert [(of["rows"], of["keywords"], of["pages"]) for of in (first, again)] == [
+        (1, [], []),
+        (2, ["CARD FEE"], [2]),
+    ]
+    assert [of["difference"] for of in first["accounts"] + again["accounts"]] == ["-30.0000", "0.0000"]
+
+    # Classification runs again on its own: what a person said stays, the rest follows the model.
+    rows = app.get("/source-rows", params={"file_id": file_id}).json()["items"]
+    say(app, rows[0]["id"], "EDUCATION", for_payer=True)
+    model.judges = judged_as({"BOOK SHOP": "SHOPPING", "CARD FEE": "FEES"})
+    read_before = len(model.pictures)
+    assert judged_again(app) == {"running": False, "judged": 1}
+    assert categories(app) == {"BOOK SHOP": ("EDUCATION", True), "CARD FEE": ("FEES", False)}
+    assert spent() == {"Expense - Education": 12, "Expense - Fees": 30}
+    assert len(model.pictures) == read_before  # no page is read for it
 
 
 def test_each_attempt_to_read_a_file_is_kept_with_what_it_found(start, sign_in, work, model, read_files):

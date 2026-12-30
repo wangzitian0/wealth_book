@@ -17,6 +17,12 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     page.set_viewport_size(PHONE)
     sign_up(page)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
+    # Under where the question is written, the page says that it goes to a model. Read once, the notice stays away.
+    notice = page.get_by_role("region", name="Disclaimer")
+    expect(notice).to_contain_text("is sent to the AI model provider")
+    assert_no_sideways_scroll(page)
+    notice.get_by_role("button", name="I understand").click()
+    expect(notice).to_have_count(0)
     messages = page.get_by_role("list", name="Messages")
     question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
     expect(ask).to_be_disabled()  # there is nothing to ask yet
@@ -49,6 +55,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     # The conversation is there after a reload, and goes on.
     page.reload()
     expect(page.get_by_label("Conversation")).to_contain_text("What did I spend?")
+    expect(notice).to_have_count(0)
     expect(answer).to_have_count(1)
     question.fill("What now?")
     ask.click()

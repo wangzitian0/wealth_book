@@ -276,6 +276,16 @@ async def made_accounts(user_id: UUID) -> set[UUID]:
         return set(await db.scalars(query))
 
 
+async def guessed_kinds(user_id: UUID) -> set[UUID]:
+    """The accounts whose kind only the model has said."""
+    word = typed.AccountWord
+    query = select(word.account_id).where(
+        word.user_id == user_id, word.kind.is_(None), word.suggested_kind.is_not(None)
+    )
+    async with session() as db:
+        return set(await db.scalars(query))
+
+
 async def create_account(
     user_id: UUID,
     name: str,

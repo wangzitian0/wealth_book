@@ -1218,6 +1218,8 @@ export interface components {
             id: string;
             type: components["schemas"]["AccountType"];
             nature: components["schemas"]["Nature"] | null;
+            /** Kind Guessed */
+            kind_guessed: boolean;
             /** Name */
             name: string;
             /** Currency */
@@ -1693,6 +1695,8 @@ export interface components {
             days_old: number;
             /** Stale */
             stale: boolean;
+            /** Balance */
+            balance: string | null;
         };
         /** Created */
         Created: {

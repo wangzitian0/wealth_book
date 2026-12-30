@@ -37,7 +37,7 @@ one printed balance to the next add up.
 For each account that files are of, `coverage` says from the days that each file shows of it: the months of which a
 file holds a day, and those of which none does between the first and the last; the days that no file covers, unless one
 file ends with the balance that the next opens with, as no money moved in them; the days that two files both show,
-which count once; the last day shown, and whether it is more than 45 days old. A statement may open on the day that the
+which count once; the last day shown, whether it is more than 45 days old, and the balance that it ends with. A statement may open on the day that the
 one before it ends: that is no overlap. A list of holdings of one day covers no stretch, and a receipt covers nothing.
 
 A file is asked about its account where the books put it somewhere for want of better: several accounts could be it,
@@ -163,7 +163,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
-`change_account`, `delete_account`, `made_accounts`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
+`change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;

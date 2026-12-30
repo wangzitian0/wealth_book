@@ -170,6 +170,11 @@ def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign
     found = app.post("/accounts/kind-suggestions", timeout=60)
     assert (found.status_code, found.json()) == (200, {"asked": 3, "suggested": 1}), found.text
     assert kinds() == {"Home": "bank", "Flat": None, "Study": None, "Everyday": "bank"}
+
+    def guessed() -> set[str]:
+        return {name.split()[0] for name, of in accounts(app).items() if of["kind_guessed"]}
+
+    assert guessed() == {"Home"}  # not what the person said when they made it, and nothing that has no kind
     asked = model.prompts[-1]
     # Only what nobody knows is asked about, and no long number of a name goes out.
     assert "Home safe" in asked and "Flat" in asked and "Study money" in asked
@@ -177,9 +182,9 @@ def test_the_model_suggests_the_kind_of_an_account_that_nobody_knows(start, sign
 
     # A person's word goes over the suggestion, and taking it back leaves the suggestion.
     assert change(app, safe, kind="investment").status_code == 204
-    assert kinds()["Home"] == "investment"
+    assert kinds()["Home"] == "investment" and guessed() == set()
     assert change(app, safe, kind=None).status_code == 204
-    assert kinds()["Home"] == "bank"
+    assert kinds()["Home"] == "bank" and guessed() == {"Home"}
 
     # What was suggested is not asked again, and the suggestion holds when the books are worked out again.
     model.replies.clear()

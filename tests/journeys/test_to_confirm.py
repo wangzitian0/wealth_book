@@ -119,6 +119,46 @@ def test_each_file_has_its_state_and_one_list_says_what_is_open_most_money_first
     assert open_points(other) == []
 
 
+@pytest.mark.uc("UC-14")
+def test_a_file_that_does_not_add_up_is_booked_and_says_what_it_leaves_open(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+
+    found = upload_all(app, read_files, {"march.csv": MARCH})["march.csv"]
+
+    # The file is read and booked all the same, and says by how much its rows fall short of what it prints.
+    assert (found["stage"], found["booked"], found["reason"]) == ("read", True, None)
+    [reading] = app.get(f"/files/{found['id']}/readings").json()["items"]
+    assert [of["difference"] for of in reading["accounts"]] == ["10.0000"]
+    [short] = [of for of in open_points(app) if of["kind"] == "difference"]
+    assert (short["amount"], short["day"], short["money_in"], short["file_id"]) == (
+        "10.0000",
+        "2026-03-31",
+        True,
+        found["id"],
+    )
+    # Its rows are in the reports, the account ends with what the file prints, and the rest stands to confirm.
+    march = {"start_date": "2026-03-01", "end_date": "2026-03-31"}
+    income = report(app, "income-statement", **march)
+    lines = {of["name"]: (Decimal(of["amount"]), of["confirmed"]) for of in income["income"] + income["expenses"]}
+    assert {name: amount for name, (amount, _) in lines.items()} == {
+        "Income - Salary": 1000,
+        "Expense - To Confirm": 25,
+        "Unexplained on statements": -10,
+    }
+    assert lines["Unexplained on statements"][1] is False
+    sheet = report(app, "balance-sheet", as_of_date=march["end_date"])
+    assert (sheet["is_balanced"], {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}) == (
+        True,
+        {"2333": 2485},
+    )
+    balances = next(
+        of for of in report(app, "quality", as_of_date=march["end_date"])["parts"] if of["part"] == "balances"
+    )
+    assert (balances["points"], balances["of"], balances["open"]) == (15, 25, 1)
+
+
 @pytest.mark.uc("UC-11")
 def test_a_payer_that_is_still_being_sorted_is_not_asked_about(start, sign_in, work, model, read_files):
     a_model_of_these_files(model)

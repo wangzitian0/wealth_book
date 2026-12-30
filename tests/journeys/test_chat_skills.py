@@ -129,3 +129,63 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
     }
     for payer in SAID:
         assert payer not in json.dumps(model.chats), payer
+
+
+# Half a year of one account: a payer that takes about 40 takes 420 once, a club stops for two months and comes back,
+# and one ticket office takes 75.00 twice on a day.
+HALF_YEAR = export(
+    "Everyday account of", "111-222-333", "2026-01-01", "2026-06-30", "2000.00", "1180.40",
+    "2026-01-08,CLOUD KITCHEN,-42.00",
+    "2026-01-10,BOOKWORM CLUB,-9.90",
+    "2026-02-08,CLOUD KITCHEN,-40.00",
+    "2026-02-10,BOOKWORM CLUB,-9.90",
+    "2026-03-08,CLOUD KITCHEN,-44.00",
+    "2026-03-10,BOOKWORM CLUB,-9.90",
+    "2026-04-08,CLOUD KITCHEN,-41.00",
+    "2026-04-18,TICKET HALL,-75.00",
+    "2026-04-18,TICKET HALL,-75.00",
+    "2026-05-08,CLOUD KITCHEN,-420.00",
+    "2026-06-08,CLOUD KITCHEN,-43.00",
+    "2026-06-10,BOOKWORM CLUB,-9.90",
+)  # fmt: skip
+
+
+@pytest.mark.uc("UC-49")
+def test_what_stands_out_is_in_the_history_that_the_model_can_read_to_its_end(start, sign_in, work, model, read_files):
+    model.judges = lambda payers: [{"index": of["index"], "category": "OTHER_EXPENSE", "why": "-"} for of in payers]
+    model.says("Everyday account of", LAYOUT)
+    owner = sign_in(start(**model.settings))
+    work(**model.settings)
+    upload(owner, "half-year.csv", HALF_YEAR)
+    read_files(owner)
+    booked(owner)
+
+    # The model reads the payers two at a time, as it does where there are more than one answer of the tool lists.
+    model.turns = [
+        [("read_skill", {"name": "unusual_payments"})],
+        [("get_payer_history", {"direction": "out", "limit": 2})],
+        [("get_payer_history", {"direction": "out", "limit": 2, "offset": 2})],
+        "Cloud Kitchen took 420.00 on 8 May, about ten times what it takes else.",
+    ]
+    session = answered(ask(owner, "Is anything unusual?"))
+
+    pages = [json.loads(model.chats[at]["messages"][-1]["content"]) for at in (2, 3)]
+    assert [(of["payers"], of["first_day"], of["last_day"]) for of in pages] == [(3, "2026-01-08", "2026-06-10")] * 2
+    found = {of["payer"]: of["by_day"] for page in pages for of in page["items"]}
+    assert found == {
+        "CLOUD KITCHEN": history(
+            ("2026-01-08", "42.00"),
+            ("2026-02-08", "40.00"),
+            ("2026-03-08", "44.00"),
+            ("2026-04-08", "41.00"),
+            ("2026-05-08", "420.00"),
+            ("2026-06-08", "43.00"),
+        ),
+        "TICKET HALL": history(("2026-04-18", "75.00"), ("2026-04-18", "75.00")),
+        "BOOKWORM CLUB": history(
+            ("2026-01-10", "9.90"), ("2026-02-10", "9.90"), ("2026-03-10", "9.90"), ("2026-06-10", "9.90")
+        ),
+    }
+    # What the model says is the answer that the person reads, now and when the conversation is opened again.
+    answer = owner.get(f"/chat/sessions/{session}").json()["items"][-1]["content"]
+    assert answer.startswith("Cloud Kitchen took 420.00 on 8 May")

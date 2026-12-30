@@ -6,6 +6,7 @@ import re
 import pypdfium2
 import pytest
 from playwright.sync_api import expect
+from test_in_transit import TRANSFER, a_model_of_the_transfer
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
     assert_no_sideways_scroll,
@@ -130,3 +131,20 @@ def test_a_person_prints_a_package_or_saves_it_as_pdf(page, work, model):  # noq
     page.evaluate("document.documentElement.dataset.theme = 'dark'")
     page.emulate_media(media="print")
     assert page.evaluate("getComputedStyle(document.body).color") == "rgb(9, 9, 11)"
+
+
+@pytest.mark.uc("UC-28")
+def test_a_person_sees_the_money_that_is_on_its_way_at_the_end_of_a_month(page, work, model):  # noqa: F811
+    a_model_of_the_transfer(model)
+    work(**model.settings)
+    sign_up(page)
+    drop(page, TRANSFER)
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    page.goto("/?report=balance-sheet&end=2026-01-31")
+    expect(total(page, "Money in transit")).to_have_text("SGD 500.00")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
+    page.goto("/?report=balance-sheet&end=2026-02-28")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
+    expect(page.get_by_text("Money in transit", exact=True)).to_have_count(0)

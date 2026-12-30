@@ -1,5 +1,6 @@
 """What the files cover of each own account: the months that they hold, the days that two of them both show, the days
-that none of them does, and how old the latest one is. All of it follows from the files and is worked out when asked.
+that none of them does, how old the latest one is and the balance that it ends with. All of it follows from the files
+and is worked out when asked.
 """
 
 from collections import defaultdict
@@ -51,6 +52,7 @@ class Coverage:
     latest: date
     days_old: int
     stale: bool
+    balance: Decimal | None  # what the latest file says the account ends with: none where it says none
 
 
 def _months(span: Span) -> list[str]:
@@ -96,6 +98,7 @@ def _of_account(account: ledger.Account, files: Sequence[Shown], on: date) -> Co
     months = sorted({month for span in held for month in _months(span)})
     latest = max(of.end for of in files)
     between = _months(Span(min(of.start for of in held), latest))
+    closings = [of.closing for of in files if of.end == latest and of.closing is not None]
     return Coverage(
         account_id=account.id,
         name=account.name,
@@ -107,6 +110,7 @@ def _of_account(account: ledger.Account, files: Sequence[Shown], on: date) -> Co
         latest=latest,
         days_old=(on - latest).days,
         stale=(on - latest).days > STALE_AFTER_DAYS,
+        balance=closings[-1] if closings else None,
     )
 
 
