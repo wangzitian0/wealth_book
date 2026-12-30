@@ -60,53 +60,9 @@ jobs:
           pipx install "uv==${UV_VERSION}"
           make check
 
-  stack:
-    name: Stack
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15 # one journey reads the whole household and alone takes some minutes
-    strategy:
-      fail-fast: false # a failure in one share does not hide what the other finds
-      matrix:
-        shard: [1, 2, 3, 4] # the journeys take turns, and each job has a stack of its own
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        run: pipx install "uv==${UV_VERSION}"
-
-      - name: Start the stack and wait until it is healthy
-        run: make stack
-
-      - name: Journeys over HTTP
-        run: make journeys
-        env:
-          JOURNEYS_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }} # as many shares as there are jobs
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: journeys-${{ matrix.shard }}
-          path: tmp/journeys.xml
-
-      - name: Render the household statements
-        if: matrix.shard == 1
-        run: make statements
-
-      - uses: actions/upload-artifact@v7
-        if: matrix.shard == 1
-        with:
-          name: household-statements
-          path: tmp/statements/
-          if-no-files-found: error
-
-      - name: Say what was measured
-        if: matrix.shard == 1
-        run: |
-          echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
-
   cases:
     name: User cases
-    needs: [stack]
+    needs: [devcontainer]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -127,6 +83,20 @@ jobs:
         run: |
           mapfile -t results < <(find tmp/shards -name journeys.xml)
           uv run --locked python -m common.testing.user_cases "${results[@]}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Render the household statements
+        run: make statements
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: household-statements
+          path: tmp/statements/
+          if-no-files-found: error
+
+      - name: Say what was measured
+        if: needs.devcontainer.result == 'success'
+        run: |
+          echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
 
   web:
     name: Web
@@ -167,11 +137,11 @@ jobs:
   devcontainer:
     name: Devcontainer
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 15 # one journey reads the whole household and alone takes some minutes
     strategy:
-      fail-fast: false
+      fail-fast: false # a failure in one share does not hide what the other finds
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4] # the journeys take turns, and each job has a stack of its own
     steps:
       - uses: actions/checkout@v7
 
@@ -219,56 +189,14 @@ jobs:
           PREFECT_HOME=/tmp/prefect setsid uv run --locked python -m wealth_book.app worker >/tmp/worker.log 2>&1 &
           worker_pid=$!
           trap cleanup EXIT
-          uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-devcontainer.xml
+          uv run --locked pytest -v tests/journeys --ignore=tests/journeys/web -n 4 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys.xml
           EOF
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: devcontainer-journeys-${{ matrix.shard }}
-          path: tmp/journeys-devcontainer.xml
-
-      - name: Tear down devcontainer and stand-ins
-        if: always()
-        run: |
-          docker compose -p wealth-book-devcontainer -f .devcontainer/compose.yaml \
-            --profile openpanel --profile llm --profile prefect \
-            down --volumes --remove-orphans
-
-  devcontainer-web:
-    name: Devcontainer web
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - name: Install devcontainer CLI
-        run: npm install -g @devcontainers/cli@0.93.0
-
-      - name: Start devcontainer and stand-ins
-        run: devcontainer up --workspace-folder .
-
-      - name: Build frontend and run browser journeys inside devcontainer
-        run: |
-          devcontainer exec --workspace-folder . env \
-            -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
-            -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
-            NEXT_TELEMETRY_DISABLED=1 \
-            bash -euo pipefail -s <<'EOF'
-          (cd frontend && npm ci --no-audit --no-fund && npm run build)
-          uv run --locked --group web playwright install chromium
-          uv run --locked --group web pytest -v tests/journeys/web -n 2 --dist worksteal -o faulthandler_timeout=240 --junitxml=tmp/journeys-web-devcontainer.xml
-          EOF
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: devcontainer-web-journeys
-          path: tmp/journeys-web-devcontainer.xml
+          name: journeys-${{ matrix.shard }}
+          path: tmp/journeys.xml
 
       - name: Tear down devcontainer and stand-ins
         if: always()
@@ -341,7 +269,7 @@ jobs:
 
   finish:
     name: finish
-    needs: [lint, stack, web, cases, devcontainer, devcontainer-web, images]
+    needs: [lint, web, cases, devcontainer, images]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
