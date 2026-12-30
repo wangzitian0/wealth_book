@@ -395,7 +395,7 @@ export interface paths {
         };
         /**
          * Journal Entries
-         * @description The entries of the books, or the voided ones that a person typed.
+         * @description The entries of the books, or the voided ones that a person typed. With `account_id`: those of one account.
          */
         get: operations["journal_entries_journal_entries_get"];
         put?: never;
@@ -4244,6 +4244,7 @@ export interface operations {
                 status?: "posted" | "void";
                 newest_first?: boolean;
                 typed?: boolean | null;
+                account_id?: string | null;
             };
             header?: never;
             path?: never;

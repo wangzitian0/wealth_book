@@ -210,3 +210,24 @@ def test_an_account_is_made_only_in_a_currency_that_exists(start, sign_in):
     assert app.get("/accounts").json()["items"] == []
     make(app, "Jar", "asset", currency="usd")
     assert accounts(app)["Jar"]["currency"] == "USD"
+
+
+@pytest.mark.uc("UC-03")
+def test_an_account_shows_its_latest_entries(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    bank = bank_account(app)["id"]
+    jar = make(app, "Rainy day jar", "asset", kind="bank")
+    typed = type_entry(app, "2026-02-02", "Into the jar", (jar, "debit", "10"), (bank, "credit", "10"))
+    assert typed.status_code == 201, typed.text
+
+    def latest(account_id: str, **params) -> list[str]:
+        return [of["memo"] for of in journal(app, account_id=account_id, newest_first=True, **params)]
+
+    assert latest(bank, limit=3) == ["Into the jar", "XK 4471", "QR 7F3K"]
+    assert latest(jar) == ["Into the jar"]
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.get("/journal-entries", params={"account_id": bank}).status_code == 404

@@ -413,12 +413,22 @@ async def journal_entries(
     status: Literal["posted", "void"] = "posted",
     newest_first: bool = False,
     typed: bool | None = None,
+    account_id: UUID | None = None,
 ):
-    """The entries of the books, or the voided ones that a person typed."""
+    """The entries of the books, or the voided ones that a person typed. With `account_id`: those of one account."""
     if status == "void":
-        voided = (await book.voided(user_id))[offset : offset + limit]
+        of_account = [
+            (entry, reason)
+            for entry, reason in await book.voided(user_id)
+            if account_id is None or any(line.account_id == account_id for line in entry.lines)
+        ]
+        voided = of_account[offset : offset + limit]
         return {"items": [_entry_out(entry, [], reason) for entry, reason in voided]}
-    found = await ledger.entries(user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed)
+    if account_id and account_id not in {of.id for of in await ledger.accounts(user_id)}:
+        raise errors.NotFound("There is no such account of yours")
+    found = await ledger.entries(
+        user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed, account_id=account_id
+    )
     files = await _files_of(user_id, found)
     return {"items": [_entry_out(entry, files[entry.id]) for entry in found]}
 

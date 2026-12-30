@@ -246,13 +246,22 @@ async def accounts(user_id: UUID) -> list[Account]:
 
 
 async def entries(
-    user_id: UUID, *, limit: int, offset: int, newest_first: bool = False, typed: bool | None = None
+    user_id: UUID,
+    *,
+    limit: int,
+    offset: int,
+    newest_first: bool = False,
+    typed: bool | None = None,
+    account_id: UUID | None = None,
 ) -> list[Entry]:
-    """The entries of a user, day by day: all of them, or only those that are `typed` or are not."""
+    """The entries of a user, day by day: all of them, or only those that are `typed` or are not, and with `account_id`
+    only those that have a line on that account."""
     order = (EntryRow.day.desc(), EntryRow.id.desc()) if newest_first else (EntryRow.day, EntryRow.id)
     query = select(EntryRow).where(EntryRow.user_id == user_id).order_by(*order)
     if typed is not None:
         query = query.where(EntryRow.typed.is_(typed))
+    if account_id is not None:
+        query = query.where(EntryRow.id.in_(select(LineRow.entry_id).where(LineRow.account_id == account_id)))
     async with session() as db:
         found = list(await db.scalars(query.limit(limit).offset(offset)))
         lines: defaultdict[UUID, list[Line]] = defaultdict(list)

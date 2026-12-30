@@ -316,6 +316,15 @@ export function useJournal(shown: JournalShown, limit: number) {
   });
 }
 
+/** The newest entries that have a line on one account. */
+export function useAccountEntries(accountId: string) {
+  return useQuery({
+    queryKey: ["reports", "journal", "account", accountId],
+    queryFn: async () =>
+      (await get("/journal-entries", { account_id: accountId, newest_first: true, limit: "10" })).items,
+  });
+}
+
 /** What a person types changes the books before the answer comes. */
 function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
   const client = useQueryClient();
