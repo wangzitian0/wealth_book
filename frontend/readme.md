@@ -29,7 +29,8 @@ without a category, each with the way to its page and to a question about it. Th
 model does.
 
 The app can be put on the home screen of a phone (`src/app/manifest.ts`) and opens there without the bars of a
-browser. It is light or dark as the device is, until the person chooses one by hand; the choice stays in that browser.
+browser. A browser that can install it gets the offer on the pages, and an iPhone or iPad how to do it; turned down,
+it stays away for a week (`src/lib/install.ts`). It is light or dark as the device is, until the person chooses one by hand; the choice stays in that browser.
 
 A wide screen lists the pages at the side. A phone has one row of tabs at the bottom (Files, To confirm, Reports,
 Chat) and More, which lists the other pages.

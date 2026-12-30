@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 
 export interface NavItem {
@@ -65,6 +66,7 @@ export function AppShell({ nav, current, email, onSignOut, error, children }: Pr
         </div>
       </header>
       <main className="mx-auto max-w-4xl px-4 pb-24 pt-6 md:px-8 md:pb-10">
+        <InstallPrompt />
         {error && (
           <p role="alert" className="alert-error mb-4">
             {error}

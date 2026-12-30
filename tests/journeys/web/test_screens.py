@@ -455,3 +455,63 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     expect(assets).to_contain_text("Sample Bank 4821")
     expect(assets.get_by_role("listitem").filter(has_text="Receipts")).to_contain_text("To confirm")
     assert_no_sideways_scroll(page)
+
+
+# What Chromium sends a page that it can install, which a browser without a window never does.
+OFFER = """() => {
+    const offer = new Event("beforeinstallprompt", { cancelable: true });
+    offer.prompt = async () => { window.prompted = true };
+    offer.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(offer);
+    return offer.defaultPrevented;
+}"""
+IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    "Version/18.0 Mobile/15E148 Safari/604.1"
+)
+
+
+def test_the_app_offers_to_be_installed_until_the_person_says_no(page):
+    sign_up(page)
+    offered = page.get_by_role("region", name="Install app")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    expect(offered).to_have_count(0)  # nothing to offer yet
+
+    assert page.evaluate(OFFER), "the browser shows its own offer beside that of the app"
+    expect(offered).to_contain_text("Install wealth_book")
+    offered.get_by_role("button", name="Install", exact=True).click()
+    expect(offered).to_have_count(0)
+    assert page.evaluate("window.prompted")
+
+    # Turned down, it stays away for a week, also after a reload.
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    page.evaluate(OFFER)
+    offered.get_by_role("button", name="Not now").click()
+    expect(offered).to_have_count(0)
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    page.evaluate(OFFER)
+    expect(offered).to_have_count(0)
+    page.evaluate("localStorage.setItem('install-dismissed-at', String(Date.now() - 8 * 24 * 3600 * 1000))")
+    page.reload()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    page.evaluate(OFFER)
+    expect(offered).to_be_visible()
+    page.evaluate("localStorage.clear()")
+
+    # An iPhone makes no offer: the app says how it is done there, unless it is already opened from the home screen.
+    signed_in, browser = page.context.storage_state(), page.context.browser
+    phone = browser.new_context(base_url=page.url, storage_state=signed_in, user_agent=IPHONE, viewport=PHONE)
+    screen = phone.new_page()
+    screen.goto("/files")
+    hint = screen.get_by_role("region", name="Install app")
+    expect(hint).to_contain_text("Add wealth_book to the home screen")
+    expect(hint).to_contain_text("Open Share, then choose Add to Home Screen.")
+    expect(hint.get_by_role("button", name="Install", exact=True)).to_have_count(0)
+    assert_no_sideways_scroll(screen)
+    screen.add_init_script("Object.defineProperty(navigator, 'standalone', { value: true })")
+    screen.reload()
+    expect(screen.get_by_role("heading", level=1)).to_have_text("Files")
+    expect(hint).to_have_count(0)
+    phone.close()
