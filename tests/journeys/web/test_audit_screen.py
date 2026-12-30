@@ -19,6 +19,8 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="审计").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("审计")
     expect(page.get_by_text("已看 0/3")).to_be_visible()
+    expect(page.get_by_role("link", name="XK 4471")).to_contain_text("-SGD 90.00")
+    expect(page.get_by_role("link", name="PAY ACME")).to_contain_text("+SGD 1,000.00")
     assert_no_sideways_scroll(page)
 
     page.get_by_role("link", name="XK 4471").click()

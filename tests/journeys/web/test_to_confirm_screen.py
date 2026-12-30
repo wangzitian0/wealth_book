@@ -165,7 +165,7 @@ def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, 
     waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="待确认")
     waiting.click()
     expect(page.get_by_text("Nothing is open.")).to_be_visible()
-    expect(waiting).to_have_text("To confirm")
+    expect(waiting).to_have_text("待确认")
     page.goto("/?report=quality&end=2026-04-30")
     expect(page.get_by_test_id("quality-score")).to_have_text("100 of 100")
     page.goto("/?report=packages&start=2026-04-01&end=2026-04-30")

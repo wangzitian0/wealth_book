@@ -73,7 +73,7 @@ function Audit() {
 
   const of_month = month === "all" ? all : all.filter((of) => of.day.startsWith(month));
   const listed = of_month.filter((of) => matches(of, shown));
-  const seen = of_month.filter((of) => !of.needs_look).length;
+  const seen = of_month.filter((of) => of.reviewed).length;
   const names = new Map((accounts.data ?? []).map((account) => [account.id, account]));
   const days = [...new Set(listed.map((of) => of.day))];
 

@@ -286,9 +286,11 @@ def differences(entry: Entry) -> dict[str, Decimal]:
 @dataclass(frozen=True)
 class Moved:
     """What a transaction did to a person's own accounts: what they have and owe, not the money on its way between
-    them. `transfer`: it left one and reached another, so it is neither income nor spending."""
+    them. `transfer`: it left one and reached another and nothing of it is income, spending or capital."""
 
-    amounts: dict[str, Decimal]  # by currency: gained (+) or lost (-), and of a transfer what moved
+    amounts: dict[
+        str, Decimal
+    ]  # by currency: what the money accounts gained (+) or lost (-); of a transfer, what moved
     paid_from: tuple[UUID, ...]
     paid_to: tuple[UUID, ...]
     transfer: bool
@@ -303,12 +305,25 @@ def moved(lines: Sequence[Line], accounts: Mapping[UUID, Account]) -> Moved:
             sides[line.direction][line.currency] += line.amount
             on[line.direction][line.account_id] = None
     gained, lost = sides[Direction.DEBIT], sides[Direction.CREDIT]
-    transfer = bool(gained) and bool(lost)
-    amounts = {
-        currency: max(gained[currency], lost[currency]) if transfer else gained[currency] - lost[currency]
-        for currency in sorted({*gained, *lost})
-    }
+    # A loan payment moves own money too, but its interest is spending: it is not only a move.
+    other = {AccountType.INCOME, AccountType.EXPENSE, AccountType.EQUITY}
+    transfer = bool(gained) and bool(lost) and not other & {accounts[line.account_id].type for line in lines}
+    if transfer:
+        amounts = {currency: max(gained[currency], lost[currency]) for currency in sorted({*gained, *lost})}
+    else:
+        amounts = _net(lines, accounts, (Nature.BANK, Nature.CARD)) or {
+            currency: gained[currency] - lost[currency] for currency in sorted({*gained, *lost})
+        }
     return Moved(amounts, tuple(on[Direction.CREDIT]), tuple(on[Direction.DEBIT]), transfer)
+
+
+def _net(lines: Sequence[Line], accounts: Mapping[UUID, Account], natures: Sequence[Nature]) -> dict[str, Decimal]:
+    """By currency: what the accounts of these natures gained or lost."""
+    found: defaultdict[str, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        if accounts[line.account_id].nature in natures:
+            found[line.currency] += line.amount if line.direction is Direction.DEBIT else -line.amount
+    return dict(sorted(found.items()))
 
 
 def balanced(entry: Entry) -> bool:
