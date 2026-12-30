@@ -43,15 +43,32 @@ from wealth_book.book.by_hand import (
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
 from wealth_book.book.file_rows import RowSaid, file_rows
+from wealth_book.book.on_transaction import (
+    Act,
+    Share,
+    State,
+    acts,
+    categorize,
+    correct,
+    keep_apart,
+    looked_at,
+    split,
+    states,
+    strike,
+    undo,
+)
 from wealth_book.book.questions import Question, questions
 from wealth_book.book.resolution import NEAR, payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
+from wealth_book.book.words import Aspect
 
 __all__ = [
     "CATEGORIES",
     "KINDS",
     "STALE_AFTER_DAYS",
+    "Act",
     "Answer",
+    "Aspect",
     "Category",
     "Coverage",
     "Holder",
@@ -62,7 +79,12 @@ __all__ = [
     "Question",
     "Resolution",
     "RowSaid",
+    "Share",
+    "State",
+    "acts",
     "booked_files",
+    "categorize",
+    "correct",
     "change_account",
     "coverage",
     "create_account",
@@ -78,6 +100,8 @@ __all__ = [
     "judging",
     "judging_asked",
     "judging_not_queued",
+    "keep_apart",
+    "looked_at",
     "made_accounts",
     "named_accounts",
     "not_booked",
@@ -94,11 +118,15 @@ __all__ = [
     "rows_of_transactions",
     "say",
     "set_opening_balances",
+    "split",
+    "states",
+    "strike",
     "suggest_kinds",
     "to_confirm",
     "type_dividend",
     "type_entry",
     "type_trade",
+    "undo",
     "void_entry",
     "voided",
 ]

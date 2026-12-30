@@ -1,0 +1,160 @@
+"""What a person or the model says: of a payer, of a movement, of a transaction.
+
+A word is added and never changed. The latest of its subject and aspect holds, and one that says nothing takes it back.
+So what was said before is always there, and taking a change back is one more word.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import BigInteger, DateTime, Identity, insert, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, session
+
+
+class Aspect(StrEnum):
+    CATEGORY = "category"  # {"category": "DINING", "account": null or the name of one of its accounts}
+    SPLIT = "split"  # [{"category": ..., "amount": "12.50", "account": ...}]: the money over several categories
+    VOID = "void"  # true: the row is not real
+    ALONE = "alone"  # true: the row is a movement of its own, whatever else says the same
+    AMOUNT = "amount"  # "12.50": what the row moved in truth
+    DAY = "day"  # "2026-01-12": the day it moved in truth
+    REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
+
+
+# The words that change what is booked of a row.
+OF_ROW = (Aspect.CATEGORY, Aspect.SPLIT, Aspect.VOID, Aspect.ALONE, Aspect.AMOUNT, Aspect.DAY)
+
+
+class WordRow(IdMixin, OwnedMixin, Base):
+    __tablename__ = "words"
+
+    number: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)  # the order in which they were said
+    subject: Mapped[str]  # of a movement "row ...", of a payer "in NAME" or "said out NAME", "transaction <id>"
+    aspect: Mapped[str]
+    value: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)  # null: taken back
+    by_person: Mapped[bool]
+    reason: Mapped[str]
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    act: Mapped[UUID] = mapped_column(index=True)  # the words of one act are added, and taken back, together
+    transaction_id: Mapped[UUID | None]  # the transaction that a person said it of, where they did it on one
+    undoes: Mapped[int | None] = mapped_column(BigInteger)  # the number of the word that this one takes back
+
+
+@dataclass(frozen=True)
+class Said:
+    number: int
+    subject: str
+    aspect: Aspect
+    value: Any  # None: taken back
+    by_person: bool
+    reason: str
+    at: datetime
+    act: UUID
+    transaction_id: UUID | None
+    undoes: int | None
+
+
+@dataclass(frozen=True)
+class New:
+    subject: str
+    aspect: Aspect
+    value: Any
+    reason: str = ""
+    undoes: int | None = None
+
+
+def _said(row: WordRow) -> Said:
+    return Said(
+        row.number,
+        row.subject,
+        Aspect(row.aspect),
+        row.value,
+        row.by_person,
+        row.reason,
+        row.at,
+        row.act,
+        row.transaction_id,
+        row.undoes,
+    )
+
+
+async def holding(user_id: UUID) -> list[Said]:
+    """What holds now: the latest word of each subject and aspect, where it says something."""
+    query = select(WordRow).where(WordRow.user_id == user_id).distinct(WordRow.subject, WordRow.aspect)
+    async with session() as db:
+        found = await db.scalars(query.order_by(WordRow.subject, WordRow.aspect, WordRow.number.desc()))
+        return [_said(row) for row in found if row.value is not None]
+
+
+async def history(user_id: UUID, subjects: Sequence[str], transaction_id: UUID) -> list[Said]:
+    """Every word of these subjects and every word said on this transaction, the first said first."""
+    of_it = or_(WordRow.subject.in_(subjects), WordRow.transaction_id == transaction_id)
+    query = select(WordRow).where(WordRow.user_id == user_id, of_it)
+    async with session() as db:
+        return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]
+
+
+async def of_act(user_id: UUID, act: UUID) -> list[Said]:
+    query = select(WordRow).where(WordRow.user_id == user_id, WordRow.act == act)
+    async with session() as db:
+        return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]
+
+
+def changes(holding: Sequence[Said], said: Sequence[New]) -> list[New]:
+    """Those of the words that change what holds: what is so already needs no word."""
+    now_so = {(of.subject, of.aspect): of.value for of in holding}
+    found = []
+    for of in said:
+        if now_so.get((of.subject, of.aspect)) != of.value:
+            now_so[of.subject, of.aspect] = of.value
+            found.append(of)
+    return found
+
+
+async def add(
+    db: AsyncSession, user_id: UUID, said: Sequence[New], *, by_person: bool, transaction_id: UUID | None = None
+) -> None:
+    """Add the words of one act."""
+    if not said:
+        return
+    at, act = now(), uuid4()
+    await db.execute(
+        insert(WordRow),
+        [
+            {
+                "id": uuid4(),
+                "user_id": user_id,
+                "subject": of.subject,
+                "aspect": of.aspect.value,
+                "value": of.value,
+                "by_person": by_person,
+                "reason": of.reason,
+                "at": at,
+                "act": act,
+                "transaction_id": transaction_id,
+                "undoes": of.undoes,
+            }
+            for of in said
+        ],
+    )
+
+
+def standing(said: Sequence[Said]) -> dict[tuple[str, Aspect], list[Said]]:
+    """For each subject and aspect, the words that were not taken back, the first said first: the last of them holds,
+    and taking it back leaves the one before. `said` is a whole history in its order."""
+    found: dict[tuple[str, Aspect], list[Said]] = {}
+    for of in said:
+        stack = found.setdefault((of.subject, of.aspect), [])
+        if of.undoes is None:
+            stack.append(of)
+        else:
+            stack[:] = [each for each in stack if each.number != of.undoes]
+    return found

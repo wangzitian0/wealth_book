@@ -52,6 +52,19 @@ class Row:
     party: str = ""
     memo: str = ""
     picture: str = ""
+    # What a person said of the row itself.
+    void: bool = False  # it is not real: it moved nothing
+    alone: bool = False  # it is a movement of its own, whatever else says the same
+    split: "tuple[Part, ...]" = ()  # what its money went to, over several categories
+
+
+@dataclass(frozen=True)
+class Part:
+    """One share of a movement that a person split."""
+
+    category: Category
+    amount: Decimal
+    account: str | None = None  # of the category, as the person named it
 
 
 @dataclass
@@ -69,6 +82,19 @@ class Event:
     @property
     def first(self) -> Row:
         return self.rows[0]
+
+    @property
+    def void(self) -> bool:
+        """Every row of it was struck out: it is in no report, and is still there to be taken back."""
+        return all(row.void for row in self.rows)
+
+    @property
+    def alone(self) -> bool:
+        return any(row.alone for row in self.rows)
+
+    @property
+    def split(self) -> tuple[Part, ...]:
+        return next((row.split for row in self.rows if row.split), ())
 
 
 @dataclass(frozen=True)
@@ -166,7 +192,8 @@ def stood_for[Of: Record](events: Iterable[Event], records: Sequence[Of]) -> lis
     nearest day first, and one record for one movement at most."""
     alike: defaultdict[tuple, list[Event]] = defaultdict(list)
     for event in events:
-        alike[(event.first.currency, event.first.money_in, event.first.amount)].append(event)
+        if not event.void:
+            alike[(event.first.currency, event.first.money_in, event.first.amount)].append(event)
     near = [
         ((abs(event.first.on - record.on), event.first.on, str(event.id), place), event, place)
         for place, record in enumerate(records)
@@ -203,7 +230,7 @@ def left_open(
     moved = sum(
         amounts.get(event.id, signed(event.first))
         for event in events
-        if any(row.file_id in of_the_days for row in event.rows)
+        if not event.void and any(row.file_id in of_the_days for row in event.rows)
     )
     moved += sum(signed(of) for of in typed if balance.start < of.on <= balance.end)
     return to_money(balance.closing - balance.opening - moved)
@@ -225,7 +252,7 @@ def read_wrong(
     for account_id, listings in accounts.items():
         printed = [of for of in listings if of.printed]
         own = sorted(
-            (event for event in events if event.first.account_id == account_id),
+            (event for event in events if event.first.account_id == account_id and not event.void),
             key=lambda event: (event.first.on, str(event.id)),
         )
         for listing in sorted(printed, key=lambda of: (of.printed.end, of.printed.start, of.order)):
@@ -262,13 +289,14 @@ def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None =
     rows = sorted(rows, key=lambda row: (row.on, str(row.file_id), row.position))
     alike: dict[tuple, dict[UUID, list[Row]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
-        if row.id not in receipts:
+        if row.id not in receipts and not row.alone:
             alike[_alike(row)][row.file_id].append(row)
     events: list[Event] = []
     seen: Counter[tuple] = Counter()
 
     def add(key: tuple, group: list[Row]) -> None:
-        group.sort(key=lambda row: (row.text, str(row.file_id)))  # the same wording speaks in any order of upload
+        # The same wording speaks in any order of upload, and a struck-out row speaks only where nothing else is left.
+        group.sort(key=lambda row: (row.void, row.text, str(row.file_id)))
         name = min(payer(row.text) for row in group)
         events.append(Event(uuid5(NAMESPACE, repr((*map(str, key), name, seen[(key, name)]))), group))
         seen[(key, name)] += 1
@@ -292,6 +320,10 @@ def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None =
         for group in found:
             add(key, group)
 
+    for row in rows:
+        if row.alone and row.id not in receipts:
+            add(_alike(row), [row])
+
     beside = sorted((row for row in rows if row.id in receipts), key=lambda row: (row.on, row.text, str(row.file_id)))
     paid = stood_for(events, [replace(row, account_id=receipts[row.id]) for row in beside])
     for event, row in paid:
@@ -313,9 +345,11 @@ def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said
     for event in events:
         own = next((said[row.id] for row in event.rows if row.id in said), None)
         word = own or speaks(event.rows, payers)
-        event.stated = own is not None
+        event.stated = own is not None or bool(event.split)
         event.category = word.category if word else Category.TO_CONFIRM
         event.account = word.account if word else None
+        if event.split:  # what the person split it over says what it is
+            event.category, event.account = event.split[0].category, event.split[0].account
 
 
 def _likeness(event: Event) -> int:
@@ -334,6 +368,7 @@ def pair_transfers(events: Sequence[Event], value: Callable[[Event], Decimal | N
     base currency, or `None` where no rate is stored: an exchange joins two amounts of about one value, and one of its
     sides has to say it.
     """
+    events = [event for event in events if not (event.void or event.alone or event.split)]
     sent = [event for event in events if not event.first.money_in]
     received: dict[object, list[Event]] = defaultdict(list)
     for event in events:

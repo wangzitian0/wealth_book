@@ -1,12 +1,25 @@
 """How the outside speaks to the app: routes, shapes, status codes and the error body."""
 
-from wealth_book.api import books, chat, exports, files, packages, portfolio, reports, rows, settings, valuations
+from wealth_book.api import (
+    books,
+    chat,
+    exports,
+    files,
+    packages,
+    portfolio,
+    reports,
+    rows,
+    settings,
+    transactions,
+    valuations,
+)
 
 routers = [
     settings.router,
     files.router,
     rows.router,
     books.router,
+    transactions.router,
     reports.router,
     exports.router,
     packages.router,

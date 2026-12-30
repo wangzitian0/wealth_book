@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import ledger
-from wealth_book.book.books import ResolutionRow, _judgements, _payer_words, _read, _row_words
+from wealth_book.book.books import ResolutionRow, _payer_words, _read_as_said, _row_words
 from wealth_book.book.categories import Category
 from wealth_book.book.resolution import Event, judge, speaks
 from wealth_book.platform.database import session
@@ -42,9 +42,8 @@ async def file_rows(user_id: UUID, file_id: UUID) -> list[RowSaid]:
             of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id)
             for of in await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id))
         }
-    read = await _read(user_id)
-    judged = await _judgements(user_id)
-    words, said = _payer_words(judged), _row_words(judged, read.rows)
+    read, holding = await _read_as_said(user_id)
+    words, said = _payer_words(holding), _row_words(holding, read)
     of_event = defaultdict(list)
     for row in read.rows:
         if row.id in found:

@@ -7,18 +7,19 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint, delete, func, insert, select
+from sqlalchemy import ForeignKey, String, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, ledger, pricing
-from wealth_book.book import payers, typed
+from wealth_book.book import payers, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, evidence_of
 from wealth_book.book.resolution import (
     NAMESPACE,
     Event,
+    Part,
     Row,
     TypedMove,
     Word,
@@ -29,9 +30,11 @@ from wealth_book.book.resolution import (
     payer_of,
     read_wrong,
     signed,
+    speaks,
     stood_for,
     word_on,
 )
+from wealth_book.book.words import Aspect, New, Said
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
@@ -50,6 +53,7 @@ class ResolutionRow(OwnedMixin, Base):
     reason: Mapped[str]
     typed_id: Mapped[UUID | None]  # the entry that a person typed and that stands for this event
     transaction_id: Mapped[UUID]  # the transaction of the ledger that the event is booked in
+    said_by: Mapped[str]  # who said what it is: "person" of it, a person of its "payer", "model", or "" for nobody
 
 
 class FileAccountRow(IdMixin, OwnedMixin, Base):
@@ -63,19 +67,6 @@ class FileAccountRow(IdMixin, OwnedMixin, Base):
     holder_id: Mapped[UUID]  # the account whatever its currency
     currency: Mapped[str] = mapped_column(String(3))
     how: Mapped[str]
-
-
-class Judgement(IdMixin, OwnedMixin, Base):
-    """What a payer is, or what one row is. The word of a person stays; the word of the model gives way to it."""
-
-    __tablename__ = "judgements"
-    __table_args__ = (UniqueConstraint("user_id", "subject"),)
-
-    subject: Mapped[str]  # of the model "in PAYER" or "out PAYER"; of a person "said " and that, or "row ..."
-    category: Mapped[str]
-    account: Mapped[str | None]  # an account of the category that a person named
-    reason: Mapped[str]
-    by_person: Mapped[bool]
 
 
 class BookedFile(OwnedMixin, Base):
@@ -95,6 +86,7 @@ class Resolution:
     reason: str
     typed_id: UUID | None
     transaction_id: UUID
+    said_by: str
 
 
 @dataclass(frozen=True)
@@ -113,12 +105,43 @@ class Read:
 
     listings: list[Listing]
     rows: list[Row]  # without their own accounts
+    subjects: dict[UUID, str]  # by row: what a word on its movement is kept under
 
 
 async def _read(user_id: UUID) -> Read:
     # In this order: a row of a reading that lands between the two waits for the job of that file.
     headers = await extraction.headers(user_id)
     return read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
+
+
+async def _read_as_said(user_id: UUID) -> tuple[Read, list[Said]]:
+    """The rows as a person put them right, and every word that holds."""
+    holding = await words.holding(user_id)
+    return put_right(await _read(user_id), holding), holding
+
+
+def put_right(read: Read, holding: Sequence[Said]) -> Read:
+    """The rows with what a person said of single movements: struck out, a movement of its own, another amount or day,
+    split over several categories. Balances and accounts are still told by what the files print."""
+    put: defaultdict[str, dict[Aspect, Said]] = defaultdict(dict)
+    for of in holding:
+        put[of.subject][of.aspect] = of
+    rows = []
+    for row in read.rows:
+        said = put.get(read.subjects[row.id])
+        if said:
+            changes: dict = {"void": Aspect.VOID in said, "alone": Aspect.ALONE in said}
+            if of := said.get(Aspect.AMOUNT):
+                changes["amount"] = Decimal(of.value)
+            if of := said.get(Aspect.DAY):
+                changes["on"] = date.fromisoformat(of.value)
+            if of := said.get(Aspect.SPLIT):
+                changes["split"] = tuple(
+                    Part(Category(part["category"]), Decimal(part["amount"]), part["account"]) for part in of.value
+                )
+            row = replace(row, **changes)
+        rows.append(row)
+    return replace(read, rows=rows)
 
 
 def _can_be_booked(of: extraction.RowState) -> bool:
@@ -218,7 +241,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     receipt=header.receipt,
                 )
             )
-    return Read(listings, rows)
+    return Read(listings, rows, _subjects(rows))
 
 
 def _is_cash(ends: dict, rows: Sequence[Row], held: Sequence[Decimal]) -> bool:
@@ -483,19 +506,14 @@ def _reason(event: Event, wrong: bool) -> str:
     return f"the same day and amount in {files} files" if files > 1 else ""
 
 
-async def _judgements(user_id: UUID) -> list[Judgement]:
-    async with session() as db:
-        return list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
+def _word(of: Said) -> Word:
+    return Word(Category(of.value["category"]), of.by_person, of.value["account"])
 
 
-def _word(of: Judgement) -> Word:
-    return Word(Category(of.category), of.by_person, of.account)
-
-
-def _row_words(judged: Sequence[Judgement], rows: Sequence[Row]) -> dict[UUID, Word]:
-    """What a person said of single movements, by the id of the row that says it now."""
-    said = {of.subject: _word(of) for of in judged if of.subject.startswith("row ")}
-    return {row_id: said[subject] for row_id, subject in _subjects(rows).items() if subject in said}
+def _row_words(holding: Sequence[Said], read: Read) -> dict[UUID, Word]:
+    """What a person said single movements are, by the id of the row that says each now."""
+    said = {of.subject: _word(of) for of in holding if of.aspect is Aspect.CATEGORY and of.subject.startswith("row ")}
+    return {row_id: said[subject] for row_id, subject in read.subjects.items() if subject in said}
 
 
 def _payer_subject(name: str, money_in: bool, *, by_person: bool) -> str:
@@ -503,13 +521,13 @@ def _payer_subject(name: str, money_in: bool, *, by_person: bool) -> str:
     return f"{'said ' if by_person else ''}{'in' if money_in else 'out'} {name}"
 
 
-def _payer_words(judged: Sequence[Judgement]) -> dict[tuple[str, bool], Word]:
-    words = {}
-    for of in sorted(judged, key=lambda of: of.by_person):  # a person's last, so that it wins
+def _payer_words(holding: Sequence[Said]) -> dict[tuple[str, bool], Word]:
+    said = {}
+    for of in sorted(holding, key=lambda of: of.by_person):  # a person's last, so that it wins
         kind, _, name = of.subject.removeprefix("said ").partition(" ")
-        if kind != "row":
-            words[(name, kind == "in")] = _word(of)
-    return words
+        if of.aspect is Aspect.CATEGORY and kind != "row":
+            said[(name, kind == "in")] = _word(of)
+    return said
 
 
 @dataclass(frozen=True)
@@ -726,10 +744,9 @@ async def rebuild(user_id: UUID, cause: str) -> None:
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
         base = (await users.settings_of(db, user_id)).base_currency
         rates = await pricing.stored_rates(db, user_id, base)
-        read = await _read(user_id)
-        judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
-        words, said = _payer_words(judged), _row_words(judged, read.rows)
-        books = books_of(user_id, base, read, words, said, rates, await typed.load(db, user_id))
+        read, holding = await _read_as_said(user_id)
+        of_payers, of_rows = _payer_words(holding), _row_words(holding, read)
+        books = books_of(user_id, base, read, of_payers, of_rows, rates, await typed.load(db, user_id))
 
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
@@ -747,6 +764,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
                         "reason": _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
                         "transaction_id": ids[_entry_of(event, books.stood_for)],
+                        "said_by": _said_by(event, of_payers),
                     }
                     for event in books.events
                     for row in event.rows
@@ -755,6 +773,16 @@ async def rebuild(user_id: UUID, cause: str) -> None:
         file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
+
+
+def _said_by(event: Event, of_payers: Mapping[tuple[str, bool], Word]) -> str:
+    """Who said what a movement is."""
+    if event.stated:
+        return "person"
+    word = speaks(event.rows, of_payers)
+    if word is None or word.category is Category.TO_CONFIRM:
+        return ""
+    return "payer" if word.by_person else "model"
 
 
 def _entry_of(event: Event, stood_for: Mapping[UUID, UUID]) -> UUID:
@@ -797,33 +825,22 @@ async def judge_payers(user_id: UUID, *, again: bool = False) -> int:
     if not settings.ai_classification:
         return 0
     movements = movements_of(await _read(user_id))
-    words = _payer_words(await _judgements(user_id))
+    holding = await words.holding(user_id)
+    of_payers = _payer_words(holding)
     judged = await payers.ask(
-        movements, {of: word.category for of, word in words.items() if word.by_person or not again}
+        movements, {of: word.category for of, word in of_payers.items() if word.by_person or not again}
     )
     if not judged:
         return 0
+    before = {of.subject: of.value["category"] for of in holding if of.aspect is Aspect.CATEGORY and not of.by_person}
+    new = [
+        New(subject, Aspect.CATEGORY, {"category": category.value, "account": None}, why[:500])
+        for (name, money_in), (category, why) in judged.items()
+        if before.get(subject := _payer_subject(name, money_in, by_person=False)) != category.value
+    ]
     async with session() as db:
-        said = upsert(Judgement).values(
-            [
-                {
-                    "id": uuid4(),
-                    "user_id": user_id,
-                    "subject": _payer_subject(name, money_in, by_person=False),
-                    "category": category.value,
-                    "reason": why[:500],
-                    "by_person": False,
-                }
-                for (name, money_in), (category, why) in judged.items()
-            ]
-        )
-        # These are the model's own records: a word of a person is kept beside them, and stays.
-        await db.execute(
-            said.on_conflict_do_update(
-                index_elements=[Judgement.user_id, Judgement.subject],
-                set_={"category": said.excluded.category, "reason": said.excluded.reason},
-            )
-        )
+        # These are the model's own words: a word of a person is kept beside them, and stays.
+        await words.add(db, user_id, new, by_person=False)
     return len(judged)
 
 
@@ -852,44 +869,40 @@ def _said_of_payer(row: Row, words: Mapping[tuple[str, bool], Word], category: C
     return name
 
 
-async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
+async def say(user_id: UUID, answers: Sequence[Answer], *, transaction_id: UUID | None = None) -> None:
     """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
-    listed = (await _read(user_id)).rows
-    rows, subjects = {row.id: row for row in listed}, _subjects(listed)
+    read = await _read(user_id)
+    rows = {row.id: row for row in read.rows}
     if any(answer.row_id not in rows for answer in answers):
         raise NotFound("Row not found")
     if any(of.account and (of.category is None or CATEGORIES[of.category].type is None) for of in answers):
         raise Invalid("Only an income, a spending, a loan or an investment can have an account of its own")
-    words = _payer_words(await _judgements(user_id))
+    holding = await words.holding(user_id)
+    of_payers = _payer_words(holding)
+    said = []
+    for answer in answers:
+        row = rows[answer.row_id]
+        name = _said_of_payer(row, of_payers, answer.category)
+        of_payer = _payer_subject(name, row.money_in, by_person=True)
+        subject = of_payer if answer.for_payer else read.subjects[row.id]
+        value = None if answer.category is None else {"category": answer.category.value, "account": answer.account}
+        said.append(New(subject, Aspect.CATEGORY, value))
+        if not answer.for_payer:  # what a movement is, said as one, takes the split of it back
+            said.append(New(subject, Aspect.SPLIT, None))
+    act = words.changes(holding, said)
     async with session() as db:
-        for answer in answers:
-            row = rows[answer.row_id]
-            said = _said_of_payer(row, words, answer.category)
-            of_payer = _payer_subject(said, row.money_in, by_person=True)
-            subject = of_payer if answer.for_payer else subjects[row.id]
-            if answer.category is None:
-                await db.execute(delete(Judgement).where(Judgement.user_id == user_id, Judgement.subject == subject))
-            else:
-                word = {
-                    "category": answer.category.value,
-                    "account": answer.account,
-                    "reason": "",
-                    "by_person": True,
-                }
-                await db.execute(
-                    upsert(Judgement)
-                    .values(id=uuid4(), user_id=user_id, subject=subject, **word)
-                    .on_conflict_do_update(index_elements=["user_id", "subject"], set_=word)
-                )
+        await words.add(db, user_id, act, by_person=True, transaction_id=transaction_id)
     await rebuild(user_id, "answer")
 
 
 async def named_accounts(user_id: UUID) -> dict[Category, list[str]]:
     """The accounts that the person has named, by their category."""
     found: defaultdict[Category, set[str]] = defaultdict(set)
-    for of in await _judgements(user_id):
-        if of.account:
-            found[Category(of.category)].add(of.account)
+    for of in await words.holding(user_id):
+        parts = of.value if of.aspect is Aspect.SPLIT else [of.value] if of.aspect is Aspect.CATEGORY else []
+        for part in parts:
+            if part["account"]:
+                found[Category(part["category"])].add(part["account"])
     return {category: sorted(names) for category, names in found.items()}
 
 
@@ -898,7 +911,14 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
     async with session() as db:
         return [
             Resolution(
-                of.row_id, of.account_id, of.event_id, of.other_event_id, of.reason, of.typed_id, of.transaction_id
+                of.row_id,
+                of.account_id,
+                of.event_id,
+                of.other_event_id,
+                of.reason,
+                of.typed_id,
+                of.transaction_id,
+                of.said_by,
             )
             for of in await db.scalars(query.order_by(ResolutionRow.row_id).limit(limit).offset(offset))
         ]
