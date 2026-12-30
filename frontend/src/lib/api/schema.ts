@@ -2376,6 +2376,8 @@ export interface components {
             read_amount: string | null;
             /** Counted */
             counted: boolean;
+            /** Struck */
+            struck: boolean;
         };
         /**
          * ExcludedHolding
@@ -4454,6 +4456,11 @@ export interface components {
              * @enum {string}
              */
             aspect: "void";
+            /**
+             * Restore
+             * @default false
+             */
+            restore: boolean;
         };
         /** Voiding */
         Voiding: {
