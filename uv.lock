@@ -618,6 +618,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+oauth = [
+    { name = "httpx-oauth" },
+]
 redis = [
     { name = "redis" },
 ]
@@ -949,6 +952,18 @@ http2 = [
 ]
 
 [[package]]
+name = "httpx-oauth"
+version = "0.17.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7f/91/8b9f58cbf6e8914577183731233e66d3e586f1397b23190f46a929206b96/httpx_oauth-0.17.0.tar.gz", hash = "sha256:d279997ea80e7fc6f713acc8ed0fcc07ec319bae939753a2579d1fb7a753167b", size = 124506, upload-time = "2026-05-13T14:47:08.744Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b5/23/db1df57aeb6b96ad6c2c3b84bf45d22fc3293949cee7c506cbd5aa1805a3/httpx_oauth-0.17.0-py3-none-any.whl", hash = "sha256:8098e48dfeb97d0f35a83aa7bfaf18d2e7dcd9f3962f19f60fc0ec939e5d6bd2", size = 38083, upload-time = "2026-05-13T14:47:07.659Z" },
+]
+
+[[package]]
 name = "httpx2"
 version = "2.18.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1004,8 +1019,8 @@ wheels = [
 
 [[package]]
 name = "infra2-sdk"
-version = "4.19.4"
-source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.4/infra2_sdk-4.19.4-py3-none-any.whl" }
+version = "4.19.6"
+source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "pydantic", version = "2.12.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -1013,13 +1028,13 @@ dependencies = [
     { name = "pyyaml" },
 ]
 wheels = [
-    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.4/infra2_sdk-4.19.4-py3-none-any.whl", hash = "sha256:c2cfc6025a50cca0066a5277628e14d7ee8626756a4bf2a698c7c29f982c26d3" },
+    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl", hash = "sha256:4d36b93a1219e1877454c4937e34abb9dfc4188f9cffd5b3a046e54c622eeea4" },
 ]
 
 [package.optional-dependencies]
 auth = [
     { name = "fastapi" },
-    { name = "fastapi-users", extra = ["redis", "sqlalchemy"] },
+    { name = "fastapi-users", extra = ["oauth", "redis", "sqlalchemy"] },
     { name = "limits" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
@@ -1063,8 +1078,8 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'all'", specifier = ">=0.164,<1" },
     { name = "fastapi", marker = "extra == 'auth'", specifier = ">=0.164,<1" },
     { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.164,<1" },
-    { name = "fastapi-users", extras = ["redis", "sqlalchemy"], marker = "extra == 'all'", specifier = ">=15.0.5,<16" },
-    { name = "fastapi-users", extras = ["redis", "sqlalchemy"], marker = "extra == 'auth'", specifier = ">=15.0.5,<16" },
+    { name = "fastapi-users", extras = ["oauth", "redis", "sqlalchemy"], marker = "extra == 'all'", specifier = ">=15.0.5,<16" },
+    { name = "fastapi-users", extras = ["oauth", "redis", "sqlalchemy"], marker = "extra == 'auth'", specifier = ">=15.0.5,<16" },
     { name = "httpx", marker = "extra == 'all'", specifier = ">=0.27,<1" },
     { name = "httpx", marker = "extra == 'fastapi'", specifier = ">=0.27,<1" },
     { name = "httpx", marker = "extra == 'http'", specifier = ">=0.27,<1" },
@@ -3211,7 +3226,7 @@ web = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
-    { name = "infra2-sdk", extras = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.4/infra2_sdk-4.19.4-py3-none-any.whl" },
+    { name = "infra2-sdk", extras = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl" },
     { name = "pillow", specifier = ">=10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
     { name = "pypdfium2", specifier = ">=4" },

@@ -19,13 +19,14 @@ down:  ## Remove the stack and its data
 	$(COMPOSE) down --volumes --remove-orphans
 
 run:  ## Migrate the database of the stack and serve the API on port 8000
-	$(STACK_ENV) uv run --locked alembic upgrade head
+	$(STACK_ENV) uv run --locked python -m infra2_sdk.delivery start-schema --metadata wealth_book.platform.database:Base.metadata --import wealth_book.api --alembic-config alembic.ini
 	$(STACK_ENV) uv run --locked python -c 'from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()'
 	$(STACK_ENV) uv run --locked python -m wealth_book.app
 
-check:  ## Lint, format check, tests that need no stack. A stale uv.lock fails here.
+check:  ## Lint, format check, manifest check, tests that need no stack. A stale uv.lock fails here.
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
+	uv run --locked python -m infra2_sdk.config check wealth_book.platform.config:Config --json env.manifest.json --source wealth_book
 	uv run --locked pytest -q tests --ignore=tests/journeys
 
 # Four side by side. Each journey is named when it starts, and again with its time when it ends; the slowest are
