@@ -23,6 +23,7 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
   useBehind,
+  useBrief,
   useCashFlow,
   useCurrencies,
   useFirstDay,
@@ -212,7 +213,7 @@ function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const open = useToConfirm();
-  const held = useHoldings(today());
+  const brief = useBrief(today());
   const ask = useAskAbout();
   const [target, setTarget] = useState<Target>();
   const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
@@ -279,9 +280,7 @@ function Reports() {
         ) : (
           <Loading label="Loading the report" />
         )}
-        {shown === "overview" && open.data && held.data && (
-          <AdvisorBrief points={open.data} held={held.data} onAsk={ask} />
-        )}
+        {shown === "overview" && brief && <AdvisorBrief books={brief} onAsk={ask} />}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
       {target && <Behind target={target} onClose={() => setTarget(undefined)} />}

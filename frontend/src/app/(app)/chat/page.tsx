@@ -8,11 +8,10 @@ import { Messages } from "@/components/chat/Messages";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useAsk,
+  useBrief,
   useConversation,
   useConversations,
   useDeleteConversation,
-  useHoldings,
-  useToConfirm,
 } from "@/lib/api/queries";
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 import { today } from "@/lib/period";
@@ -33,8 +32,7 @@ export default function ChatPage() {
   const [draft, setDraft] = useState(waitingQuestion);
   useEffect(forgetQuestion, []);
   const conversations = useConversations();
-  const toConfirm = useToConfirm();
-  const held = useHoldings(today());
+  const brief = useBrief(today());
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
   const kept = useConversation(open);
   const asking = useAsk(setChosen);
@@ -110,9 +108,7 @@ export default function ChatPage() {
           ))}
         </ul>
       )}
-      {messages.length === 0 && toConfirm.data && held.data && (
-        <AdvisorBrief points={toConfirm.data} held={held.data} onAsk={setDraft} />
-      )}
+      {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={setDraft} />}
       {error && <ErrorAlert message={error.message} />}
       <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
     </div>

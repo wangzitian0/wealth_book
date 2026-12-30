@@ -23,9 +23,10 @@ the currency of the reports. The pages show what the server says and do no money
 A payer, a payment, something that is open and the entries behind a figure of a report each have an `Ask`: it opens
 the chat with a question about that thing written, to send or to change.
 
-The advisor brief stands below the reports of home, and in an empty conversation: a card for what is open and one for
-what is held, each with the way to its page and to a question about it. The page writes it from the books; no model
-does.
+The advisor brief stands below the reports of home, and in an empty conversation: a card for what keeps a report
+package of this year from being ready, for what is open, for prices older than a week, for what is held and for money
+without a category, each with the way to its page and to a question about it. The page writes it from the books; no
+model does.
 
 The app can be put on the home screen of a phone (`src/app/manifest.ts`) and opens there without the bars of a
 browser. It is light or dark as the device is, until the person chooses one by hand; the choice stays in that browser.

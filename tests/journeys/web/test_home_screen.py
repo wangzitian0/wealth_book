@@ -7,6 +7,8 @@ from pathlib import Path
 import household_books as books
 import pytest
 from playwright.sync_api import Page, expect
+from test_holdings import EXPORT as HOLDINGS
+from test_holdings import MARCH_FIRST
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
     STATEMENTS,
@@ -19,6 +21,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     web,
 )
 from test_statements import reader, reading_of
+from test_to_confirm import FILES, a_model_of_these_files
 
 from common.testing.household_ledger import balance_sheet_key, expected_reports
 
@@ -151,3 +154,37 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(entries).to_have_count(len(securities))
     expect(entries.first).to_contain_text("The holdings that this file lists")
     assert_no_sideways_scroll(page)
+
+
+def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings, **rates.settings)  # no rate from USD to SGD is to be had
+    sign_up(page)
+    drop(page, FILES | {"held.csv": MARCH_FIRST})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(4, timeout=120_000)
+
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Reports").click()
+    brief = page.get_by_role("region", name="Advisor brief")
+    card = brief.get_by_role("listitem")
+    titles = ["Package not ready", "Needs review", "Refresh market data", "Holdings", "Cash flow"]
+    expect(brief.get_by_role("heading", level=3)).to_have_text(titles)
+    unready, stale, flow = (card.filter(has_text=titles[at]) for at in (0, 2, 4))
+    expect(unready).to_contain_text("The report package is not ready: an exchange rate is missing (USD to SGD).")
+    expect(unready.get_by_role("link", name="Open")).to_have_attribute("href", "/?report=packages")
+    expect(stale).to_contain_text("Market prices are out of date for 2 of your holdings.")
+    expect(stale.get_by_role("link", name="Open")).to_have_attribute("href", "/portfolio")
+    expect(flow).to_contain_text("4 movements of money have no category.")
+    expect(flow.get_by_role("link", name="Open")).to_have_attribute("href", "/to-confirm")
+
+    # A newer price is no longer out of date.
+    nav.get_by_role("link", name="Portfolio").click()
+    price = page.get_by_role("form", name="State a price")
+    price.get_by_label("Price of").select_option("QZX")
+    price.get_by_label("One unit").fill("600")
+    price.get_by_role("button", name="Save price").click()
+    expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
+    nav.get_by_role("link", name="Reports").click()
+    expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")

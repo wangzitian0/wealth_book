@@ -567,6 +567,18 @@ export function usePerformance(end: string) {
   });
 }
 
+/** What the advisor brief is written from: the books as they are today, with this year so far. Nothing until all of it
+ * is there: the brief does not say that all is well of what it has not read. */
+export function useBrief(today: string) {
+  const points = useToConfirm().data;
+  const held = useHoldings(today).data;
+  const year = useOverview(`${today.slice(0, 4)}-01-01`, today).data;
+  const quality = useQuality(today).data;
+  return points && held && year && quality ? { points, held, year, quality } : undefined;
+}
+
+export type Brief = NonNullable<ReturnType<typeof useBrief>>;
+
 // --- packages: reports that were frozen. Their keys are not under "reports": what changes the books leaves them alone.
 
 export function usePackages() {
