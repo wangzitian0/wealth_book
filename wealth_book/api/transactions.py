@@ -47,6 +47,9 @@ class Standing(BaseModel):
     reviewed: bool  # the person has looked at it as it is now
     changed: bool  # a person has said something of its rows that holds
     needs_look: bool
+    # A note or receipt that is in no report: a statement says all the money of its day, or a line looks like it.
+    waiting: Literal["", "covered", "alike"]
+    noted: MovedOut | None  # of one that waits: what it says moved; no account moved by it
     tags: list[FiledOut]  # one for each group of labels
 
 
@@ -61,7 +64,7 @@ class TransactionList(BaseModel):
 
 
 class EvidenceOut(BaseModel):
-    kind: str  # "row", or what a printed balance makes
+    kind: str  # "row", "cash" of a withdrawal that a note is of, or what a printed balance makes
     file_id: UUID
     file_name: str | None
     row_id: UUID | None
@@ -138,6 +141,16 @@ class AloneChange(_Change):
     aspect: Literal["alone"]
 
 
+class PairChange(BaseModel):
+    """Of a note: whether it is the line of this row."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["pair"]
+    row_id: UUID
+    same: bool
+
+
 class AmountChange(_Change):
     aspect: Literal["amount"]
     amount: Amount
@@ -164,7 +177,15 @@ class TagChange(BaseModel):
 
 
 Change = Annotated[
-    CategoryChange | SplitChange | VoidChange | AloneChange | AmountChange | DayChange | ReviewedChange | TagChange,
+    CategoryChange
+    | SplitChange
+    | VoidChange
+    | AloneChange
+    | PairChange
+    | AmountChange
+    | DayChange
+    | ReviewedChange
+    | TagChange,
     Field(discriminator="aspect"),
 ]
 
@@ -185,7 +206,8 @@ def _standing(
 ) -> dict:
     lines = [line for part in parts for line in _lines(part)]
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
-    how = state.how if state else "typed" if typed else "" if rows else "balance"
+    how = state.how if state and state.how else "typed" if typed else "" if rows else "balance"
+    waiting = state.waiting if state else ""
     reviewed = bool(state) and state.seen == number
     pending = any(line.category == book.Category.TO_CONFIRM for line in lines)
     moved_since = bool(state) and state.seen not in (None, number)
@@ -198,7 +220,9 @@ def _standing(
         "how": how,
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
-        "needs_look": not reviewed and (pending or how == "model" or moved_since),
+        "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or moved_since),
+        "waiting": waiting,
+        "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,
         "tags": [
             FiledOut(group_id=group.id, tag_ids=list(filed.tag_ids), by=filed.by)
             for group in tagging.tree.groups()
@@ -311,6 +335,8 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             await book.strike(user_id, transaction_id, row_id=body.row_id, restore=body.restore)
         case AloneChange():
             await book.keep_apart(user_id, transaction_id, row_id=body.row_id)
+        case PairChange():
+            await book.pair(user_id, transaction_id, body.row_id, body.same)
         case AmountChange():
             await book.correct(user_id, transaction_id, amount=str(body.amount), row_id=body.row_id)
         case DayChange():

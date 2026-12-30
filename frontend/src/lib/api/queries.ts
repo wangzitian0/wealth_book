@@ -61,6 +61,7 @@ export type ChangeSaid =
   | components["schemas"]["VoidChange"]
   | components["schemas"]["TagChange"]
   | components["schemas"]["AloneChange"]
+  | components["schemas"]["PairChange"]
   | components["schemas"]["AmountChange"]
   | components["schemas"]["DayChange"]
   | components["schemas"]["ReviewedChange"];

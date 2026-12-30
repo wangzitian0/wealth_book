@@ -13,7 +13,7 @@ import pytest
 from household_books import booked, report
 from test_csv import upload
 from test_holdings import EXPORT, MARCH_FIRST
-from test_journal import bank_account, type_entry
+from test_journal import type_entry
 from test_reports import DOLLARS, HOME, LAYOUT, a_model_of_both_accounts
 
 JANUARY = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
@@ -253,9 +253,9 @@ def test_a_package_says_the_income_of_a_year_and_the_stock_that_cannot_be_sold_y
     withheld = {"day": "2026-03-10", "currency": "SGD", "net": "70", "tax": "30"}
     assert app.put("/dividends", json=withheld).status_code == 204
     bonus = app.post("/accounts", json={"name": "Year-end bonus", "type": "income", "currency": "SGD"}).json()["id"]
-    typed = type_entry(
-        app, "2026-02-01", "Bonus in cash", (bank_account(app)["id"], "debit", "400"), (bonus, "credit", "400")
-    )
+    # Cash, which no statement says anything of: money that a bank statement does not list is not in the bank.
+    drawer = app.post("/accounts", json={"name": "Cash in the drawer", "type": "asset", "currency": "SGD"}).json()["id"]
+    typed = type_entry(app, "2026-02-01", "Bonus in cash", (drawer, "debit", "400"), (bonus, "credit", "400"))
     assert typed.status_code == 201, typed.text
     state_rate(app, "1.25")
     stock = {"kind": "rsu", "name": "Pelican grant", "day": "2026-01-15", "currency": "USD", "value": "500"}

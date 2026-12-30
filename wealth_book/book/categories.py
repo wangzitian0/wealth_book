@@ -39,6 +39,7 @@ class Category(StrEnum):
     CARD_REPAYMENT = "CARD_REPAYMENT"
     LOAN_PRINCIPAL = "LOAN_PRINCIPAL"
     INVESTMENT_TRADE = "INVESTMENT_TRADE"
+    CASH_WITHDRAWAL = "CASH_WITHDRAWAL"
     # The row does not say what the money was. A person can.
     TO_CONFIRM = "TO_CONFIRM"
 
@@ -118,6 +119,10 @@ CATEGORIES: dict[Category, Definition] = {
         AccountType.ASSET,
         "Investments",
         Nature.INVESTMENT,
+    ),
+    # Booked as spending to confirm until a person says where it went; a note of what cash paid is taken out of it.
+    Category.CASH_WITHDRAWAL: Definition(
+        "cash taken out of the owner's own account, at a machine or a counter, to be spent later"
     ),
     Category.TO_CONFIRM: Definition(
         "the text does not say what the money was for: a cheque number, 'deposit', 'wire', 'miscellaneous', or only "

@@ -507,9 +507,9 @@ def test_one_file_says_what_was_read_from_it_and_its_entries_lead_back(start, si
         {"account_id": other, "direction": "debit", "amount": "7"},
         {"account_id": account, "direction": "credit", "amount": "7"},
     ]
-    typed = {"day": "2026-03-20", "memo": "Cash to a friend", "lines": lines}
+    typed = {"day": "2026-05-20", "memo": "Cash to a friend", "lines": lines}  # no file covers May
     assert app.post("/journal-entries", json=typed).status_code == 201
-    assert files_of()["2026-03-20", "Cash to a friend"] == set()
+    assert files_of()["2026-05-20", "Cash to a friend"] == set()
 
     # A file that could not be read says why, holds nothing, and is given back as it was sent.
     content = b"%PDF-1.4 and nothing more"

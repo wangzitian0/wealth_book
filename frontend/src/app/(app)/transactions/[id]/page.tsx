@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { CategoryForm, CorrectionForm, SplitForm } from "@/components/transactions/ChangeForms";
 import { Labels } from "@/components/transactions/Labels";
+import { Waiting } from "@/components/transactions/Waiting";
 import { ErrorAlert, Loading } from "@/components/ui";
 import {
   type Account,
@@ -50,12 +51,12 @@ function said(aspect: string, value: unknown): string {
 
 function RowCard({
   of,
-  rows,
+  apart,
   open,
   setOpen,
   busy,
   onSay,
-}: Sends & { of: Evidence; rows: number; open: Open; setOpen: (open: Open) => void }) {
+}: Sends & { of: Evidence; apart: boolean; open: Open; setOpen: (open: Open) => void }) {
   const rowId = of.row_id as string;
   const editing = typeof open === "object" && open?.correct === rowId;
   return (
@@ -112,7 +113,7 @@ function RowCard({
           >
             废弃
           </button>
-          {rows > 1 && (
+          {apart && (
             <button
               type="button"
               disabled={busy}
@@ -148,6 +149,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
 
   const shown = movement(of, accounts);
   const rows = of.evidence.filter((each) => each.row_id);
+  const cash = of.evidence.filter((each) => each.kind === "cash");
   const own = new Set([...of.paid_from, ...of.paid_to]);
   // What the money was for: the lines that have a category, and of no transfer also those on no own account.
   const shares = of.lines.filter((line) => line.category || (!of.transfer && !own.has(line.account_id)));
@@ -176,9 +178,10 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
         </p>
       </div>
       {failed && <ErrorAlert message={failed.message} />}
+      {of.waiting && <Waiting of={of} busy={busy} onSay={onSay} />}
 
       <section aria-label="科目" className="card space-y-2 p-3">
-        {of.lines.length === 0 && !of.successor_id && (
+        {of.lines.length === 0 && !of.successor_id && !of.waiting && (
           <p className="text-sm text-content-muted">这笔的明细都废弃了，不计入任何报表。</p>
         )}
         {of.transfer && <p className="text-sm">账户间转账，不算收入也不算支出。</p>}
@@ -225,6 +228,20 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
         )}
       </section>
 
+      {cash.length > 0 && (
+        <section aria-label="现金来自" className="card space-y-2 p-3 text-sm">
+          <p className="text-content-muted">这笔现金来自取现，不另算一笔支出。</p>
+          {cash.map((each, at) => (
+            <p key={at} className="break-words">
+              {chineseDay(each.day)} {each.text} {money(each.amount, each.currency)}
+            </p>
+          ))}
+          <button type="button" disabled={busy} className="btn-secondary py-1" onClick={() => void onSay({ aspect: "alone" })}>
+            不是取的这笔钱
+          </button>
+        </section>
+      )}
+
       {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
 
       {rows.length > 0 && (
@@ -232,7 +249,16 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
           <h2 className="text-sm font-medium text-content-muted">明细 {rows.length}</h2>
           <ul className="space-y-2">
             {rows.map((each) => (
-              <RowCard key={each.row_id} of={each} rows={rows.length} open={open} setOpen={setOpen} busy={busy} onSay={onSay} />
+              <RowCard
+                key={each.row_id}
+                of={each}
+                // Also the one line of a note can be taken off it.
+                apart={rows.length > 1 || of.how === "typed"}
+                open={open}
+                setOpen={setOpen}
+                busy={busy}
+                onSay={onSay}
+              />
             ))}
           </ul>
         </section>

@@ -1,13 +1,13 @@
 """All steps for one user: read the rows, say which are one event, say what each was, and make the entries follow."""
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import ForeignKey, String, delete, func, insert, select
+from sqlalchemy import ForeignKey, Numeric, String, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,15 +15,18 @@ from wealth_book import extraction, ledger, pricing
 from wealth_book.book import payers, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, evidence_of
+from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, cash_of, evidence_of
 from wealth_book.book.resolution import (
     NAMESPACE,
     Event,
+    Held,
     Part,
     Row,
     TypedMove,
     Word,
     events_of,
+    from_withdrawals,
+    held,
     judge,
     pair_transfers,
     payer,
@@ -54,6 +57,23 @@ class ResolutionRow(OwnedMixin, Base):
     typed_id: Mapped[UUID | None]  # the entry that a person typed and that stands for this event
     transaction_id: Mapped[UUID]  # the transaction of the ledger that the event is booked in
     said_by: Mapped[str]  # who said what it is: "person" of it, a person of its "payer", "model", or "" for nobody
+
+
+class HeldRow(IdMixin, OwnedMixin, Base):
+    """A note or a receipt that is not counted until a person answers. Worked out again each time."""
+
+    __tablename__ = "held_records"
+
+    transaction_id: Mapped[UUID]  # the transaction that waits: it has no line
+    why: Mapped[str]  # "covered" or "alike", as `resolution.Held` says
+    receipt: Mapped[bool]  # it is a receipt, not something that a person typed
+    memo: Mapped[str]
+    account_id: Mapped[UUID]
+    day: Mapped[date]
+    money_in: Mapped[bool]
+    amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    currency: Mapped[str] = mapped_column(String(3))
+    row_id: Mapped[UUID | None]  # the line that it may be
 
 
 class FileAccountRow(IdMixin, OwnedMixin, Base):
@@ -516,9 +536,37 @@ def _row_words(holding: Sequence[Said], read: Read) -> dict[UUID, Word]:
     return {row_id: said[subject] for row_id, subject in read.subjects.items() if subject in said}
 
 
+def _said_on(holding: Sequence[Said], read: Read) -> set[tuple[UUID, UUID]]:
+    """Which rows a person gave a category or a split on which transaction, by the ids of the row and of it."""
+    of_subject: defaultdict[str, set[UUID]] = defaultdict(set)
+    for of in holding:
+        if of.by_person and of.aspect in (Aspect.CATEGORY, Aspect.SPLIT) and of.transaction_id:
+            of_subject[of.subject].add(of.transaction_id)
+    return {(row_id, key) for row_id, subject in read.subjects.items() for key in of_subject.get(subject, ())}
+
+
 def _payer_subject(name: str, money_in: bool, *, by_person: bool) -> str:
     """A person's word on a payer is kept beside the model's: it wins, and taking it back leaves the model's."""
     return f"{'said ' if by_person else ''}{'in' if money_in else 'out'} {name}"
+
+
+def pair_subject(entry_id: UUID, subject: str) -> str:
+    """What a person's word on whether a note is a line is kept under."""
+    return f"pair {entry_id} {subject}"
+
+
+def _pair_words(holding: Sequence[Said], read: Read) -> dict[tuple[UUID, UUID], bool]:
+    """What a person said of whether a note is a line, by the id of the note and of each row that says the line now,
+    the latest said first."""
+    of_subject: defaultdict[str, list[UUID]] = defaultdict(list)
+    for row_id, subject in read.subjects.items():
+        of_subject[subject].append(row_id)
+    found = {}
+    for of in sorted(holding, key=lambda of: of.number, reverse=True):
+        if of.aspect is Aspect.PAIR:
+            _, entry_id, subject = of.subject.split(" ", 2)
+            found.update({(UUID(entry_id), row_id): of.value for row_id in of_subject.get(subject, ())})
+    return found
 
 
 def _payer_words(holding: Sequence[Said]) -> dict[tuple[str, bool], Word]:
@@ -538,6 +586,7 @@ class Books:
     entries: list[ledger.Entry]
     stood_for: dict[UUID, UUID]  # the events that a typed entry stands for
     read_wrong: frozenset[UUID]  # those of them whose rows were read with another amount than the person typed
+    held: list[Held]  # the notes and receipts that are not counted until a person answers
 
 
 def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
@@ -576,6 +625,8 @@ def books_of(
     said: Mapping[UUID, Word],
     rates: Mapping[str, Mapping[date, Decimal]],
     by_hand: typed.Typed = typed.Typed(),
+    pairs: Mapping[tuple[UUID, UUID], bool] = {},  # by a typed entry and a row: a person said it is that line, or not
+    said_on: Collection[tuple[UUID, UUID]] = (),  # by a row and a transaction: what it is was said on the latter
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
@@ -615,10 +666,11 @@ def books_of(
     moves = []
     for of in by_hand.entries:
         on = {now.get(line.account_id, line.account_id) for line in of.lines}
-        for line in of.lines:
+        for place, line in enumerate(of.lines):
+            account_id = now.get(line.account_id, line.account_id)
             opening = opening_account(user_id, base, line.currency).id in on
             money_in = line.direction is Direction.DEBIT
-            moves.append(TypedMove(of.id, of.day, now[line.account_id], money_in, line.amount, line.currency, opening))
+            moves.append(TypedMove(of.id, of.day, account_id, money_in, line.amount, line.currency, opening, place))
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.
@@ -631,29 +683,255 @@ def books_of(
         if of_ledger[key].nature == Nature.INVESTMENT and bank_of(account.institution) not in with_money | {""}
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
-    # An opening balance is what was there, not money that moved: no row of a file is it.
-    of_money = [of for of in moves if not of.opening]
-    typed_rows = stood_for(events, of_money)
-    used = {id(move) for _, move in typed_rows}
     printed = {key: account.listings for key, account in own.items()}
-    unused = [move for move in of_money if id(move) not in used]
-    wrong = read_wrong(events, unused, printed, {event.id for event, _ in typed_rows})
-    used |= {id(move) for _, move in wrong}
-    stands = {event.id: move.entry_id for event, move in typed_rows + wrong}
-    amounts = {event.id: signed(move) for event, move in wrong}
-    apart = [move for move in moves if id(move) not in used]
-    pair_transfers([event for event in events if event.id not in stands], book.value)
+    types = {now[of.account_id]: of.type for of in by_hand.known} | {key: of.type for key, of in of_ledger.items()}
+    stands = _what_notes_say(by_hand, now, events, moves, printed, pairs, of_receipt, own, types, book)
     accounts = dict(of_ledger)
-    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart, amounts))
+    apart = [move for move in moves if (move.entry_id, move.line) not in stands.not_counted]
+    of_event = {event_id: entry_id for event_id, (entry_id, _) in {**stands.lines, **stands.backing}.items()}
+    waiting = {of.note.entry_id for of in stands.held}
+    # What gets no line: a receipt that waits by itself, and a receipt of a note that waits.
+    held_events = {event.id for event in events if event.id in waiting}
+    held_events |= {event_id for event_id, (entry_id, _) in stands.backing.items() if entry_id in waiting}
+    entries = _derived(
+        user_id, base, accounts, book.entries(events, printed, of_event, apart, stands.amounts, held_events)
+    )
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
             accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
+    by_id = {event.id: event for event in events}
     for of in by_hand.entries:
-        stood = [event for event in events if stands.get(event.id) == of.id]
-        entry = typed_entry(user_id, base, of, rates, accounts, now)
-        entries.append(replace(entry, evidence=evidence_of(stood, counted=False)))
-    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands, frozenset(amounts))
+        matched, receipts = (
+            [(by_id[key], place) for key, (entry_id, place) in found.items() if entry_id == of.id]
+            for found in (stands.lines, stands.backing)
+        )
+        rests_on = [event for event, _ in matched + receipts]
+        spent = {place: found for (entry_id, place), found in stands.spent.items() if entry_id == of.id}
+        withdrawals = {event.id: event for _, events_of_it in spent.values() for event in events_of_it}
+        if of.id in waiting:  # it is kept, and in no report until a person answers
+            entry = ledger.Entry(of.id, of.day, of.memo, of.id, base, (), typed=True)
+        else:
+            said = any((row.id, of.id) in said_on for event, _ in matched for row in event.rows)
+            entry = _noted(
+                user_id, base, of, matched, receipts, spent, said, stands.amounts, rates, accounts, now, book
+            )
+        evidence = evidence_of(rests_on, counted=False) + cash_of(withdrawals.values())
+        entries.append(replace(entry, evidence=evidence))
+    return Books(
+        own,
+        events,
+        _as_said(accounts, by_hand.known, now),
+        entries,
+        of_event,
+        frozenset(stands.amounts),
+        stands.held,
+    )
+
+
+@dataclass(frozen=True)
+class _Notes:
+    """What the notes and the receipts turn out to be beside the lines of the statements."""
+
+    lines: dict[UUID, tuple[UUID, int]]  # by the event of a line: the note that says it, and the line of the note
+    backing: dict[UUID, tuple[UUID, int]]  # by the event of a receipt: the note of the same payment, and its line
+    amounts: dict[UUID, Decimal]  # by the event of a line that was read wrong: what it moved in truth
+    spent: dict[tuple[UUID, int], tuple[Decimal, list[Event]]]  # by note and line: how much is cash taken out, of what
+    held: list[Held]  # those that are not counted until a person answers
+    not_counted: set[tuple[UUID, int]]  # by note and line: what moves no money of its own
+
+
+def _what_notes_say(
+    by_hand: typed.Typed,
+    now: Mapping[UUID, UUID],
+    events: list[Event],
+    moves: Sequence[TypedMove],
+    printed: Mapping[UUID, Sequence[Listing]],
+    pairs: Mapping[tuple[UUID, UUID], bool],
+    of_receipt: set[UUID],
+    own: Mapping[UUID, OwnAccount],
+    types: Mapping[UUID, AccountType],
+    book: Book,
+) -> _Notes:
+    """A line of a statement decides how much money moved; a note and a receipt say what for. So, of the notes that a
+    person typed: which lines they are, which receipts are of them, which of the others is cash that was taken out
+    before, and which wait to be answered. A receipt of no note that no line stands for is as a note."""
+
+    def refused(note: TypedMove, event: Event) -> bool:
+        return any(pairs.get((note.entry_id, row.id)) is False for row in event.rows)
+
+    statements = [event for event in events if any(row.reading_account_id not in of_receipt for row in event.rows)]
+    listed = {event.id for event in statements}
+    # One that no statement lists, of an account that paid it.
+    receipts = [
+        event
+        for event in events
+        if event.id not in listed and not event.void and not own[event.first.account_id].receipts
+    ]
+    # An opening balance is what was there, not money that moved: no row of a file is it.
+    of_money = [of for of in moves if not of.opening]
+    by_row = {row.id: event for event in statements for row in event.rows}
+    chosen: list[tuple[Event, TypedMove]] = []  # what a person said is this line, however far apart
+    for (entry_id, row_id), same in pairs.items():  # the latest said first: it wins over an earlier one
+        event = by_row.get(row_id) if same else None
+        if event is None or event.void or any(event.id == of.id for of, _ in chosen):
+            continue
+        way = (event.first.account_id, event.first.currency, event.first.money_in)
+        said = {id(of) for _, of in chosen}
+        for of in of_money:
+            if of.entry_id == entry_id and id(of) not in said and (of.account_id, of.currency, of.money_in) == way:
+                chosen.append((event, of))
+                break
+    used = {id(of) for _, of in chosen}
+    taken = {event.id for event, _ in chosen}
+    typed_rows = chosen + stood_for(
+        [of for of in statements if of.id not in taken], [of for of in of_money if id(of) not in used], refused
+    )
+    used = {id(of) for _, of in typed_rows}
+    unused = [of for of in of_money if id(of) not in used]
+    wrong = read_wrong(statements, unused, printed, {event.id for event, _ in typed_rows}, refused)
+    used |= {id(of) for _, of in wrong}
+    amounts = {event.id: signed(of) for event, of in wrong}
+    lines = {event.id: (of.entry_id, of.line) for event, of in typed_rows + wrong}
+    backing = {event.id: (of.entry_id, of.line) for event, of in stood_for(receipts, of_money, refused)}
+
+    alone = [event for event in receipts if event.id not in backing]
+    as_notes = [
+        TypedMove(of.id, of.first.on, of.first.account_id, of.first.money_in, of.first.amount, of.first.currency, False)
+        for of in alone
+    ]
+    unused = [of for of in of_money if id(of) not in used]
+    own_payment = {event.id for event in alone if event.alone}
+    waiting = held([*unused, *as_notes], statements, printed, refused, amounts, lines, own_payment)
+    of_receipts = {event.id for event in alone}
+    waiting = [replace(of, receipt=of.note.entry_id in of_receipts) for of in waiting]
+
+    # A note that waits counts nothing: the lines that it would have been are booked by themselves.
+    notes = {of.note.entry_id for of in waiting}
+    lines = {key: found for key, found in lines.items() if found[0] not in notes}
+    amounts = {key: amount for key, amount in amounts.items() if key in lines}
+    set_aside = set(lines) | set(backing) | notes
+    others = [event for event in events if event.id not in set_aside]
+    pair_transfers(others, book.value)
+
+    # Cash: an account that a person made, of which there is no file and into which they put nothing. What they note it
+    # paid, after cash was taken out of a bank, is that cash, and is not spent twice.
+    filled = {of.account_id for of in moves if of.money_in}
+    cash = (
+        {
+            now[of.account_id]
+            for of in by_hand.known
+            if of.made and of.type is AccountType.ASSET and {of.kind, of.nature} <= {None, Nature.BANK.value}
+        }
+        - set(own)
+        - filled
+    )
+    spending = {
+        of.id
+        for of in by_hand.entries
+        if all(
+            types.get(now.get(line.account_id, line.account_id)) is AccountType.EXPENSE
+            for line in of.lines
+            if line.direction is Direction.DEBIT
+        )
+    }
+    cash_notes = [
+        of
+        for of in of_money
+        if id(of) not in used
+        and of.entry_id not in notes
+        and of.account_id in cash
+        and not of.money_in
+        and of.entry_id in spending
+    ]
+    spent = from_withdrawals(cash_notes, others, refused)
+
+    stood = set(lines.values()) | set(backing.values())
+    not_counted = stood | {(of.entry_id, of.line) for of in moves if of.entry_id in notes}
+    return _Notes(lines, backing, amounts, spent, waiting, not_counted)
+
+
+def _noted(
+    user_id: UUID,
+    base: str,
+    of: typed.Hand,
+    matched: Sequence[tuple[Event, int]],  # the lines of statements that the note says, each with its place in the note
+    receipts: Sequence[tuple[Event, int]],  # the receipts of it
+    spent: Mapping[int, tuple[Decimal, list[Event]]],  # by place: what is of cash taken out, the latest first
+    said_here: bool,  # a person gave the line a category or a split on the transaction of the note
+    read_wrong_amounts: Mapping[UUID, Decimal],
+    rates: Mapping[str, Mapping[date, Decimal]],
+    accounts: dict[UUID, ledger.Account],
+    now: Mapping[UUID, UUID],
+    book: Book,
+) -> ledger.Entry:
+    """The entry of a note. Where it says lines of statements, the amounts and the days are theirs, and what the person
+    typed says what the money was for, unless they said something else of the line since."""
+
+    def put_right(event: Event) -> Event:
+        """The event with what it moved in truth, where it was read wrong."""
+        if event.id not in read_wrong_amounts:
+            return event
+        true = abs(read_wrong_amounts[event.id])
+        return replace(event, rows=[replace(row, amount=true) for row in event.rows])
+
+    if len(matched) == 1 and said_here:
+        of_line = book.of_line(put_right(matched[0][0]))
+        (entry,) = _derived(user_id, base, accounts, [replace(of_line, id=of.id, memo=of.memo)])
+        return replace(entry, typed=True)
+
+    by_way = sorted((put_right(event) for event, _ in matched), key=lambda event: event.first.money_in)
+    if len(of.lines) == 2 and [event.first.money_in for event in by_way] == [False, True]:
+        out, into = by_way
+        if out.first.account_id != into.first.account_id:  # two own accounts: each side on its own day
+            (entry,) = _derived(user_id, base, accounts, [replace(book.between(out, into), id=of.id, memo=of.memo)])
+            return replace(entry, typed=True)
+
+    lines = list(of.lines)
+    # Read wrong: the person typed it right, and keeps what they typed.
+    said = {place: event.first.amount for event, place in matched if event.id not in read_wrong_amounts}
+    for place, amount in said.items():
+        lines[place] = replace(lines[place], amount=amount)
+    if len(lines) == 2 and len(said) == 1:  # the other side of the same money
+        ((place, amount),) = said.items()
+        other = lines[1 - place]
+        if (other.currency, of.lines[1 - place].amount) == (lines[place].currency, of.lines[place].amount):
+            lines[1 - place] = replace(other, amount=amount)
+
+    def confirm(money_in: bool, currency: str) -> UUID:
+        side = Side.CONFIRM_INCOME if money_in else Side.CONFIRM_EXPENSE
+        account = _other_account(user_id, base, side, currency)
+        accounts.setdefault(account.id, account)
+        return account.id
+
+    def over(entries: Sequence[typed.HandLine], currency: str) -> Decimal:
+        of_it = (line for line in entries if line.currency == currency)
+        return sum((line.amount if line.direction is Direction.DEBIT else -line.amount for line in of_it), Decimal(0))
+
+    ways = {lines[place].direction for place in said}
+    for currency in sorted({line.currency for line in of.lines}):
+        # A split that no longer adds up: what differs is to confirm. An exchange never did: rates say what it leaves.
+        if over(of.lines, currency) or not (more := over(lines, currency)):
+            continue
+        money_in = ways == {Direction.DEBIT} if len(ways) == 1 else more > 0
+        way = Direction.CREDIT if more > 0 else Direction.DEBIT
+        lines.append(typed.HandLine(confirm(money_in, currency), way, abs(more), currency))
+    for place, (part, _) in spent.items():
+        line = lines[place]
+        lines.append(typed.HandLine(confirm(False, line.currency), line.direction, part, line.currency, line.rate))
+        lines[place] = replace(line, amount=line.amount - part)
+
+    # The day is a statement's, else a receipt's, else that of the cash that all of it is of, else the typed one.
+    days = [event.first.on for event, _ in sorted(matched, key=lambda each: each[0].first.money_in)]
+    days += [event.first.on for event, _ in receipts]
+    days += [of_these[0].first.on for place, (part, of_these) in spent.items() if part == of.lines[place].amount]
+    day = days[0] if days else of.day
+    noted = replace(of, day=day, lines=tuple(line for line in lines if line.amount))
+    return typed_entry(user_id, base, noted, rates, accounts, now)
+
+
+def _other_way(direction: Direction) -> Direction:
+    return Direction.CREDIT if direction is Direction.DEBIT else Direction.DEBIT
 
 
 def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
@@ -746,7 +1024,17 @@ async def rebuild(user_id: UUID, cause: str) -> None:
         rates = await pricing.stored_rates(db, user_id, base)
         read, holding = await _read_as_said(user_id)
         of_payers, of_rows = _payer_words(holding), _row_words(holding, read)
-        books = books_of(user_id, base, read, of_payers, of_rows, rates, await typed.load(db, user_id))
+        books = books_of(
+            user_id,
+            base,
+            read,
+            of_payers,
+            of_rows,
+            rates,
+            await typed.load(db, user_id),
+            _pair_words(holding, read),
+            _said_on(holding, read),
+        )
 
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
@@ -770,9 +1058,39 @@ async def rebuild(user_id: UUID, cause: str) -> None:
                     for row in event.rows
                 ],
             )
+        await db.execute(delete(HeldRow).where(HeldRow.user_id == user_id))
+        if waiting := _held_rows(user_id, books, ids):
+            await db.execute(insert(HeldRow), waiting)
         file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
+
+
+def _held_rows(user_id: UUID, books: Books, ids: Mapping[UUID, UUID]) -> list[dict]:
+    """One row for each transaction that waits, of the first line of it that does."""
+    memos = {entry.id: entry.memo for entry in books.entries}
+    found = {}
+    for of in sorted(books.held, key=lambda of: of.note.line):
+        key = of.note.entry_id
+        transaction_id = ids.get(key, key)
+        found.setdefault(
+            transaction_id,
+            {
+                "id": uuid4(),
+                "user_id": user_id,
+                "transaction_id": transaction_id,
+                "why": of.why,
+                "receipt": of.receipt,
+                "memo": memos.get(key, ""),
+                "account_id": of.note.account_id,
+                "day": of.note.on,
+                "money_in": of.note.money_in,
+                "amount": of.note.amount,
+                "currency": of.note.currency,
+                "row_id": of.row_id,
+            },
+        )
+    return list(found.values())
 
 
 def _said_by(event: Event, of_payers: Mapping[tuple[str, bool], Word]) -> str:
@@ -939,6 +1257,13 @@ async def rows_of_transactions(
         for transaction_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
             found[transaction_id].append(row_id)
     return found
+
+
+async def waiting(user_id: UUID) -> list[HeldRow]:
+    """The notes and receipts that are not counted until a person answers."""
+    async with session() as db:
+        query = select(HeldRow).where(HeldRow.user_id == user_id).order_by(HeldRow.day, HeldRow.transaction_id)
+        return list(await db.scalars(query))
 
 
 async def files_of_accounts(user_id: UUID) -> dict[UUID, list[UUID]]:

@@ -29,6 +29,8 @@ class Aspect(StrEnum):
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
     TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
     TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}
+    # Of "pair <typed entry id> <movement subject>": true, the line is what the note says; false, it is not
+    PAIR = "pair"
 
 
 # The words that change what is booked of a row.

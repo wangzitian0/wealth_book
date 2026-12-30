@@ -7,7 +7,7 @@ transfer: nothing later looks for one again.
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -131,6 +131,7 @@ class TypedMove:
     amount: Decimal
     currency: str
     opening: bool  # True: of an opening balance, which is what the account held at the start of that day
+    line: int = 0  # the place of the line in its entry
 
 
 def payer_of(row: Row) -> str:
@@ -186,10 +187,12 @@ class Record(Protocol):
     currency: str
 
 
-def stood_for[Of: Record](events: Iterable[Event], records: Sequence[Of]) -> list[tuple[Event, Of]]:
+def stood_for[Of: Record](
+    events: Iterable[Event], records: Sequence[Of], refused: Callable[[Of, Event], bool] = lambda record, event: False
+) -> list[tuple[Event, Of]]:
     """The movements that records beside the statements stand for, so that each is counted once: the same account
     where the record names one, the same currency, way and amount, and days within `NEAR`, as a card books late. The
-    nearest day first, and one record for one movement at most."""
+    nearest day first, and one record for one movement at most. `refused`: a person said that the two are not one."""
     alike: defaultdict[tuple, list[Event]] = defaultdict(list)
     for event in events:
         if not event.void:
@@ -198,7 +201,9 @@ def stood_for[Of: Record](events: Iterable[Event], records: Sequence[Of]) -> lis
         ((abs(event.first.on - record.on), event.first.on, str(event.id), place), event, place)
         for place, record in enumerate(records)
         for event in alike.get((record.currency, record.money_in, record.amount), ())
-        if record.account_id in (None, event.first.account_id) and abs(event.first.on - record.on) <= NEAR
+        if record.account_id in (None, event.first.account_id)
+        and abs(event.first.on - record.on) <= NEAR
+        and not refused(record, event)
     ]
     free, taken, found = dict(enumerate(records)), set(), []
     for _, event, place in sorted(near, key=lambda each: each[0]):
@@ -241,6 +246,7 @@ def read_wrong(
     records: Sequence[TypedMove],
     accounts: Mapping[UUID, Sequence[Listing]],
     right: set[UUID],
+    refused: Callable[[TypedMove, Event], bool] = lambda record, event: False,
 ) -> list[tuple[Event, TypedMove]]:
     """The movements that were read wrong and that a person typed right: the typed line stands for the row.
 
@@ -269,12 +275,156 @@ def read_wrong(
                 and record.currency == event.first.currency
                 and abs(event.first.on - record.on) <= NEAR
                 and signed(record) == signed(event.first) + short
+                and not refused(record, event)
             ]
             if near:
                 _, event, record = min(near, key=lambda each: each[0])
                 amounts[event.id] = signed(record)
                 free.remove(record)
                 found.append((event, record))
+    return found
+
+
+# What a note may be a line of: a line of its account within the month, nearly of its amount or near its day.
+ALIKE_DAYS, ALIKE_SHARE = timedelta(days=31), Decimal("0.05")
+
+
+@dataclass(frozen=True)
+class Held:
+    """A note of money that no line stands for and that is not counted until a person answers."""
+
+    note: TypedMove
+    # "covered": a statement prints the balances of the day, so its lines are all the money of that day.
+    # "alike": a line of a file without balances looks like it.
+    why: str
+    row_id: UUID | None  # the line that it may be
+    receipt: bool = False  # it is a receipt, not something that a person typed
+
+
+def held(
+    notes: Sequence[TypedMove],
+    events: Sequence[Event],
+    accounts: Mapping[UUID, Sequence[Listing]],
+    refused: Callable[[TypedMove, Event], bool],
+    amounts: Mapping[UUID, Decimal],
+    taken: Collection[UUID] = (),
+    own_payment: Collection[UUID] = (),
+) -> list[Held]:
+    """The notes that no line stands for and that are not money of their own. `taken`: the events that a note stands
+    for already, which no other note may be. `own_payment`: those that a person said are another payment than any
+    that looks like them."""
+    own: defaultdict[UUID, list[Event]] = defaultdict(list)
+    for event in events:
+        if not event.void:
+            own[event.first.account_id].append(event)
+    of_account: defaultdict[UUID, list[TypedMove]] = defaultdict(list)
+    for note in notes:
+        of_account[note.account_id].append(note)
+    found = []
+    for account_id, group in of_account.items():
+        listings = accounts.get(account_id, ())
+        printed = [of for of in listings if of.printed]
+        bare = {of.file_id for of in listings if not of.printed}
+        lines = own[account_id]
+        reconciled, filling = set[tuple](), set[tuple]()  # the days that reconcile, and the notes that fill a gap
+        between = set[tuple]()  # the notes that are money which moved between two statements
+        for listing in printed:
+            days = (listing.printed.start, listing.printed.end)
+            gap = left_open(listing, printed, lines, amounts=amounts)
+            if not gap:
+                reconciled.add((listing.currency, *days))
+            else:
+                filling |= _fill(gap, group, listing.currency, *days)
+            earlier = [of for of in printed if of.currency == listing.currency and of.printed.end < days[0]]
+            if earlier:
+                last = max(earlier, key=lambda of: of.printed.end).printed
+                # The list of what is open shows the difference on the first day of the later statement.
+                if moved := to_money(listing.printed.opening - last.closing):
+                    between |= _fill(moved, group, listing.currency, last.end + timedelta(days=1), days[0])
+        for note in group:
+            if (note.entry_id, note.line) in between:
+                continue
+            covered = [
+                (of.currency, of.printed.start, of.printed.end)
+                for of in printed
+                if of.currency == note.currency and of.printed.start <= note.on <= of.printed.end
+            ]
+            may_be = [
+                event
+                for event in lines
+                if event.id not in taken
+                and (event.first.currency, event.first.money_in) == (note.currency, note.money_in)
+                and abs(event.first.on - note.on) <= ALIKE_DAYS
+                and not refused(note, event)
+                and (
+                    abs(event.first.amount - note.amount) <= ALIKE_SHARE * note.amount
+                    and abs(event.first.on - note.on) <= NEAR
+                    or event.first.amount == note.amount
+                )
+            ]
+            nearest = min(
+                may_be,
+                key=lambda event: (abs(event.first.amount - note.amount), abs(event.first.on - note.on), str(event.id)),
+                default=None,
+            )
+            row_id = nearest.first.id if nearest else None
+            if covered:
+                if reconciled.intersection(covered) or (note.entry_id, note.line) not in filling:
+                    found.append(Held(note, "covered", row_id))
+            elif nearest and note.entry_id not in own_payment and any(row.file_id in bare for row in nearest.rows):
+                found.append(Held(note, "alike", row_id))
+    return found
+
+
+def _fill(gap: Decimal, notes: Sequence[TypedMove], currency: str, first: date, last: date) -> set[tuple[UUID, int]]:
+    """The notes of these days that fill a gap exactly: one of them, else all of them together."""
+    inside = sorted(
+        (of for of in notes if of.currency == currency and first <= of.on <= last),
+        key=lambda of: (of.on, str(of.entry_id), of.line),
+    )
+    if one := next((of for of in inside if signed(of) == gap), None):
+        return {(one.entry_id, one.line)}
+    return {(of.entry_id, of.line) for of in inside} if inside and sum(map(signed, inside)) == gap else set()
+
+
+# How long after cash was taken out a note of what it paid is taken out of it.
+SPENT_WITHIN = timedelta(days=31)
+
+
+def from_withdrawals(
+    notes: Sequence[TypedMove], events: Sequence[Event], refused: Callable[[TypedMove, Event], bool]
+) -> dict[tuple[UUID, int], tuple[Decimal, list[Event]]]:
+    """What of each note of cash spending is money that was taken out before, which is not spent twice: by the entry and
+    line of the note, the amount and the withdrawals that it is of. The latest withdrawal before the note gives first,
+    then the one before it."""
+    taken_out = sorted(
+        (
+            event
+            for event in events
+            if event.category is Category.CASH_WITHDRAWAL
+            and not (event.void or event.split or event.first.money_in or event.other)
+        ),
+        key=lambda event: (event.first.on, str(event.id)),
+        reverse=True,
+    )
+    left = {event.id: event.first.amount for event in taken_out}
+    found = {}
+    for note in sorted(notes, key=lambda of: (of.on, str(of.entry_id), of.line)):
+        need, of_these = note.amount, []
+        for event in taken_out:
+            if (
+                need
+                and left[event.id]
+                and event.first.currency == note.currency
+                and timedelta(0) <= note.on - event.first.on <= SPENT_WITHIN
+                and not refused(note, event)
+            ):
+                part = min(need, left[event.id])
+                left[event.id] -= part
+                need -= part
+                of_these.append(event)
+        if of_these:
+            found[note.entry_id, note.line] = (note.amount - need, of_these)
     return found
 
 
@@ -325,7 +475,7 @@ def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None =
             add(_alike(row), [row])
 
     beside = sorted((row for row in rows if row.id in receipts), key=lambda row: (row.on, row.text, str(row.file_id)))
-    paid = stood_for(events, [replace(row, account_id=receipts[row.id]) for row in beside])
+    paid = stood_for(events, [replace(row, account_id=receipts[row.id]) for row in beside if not row.alone])
     for event, row in paid:
         event.rows.append(replace(row, account_id=event.first.account_id))
     stands = {row.id for _, row in paid}

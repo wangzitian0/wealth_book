@@ -3,13 +3,22 @@ import { useEffect, useId, useState } from "react";
 
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
-import { type Account, type Category, type Point, useCreateAccount, type Word } from "@/lib/api/queries";
+import { type Account, type Category, type Point, useCreateAccount, useSayOfTransaction, type Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
 const TAKE_BACK = "take back";
 
 /** What is said about one thing, in words. */
 export function says(point: Point) {
+  if (point.kind === "note") {
+    const what = point.receipt ? "This receipt is" : "You noted this";
+    const noted = point.day ? `${what}${point.receipt ? " of" : " for"} ${day(point.day)}` : what;
+    const why =
+      point.reason === "covered"
+        ? "the statement lists all the money of that day, and no line of it fits"
+        : "a line of a statement looks like it";
+    return `${noted}; ${why}. It is in no report until you answer.`;
+  }
   // A file that could not be read, or a list of holdings that does not add up, says why itself.
   if (point.reason) return point.reason;
   if (point.kind === "account") return "Say what kind of account it is.";
@@ -37,6 +46,7 @@ function questionOfPoint(point: Point) {
   if (point.kind === "file") return `What is wrong with the file "${point.name}", and what can I do? ${point.reason}`;
   if (point.kind === "account") return `What kind of account is "${point.name}"?`;
   if (point.kind === "holding") return `Why is "${point.name}" in no total, and what can I do?`;
+  if (point.kind === "note") return `Why is "${point.name}" in no report, and what can I do? ${says(point)}`;
   if (point.kind === "currency") return `Which currency are the amounts of "${point.name}" in? ${says(point)}`;
   if (point.kind === "which_account") return `Which account is the file "${point.name}" of? ${says(point)}`;
   if (point.kind === "receipt") return `Which account paid the receipt of "${point.name}"? ${says(point)}`;
@@ -214,8 +224,55 @@ interface ListProps {
   paidFrom?: PaidFrom;
 }
 
+/** What a person can answer of a record that waits, and the way to the record itself. A receipt is a row itself: it is
+ * struck out, or said to be another payment than the line that looks like it. */
+function LineAnswer({ point }: { point: Point }) {
+  const say = useSayOfTransaction(point.transaction_id!);
+  const [line] = point.movements;
+  const answers: [string, Parameters<typeof say.mutate>[0]][] = point.receipt
+    ? [
+        ["Discard this receipt", { aspect: "void", restore: false }],
+        ...(point.reason === "alike"
+          ? [["It is another payment", { aspect: "alone" }] as [string, Parameters<typeof say.mutate>[0]]]
+          : []),
+      ]
+    : line
+      ? [
+          ["It is this line", { aspect: "pair", row_id: line.row_id, same: true }],
+          ["It is another payment", { aspect: "pair", row_id: line.row_id, same: false }],
+        ]
+      : [];
+  return (
+    <div className="space-y-1 text-xs">
+      {line && (
+        <p className="break-words">
+          On the statement: {day(line.day)} · {line.text} · {money(line.amount, point.currency!)}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {answers.map(([label, said], at) => (
+          <button
+            key={label}
+            type="button"
+            disabled={say.isPending}
+            className={at === 0 ? "btn-primary py-1 text-xs" : "btn-secondary py-1 text-xs"}
+            onClick={() => say.mutate(said)}
+          >
+            {label}
+          </button>
+        ))}
+        <Link href={`/transactions/${point.transaction_id}`} className="text-accent">
+          Open it
+        </Link>
+      </div>
+      {say.error && <p role="alert">{say.error.message}</p>}
+    </div>
+  );
+}
+
 /** The page on which a person acts on a point, where that is another one. */
 function place(point: Point) {
+  if (point.kind === "note") return `/transactions/${point.transaction_id}`;
   if (point.account_id) return "/accounts";
   return point.file_id ? `/files/${point.file_id}` : null;
 }
@@ -225,6 +282,7 @@ function pending(words: Record<string, Word>, points: Point[]): Record<string, W
   const listed = new Map<string, { category: string; account: string; byPerson: boolean }>();
   for (const point of points) {
     const said = { category: point.category!, account: point.account ?? "" };
+    if (point.kind === "note") continue; // no payer is judged there
     if (point.row_id) listed.set(`true ${point.row_id}`, { ...said, byPerson: point.by_person });
     for (const movement of point.movements) {
       listed.set(`false ${movement.row_id}`, { ...said, byPerson: movement.by_person });
@@ -303,7 +361,8 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
             {(point.kind === "currency" || point.kind === "which_account") && (
               <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
             )}
-            {point.row_id && (
+            {point.kind === "note" && <LineAnswer point={point} />}
+            {point.kind !== "note" && point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
                 label={`Category of ${point.name}`}
@@ -312,7 +371,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
                 byPerson={point.by_person}
               />
             )}
-            {point.movements.length > 0 && (
+            {point.kind !== "note" && point.movements.length > 0 && (
               <details>
                 <summary className="cursor-pointer text-xs text-accent">The payments</summary>
                 <ul aria-label={`Payments of ${point.name}`} className="mt-1 space-y-2">

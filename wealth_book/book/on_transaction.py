@@ -5,6 +5,7 @@ are read or uploaded again."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -12,7 +13,7 @@ from sqlalchemy import select
 
 from wealth_book import ledger
 from wealth_book.book import words
-from wealth_book.book.books import Answer, ResolutionRow, _read, rebuild, say
+from wealth_book.book.books import Answer, ResolutionRow, _read, pair_subject, rebuild, say, waiting
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.resolution import Row
 from wealth_book.book.words import OF_ROW, Aspect, New
@@ -27,6 +28,8 @@ class State:
     how: str  # "typed", "person", "payer", "transfer", "model" or "" for nobody
     seen: int | None  # the number of the state that the person has looked at
     changed: bool  # a person has said something of its rows that holds
+    waiting: str = ""  # why it is not counted until a person answers, as `resolution.Held` says
+    noted: tuple[str, Decimal] | None = None  # of one that waits: the currency and what it says moved, out below 0
 
 
 @dataclass(frozen=True)
@@ -66,9 +69,18 @@ async def states(user_id: UUID) -> dict[UUID, State]:
     } | {of.transaction_id for of in holding if of.by_person and of.aspect is Aspect.TAG and of.transaction_id}
     seen = {UUID(of.subject.removeprefix("transaction ")): of.value for of in holding if of.aspect is Aspect.REVIEWED}
     order = ("typed", "person", "payer", "transfer", "model", "")
+    held = {of.transaction_id: of for of in await waiting(user_id)}
+    why = {key: of.why for key, of in held.items()}
+    noted = {key: (of.currency, of.amount if of.money_in else -of.amount) for key, of in held.items()}
     return {
-        key: State(next(how for how in order if how in said.get(key, {""})), seen.get(key), key in changed)
-        for key in {*said, *seen}
+        key: State(
+            next(how for how in order if how in said.get(key, {""})),
+            seen.get(key),
+            key in changed,
+            why.get(key, ""),
+            noted.get(key),
+        )
+        for key in {*said, *seen, *held}
     }
 
 
@@ -166,10 +178,35 @@ async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = N
 
 
 async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None) -> None:
-    """The row is a movement of its own, whatever else says the same and whatever it looks like the other side of."""
-    rows, subjects = await _rows(user_id, transaction_id, row_id)
-    chosen = [row for row in rows if row_id in (None, row.id)]
-    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.ALONE, True) for row in chosen])
+    """The row is a movement of its own, whatever else says the same and whatever it looks like the other side of. Of
+    a note, it takes off the line, or the withdrawal that its cash is said to be of; of a transaction with a receipt,
+    it takes the receipt off."""
+    found = await ledger.transaction(user_id, transaction_id)
+    if found.typed:
+        read = await _read(user_id)
+        listed = {of.row_id for of in found.evidence if of.row_id}
+        cash = {(of.file_id, of.position, of.currency) for of in found.evidence if of.kind == "cash"}
+        mine = [row for row in read.rows if row.id in listed or (row.file_id, row.position, row.currency) in cash]
+        if not (chosen := [row for row in mine if row_id in (None, row.id)]):
+            raise Invalid("This transaction rests on no row of a file")
+        said = [New(pair_subject(transaction_id, read.subjects[row.id]), Aspect.PAIR, False) for row in chosen]
+    else:
+        rows, subjects = await _rows(user_id, transaction_id, row_id)
+        chosen = [row for row in rows if row_id in (None, row.id)]
+        of_receipt = {of.reading_account_id for of in (await _read(user_id)).listings if of.receipt}
+        receipts = [row for row in chosen if row.reading_account_id in of_receipt]
+        said = [New(subjects[row.id], Aspect.ALONE, True) for row in receipts or chosen]
+    await _add(user_id, transaction_id, said)
+
+
+async def pair(user_id: UUID, transaction_id: UUID, row_id: UUID, same: bool) -> None:
+    """Say whether the note is the line, however far apart the two are."""
+    if not (await ledger.transaction(user_id, transaction_id)).typed:
+        raise Invalid("Only a note can be said to be a line of a statement")
+    subjects = (await _read(user_id)).subjects
+    if row_id not in subjects:
+        raise NotFound("Row not found")
+    await _add(user_id, transaction_id, [New(pair_subject(transaction_id, subjects[row_id]), Aspect.PAIR, same)])
 
 
 async def correct(
@@ -188,6 +225,8 @@ async def correct(
         said += [New(subjects[row.id], Aspect.AMOUNT, amount) for row in side]
     if day is not None:
         said += [New(subjects[row.id], Aspect.DAY, day.isoformat()) for row in side]
+    if (await ledger.transaction(user_id, transaction_id)).typed:  # a note stays of the line that is put right
+        said += [New(pair_subject(transaction_id, subjects[row.id]), Aspect.PAIR, True) for row in side]
     await _add(user_id, transaction_id, said)
 
 

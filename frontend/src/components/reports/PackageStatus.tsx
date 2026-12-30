@@ -30,6 +30,7 @@ const PAGE: Record<OpenPoint["kind"], string> = {
   receipt: "/to-confirm",
   account: "/accounts",
   holding: "/portfolio",
+  note: "/to-confirm",
 };
 
 export function PackageStatus({ readiness, points }: { readiness: Readiness; points: OpenPoint[] }) {

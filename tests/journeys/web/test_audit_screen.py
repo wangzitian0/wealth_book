@@ -48,3 +48,39 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     assert_no_sideways_scroll(page)
     page.get_by_role("button", name="‹ 返回").click()
     expect(page.get_by_text("已看 1/3")).to_be_visible()
+
+
+@pytest.mark.uc("UC-52")
+def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"january.csv": JANUARY})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    def made(path: str, body: dict) -> dict:
+        answered = page.request.post(f"/api{path}", data=body)
+        assert answered.ok, answered.text()
+        return answered.json()
+
+    bank = next(of["id"] for of in page.request.get("/api/accounts").json()["items"] if of["file_ids"])
+    pens = made("/accounts", {"name": "Stationery", "type": "expense", "currency": "SGD"})["id"]
+    lines = [(pens, "debit"), (bank, "credit")]
+    lines = [{"account_id": key, "direction": way, "amount": "41.00"} for key, way in lines]
+    made("/journal-entries", {"day": "2026-01-10", "memo": "Pens", "lines": lines})
+    page.set_viewport_size(PHONE)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="审计").click()
+    expect(page.get_by_role("link", name="Pens")).to_contain_text("未计入")
+    page.get_by_role("link", name="Pens").click()
+    asked = page.get_by_role("region", name="等你回答")
+    expect(asked).to_contain_text("记的是 -SGD 41.00")
+    expect(asked).to_contain_text("QR 7F3K")
+    assert_no_sideways_scroll(page)
+
+    asked.get_by_role("button", name="就是这笔").click()
+    expect(asked).to_have_count(0)
+    expect(page.get_by_role("region", name="科目")).to_contain_text("SGD 40.00")
+    expect(page.get_by_role("region", name="明细")).to_contain_text("QR 7F3K")
+    assert_no_sideways_scroll(page)

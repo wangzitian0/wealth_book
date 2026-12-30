@@ -110,8 +110,9 @@ def test_a_typed_entry_stands_for_the_row_that_lists_the_same_money(start, sign_
     def of_february() -> list[tuple[str, bool]]:
         return [(of["day"], of["typed"]) for of in journal(app) if of["day"].startswith("2026-02")]
 
-    # The money is counted once, by what the person typed, and nothing is left to confirm about that row.
-    assert of_february() == [("2026-02-04", True)]
+    # The money is counted once, on the day of the statement, as what the person typed says, and nothing is left to
+    # confirm about that row.
+    assert of_february() == [("2026-02-05", True)]
     assert (money_in_bank(app, "2026-02-28"), spent(app, "2026-02-01", "2026-02-28")) == (1845, 25)
     assert not [of for of in open_points(app) if of["name"] == "ATM 0042" or of["kind"] == "difference"]
     rows = {of["id"]: of for of in app.get("/source-rows", params={"limit": 100}).json()["items"]}
@@ -192,10 +193,12 @@ def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work
     assert books() == as_read
     assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
 
-    # Another amount is not what the file leaves open: it is money of its own, beside the row.
+    # Another amount is not what the file leaves open: the statement says all the money of March, so it waits.
     other = paid("60")
-    assert books() == (1400, 100, [1060], [])
-    assert spending() == {"Expense - To Confirm": 1100, "Typed groceries": 60, "Unexplained on statements": -1060}
+    assert books() == as_read
+    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
+    (waits,) = [of for of in open_points(app) if of["kind"] == "note"]
+    assert (waits["transaction_id"], waits["name"], waits["reason"]) == (other, "Shop", "covered")
     void(other)
 
     right = paid("100")

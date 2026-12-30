@@ -37,6 +37,7 @@ function Row({ of, accounts }: { of: TransactionSummary; accounts: Map<string, A
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 break-words font-medium">{of.memo}</span>
           <span className="shrink-0 tabular-nums">
+            {of.noted && <span className="text-content-muted">{signed(of.noted.amount, of.noted.currency)}</span>}
             {of.moved.map(({ currency, amount }) => (
               <span key={currency} className="ml-2">
                 {of.transfer ? money(amount, currency) : signed(amount, currency)}
@@ -46,6 +47,7 @@ function Row({ of, accounts }: { of: TransactionSummary; accounts: Map<string, A
         </div>
         <p className="mt-0.5 text-xs text-content-muted">{[shown.what, shown.where].filter(Boolean).join(" · ")}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {of.waiting && <span className="badge-warning">未计入</span>}
           {of.needs_look && <span className="badge-warning">要看</span>}
           {of.reviewed && <span className="badge-success">✓ 已看</span>}
           {of.changed && <span className="badge-muted">改过</span>}

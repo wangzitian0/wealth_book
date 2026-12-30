@@ -55,6 +55,19 @@ class Dividend:
         return self.net + self.tax
 
 
+async def _kept_under(user_id: UUID, day: date, currency: str, net: Decimal) -> date:
+    """The day under which what was said of this payment is kept. A payment that a person recorded takes the day of the
+    statement that lists it, and what they said of it stays under the day that they gave."""
+    query = select(WithheldRow).where(WithheldRow.user_id == user_id, WithheldRow.currency == currency)
+    async with session() as db:
+        records = list(await db.scalars(query.where(WithheldRow.net == net)))
+    recorded = {of.entry_id: of.day for of in records if of.entry_id}
+    if not recorded or any(of.day == day for of in records):
+        return day
+    _, entries = await ledger.journal(user_id)
+    return next((recorded[entry.id] for entry in entries if entry.day == day and entry.id in recorded), day)
+
+
 async def put_withheld(
     user_id: UUID, day: date, currency: str, net: Decimal, tax: Decimal | None, security: str
 ) -> None:
@@ -63,6 +76,7 @@ async def put_withheld(
     currency = Currency(currency).code
     if tax is None and not security:
         raise Invalid("Say what was withheld from the dividend, or which security paid it")
+    day = await _kept_under(user_id, day, currency, net)
     payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
     payment += (WithheldRow.net == net,)
     async with session() as db:
@@ -98,6 +112,7 @@ async def record_dividend(
     currency, net = Currency(currency).code, gross - (tax or 0)
     if net <= 0:
         raise Invalid("The tax that was withheld is less than the gross dividend")
+    day = await _kept_under(user_id, day, currency, net)
     payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
     payment += (WithheldRow.net == net, WithheldRow.security == security)
     async with session() as db:
@@ -133,21 +148,28 @@ async def dividends(
     """The dividends of these entries, each with what a person said of it, and the words that no entry answers."""
     async with session() as db:
         records = list(await db.scalars(select(WithheldRow).where(WithheldRow.user_id == user_id)))
+    records.sort(key=lambda of: (of.security, str(of.id)))
+    paid = [(entry, line) for entry in entries for line in entry.lines if _is_dividend(line, accounts)]
+    # What was said of a payment that the person recorded is of the entry that they recorded, on whatever day it is now.
+    recorded_as = {of.entry_id: of for of in reversed(records) if of.entry_id}
+    said_of = {
+        at: recorded_as[entry.id]
+        for at, (entry, line) in enumerate(paid)
+        if entry.id in recorded_as
+        and (recorded_as[entry.id].currency, recorded_as[entry.id].net) == (line.currency, line.amount)
+    }
+    taken = {of.id for of in said_of.values()}
     waiting: defaultdict[tuple, list[WithheldRow]] = defaultdict(list)
-    for of in sorted(records, key=lambda of: (of.security, str(of.id))):
-        waiting[of.day, of.currency, of.net].append(of)
+    for of in records:
+        if of.id not in taken:
+            waiting[of.day, of.currency, of.net].append(of)
     found = []
-    for entry in entries:
-        for line in entry.lines:
-            if not _is_dividend(line, accounts):
-                continue
-            queue = waiting[entry.day, line.currency, line.amount]
-            said = queue.pop(0) if queue else None
-            tax, security, record_id = (said.tax, said.security, said.id) if said else (Decimal(0), "", None)
-            recorded = bool(said and said.entry_id)
-            found.append(
-                Dividend(entry.day, line.currency, line.amount, tax, security, record_id, entry, line, recorded)
-            )
+    for at, (entry, line) in enumerate(paid):
+        queue = waiting[entry.day, line.currency, line.amount]
+        said = said_of.get(at) or (queue.pop(0) if queue else None)
+        tax, security, record_id = (said.tax, said.security, said.id) if said else (Decimal(0), "", None)
+        recorded = bool(said and said.entry_id)
+        found.append(Dividend(entry.day, line.currency, line.amount, tax, security, record_id, entry, line, recorded))
     found += [
         Dividend(of.day, of.currency, of.net, of.tax, of.security, of.id, None, recorded=bool(of.entry_id))
         for queue in waiting.values()

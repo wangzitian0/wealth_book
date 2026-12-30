@@ -129,15 +129,41 @@ is not voided. It can also be kept as a draft, which is in no report until it is
 A typed line can say what the cash against it was (`cash_flow_type`): an investment bought or sold, loan principal, a
 card repayment or a settlement of money that is owed. Only the cash flow statement reads it.
 
-A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
-line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
-stands for one row, the closest first. Without the entry the row is booked again. An opening balance is no movement
-and stands for none.
+## A statement says how much, a note says what for
+
+An entry that a person typed (a note) and a receipt are evidence of money, and a line of a statement decides how much
+of it moved, and on which day. A row of a file that moves the same amount the same way on the same account, at most 3
+days from a typed line, is that line: the entry stands for the row, takes its day, and keeps what the person said it was
+for; the money is counted once and the row is no question of its payer. Each line stands for one row, the closest first.
+Without the entry the row is booked again. An opening balance is no movement and stands for none.
 
 A row may be read wrong, and a person who typed what moved is trusted over it. Where the rows of a file do not reach
 its printed closing balance, a typed line of the same account and currency, at most 3 days from a row of that file, that
 differs from the row by exactly what is left open stands for it: the money is counted once, as typed, and the file no
 longer falls short. The resolution of the row says why. The row stays as it was read.
+
+A statement that prints both its balances lists all the money of its account on its days. So a note or a receipt that no
+line of it stands for is not counted: it is kept, in no report, and waits in the list of what is open. Where the rows
+leave the two balances apart, or one statement does not begin where the last one ended, a note that exactly fills the gap
+is counted. A file that prints no balances lists only
+what it lists: a note that looks like one of its lines (nearly its amount and near its day, or the same amount within a
+month) waits, and any other counts. Where no file covers a day, a note counts as typed.
+
+A receipt and a note of one payment (the same account, amount and way, at most 3 days apart) are one: the note says
+what it was for, and the receipt is what it rests on. A receipt that waits by itself is struck out, or, in a file
+without balances, said to be another payment (`alone`).
+
+A person answers a note that waits: it is the line that it may be, or it is not (`pair`). Once it is, the note takes the
+line's amount and day, and what the person says of its category, split, amount or day holds for the one transaction. A
+split or a category that was said of the line before the note is typed gives way to the note. Splitting the line off
+(`alone`) keeps it off. Deleting the statement gives the note its own amount and day back, under the same id. A note
+of a transfer between own accounts that says a line on each side books each side on its own day, and what arrived short
+is to confirm.
+
+Cash taken out of a bank is spending to confirm on its day. An account of cash is one that a person made, of which there
+is no file and into which they put nothing: what they note it paid, within 31 days after a withdrawal, is taken out of
+the withdrawals, so the money is not spent twice, and only what is more than was taken out is new. Money that they note
+they put into such an account is not spent, and is paid from there.
 
 An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
 Those of many accounts can be typed at once. Typing one of an account again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
@@ -198,17 +224,17 @@ knows, each with its movements, and the receipts that no statement lists, of whi
 after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
 made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,
-and no receipt is.
+and no receipt or note is.
 The pages and the chat read this list through `reporting.open_points`, which adds the securities without a value.
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
-`strike`, `struck`, `keep_apart`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
+`strike`, `struck`, `keep_apart`, `pair`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
 `rename_tag`, `remove_tag`, `file_under`, `tagging`, `filed_counts`, `ask_model_about_tag`, `asked_about`, `tag_asked`,
 `tag_not_queued`, `Tag`, `Tree`, `Tagging`, `Filed`. The
