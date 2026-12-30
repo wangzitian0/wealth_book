@@ -1,0 +1,48 @@
+"""The audit list and one transaction in a browser, on a phone: a person looks, puts right and takes back."""
+
+import pytest
+from playwright.sync_api import expect
+from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_to_confirm import JANUARY, a_model_of_these_files
+
+
+@pytest.mark.uc("UC-52")
+def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"january.csv": JANUARY})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    page.set_viewport_size(PHONE)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="审计").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("审计")
+    expect(page.get_by_text("已看 0/3")).to_be_visible()
+    assert_no_sideways_scroll(page)
+
+    page.get_by_role("link", name="XK 4471").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("XK 4471")
+    subject = page.get_by_role("region", name="科目")
+    expect(subject).to_contain_text("待确认")
+    subject.get_by_role("button", name="改科目").click()
+    form = page.get_by_role("form", name="改科目")
+    form.get_by_label("科目").select_option(label="餐饮")
+    form.get_by_role("button", name="保存").click()
+    expect(subject).to_contain_text("餐饮")
+    assert_no_sideways_scroll(page)
+
+    page.get_by_role("region", name="改动记录").get_by_role("button", name="撤销").click()
+    expect(subject).to_contain_text("待确认")
+
+    rows = page.get_by_role("region", name="明细")
+    rows.get_by_role("button", name="废弃").click()
+    expect(subject).to_contain_text("这笔的明细都废弃了")
+    rows.get_by_role("button", name="恢复").click()
+    expect(subject).to_contain_text("待确认")
+
+    page.get_by_role("button", name="没问题").click()
+    expect(page.get_by_text("✓ 已看")).to_be_visible()
+    assert_no_sideways_scroll(page)
+    page.get_by_role("button", name="‹ 返回").click()
+    expect(page.get_by_text("已看 1/3")).to_be_visible()

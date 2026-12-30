@@ -51,6 +51,17 @@ export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 export type BookRow = components["schemas"]["BookRowOut"];
 export type Account = components["schemas"]["AccountOut"];
+export type TransactionSummary = components["schemas"]["TransactionSummary"];
+export type Transaction = components["schemas"]["TransactionOut"];
+export type Evidence = components["schemas"]["EvidenceOut"];
+export type ChangeSaid =
+  | components["schemas"]["CategoryChange"]
+  | components["schemas"]["SplitChange"]
+  | components["schemas"]["VoidChange"]
+  | components["schemas"]["AloneChange"]
+  | components["schemas"]["AmountChange"]
+  | components["schemas"]["DayChange"]
+  | components["schemas"]["ReviewedChange"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
 export type NewAccount = components["schemas"]["NewAccount"];
@@ -341,9 +352,9 @@ export function useAccounts() {
   return useQuery({ queryKey: ["reports", "all-accounts"], queryFn: async () => (await get("/accounts")).items });
 }
 
-export type JournalShown = "all" | "typed" | "draft" | "void";
+export type JournalShown = "typed" | "draft" | "void";
 
-/** The newest entries of what is shown, at most `limit` of them. All and Typed begin with the drafts. */
+/** The newest typed entries of what is shown, at most `limit` of them. Typed begins with the drafts. */
 export function useJournal(shown: JournalShown, limit: number) {
   return useQuery({
     queryKey: ["reports", "journal", shown, limit],
@@ -352,7 +363,7 @@ export function useJournal(shown: JournalShown, limit: number) {
         (await get("/journal-entries", { ...asked, limit: String(limit) })).items;
       if (shown === "void") return of({ status: "void" });
       if (shown === "draft") return of({ status: "draft" });
-      const posted = of({ newest_first: true, typed: shown === "typed" || undefined });
+      const posted = of({ newest_first: true, typed: true });
       return (await Promise.all([of({ status: "draft" }), posted])).flat().slice(0, limit);
     },
     placeholderData: keepPreviousData,
@@ -423,6 +434,36 @@ export function useDeleteDraft() {
 export function useVoidEntry() {
   return useBooksChange(({ id, reason }: { id: string; reason: string }) =>
     post(`/journal-entries/${id}/void` as "/journal-entries/{entry_id}/void", { reason }),
+  );
+}
+
+// --- transactions: each movement of money once. Their keys are under "reports" too.
+
+export function useTransactions() {
+  return useQuery({
+    queryKey: ["reports", "transactions"],
+    queryFn: async () => (await get("/transactions", { limit: "5000" })).items,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useTransaction(id: string) {
+  return useQuery({
+    queryKey: ["reports", "transaction", id],
+    queryFn: async () =>
+      (await get(`/transactions/${id}` as "/transactions/{transaction_id}")) as Transaction,
+  });
+}
+
+export function useSayOfTransaction(id: string) {
+  return useBooksChange((said: ChangeSaid) =>
+    post(`/transactions/${id}/words` as "/transactions/{transaction_id}/words", said),
+  );
+}
+
+export function useUndoOfTransaction(id: string) {
+  return useBooksChange((act: string) =>
+    post(`/transactions/${id}/undo` as "/transactions/{transaction_id}/undo", { act }),
   );
 }
 

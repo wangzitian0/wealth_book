@@ -45,7 +45,7 @@ BEHIND = [
     ("Holdings, Mar 31, 2026", "/?report=holdings&end=2026-03-31"),
     ("Files", "/files"),
     ("Accounts", "/accounts"),
-    ("Journal", "/journal"),
+    ("审计", "/transactions"),
     ("Payers", "/payers"),
 ]
 

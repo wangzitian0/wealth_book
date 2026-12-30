@@ -29,7 +29,7 @@ def type_value(screen: Page, kind: str, name: str, day: str, value: str, currenc
 @pytest.mark.uc("UC-36", "UC-37")
 def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apart(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     # What the box of the currency shows is in it: the currency of the reports. An amount may be grouped in threes.
     expect(page.get_by_label("Currency")).to_have_value("SGD")
     type_value(page, "Property", "Harbour flat", "2026-01-15", "500,000", currency=None)
@@ -60,7 +60,7 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     page.get_by_role("dialog").get_by_role("button", name="Close").click()
     assert_no_sideways_scroll(page)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     # A value is deleted only when the person confirms it.
     delete = page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026")
     asked: list[str] = []
@@ -76,7 +76,7 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
 @pytest.mark.uc("UC-36")
 def test_a_person_gives_the_evidence_of_a_value(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     form = page.get_by_role("form", name="Add a value")
     form.get_by_label("Source", exact=True).fill("Harbour Valuers")
     document = {"name": "appraisal.pdf", "mimeType": "application/pdf", "buffer": b"invented appraisal"}

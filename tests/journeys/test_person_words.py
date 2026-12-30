@@ -80,6 +80,9 @@ def test_the_list_says_what_wants_a_look_until_a_person_looks(start, sign_in, wo
         ("PAY ACME", "model", True, 1),
     ]
     assert listed(app, start="2026-02-01", end="2026-02-28")["total"] == 0
+    assert [(of["transfer"], [Decimal(each["amount"]) for each in of["moved"]]) for of in found["items"]] == [
+        (False, [-90]), (False, [-40]), (False, [1000])
+    ]  # fmt: skip
 
     say(app, row(app, "PAY ACME")["id"], "reviewed")
 

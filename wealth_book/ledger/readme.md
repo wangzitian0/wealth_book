@@ -2,6 +2,8 @@
 
 Accounts, the transactions of the books and their lines. It owns three decisions: whether a transaction balances, which
 stored transaction each entry that was just worked out is, and what the balance of an account is.
+`moved` says what one transaction did to a person's own accounts (what they have and owe, not money on its way), and
+whether it was between them.
 
 - A transaction is one real event. A transfer between own accounts has two sides, each with its own day, memo and
   source. Each side balances: an entry is refused when the debits and credits of one side differ by more than 0.01, in
@@ -23,4 +25,4 @@ stored transaction each entry that was just worked out is, and what the balance 
 
 Tables: `accounts`, `transactions`, `transaction_versions`, `journal_lines`, `transaction_evidence`, `audits`. Import
 from `wealth_book.ledger`: `record`, `accounts`, `entries`, `journal`, `transaction`, `balanced`, `differences`,
-`base_amount`, `sign`.
+`base_amount`, `sign`, `moved`.

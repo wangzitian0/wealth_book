@@ -17,7 +17,6 @@ import {
 } from "@/lib/api/queries";
 
 const SHOWN = [
-  ["all", "All"],
   ["typed", "Typed"],
   ["draft", "Drafts"],
   ["void", "Voided"],
@@ -26,7 +25,7 @@ const SHOWN = [
 const PAGE = 100;
 
 export default function JournalPage() {
-  const [shown, setShown] = useState<JournalShown>("all");
+  const [shown, setShown] = useState<JournalShown>("typed");
   const [limit, setLimit] = useState(PAGE);
   const accounts = useAccounts();
   const settings = useSettings();
@@ -40,8 +39,8 @@ export default function JournalPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Journal"
-        description="Every entry of your books. What you type is one more source beside your files; it is voided, never changed."
+        title="手工记账"
+        description="What no file lists. What you type is one more source beside your files; it is voided, never changed."
       />
       {accounts.data && settings.data && (
         <EntryForm

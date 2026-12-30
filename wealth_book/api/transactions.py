@@ -21,6 +21,11 @@ class TransactionLineOut(LineOut):
     day: date  # only the second side of a transfer has another day than the first line
 
 
+class MovedOut(BaseModel):
+    currency: str
+    amount: Decimal  # what the own accounts gained (+) or lost (-); of a transfer, what moved
+
+
 class Standing(BaseModel):
     """What a person needs to know before looking: who decided what it is, and whether it wants a look."""
 
@@ -28,6 +33,10 @@ class Standing(BaseModel):
     day: date
     memo: str
     lines: list[TransactionLineOut]  # none when its rows were struck out, or the books have it no more
+    moved: list[MovedOut]
+    paid_from: list[UUID]  # the own accounts that the money left
+    paid_to: list[UUID]  # and those that it reached
+    transfer: bool  # between own accounts: neither income nor spending
     how: How  # "": nobody has said what it is
     reviewed: bool  # the person has looked at it as it is now
     changed: bool  # a person has said something of its rows that holds
@@ -148,13 +157,26 @@ class Undo(BaseModel):
     act: UUID
 
 
-def _standing(number: int, lines: list[TransactionLineOut], typed: bool, rows: int, state: book.State | None) -> dict:
+def _standing(
+    number: int,
+    parts: list[ledger.Entry],
+    accounts: dict[UUID, ledger.Account],
+    typed: bool,
+    rows: int,
+    state: book.State | None,
+) -> dict:
+    lines = [line for part in parts for line in _lines(part)]
+    moved = ledger.moved([line for part in parts for line in part.lines], accounts)
     how = state.how if state else "typed" if typed else "" if rows else "balance"
     reviewed = bool(state) and state.seen == number
     pending = any(line.category == book.Category.TO_CONFIRM for line in lines)
     moved_since = bool(state) and state.seen not in (None, number)
     return {
         "lines": lines,
+        "moved": [MovedOut(currency=currency, amount=amount) for currency, amount in moved.amounts.items()],
+        "paid_from": list(moved.paid_from),
+        "paid_to": list(moved.paid_to),
+        "transfer": moved.transfer,
         "how": how,
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
@@ -179,11 +201,12 @@ async def transactions(
     """The transactions of these days, the latest first: those of rows of files and those that a person typed. What
     only a printed balance makes is no movement to look at."""
     states = await book.states(user_id)
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
     found = []
     for number, entry in await ledger.held(user_id):
         rows = sum(1 for of in entry.evidence if of.row_id)
         if (rows or entry.typed) and (start is None or entry.day >= start) and (end is None or entry.day <= end):
-            said = _standing(number, _lines(entry), entry.typed, rows, states.get(entry.id))
+            said = _standing(number, [entry], accounts, entry.typed, rows, states.get(entry.id))
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
     return {
@@ -225,10 +248,10 @@ async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[Evid
 async def transaction(transaction_id: UUID, user_id: CurrentUser):
     """One transaction: its lines, what it rests on, what was done to it, and each state that it had."""
     found = await ledger.transaction(user_id, transaction_id)
-    lines = [line for part in found.parts for line in _lines(part)]
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
     rows = [of.row_id for of in found.evidence if of.row_id]
     state = (await book.states(user_id)).get(transaction_id)
-    said = _standing(found.history[-1].number, lines, found.typed, len(rows), state)
+    said = _standing(found.history[-1].number, list(found.parts), accounts, found.typed, len(rows), state)
     return TransactionOut(
         id=found.id,
         day=found.day,

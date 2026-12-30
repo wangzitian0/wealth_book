@@ -5,7 +5,7 @@ a change appends a version, and a record says what made it.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -281,6 +281,34 @@ def differences(entry: Entry) -> dict[str, Decimal]:
         unit, value = (line.currency, to_money(line.amount)) if value is None else (entry.base_currency, value)
         sums[unit] += value if line.direction is Direction.DEBIT else -value
     return dict(sums)
+
+
+@dataclass(frozen=True)
+class Moved:
+    """What a transaction did to a person's own accounts: what they have and owe, not the money on its way between
+    them. `transfer`: it left one and reached another, so it is neither income nor spending."""
+
+    amounts: dict[str, Decimal]  # by currency: gained (+) or lost (-), and of a transfer what moved
+    paid_from: tuple[UUID, ...]
+    paid_to: tuple[UUID, ...]
+    transfer: bool
+
+
+def moved(lines: Sequence[Line], accounts: Mapping[UUID, Account]) -> Moved:
+    sides: dict[Direction, defaultdict[str, Decimal]] = {way: defaultdict(Decimal) for way in Direction}
+    on: dict[Direction, dict[UUID, None]] = {way: {} for way in Direction}
+    for line in lines:
+        account = accounts[line.account_id]
+        if account.type in (AccountType.ASSET, AccountType.LIABILITY) and account.nature is not Nature.IN_TRANSIT:
+            sides[line.direction][line.currency] += line.amount
+            on[line.direction][line.account_id] = None
+    gained, lost = sides[Direction.DEBIT], sides[Direction.CREDIT]
+    transfer = bool(gained) and bool(lost)
+    amounts = {
+        currency: max(gained[currency], lost[currency]) if transfer else gained[currency] - lost[currency]
+        for currency in sorted({*gained, *lost})
+    }
+    return Moved(amounts, tuple(on[Direction.CREDIT]), tuple(on[Direction.DEBIT]), transfer)
 
 
 def balanced(entry: Entry) -> bool:

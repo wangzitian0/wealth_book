@@ -154,7 +154,7 @@ function Entry({ onClose }: { onClose: () => void }) {
       ) : (
         !failed && <Loading label="Loading your accounts" />
       )}
-      {typing.isSuccess && <Saved href="/journal" page="the Journal" onClose={onClose} />}
+      {typing.isSuccess && <Saved href="/journal" page="手工记账" onClose={onClose} />}
     </>
   );
 }

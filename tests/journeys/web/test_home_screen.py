@@ -169,7 +169,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(4, timeout=120_000)
 
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     brief = page.get_by_role("region", name="Advisor brief")
     card = brief.get_by_role("listitem")
     titles = ["Package not ready", "Needs review", "Refresh market data", "Holdings", "Cash flow"]
@@ -186,13 +186,13 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(flow.get_by_role("link", name="Open")).to_have_attribute("href", "/to-confirm")
 
     # A newer price is no longer out of date.
-    nav.get_by_role("link", name="Portfolio").click()
+    nav.get_by_role("link", name="投资").click()
     price = page.get_by_role("form", name="State a price")
     price.get_by_label("Price of").select_option("QZX")
     price.get_by_label("One unit").fill("600")
     price.get_by_role("button", name="Save price").click()
     expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
 
     # The card leads to the button that asks the market for the rest.
@@ -202,7 +202,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     page.get_by_role("button", name="Refresh market prices").click()
     fetched = page.get_by_role("status").filter(has_text="Prices fetched: 1.")
     expect(fetched).to_contain_text("The market gave none for QZW, QZX")
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
 
 
@@ -210,7 +210,7 @@ def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work,
     a_model_of_these_files(model)
     sign_up(page)
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     banner = page.get_by_role("note", name="Your files")
     expect(banner).to_contain_text("Upload your first statement")
     banner.get_by_role("link", name="Upload statements").click()
@@ -220,7 +220,7 @@ def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work,
     drop(page, {"january.csv": FILES["january.csv"]})
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("Waiting to be read", exact=True)).to_have_count(1)
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     expect(banner).to_contain_text("Your files: 1 waiting to be read")
     # The worker takes it, and the model does not answer yet: it is being read.
     model.holds = 1

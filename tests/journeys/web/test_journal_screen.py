@@ -15,8 +15,8 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Journal").click()
-    expect(page.get_by_role("listitem", name="PAY ACME")).to_contain_text("SGD 1,000.00")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="手工记账").click()
+    expect(page.get_by_role("listitem", name="PAY ACME")).to_have_count(0)  # what files say is under 审计
     form = page.get_by_role("form", name="New entry")
     form.get_by_label("Date").fill("2026-02-03")
     form.get_by_label("Memo").fill("Cash to a friend")
@@ -40,8 +40,6 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
     shown = page.get_by_role("group", name="Entries shown")
-    shown.get_by_role("button", name="Typed").click()
-    expect(page.get_by_role("listitem", name="PAY ACME")).to_have_count(0)
 
     entry.get_by_role("button", name="Void Cash to a friend").click()
     entry.get_by_label("Why Cash to a friend is voided").fill("Typed twice")
@@ -51,7 +49,7 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     expect(entry).to_contain_text("Voided: Typed twice")
 
     # Kept as a draft, then posted.
-    shown.get_by_role("button", name="All").click()
+    shown.get_by_role("button", name="Typed").click()
     form.get_by_label("Post immediately").uncheck()
     form.get_by_label("Date").fill("2026-02-04")
     form.get_by_label("Memo").fill("Not yet paid")

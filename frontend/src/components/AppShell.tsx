@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 // The way of a phone to the screens that its bar has no room for.
-const MORE: NavItem = { href: "/more", label: "More", icon: MoreHorizontal };
+const MORE: NavItem = { href: "/more", label: "更多", icon: MoreHorizontal };
 
 interface Props {
   nav: NavItem[];
@@ -36,6 +36,7 @@ interface Props {
 function tabName(nav: NavItem[], files: Props["files"], href: string) {
   const screen = [...nav, MORE].find((of) => of.href === href);
   if (screen) return screen.label;
+  if (href.startsWith("/transactions/")) return "交易";
   if (!href.startsWith("/files/")) return href;
   return files?.find((of) => href === `/files/${of.id}`)?.name ?? "File";
 }
@@ -44,6 +45,8 @@ function tabName(nav: NavItem[], files: Props["files"], href: string) {
  * the page; on a phone one row of tabs at the bottom. */
 export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, children }: Props) {
   const beforeAdd = nav.filter((item) => item.tab)[1]?.href;
+  // On a phone the screens under More have no tab, so More says how much waits on them.
+  const waitingUnderMore = nav.filter((item) => !item.tab).reduce((sum, item) => sum + (item.count ?? 0), 0);
   const [folded, setFolded] = useState(false);
   // What only a wide screen folds away: the words stay for one who hears the page.
   const words = folded ? "md:sr-only" : "";
@@ -70,7 +73,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
           aria-label="Main"
           className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
         >
-          {[...nav, MORE].map(({ href, label, icon: Icon, count, tab }) => {
+          {[...nav, { ...MORE, count: waitingUnderMore }].map(({ href, label, icon: Icon, count, tab }) => {
             // A page under a screen, as that of one file, is of that screen.
             const here = current === href || current.startsWith(`${href}/`);
             const shown = href === MORE.href ? "md:hidden" : tab ? "" : "hidden md:flex";
@@ -98,14 +101,14 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
                   // In the middle of the row of a phone, and above the pages of a wide screen.
                   <button
                     type="button"
-                    aria-label="Add"
+                    aria-label="添加"
                     onClick={onAdd}
-                    title={folded ? "Add" : undefined}
+                    title={folded ? "添加" : undefined}
                     className="flex flex-none basis-11 items-center justify-center gap-2 py-4 text-sm font-medium text-accent hover:bg-accent-muted md:order-first md:basis-auto md:justify-start md:rounded-md md:px-3 md:py-2"
                   >
                     <Plus className="h-4 w-4 shrink-0" />
                     {/* On a phone the sign alone: the row has no room for a word more. */}
-                    <span className={`hidden ${folded ? "" : "md:inline"}`}>Add</span>
+                    <span className={`hidden ${folded ? "" : "md:inline"}`}>添加</span>
                   </button>
                 )}
               </Fragment>

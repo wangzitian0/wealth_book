@@ -16,7 +16,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     ]
     page.set_viewport_size(PHONE)
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="聊天").click()
     # Under where the question is written, the page says that it goes to a model. Read once, the notice stays away.
     notice = page.get_by_role("region", name="Disclaimer")
     expect(notice).to_contain_text("is sent to the AI model provider")
@@ -46,10 +46,10 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
 
     # Under the answer: the pages that show what it was made from.
     behind = answer.get_by_role("navigation", name="Behind this answer")
-    expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "Journal"])
+    expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "审计"])
     behind.get_by_role("link", name="Balance sheet, Mar 31, 2026").click()
     expect(page).to_have_url("/?report=balance-sheet&end=2026-03-31")
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="聊天").click()
     expect(page).to_have_url("/chat")
 
     # The conversation is there after a reload, and goes on.
@@ -102,7 +102,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="To confirm").click()
+    nav.get_by_role("link", name="待确认").click()
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
@@ -133,13 +133,13 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    nav.get_by_role("link", name="More").click()
-    page.get_by_role("main").get_by_role("link", name="Payers").click()
+    nav.get_by_role("link", name="更多").click()
+    page.get_by_role("main").get_by_role("link", name="收款方").click()
     xk = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("The payments").click()
     xk.get_by_role("button", name="Ask about XK 4471 on Mar 12, 2026").click()
     expect(question).to_have_value('What was "XK 4471", SGD\xa025.00 paid on Mar 12, 2026? Which category fits it?')
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     page.get_by_role("navigation", name="Reports").get_by_role("link", name="Income statement").click()
     page.get_by_role("button", name="Custom period").click()
     page.get_by_label("From", exact=True).fill("2026-01-01")
@@ -152,7 +152,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value('What makes up "Income - Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
 
     # Home says what needs attention, and each card leads to its page and to the chat.
-    nav.get_by_role("link", name="Reports").click()
+    nav.get_by_role("link", name="首页").click()
     brief = page.get_by_role("region", name="Advisor brief")
     card = brief.get_by_role("listitem").filter(has_text="Needs review")
     expect(card).to_contain_text("open. First: ")
