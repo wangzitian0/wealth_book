@@ -169,8 +169,10 @@ jobs:
       - name: The worker of the stack takes a job
         if: ${{ !matrix.files }} # in one job: each matrix has exactly one area without `files`
         run: |
-          devcontainer exec --workspace-folder . bash -euo pipefail -c \
-            'mkdir -p tmp && cp "$(uv run --locked python -m infra2_sdk.testkit compose-file)" tmp/testkit.yaml'
+          devcontainer exec --workspace-folder . bash -euo pipefail -s <<'EOF'
+          mkdir -p tmp
+          cp "$(uv run --locked python -m infra2_sdk.testkit compose-file)" tmp/testkit.yaml
+          EOF
           TESTKIT_COMPOSE="$PWD/tmp/testkit.yaml" docker compose -p wealth-book-devcontainer --profile prefect \
             -f docker-compose.yml up -d --build --no-deps worker
           devcontainer exec --workspace-folder . env \
