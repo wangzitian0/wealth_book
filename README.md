@@ -30,7 +30,7 @@ make stack       # only PostgreSQL, the object store, the Prefect server and the
 make run         # migrate the database of the stack and serve the API on port 8000 (API list at /docs)
 make web         # serve the web pages on port 3000 as they are edited, with the API of `make run`
 make statements  # render the invented household's statements to tmp/statements
-make journeys    # the HTTP journeys, against the stack
+make journeys    # the HTTP journeys, against the stack; JOURNEYS_AREA=books for those of one CI job
 make check       # lint, format check, the tests that need no stack
 make web-check   # the web pages: types against the API, lint, type check, build
 make web-journey # the browser journey, after `make web-check` and `uv run --group web playwright install chromium`
@@ -44,6 +44,9 @@ of the code or of those variables.
 The product has to meet the user cases of
 [`user_cases.yaml`](common/testing/data/user_cases.yaml). A journey that proves one is marked
 `@pytest.mark.uc("UC-NN")`, and the job summary of CI says how many cases the HTTP journeys proved.
+
+CI runs the journeys by area, and the name of a check says the area: `API journeys: books`. The areas and their files
+are the matrices in [`ci.yml`](.github/workflows/ci.yml); a new journey file runs in the area that names no files.
 
 After a change of a prompt, run `uv run --locked python -m common.testing.measure_books` with the `LLM_*` variables
 set. It puts the invented household through the real reader and booking, without a stack, and prints how far the books

@@ -62,7 +62,7 @@ jobs:
 
   cases:
     name: User cases
-    needs: [devcontainer]
+    needs: [journeys]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -94,14 +94,23 @@ jobs:
           if-no-files-found: error
 
       - name: Say what was measured
-        if: needs.devcontainer.result == 'success'
+        if: needs.journeys.result == 'success'
         run: |
           echo "Product: sign in, upload and read three reports, held against the invented household." >> "$GITHUB_STEP_SUMMARY"
 
   web:
-    name: Web
+    name: "Web journeys: ${{ matrix.area }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # the files of tests/journeys/web by area, as in the job `journeys`
+          - area: file-screens
+            files: >-
+              test_screens.py test_file_screen.py test_to_confirm_screen.py test_accounts_screen.py
+              test_journal_screen.py
+          - area: report-screens-and-the-rest
     steps:
       - uses: actions/checkout@v7
 
@@ -125,23 +134,44 @@ jobs:
           curl -sSf -o /dev/null http://127.0.0.1:3000/login
           curl -sSf http://127.0.0.1:3000/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
 
-      - name: Browser journey
+      - name: Browser journeys of this area
         run: |
           uv run --locked --group web playwright install --with-deps chromium
           make web-journey
+        env:
+          JOURNEYS_AREA: ${{ matrix.area }}
 
       - name: Say what was measured
         run: |
-          echo "Web: in a browser, sign in, upload and read three reports of the invented household." >> "$GITHUB_STEP_SUMMARY"
+          echo "Web journeys, ${{ matrix.area }}: passed in a browser, on the invented household." >> "$GITHUB_STEP_SUMMARY"
 
-  devcontainer:
-    name: Devcontainer
+  journeys:
+    name: "API journeys: ${{ matrix.area }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # one journey reads the whole household and alone takes some minutes
     strategy:
-      fail-fast: false # a failure in one share does not hide what the other finds
+      fail-fast: false # a failure in one area does not hide what the others find
       matrix:
-        shard: [1, 2, 3, 4] # the journeys take turns, and each job has a stack of its own
+        # The files of tests/journeys by area, each job with a stack of its own. `conftest.py` reads this list. The area
+        # without `files` takes every file that no other area names, a new one too. The longest journey is listed first.
+        include:
+          - area: statements
+            files: test_statements.py test_csv.py test_pictures.py test_reread.py test_clean_file.py
+          - area: files
+            files: test_files.py test_file_page.py test_coverage.py test_upload.py
+          - area: books
+            files: >-
+              test_to_confirm.py test_accounts.py test_journal.py test_judge_again.py test_receipts.py test_splits.py
+              test_write_off.py test_in_transit.py test_opening_balance.py
+          - area: reports
+            files: >-
+              test_sources.py test_reports.py test_packages.py test_package_sections.py test_quality.py
+              test_disclosures.py test_report_filters.py test_view_currency.py test_two_currencies.py test_exports.py
+          - area: trades
+            files: test_trades.py test_performance.py test_dividends.py test_chat_investments.py
+          - area: holdings
+            files: test_holdings.py test_prices.py test_valuations.py test_allocation.py
+          - area: sign-in-chat-and-the-rest
     steps:
       - uses: actions/checkout@v7
 
@@ -160,7 +190,7 @@ jobs:
           devcontainer exec --workspace-folder . env \
             -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
             -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
-            JOURNEYS_SHARD="${{ matrix.shard }}/${{ strategy.job-total }}" \
+            JOURNEYS_AREA="${{ matrix.area }}" \
             bash -euo pipefail -s <<'EOF'
           uv run --locked python -m infra2_sdk.delivery start-schema --metadata wealth_book.platform.database:Base.metadata --import wealth_book.api --alembic-config alembic.ini
           uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
@@ -195,7 +225,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: journeys-${{ matrix.shard }}
+          name: journeys-${{ matrix.area }}
           path: tmp/journeys.xml
 
       - name: Tear down devcontainer and stand-ins
@@ -269,7 +299,7 @@ jobs:
 
   finish:
     name: finish
-    needs: [lint, web, cases, devcontainer, images]
+    needs: [lint, web, cases, journeys, images]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
