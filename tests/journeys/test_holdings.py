@@ -554,7 +554,7 @@ def test_money_of_an_export_that_names_no_account_does_not_go_to_a_broker_that_o
     }
 
 
-def line(symbol: str, units: str, price: str, value: str, **more) -> dict:
+def listed_line(symbol: str, units: str, price: str, value: str, **more) -> dict:
     return {"symbol": symbol, "units": units, "price": price, "value": value, "currency": "SGD", **more}
 
 
@@ -569,10 +569,10 @@ LIST_OF_MARCH = {
             "holdings_date": "2026-03-31",
             "holdings_total": "7328.33",
             "holdings": [
-                line("QZX", "10", "500.00", "5000.00"),
-                line("QZY", "40", "25.00", "1400.00"),
-                line("QZB", "1000", "99.50", "995.00", bond=True),
-                line("QZR", "3.333", "100.00", "333.33"),
+                listed_line("QZX", "10", "500.00", "5000.00"),
+                listed_line("QZY", "40", "25.00", "1400.00"),
+                listed_line("QZB", "1000", "99.50", "995.00", bond=True),
+                listed_line("QZR", "3.333", "100.00", "333.33"),
             ],
         }
     ],

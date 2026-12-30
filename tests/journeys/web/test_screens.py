@@ -323,6 +323,8 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     nav = page.get_by_role("navigation", name="Main")
     custom_report(page, "Balance sheet")
     show(page, As_of="2026-01-31")
+    # The total is the same today: wait for the day, or the next choice can overtake this one in the address.
+    expect(page.get_by_text("At the end of Jan 31, 2026, in SGD")).to_be_visible()
     expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
 
     # One view in another currency: the books stay as they are.
