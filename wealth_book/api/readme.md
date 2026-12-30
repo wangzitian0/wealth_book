@@ -9,7 +9,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | drop the cookie |
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, whether the model judges payers, token budget of the look at pictures |
-| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency`, `institution` and `note` may say what it is of |
+| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id` (of an account of files, or one that the person made of what is had or owed), `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/readings` | each attempt to read the file, the newest first: when, why it failed, what went with it, and what it found (rows, accounts, whether they add up) |
@@ -19,16 +19,16 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file; `picture`: what a picture in the file says of the row |
-| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists and its account of the books; with `file_id`, those of one file |
-| `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of; `code`, `description`, `active`: `false` after a person deactivated it; `kind_guessed`: only the model has said its kind |
+| `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists, what of that list does not add up and its account of the books (of a receipt that a statement lists, the account that paid); with `file_id`, those of one file |
+| `GET /accounts` | the accounts of the books with their files and their balances as the reports have them, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of; `code`, `description`, `active`: `false` after a person deactivated it; `kind_guessed`: only the model has said its kind |
 | `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, how old the latest one is on `as_of_date` (today) and the balance that it ends with |
-| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type), `parent_id`, `code` and `description` |
+| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (it has to fit the type), `parent_id`, `code` and `description` |
 | `PATCH /accounts/{id}` | rename any account, give it a `code` or `description`, say what kind it is, put it under another, or deactivate it (`active`); `null` takes back what was said |
 | `POST /accounts/kind-suggestions` | ask the model what kind the accounts are that nobody knows the kind of (`asked`, `suggested`); its answers hold until a person says otherwise. `503` without a model |
 | `PUT /accounts/opening-balances` | what accounts held, or what was owed on them, at the start of `day` (`balances`: amount by account id; `memo` if wanted); each is a typed entry that replaces the one typed before for its account. All are kept, or none (`204`) |
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, `typed=true` lists only those and `account_id` only those of one account; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first; `status=draft`: those that wait to be posted |
-| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422`. `draft`: keep it, and book it only once it is posted |
+| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount`, for another currency `rate`, and if wanted `cash_flow_type` (`INVESTMENT_TRADE`, `LOAN_PRINCIPAL`, `CARD_REPAYMENT`, `SETTLEMENT`); debits that differ from the credits are `422`. `draft`: keep it, and book it only once it is posted |
 | `POST /journal-entries/{id}/post` | take a draft into the books (`204`) |
 | `DELETE /journal-entries/{id}` | delete a draft (`204`); what is in the books is voided, not deleted (`404`) |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
@@ -51,10 +51,11 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /dividends/{id}` | take that back, and with it the money of a dividend that was recorded |
 | `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, whether one is to confirm; and up to `as_of_date` (all) the open lots and what each sale took |
 | `POST /trades` | a purchase or a sale in units, which units a sale takes, and, where said, the broker account and the account that the money moved on |
+| `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
-| `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it |
+| `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it, and `excluded_holdings` names it by class |
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today). `account_type` (`income`, `expense`) keeps one side and `tags`, once for each, the lines of those categories; so does its CSV |
 | `GET /reports/cash-flow` | the same period |
@@ -66,9 +67,11 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
 | `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`); `reporting_standard` names another standard than that of the settings; what is restricted or illiquid, and what is owed on it, is left off its balance sheet and named in its notes, unless `include_restricted` is true |
+| `GET /reports/packages/preview` | the document of a package of the same days, as it would be frozen now; nothing is kept |
 | `GET /reports/packages/status` | the `readiness` and `open_points` of a package of the same days, if it were frozen now |
 | `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
 | `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |
+| `GET /reports/holdings/entries` | what one line of the holdings is from: `account_id`, `currency` and `security` (its symbol, or its name); the lists that hold it |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period; `stated` is the difference to the stated balances (`cash_bridge.opening_stock_adjustment`) |

@@ -89,8 +89,14 @@ def test_a_package_says_what_is_open_and_whether_it_is_ready_and_is_frozen_all_t
         ("payer", "Nobody knows what SGD 40.00 paid to QR 7F3K was for."),
     ]
 
+    # What a package would hold can be read before it is frozen, and reading it keeps nothing.
+    kept = app.get("/reports/packages").json()
+    seen = app.get("/reports/packages/preview", params=QUARTER)
+    assert seen.status_code == 200, seen.text
+    assert app.get("/reports/packages").json() == kept
     package = frozen(app, QUARTER)
     document = package["document"]
+    assert seen.json() == document
     assert [(of["kind"], of["says"]) for of in document["open_points"]] == points
     assert [(of["amount"], of["currency"]) for of in document["open_points"][1:3]] == [
         ("370.0000", "SGD"),

@@ -12,14 +12,17 @@ from wealth_book.book.books import (
     holders,
     named_accounts,
     not_booked,
+    opening_account,
     reading_anew,
     rebuild,
     refresh_rates,
     resolutions,
+    row_accounts,
     rows_of_events,
     say,
 )
 from wealth_book.book.by_hand import (
+    KINDS,
     NewLine,
     change_account,
     create_account,
@@ -46,6 +49,7 @@ from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
 __all__ = [
     "CATEGORIES",
+    "KINDS",
     "STALE_AFTER_DAYS",
     "Answer",
     "Category",
@@ -77,6 +81,7 @@ __all__ = [
     "made_accounts",
     "named_accounts",
     "not_booked",
+    "opening_account",
     "payer",
     "payer_list",
     "post_entry",
@@ -85,6 +90,7 @@ __all__ = [
     "rebuild",
     "refresh_rates",
     "resolutions",
+    "row_accounts",
     "rows_of_events",
     "say",
     "set_opening_balances",

@@ -12,7 +12,17 @@ interface Props {
   disabled: boolean;
   onSave: (trade: NewTrade, saved: () => void) => void;
   onDelete: (trade: TradeList["items"][number]) => void;
+  /** Which units the sales of a holding take from now on, and so took. */
+  onMethod: (symbol: string, method: Method) => void;
 }
+
+type Method = NonNullable<NewTrade["method"]>;
+
+const METHODS: [Method, string][] = [
+  ["FIFO", "The oldest first (FIFO)"],
+  ["LIFO", "The newest first (LIFO)"],
+  ["AvgCost", "At the average cost"],
+];
 
 const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
 
@@ -97,9 +107,11 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">A sale takes</span>
           <select name="method" className="input">
-            <option value="FIFO">The oldest first (FIFO)</option>
-            <option value="LIFO">The newest first (LIFO)</option>
-            <option value="AvgCost">At the average cost</option>
+            {METHODS.map(([method, words]) => (
+              <option key={method} value={method}>
+                {words}
+              </option>
+            ))}
           </select>
         </label>
         {held.length > 0 && (
@@ -134,20 +146,50 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
   );
 }
 
-export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) {
+export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod }: Props) {
+  // The method of a holding is that of its sales; none where they differ. A holding without a sale has no use for one.
+  const methodOf = (symbol: string) => {
+    const said = new Set(trades.items.filter((of) => of.symbol === symbol && of.side === "SELL").map((of) => of.method));
+    return said.size === 0 ? undefined : said.size === 1 ? [...said][0] : "";
+  };
   return (
     <section aria-label="Trades" className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">Trades and cost basis</h2>
       {trades.open.length > 0 && (
         <ul aria-label="Open lots" className="divide-y border-b bg-surface-muted">
-          {trades.open.map((of) => (
-            <li key={`${of.symbol} ${of.currency}`} className="flex justify-between gap-3 px-4 py-2 text-sm">
-              <span className="min-w-0 break-words">
-                {of.symbol} · {plain(of.units)} units held since {day(of.since)}
-              </span>
-              <span className="shrink-0 tabular-nums">Cost {money(of.cost, of.currency)}</span>
-            </li>
-          ))}
+          {trades.open.map((of) => {
+            const method = methodOf(of.symbol);
+            return (
+              <li key={`${of.symbol} ${of.currency}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                <span className="min-w-0 flex-1 break-words">
+                  {of.symbol} · {plain(of.units)} units held since {day(of.since)}
+                </span>
+                <span className="shrink-0 tabular-nums">Cost {money(of.cost, of.currency)}</span>
+                {method !== undefined && (
+                  <label className="flex w-full items-center gap-2 text-xs text-content-muted">
+                    <span>Cost basis of {of.symbol}</span>
+                    <select
+                      value={method}
+                      disabled={disabled}
+                      onChange={(event) => onMethod(of.symbol, event.target.value as Method)}
+                      className="input py-1"
+                    >
+                      {method === "" && (
+                        <option value="" disabled>
+                          Set by each sale
+                        </option>
+                      )}
+                      {METHODS.map(([value, words]) => (
+                        <option key={value} value={value}>
+                          {words}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {trades.items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">No trade is typed yet.</p>}

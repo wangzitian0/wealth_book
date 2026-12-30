@@ -1,16 +1,16 @@
-"""Accounts, journal entries and journal lines: the one balance check and the one set of balance sums."""
+"""Accounts, journal entries and journal lines: the one balance check and the one sign of a balance."""
 
 from wealth_book.ledger.store import (
+    SECURITIES,
     Account,
     AccountType,
-    Balance,
+    CashFlowType,
     Direction,
     Entry,
     Line,
     Nature,
     accounts,
     balanced,
-    balances,
     base_amount,
     differences,
     entries,
@@ -20,16 +20,16 @@ from wealth_book.ledger.store import (
 )
 
 __all__ = [
+    "SECURITIES",
     "Account",
     "AccountType",
-    "Balance",
+    "CashFlowType",
     "Direction",
     "Entry",
     "Line",
     "Nature",
     "accounts",
     "balanced",
-    "balances",
     "base_amount",
     "differences",
     "entries",

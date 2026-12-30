@@ -11,7 +11,7 @@ from uuid import UUID
 
 from wealth_book import ledger, portfolio
 from wealth_book.money import Ratio, to_money
-from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, rated
+from wealth_book.reporting.books import ZERO, Books, closing, in_words, missing_rates, rated
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.sources import of_performance
 
@@ -45,7 +45,7 @@ def _value(books: Books, day: date) -> tuple[Decimal | None, str | None]:
     """What the holdings are worth at the end of a day; or nothing, and why."""
     found = holdings(books, day)
     if found["fx_warnings"] or any(of["amount"] is None for of in found["holdings"]):
-        return None, f"Not every holding has a value in {books.base} on {day}."
+        return None, f"Not every holding has a value in {books.base} on {in_words(day)}."
     return found["total"], None
 
 
@@ -54,7 +54,7 @@ def _unmatched(books: Books, day: date) -> str | None:
     would be of money paid for one thing and the value of another."""
     listed: defaultdict[tuple[str, str], Decimal] = defaultdict(Decimal)
     other = set()
-    for of in portfolio.positions(books.holdings, day, books.base):
+    for of in portfolio.positions(books.holdings, day):
         symbol = (of.symbol or of.name).upper()
         listed[symbol, of.cost_currency] += of.units or 0
         if of.units is None:
@@ -65,7 +65,8 @@ def _unmatched(books: Books, day: date) -> str | None:
     other |= {sale.trade.symbol for sale in lots.sales if sale.cost is None}
     if not other:
         return None
-    return f"On {day} the holdings lists and the typed trades do not have the same units of {', '.join(sorted(other))}."
+    securities = ", ".join(sorted(other))
+    return f"On {in_words(day)} the holdings lists and the typed trades do not have the same units of {securities}."
 
 
 def _price(books: Books, symbol: str, currency: str, day: date) -> tuple[Decimal, str] | None:
@@ -80,7 +81,7 @@ def _price(books: Books, symbol: str, currency: str, day: date) -> tuple[Decimal
         for of in listed.holdings if listed.on == day else ():
             price = of.price or (of.value / of.units if of.value and of.units else None)
             if price and (of.symbol or of.name).upper() == symbol:
-                return price, of.currency or books.base
+                return price, of.currency
     if of_day:
         return of_day.price, of_day.currency
     traded = [of for of in books.holdings.trades if (of.symbol, of.day) == (symbol, day)]
@@ -96,7 +97,8 @@ def _value_of_lots(books: Books, day: date) -> tuple[Decimal, str | None]:
             continue
         found = _price(books, symbol, currency, day)
         if found is None or not rated(books, found[1], day):
-            return ZERO, f"The return of the period needs the price of {symbol} on {day}, when money went in or out."
+            when = in_words(day)
+            return ZERO, f"The return of the period needs the price of {symbol} on {when}, when money went in or out."
         total += closing(books, to_money(units * found[0]), found[1], day)
     return total, None
 
@@ -123,7 +125,8 @@ def _time_weighted(
         if base > 0:
             growth *= 1 + gained / base
         elif gained:
-            return None, f"The return of the period cannot be told: nothing was invested from {since} to {day}."
+            span = f"from {in_words(since)} to {in_words(day)}"
+            return None, f"The return of the period cannot be told: nothing was invested {span}."
         since, before = day, after
     return growth - 1, None
 
@@ -176,7 +179,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
     # A return is of the dividends of what was bought, and the yield of those of what is held: income of the books
     # that no security of them paid, such as a coupon of a note, is in neither.
     bought = _first_bought(books)
-    positions = portfolio.positions(books.holdings, end, books.base)
+    positions = portfolio.positions(books.holdings, end)
     held = _aliases(books, {(of.symbol or of.name).upper() for of in positions})
     left_out = sum(1 for of in paid if not _of(of, held | set(bought)))
     year = [(of.day, of.gross, of.currency) for of in paid if of.day > end - timedelta(days=365) and _of(of, held)]
@@ -219,7 +222,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
             notes.append("No yearly rate fits these payments.")
         if value_at_start is not None:
             if not value_at_start:
-                notes.append(f"The return of the period needs holdings on {start}.")
+                notes.append(f"The return of the period needs holdings on {in_words(start)}.")
             elif unmatched_at_start:
                 notes.append(unmatched_at_start)
             else:

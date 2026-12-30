@@ -4,7 +4,7 @@ pictures in it say of rows. Added, never edited."""
 import asyncio
 import logging
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, reread, statement
+from wealth_book.extraction.checks import HoldingCheck, holding_checks
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
 from wealth_book.extraction.table import Account, Holding, HoldingList, hinted, moved
@@ -92,6 +93,7 @@ class ReadingAccount(IdMixin, Base):
     card: Mapped[bool]
     lists_holdings: Mapped[bool] = mapped_column(default=False)
     holdings_on: Mapped[date | None]  # the day that the list is of
+    holdings_total: Mapped[Decimal | None] = mapped_column(_AMOUNT)  # as the file prints it under the list
     receipt: Mapped[bool] = mapped_column(server_default=false())
 
 
@@ -139,6 +141,7 @@ class SourceHolding(IdMixin, Base):
     currency: Mapped[str | None] = mapped_column(String(3))
     sector: Mapped[str | None]
     geography: Mapped[str | None]
+    bond: Mapped[bool] = mapped_column(server_default=false())  # its price is per 100 of face value
 
 
 class PrintedBalance(IdMixin, Base):
@@ -213,12 +216,15 @@ class FileHeader:
     listed: HoldingList | None = None  # what the file says that the account holds
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
+    said_account: UUID | None = None  # an account that a person made and said that the file is of
     receipt: bool = False
     currency_unsaid: bool = False  # a movement, a balance or a holding of which neither the file nor a person says it
+    taken_currency: str = ""  # what those are read in: the base currency at the upload
     # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
     # that of its list of holdings. None where it says no day at all.
     start: date | None = None
     end: date | None = None
+    holding_checks: list[HoldingCheck] = field(default_factory=list)  # what of the list of holdings does not add up
 
 
 async def accounts_in(
@@ -254,6 +260,7 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
                 card=account.card,
                 lists_holdings=account.listed is not None,
                 holdings_on=account.listed.on if account.listed else None,
+                holdings_total=account.listed.total if account.listed else None,
                 receipt=account.receipt,
             )
         )
@@ -461,6 +468,9 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
             File.said_currency,
             File.said_beside,
             File.said_institution,
+            File.said_account,
+            File.name,
+            File.taken_currency,
         )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
@@ -473,7 +483,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
     async with session() as db:
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, _, currency, _, _ in accounts}
+        said = {account.id: currency for account, _, _, currency, *_ in accounts}
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -510,11 +520,14 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                     currency,
                     of.sector,
                     of.geography,
+                    of.bond,
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside, institution in accounts:
-        listed = HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None
+    for account, of, uploaded_at, _, beside, institution, said_account, name, taken_currency in accounts:
+        listed = None
+        if account.lists_holdings:
+            listed = HoldingList(account.holdings_on, holdings[account.id], account.holdings_total)
         start, end = _days(balances[account.id], rows[account.id], listed, uploaded_at)
         found.append(
             FileHeader(
@@ -528,12 +541,16 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 listed=listed,
                 uploaded_at=uploaded_at,
                 beside=beside,
+                said_account=said_account,
                 receipt=account.receipt,
                 currency_unsaid=any(row.amount and row.currency is None for row in rows[account.id])
                 or any(balance.currency is None for balance in balances[account.id])
                 or any(holding.currency is None for holding in holdings[account.id]),
+                taken_currency=taken_currency,
                 start=start,
                 end=end,
+                # What the model read is checked. A CSV export is copied by code, and names no bond priced per 100.
+                holding_checks=holding_checks(listed) if listed and content_type_of(name) != "text/csv" else [],
             )
         )
     return found

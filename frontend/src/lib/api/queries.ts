@@ -45,6 +45,7 @@ export type Quality = components["schemas"]["Quality"];
 export type Package = components["schemas"]["Package"];
 export type PackageSummary = components["schemas"]["PackageSummary"];
 export type PackageReadiness = components["schemas"]["Status"];
+export type PackageDocument = Package["document"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 export type BookRow = components["schemas"]["BookRowOut"];
@@ -133,6 +134,16 @@ export function useFileReading(file: FileState | undefined) {
       return { headers: headers.items, rows: rows.items };
     },
     enabled: file !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What each account of each file opens and closes with, for the list of files. Asked anew when a file moves on. */
+export function useFileHeaders(files: FileState[] | undefined) {
+  return useQuery({
+    queryKey: ["reports", "file-headers", files?.map((file) => [file.id, file.stage_at, file.booked])],
+    queryFn: async () => (await get("/file-headers")).items,
+    enabled: files !== undefined,
     placeholderData: keepPreviousData,
   });
 }
@@ -290,11 +301,16 @@ export function useUploads() {
   };
 }
 
-/** The accounts in use that files are of: the ones that a person can say another file is of. */
-export function useOwnAccounts() {
+/** The accounts that a person can say a file is of: those in use that files are of, and those that they made, of
+ * what is had or owed. */
+export function useFileTargets() {
   return useQuery({
-    queryKey: ["reports", "accounts"],
-    queryFn: async () => (await get("/accounts")).items.filter((of) => of.active && of.file_ids.length > 0),
+    queryKey: ["reports", "all-accounts"],
+    queryFn: async () => (await get("/accounts")).items,
+    select: (items) =>
+      items.filter(
+        (of) => of.active && (of.type === "asset" || of.type === "liability") && (of.made || of.file_ids.length > 0),
+      ),
   });
 }
 
@@ -332,7 +348,7 @@ export function useAccountEntries(accountId: string) {
 }
 
 /** What a person types changes the books before the answer comes. */
-function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
+function useBooksChange<Given, Answered = unknown>(change: (given: Given) => Promise<Answered>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
@@ -509,6 +525,15 @@ export function useSavePrice() {
   });
 }
 
+/** Ask the market for the price of what is held. */
+export function useFetchPrices() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => post("/prices/fetch"),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 // --- trades
 
 /** The typed trades, with the lots as they were at the end of `asOf`. */
@@ -524,6 +549,15 @@ export function useSaveTrade() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (trade: NewTrade) => post("/trades", trade),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+/** Which units the sales of a holding take, said afterwards. */
+export function useSetMethod() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (said: { symbol: string; method: NewTrade["method"] & string }) => put("/trades/method", said),
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
@@ -698,6 +732,16 @@ export function usePackageStatus(start: string, end: string, currency?: string, 
     queryKey: ["reports", "package-status", start, end, currency, standard],
     queryFn: () =>
       get("/reports/packages/status", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+  });
+}
+
+/** What a package of these days would hold if it were frozen now, while it is looked at. */
+export function usePackagePreview(asked: boolean, start: string, end: string, currency?: string, standard?: Standard) {
+  return useQuery({
+    queryKey: ["reports", "package-preview", start, end, currency, standard],
+    queryFn: () =>
+      get("/reports/packages/preview", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+    enabled: asked,
   });
 }
 

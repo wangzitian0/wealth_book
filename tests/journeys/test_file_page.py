@@ -213,6 +213,71 @@ def test_what_a_file_does_not_name_is_asked_and_the_answer_books_it(start, sign_
     assert len(model.prompts) == read  # no file is read again
 
 
+def test_where_a_file_is_of_no_account_yet_the_person_makes_one_and_says_so(start, sign_in, work, model):
+    unnamed = {key: value for key, value in LAYOUT.items() if key not in ("account_cell", "institution")}
+    model.judges = judges
+    model.says("Wallet export", unnamed)
+    model.says("Jar export", unnamed | {"currency": "SGD"})
+    work(**model.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    loose, jar = upload(app, "loose.csv", LOOSE), upload(app, "jar.csv", JAR)
+    booked(app)
+
+    def made(name: str, type_: str, kind: str, currency: str = "SGD") -> str:
+        given = {"name": name, "type": type_, "currency": currency, "kind": kind}
+        answer = app.post("/accounts", json=given)
+        assert answer.status_code == 201, answer.text
+        return answer.json()["id"]
+
+    def accounts() -> dict[str, dict]:
+        return {of["id"]: of for of in app.get("/accounts").json()["items"]}
+
+    def asked() -> list[str]:
+        found = app.get("/to-confirm").json()["items"]
+        return sorted(of["name"] for of in found if of["kind"] == "which_account")
+
+    def owed_and_held(day: str) -> tuple[Decimal, Decimal]:
+        sheet = app.get("/reports/balance-sheet", params={"as_of_date": day}).json()
+        assert sheet["is_balanced"]
+        return Decimal(sheet["total_liabilities"]), Decimal(sheet["total_assets"])
+
+    assert asked() == ["jar.csv", "loose.csv"]
+    wallet = made("Wallet", "liability", "card")
+    assert app.patch(f"/files/{loose}", json={"account_id": wallet}).status_code == 204
+    assert asked() == ["jar.csv"]
+    found = accounts()[wallet]
+    assert (found["name"], found["type"], found["nature"], found["file_ids"]) == (
+        "Wallet",
+        "liability",
+        "card",
+        [loose],
+    )
+    [header] = app.get("/file-headers", params={"file_id": loose}).json()["items"]
+    assert header["book_account"] == "Wallet"
+    assert owed_and_held("2026-03-31")[0] == 4  # what the file paid out is owed on the card
+    # A file can be said to be of it when it is added, and another account can be said after.
+    given = {"file": ("jar-again.csv", JAR.replace(b"03-03", b"03-04"))}
+    sent = app.post("/files", files=given, data={"account_id": wallet})
+    assert sent.status_code == 201, sent.text
+    second = sent.json()["id"]
+    booked(app)
+    assert accounts()[wallet]["file_ids"] == sorted([loose, second])
+    assert app.patch(f"/files/{jar}", json={"account_id": wallet}).status_code == 204
+    assert asked() == [] and len(accounts()[wallet]["file_ids"]) == 3
+    # Its files are not left with no account.
+    assert app.delete(f"/accounts/{wallet}").status_code == 409
+    for file_id in (loose, jar, second):
+        assert app.patch(f"/files/{file_id}", json={"account_id": None}).status_code == 204
+    assert accounts()[wallet]["file_ids"] == [] and asked() != []
+    assert app.delete(f"/accounts/{wallet}").status_code == 204
+
+    fees = made("Fees", "expense", "operating_expense")
+    assert app.patch(f"/files/{jar}", json={"account_id": fees}).status_code == 422
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    theirs = other.post("/accounts", json={"name": "Tin", "type": "asset", "currency": "SGD"}).json()["id"]
+    assert app.patch(f"/files/{jar}", json={"account_id": theirs}).status_code == 404
+
+
 @pytest.mark.uc("UC-10")
 def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, work, model, read_files):
     paid = {"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}

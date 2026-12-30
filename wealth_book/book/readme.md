@@ -10,6 +10,9 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 
 - A file that prints the number of its account says which it is. For the others the history says it: the file goes on
   with an account that it continues or shares rows with, and is another one where it shows other rows on the same days.
+- Where the history says nothing and one account could take the file, it goes there, to confirm. Where the file or that
+  account names no bank, it does not if both print balances of days apart: it would replace that account's balance, so
+  it stays an account of its own, and is asked about.
 - Files of one number are of one account when their institutions have the same name, apart from punctuation and the
   legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
@@ -64,7 +67,7 @@ receipt is not asked about its account.
 The model judges each payer once, with all payers in front of it, when no file of the user still waits to be read. It
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. Money back from a
 seller - a refund or a reversal - takes the category of the purchase and lowers that spending. Where the owner spent
-nothing on that category, it is income, `Refunds`; other income needs money in. A person's word, on one
+less on that category, in that currency, than came back, it is income, `Refunds`; other income needs money in. A person's word, on one
 row or on its payer, wins and can be taken back: what was said before it, by the model or on the payer, holds again. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
@@ -100,10 +103,18 @@ debits equal its credits; a rate that is left out is looked up, and what other r
 exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
 is not voided. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
+A typed line can say what the cash against it was (`cash_flow_type`): an investment bought or sold, loan principal, a
+card repayment or a settlement of money that is owed. Only the cash flow statement reads it.
+
 A row of a file that moves the same amount the same way on the same account, at most 3 days from a typed line, is that
 line: the typed entry stands for the row, the money is counted once and the row is no question of its payer. Each line
 stands for one row, the closest first. Without the entry the row is booked again. An opening balance is no movement
 and stands for none.
+
+A row may be read wrong, and a person who typed what moved is trusted over it. Where the rows of a file do not reach
+its printed closing balance, a typed line of the same account and currency, at most 3 days from a row of that file, that
+differs from the row by exactly what is left open stands for it: the money is counted once, as typed, and the file no
+longer falls short. The resolution of the row says why. The row stays as it was read.
 
 An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
 Those of many accounts can be typed at once. Typing one of an account again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
@@ -117,12 +128,18 @@ gives rise to it now.
 ## Accounts that a person makes or changes
 
 Files and categories give rise to accounts; a person can make one too, of any type, and it is there with nothing on it.
-Of every account, a person can change the name, give it a code and a description, say what kind it is (a bank account,
-investments, a card or a loan) and put it under another one, never under itself. They can deactivate it: the pages then
-offer it for nothing new - no entry, opening balance, part or file - while what is on it stays in the books and in every
+Of every account, a person can change the name, give it a code and a description, say what kind it is and put it under
+another one, never under itself. The kinds are those of its type (`KINDS`): of an asset a bank account or cash, listed
+shares and bonds, a fund, shares from an employer, a property that is used or one that is let or held to sell,
+retirement savings or insurance with a cash value, money that is owed to them, a tax refund or another asset; of a
+liability a card, a loan, a home loan, tax that is owed or another debt; of equity the owner's capital; and of income
+and spending what the reports tell apart, as interest, dividends, fees or tax withheld. What the kind changes in a
+report is said in the readme of `reporting`; an account of funds takes a purchase and a broker's list as one of shares
+does. A person can deactivate an account: the pages then offer it for nothing new - no entry, opening balance, part or file - while what is on it stays in the books and in every
 report, and a file of it is still booked. What they said is kept apart from the files and holds when the books are
 worked out again; an account of a file is found again by its file when a later file gives it another id. Only an account
-that a person made, with nothing on it and no draft of it, is deleted; what was part of it moves to where it was.
+that a person made, with no file of it, nothing on it and no draft of it, is deleted; what was part of it moves to where
+it was.
 
 ## The kind that the model suggests
 
@@ -133,12 +150,13 @@ like a kind of a file, a person's word goes over it, and taking that word back l
 ## What the files do not say
 
 Where a person said which account a file is of, that holds over its number and its balances, as long as the file that
-it was put beside is there.
+it was put beside is there. It can also be an account that they made, of the file's currency, also one added when they
+were asked: the file, or the receipt, is then of that account, and is a card's or not as the account is.
 
 It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment whose text does not say
 what it was for - no party and no purpose, or only a person; money between two printed balances that no row explains,
 on a statement or on days that no file covers; a
-currency that a file does not name, which is taken to be the base currency.
+currency that a file does not name, which is taken to be the base currency of the upload (`extraction`).
 
 A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
 and is in no total of the base currency.
@@ -151,8 +169,9 @@ once.
 
 One list says what a person can still look at: the files that could not be read, what the files do not say of their
 currency and account, then by the money, most first, the
-differences between printed balances and rows, the payers that nobody knows, each with its movements, and the receipts
-that no statement lists, of which a person says which account paid; after them
+differences between printed balances and rows and the lists of holdings that do not add up, the payers that nobody
+knows, each with its movements, and the receipts that no statement lists, of which a person says which account paid;
+after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
 made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,
 and no receipt is.
@@ -164,7 +183,7 @@ Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
-`to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`,
+`to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

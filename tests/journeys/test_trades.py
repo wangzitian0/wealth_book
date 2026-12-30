@@ -107,6 +107,24 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     # The bank lists the sale of QZA: the investments keep the cost of the 8 that are left, and the rest is income.
     assert books(app) == ({"0111": 4484, "Investments": 1040}, [("Income - Realized Capital Gains", "SGD", 524, 524)])
 
+    # The method of a holding can be said otherwise afterwards: its lots, the gain of its sale and the books follow.
+    # What was frozen keeps what it said.
+    kept = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-03-31"}).json()
+
+    def take(symbol: str, method: str) -> None:
+        sent = app.put("/trades/method", json={"symbol": symbol, "method": method})
+        assert sent.status_code == 204, sent.text
+
+    take("qza", "LIFO")
+    assert sales(app)["QZA", "2026-03-05"] == (1502, 292, True)
+    assert sales(app)["QZB", "2026-03-10"] == (1502, 292, False)
+    assert open_lots(app)["QZA"] == (8, 808, "2026-01-05")
+    assert books(app) == ({"0111": 4484, "Investments": 808}, [("Income - Realized Capital Gains", "SGD", 292, 292)])
+    assert app.get(f"/reports/packages/{kept['id']}").json() == kept
+    take("QZA", "FIFO")
+    assert app.put("/trades/method", json={"symbol": "QZY", "method": "FIFO"}).status_code == 404
+    assert app.put("/trades/method", json={"symbol": "QZA", "method": "HIFO"}).status_code == 422
+
     # A holding costs what its open lots cost, its share of them where fewer units are held; where the lots do not
     # cover it, what the list says.
     upload(app, "held.csv", HELD)
@@ -688,3 +706,49 @@ def test_a_holding_has_its_open_and_disposed_lots_as_of_a_day(start, sign_in, wo
         ("QZT", 2, "2026-01-05", "2026-02-05"),
     ]
     assert report(app, "holdings", as_of_date="2026-03-31")["disposed"] == []
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_of_units_that_no_money_was_seen_to_buy_leaves_the_broker_account_at_nothing(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    lines = ("QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD", "QZT,Quartz Tern Fund,2,15.00,30.00,SGD")
+    upload(app, "list.csv", meadow("2026-01-31", *lines))
+    read_files(app)
+    booked(app)
+    drawer = app.post("/accounts", json={"name": "Cash in the drawer", "type": "asset", "currency": "SGD"}).json()
+    # The purchase says nothing paid it; the sales pay into the drawer. No purchase of the second fund is typed.
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "4", "120", cash_account_id=drawer["id"])
+    trade(app, "QZT", "SELL", "2026-02-12", "2", "15", cash_account_id=drawer["id"])
+
+    def balances() -> list[tuple]:
+        """Of each account of assets: what it is, and its balance."""
+        return sorted(
+            (str(of["nature"]), sum(Decimal(each["amount"]) for each in of["balances"]))
+            for of in app.get("/accounts").json()["items"]
+            if of["type"] == "asset" and of["balances"]
+        )
+
+    def sheet() -> dict[str, Decimal]:
+        found = report(app, "balance-sheet", as_of_date="2026-02-28")
+        assert found["is_balanced"] and Decimal(found["equation_delta"]) == 0, found
+        return {of["name"]: Decimal(of["amount"]) for of in found["assets"] + found["equity"] if Decimal(of["amount"])}
+
+    # What was sold took its cost out of what was never put in: that comes from the opening balances, 400 of the first
+    # fund, and all that the second brought, of which no cost is known. The broker's account ends at nothing.
+    assert balances() == [("None", 510), ("investment", 0)]  # the drawer is of no kind
+    expected = {"Cash in the drawer": 510, "Harbour Brokers 6666 holdings": 900, "Opening balances": 430}
+    assert sheet() == expected
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-02-28")["income"]
+    assert lines_of(income) == [("Income - Realized Capital Gains", "SGD", 80, 80)]
+
+    # A later list shows the sales already, and the net worth is the same.
+    upload(app, "later.csv", meadow("2026-02-28", "QZM,Quartz Meadow Fund,6,150.00,900.00,SGD"))
+    read_files(app)
+    booked(app)
+    assert sheet() == expected
+    assert balances() == [("None", 510), ("investment", 0)]  # the drawer is of no kind

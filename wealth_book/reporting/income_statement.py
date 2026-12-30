@@ -4,11 +4,13 @@ Of one side or of some categories where the person asks: every figure is then of
 from calendar import monthrange
 from collections.abc import Collection
 from datetime import date
+from decimal import Decimal
 
 from wealth_book.ledger import AccountType
 from wealth_book.reporting.books import ZERO, Books, average, by_name, line, missing_rates, sums, unrated
 
 _SIDES = (AccountType.INCOME, AccountType.EXPENSE)
+_HALF_CENT = Decimal("0.005")
 
 
 def _totals(income: object, expenses: object) -> dict:
@@ -56,6 +58,8 @@ def income_statement(
         trends.append({"period_start": first, "period_end": min(last, end), **_totals(*total.values())})
 
     income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
+    # What rounding leaves of an exchange is in the totals and is no line of its own: it would read 0.00.
+    listed = {side: [of for of in lines[side] if abs(of["native_amount"]) >= _HALF_CENT] for side in _SIDES}
     fallbacks = [
         {
             "type": "average_rate_fallback",
@@ -69,8 +73,8 @@ def income_statement(
         "start_date": start,
         "end_date": end,
         "currency": books.base,
-        "income": by_name(lines[AccountType.INCOME]),
-        "expenses": by_name(lines[AccountType.EXPENSE]),
+        "income": by_name(listed[AccountType.INCOME]),
+        "expenses": by_name(listed[AccountType.EXPENSE]),
         **_totals(income, expenses),
         "fx_warnings": missing_rates(books, missing) + fallbacks,
         "trends": trends,

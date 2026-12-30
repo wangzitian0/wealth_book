@@ -24,21 +24,33 @@ withheld from a dividend (`portfolio`).
   liabilities + equity + net income + the four.
   With `include_restricted=false` the sheet, the overview, net worth over time and the sheet's CSV leave those lines
   out, debts and all, and every total is of what can be had; a debt of the books that is left out then stands in
-  `valuation_adjustment`. A package leaves them out unless it is asked for with `include_restricted=true`.
+  `valuation_adjustment`. `excluded_holdings` then names what is left out by class, on the sheet and the allocation:
+  what it is worth, what is owed on it and what is left of the two, or the currency that has no rate; the sheet's CSV
+  and a package's have it as rows. A package leaves them out unless it is asked for with `include_restricted=true`.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
+  What rounding leaves of an exchange, under half a cent, is in the totals and has no line.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
-  investing or financing by its other side: cards, loans and own accounts outside these books are financing,
-  investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
-  investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
+  investing or financing by its other side. What a person said on a typed line holds first: an investment bought or
+  sold is investing (of an asset), loan principal and a card repayment are financing (of a liability), a settlement is
+  operating (of either). Else it goes by the kind of the account: cards, loans, home loans, other debts, the owner's
+  capital and own accounts outside these books are financing; investments, funds, shares from an employer, property,
+  retirement savings, money owed to the person and other assets are investing, and so are gains, losses and fees of
+  investments; the rest is operating, tax owed or to come back with it. Of an account of no kind: equity is financing,
+  investment income is investing, the rest is operating. Under `personal_hkfrs_like` interest earned and dividends of
+  such a kind are investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
   no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
   the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
-  rates did: to the cash that was held, and between the two sides of an exchange.
+  rates did: to the cash that was held, and between the two sides of an exchange. `late_accounts` names the accounts
+  whose first balance is inside the period, so that the cash before it is not known.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
-  share of net worth. What is owed is below zero. `include_restricted=false` leaves out what
+  share of net worth. An account is of the class of its kind: investments and funds are public equity, shares from an
+  employer restricted compensation, property of both kinds real estate, retirement savings their own class. What is owed is
+  below zero. Each thing of a row is a line of the balance sheet, so its entries and files are asked for there.
+  `include_restricted=false` leaves out what
   `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
@@ -133,7 +145,8 @@ A package also says about itself, as of when it was made:
   no rate and so is in no total, each with its reason; else `ready`, or `draft` where there is nothing to report on.
 
 None of this stops a package: it is made and keeps what was so. The CSV does not hold it; the JSON does, and the
-`manifest.json` of the ZIP holds the readiness. The same is told before a package is made (`/reports/packages/status`).
+`manifest.json` of the ZIP holds the readiness. The same is told before a package is made (`/reports/packages/status`),
+and the whole document can be read before it is frozen (`/reports/packages/preview`).
 
 ## Home, and what a line is made of
 
@@ -157,6 +170,6 @@ with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings
 
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
 `view_currencies`, `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
-`income_statement`, `cash_flow`, `holdings`, `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
+`income_statement`, `cash_flow`, `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
 `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
 `as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.

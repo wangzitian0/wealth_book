@@ -57,6 +57,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
     assert len(owner.get("/trades").json()["items"]) == 1
+    # Another user's security is nobody's: the method of their trades stays.
+    assert other.put("/trades/method", json={"symbol": "QZX", "method": "LIFO"}).status_code == 404
+    assert owner.get("/trades").json()["items"][0]["method"] == "FIFO"
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),

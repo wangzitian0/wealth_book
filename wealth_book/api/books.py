@@ -1,6 +1,7 @@
 """`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
 person says back to the books and to the prices."""
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -19,8 +20,6 @@ JUDGE_JOB = "book.judge"  # judges the payers of a user again
 
 
 class BalanceOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     currency: str
     amount: Decimal
     base_amount: Decimal | None
@@ -85,6 +84,7 @@ class LineOut(BaseModel):
     rate: Decimal | None
     base_amount: Decimal | None
     category: str | None
+    cash_flow_type: ledger.CashFlowType | None  # what a person said the cash against this typed line was
 
 
 class FileRef(BaseModel):
@@ -137,7 +137,7 @@ Description = Annotated[
 
 
 # What a person can say an account is.
-Kind = Literal[ledger.Nature.BANK, ledger.Nature.INVESTMENT, ledger.Nature.CARD, ledger.Nature.LOAN]
+Kind = Literal[tuple(book.KINDS)]
 
 
 class NewAccount(BaseModel):
@@ -210,6 +210,7 @@ class TypedLine(BaseModel):
     direction: ledger.Direction
     amount: Amount
     rate: RateOfOne | None = None  # of the account's currency; left out, it is looked up
+    cash_flow_type: ledger.CashFlowType | None = None  # what the cash that moved against this line was
 
 
 class TypedEntry(BaseModel):
@@ -305,9 +306,18 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
     made = await book.made_accounts(user_id)
     guessed = await book.guessed_kinds(user_id)
-    balances: dict[UUID, list] = {}
-    for balance in await ledger.balances(user_id, as_of=as_of):
-        balances.setdefault(balance.account_id, []).append(BalanceOut.model_validate(balance))
+    # As the reports have them: a sale takes out of its account what was put in, not what it brought.
+    books = await reporting.load(user_id, as_of or date.max)
+    unrated = {
+        (line.account_id, line.currency)
+        for entry in books.entries
+        for line in entry.lines
+        if ledger.base_amount(line, books.base) is None
+    }
+    balances: defaultdict[UUID, list] = defaultdict(list)
+    for key, of in sorted(reporting.sums(books, books.entries).items()):
+        base_amount = None if key in unrated else of.booked
+        balances[key[0]].append(BalanceOut(currency=key[1], amount=of.native, base_amount=base_amount))
     return {
         "items": [
             AccountOut(
@@ -362,6 +372,7 @@ def _entry_out(
                 rate=line.rate,
                 base_amount=ledger.base_amount(line, entry.base_currency),
                 category=line.category,
+                cash_flow_type=line.cash_flow_type,
             )
             for line in entry.lines
         ],
@@ -449,7 +460,7 @@ async def journal_entries(
 
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
-    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
+    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate, of.cash_flow_type) for of in body.lines]
     return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft)}
 
 

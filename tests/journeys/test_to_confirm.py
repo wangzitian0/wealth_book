@@ -447,3 +447,83 @@ def test_the_difference_to_the_stated_balances_opens_to_what_it_is_made_of(start
     [gap] = behind["items"]
     assert (gap["memo"], Decimal(gap["amount"])) == ("Balance that no statement row explains", -370)
     assert [of["file_id"] for of in gap["sources"]] == [files["march.csv"]["id"]]
+
+
+# Names no account and no bank, and its balances go on with none of the books.
+NAMELESS = export(
+    "Nameless export of", "", "2026-03-01", "2026-03-31", "50.00", "42.00", "2026-03-09,HILL BAKERY,-8.00"
+)
+
+
+def of_each_account(app) -> dict[str, list[tuple[str, Decimal]]]:
+    """The accounts that files are of, by name: the balance in each currency."""
+    return {
+        of["name"]: [(each["currency"], Decimal(each["amount"])) for each in of["balances"]]
+        for of in app.get("/accounts").json()["items"]
+        if of["file_ids"]
+    }
+
+
+@pytest.mark.uc("UC-11", "UC-16")
+def test_a_file_that_names_nothing_does_not_replace_the_balance_of_an_account(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    model.says("Nameless export of", LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+
+    upload_all(app, read_files, {"nameless.csv": NAMELESS})
+
+    # It is one account more, and the person is asked whether it is.
+    assert of_each_account(app) == {"2333": [("SGD", 1870)], "Unnamed account": [("SGD", 42)]}
+    assert [of["name"] for of in open_points(app) if of["kind"] == "which_account"] == ["nameless.csv"]
+
+
+@pytest.mark.uc("UC-11")
+def test_another_base_currency_converts_the_amounts_of_a_file_that_names_no_currency(
+    start, sign_in, work, model, read_files
+):
+    a_model_of_these_files(model)
+    model.says("Plain account of", {key: value for key, value in LAYOUT.items() if key != "currency"})
+    app = sign_in(start())
+    work(**model.settings)
+    plain = export("Plain account of", "777-000-111", "2026-01-01", "2026-01-31", "300.00", "260.00",
+                   "2026-01-09,QR 7F3K,-40.00")  # fmt: skip
+    upload_all(app, read_files, {"plain.csv": plain})
+    assert of_each_account(app) == {"0111": [("SGD", 260)]}  # the base currency of the upload was taken
+
+    assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
+    rate = {"currency": "SGD", "day": "2026-01-01", "rate": "0.5"}
+    assert app.put("/exchange-rates", json=rate).status_code == 204
+
+    assert of_each_account(app) == {"0111": [("SGD", 260)]}
+    sheet = report(app, "balance-sheet", as_of_date="2026-01-31")
+    assert (sheet["currency"], Decimal(sheet["total_assets"])) == ("USD", 130)
+    [asked] = [of for of in open_points(app) if of["kind"] == "currency"]
+    assert asked["currency"] == "SGD"
+
+
+@pytest.mark.uc("UC-18", "UC-21")
+def test_an_employer_that_writes_the_month_in_each_payment_is_one_payer(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    model.says("Pay account of", LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    pay = export("Pay account of", "888-000-222", "2026-01-01", "2026-03-31", "0.00", "3000.00",
+                 "2026-01-25,SALARY NOVA FREIGHT PTE LTD JAN,1000.00",
+                 "2026-02-25,SALARY NOVA FREIGHT PTE LTD FEB,1000.00",
+                 "2026-03-25,SALARY NOVA FREIGHT PTE LTD MARCH 2026,1000.00")  # fmt: skip
+    upload_all(app, read_files, {"pay.csv": pay})
+
+    [asked] = [of for of in open_points(app) if of["kind"] == "payer"]
+    assert (Decimal(asked["amount"]), len(asked["movements"])) == (3000, 3)
+    say(app, asked["movements"][0]["row_id"], "SALARY", for_payer=True)
+    assert spent_and_earned(app) == {"Income - Salary": 3000}
+
+    # After "to", a month is who was paid: two people are two payers.
+    sent = export("Pay account of", "888-000-222", "2026-04-01", "2026-04-30", "3000.00", "2970.00",
+                  "2026-04-02,PAYNOW TO JUNE,-10.00",
+                  "2026-04-03,PAYNOW TO JAN,-20.00")  # fmt: skip
+    upload_all(app, read_files, {"april.csv": sent})
+    names = sorted(of["name"] for of in open_points(app) if of["kind"] == "payer")
+    assert names == ["PAYNOW TO JAN", "PAYNOW TO JUNE"]

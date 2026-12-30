@@ -121,6 +121,7 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     rows, said = frozen()
     assert "Harbour flat (property)" not in rows
     assert Decimal(rows["Typed values and what is left out"]) == 3000
+    assert (Decimal(rows["Real estate"]), Decimal(rows["Real estate: owed on it"])) == (200000, 300000)
     assert (
         "Harbour flat (property) SGD 500,000.00; owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00."
         in said

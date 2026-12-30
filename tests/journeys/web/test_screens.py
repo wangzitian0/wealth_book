@@ -229,6 +229,9 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     chooser.value.set_files(payloads({name: content}))
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    # The list says what the file opens and closes with, and that its rows lead from the one to the other.
+    for words in ("Opening: SGD 900.00", "Closing: SGD 717.00", "Adds up"):
+        expect(listed).to_contain_text(words)
 
     def asked_again(holds) -> None:
         """Wait for the model to be asked: the list says "In the books" before a click too."""
@@ -261,7 +264,8 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     expect(page.get_by_role("heading", level=1)).to_have_text("Files")  # the file's own page has the same field
     password.fill("not it")
     listed.get_by_role("button", name="Open").click()
-    expect(page.get_by_role("alert").filter(has_text="That password does not open this file.")).to_be_visible()
+    refused = listed.get_by_role("listitem").filter(has_text="locked.pdf").get_by_role("alert")  # by its field
+    expect(refused).to_have_text("That password does not open this file.")
     password.fill("s3same open")
     listed.get_by_role("button", name="Open").click()
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
@@ -319,6 +323,8 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     nav = page.get_by_role("navigation", name="Main")
     custom_report(page, "Balance sheet")
     show(page, As_of="2026-01-31")
+    # The total is the same today: wait for the day, or the next choice can overtake this one in the address.
+    expect(page.get_by_text("At the end of Jan 31, 2026, in SGD")).to_be_visible()
     expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
 
     # One view in another currency: the books stay as they are.

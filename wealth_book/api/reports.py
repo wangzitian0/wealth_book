@@ -42,10 +42,21 @@ class IncomeLine(ReportLine):
     category: str | None
 
 
+class ExcludedHolding(BaseModel):
+    """What one class of things that is left out is worth; a debt counts in the class of what it paid for."""
+
+    asset_class: str
+    total_assets: Decimal | None  # None: a currency of the class has no rate
+    total_liabilities: Decimal | None
+    net_worth: Decimal | None
+    without_rate: list[str] = []  # the currencies without one
+
+
 class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
+    excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     assets: list[ReportLine]
     liabilities: list[ReportLine]
     equity: list[ReportLine]
@@ -136,6 +147,7 @@ class CashFlow(BaseModel):
     unconverted_cash: list[UnconvertedCash]
     proof_state: str
     proof_reasons: list[str]
+    late_accounts: list[str] = []  # their first balance is inside the period; a package of an earlier version has none
     fx_warnings: list[dict[str, str]]
 
 
@@ -200,6 +212,8 @@ class Holdings(BaseModel):
 class AllocationLine(BaseModel):
     name: str
     value: Decimal  # below zero: owed
+    account_id: UUID  # with the currency of its row and `holdings`: the line of the balance sheet, to ask for entries
+    holdings: bool = False
 
 
 class AllocationRow(BaseModel):
@@ -215,6 +229,7 @@ class Allocation(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool
+    excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     total_assets: Decimal
     total_liabilities: Decimal
     net_worth: Decimal
@@ -405,6 +420,17 @@ async def holdings(
 ):
     day = as_of_date or date.today()
     return reporting.holdings(await reporting.books_for(user_id, day, view=view), day, include_disposed)
+
+
+@router.get("/holdings/entries", response_model=Behind)
+async def holdings_entries(
+    user_id: CurrentUser, account_id: UUID, currency: str, security: str, as_of_date: date | None = None
+):
+    """What one line of the holdings is from: `security` is its symbol, or its name where it has none."""
+    day = as_of_date or date.today()
+    books = await reporting.books_for(user_id, day)
+    lines = reporting.security_lines(books, day, account_id, currency, security)
+    return await _behind(user_id, lines, lambda line: True)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)

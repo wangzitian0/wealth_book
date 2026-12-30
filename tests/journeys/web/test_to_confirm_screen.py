@@ -1,11 +1,14 @@
 """The open list in a browser: after an upload a person sees what no file says, the most money first, and says
 what it was."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 from test_clean_file import EXPORT, a_model_of_the_clean_files
 from test_pictures import a_model_of_the_cheques, pdf
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    AREA,
     PHONE,
     assert_above_the_bar,
     drop,
@@ -27,12 +30,19 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     # The last file to end asks what the payers are, before it says that it is in the books.
     drop(page, FILES)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    # The list of files says which of them do not add up.
+    expect(listed.get_by_text("Does not add up", exact=True).first).to_be_visible()
+    expect(listed.get_by_text("Adds up", exact=True).first).to_be_visible()
     # Under the files: which months of each account they hold. February of the one is in no file.
     covered = page.get_by_role("region", name="Statement coverage")
     everyday = covered.get_by_role("listitem", name="2333", exact=True)
     expect(everyday.get_by_role("list", name="Months of 2333").get_by_role("listitem")).to_have_text(
-        ["Jan 2026", "Feb 2026 missing", "Mar 2026"]
+        ["Jan 2026", "Feb 2026 missing · Upload", "Mar 2026"]
     )
+    # A month that no file holds leads to where files are dropped.
+    everyday.get_by_role("link", name="Upload Feb 2026 of 2333").click()
+    expect(page).to_have_url(re.compile("/files#upload$"))
+    expect(page.get_by_text(AREA)).to_be_in_viewport()
     expect(everyday).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
     expect(everyday).to_contain_text("The latest file reaches Mar 31, 2026")
     expect(everyday).to_contain_text("Balance SGD 2,485.00.")

@@ -39,7 +39,8 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
     elif point.kind == "difference":
         if point.day > until:
             return
-        says = f"{_money(amount, currency)} between the balances of {point.name} is in no row."
+        unreached = f"{_money(amount, currency)} between the balances of {point.name} is in no row."
+        says = f"{point.name}: {point.reason}" if point.reason else unreached
     elif point.kind == "payer":
         paid = [of.amount for of in point.movements if of.day <= until]
         if not paid:

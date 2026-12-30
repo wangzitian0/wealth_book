@@ -16,7 +16,7 @@ from wealth_book import book, extraction, ledger
 from wealth_book.api.deps import CurrentUser, Name, Offset
 from wealth_book.money import Currency
 from wealth_book.platform import jobs
-from wealth_book.platform.errors import NotFound, Unavailable
+from wealth_book.platform.errors import Invalid, NotFound, Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -108,8 +108,15 @@ async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, ob
     if "currency" in given:
         kept["said_currency"] = None if said.currency is None else Currency(said.currency).code
     if "account_id" in given and said.account_id is None:
-        kept["said_beside"] = None
+        kept["said_beside"] = kept["said_account"] = None
+    elif "account_id" in given and said.account_id in await book.made_accounts(user_id):
+        of = next(account for account in await ledger.accounts(user_id) if account.id == said.account_id)
+        if of.type not in (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY):
+            raise Invalid("A file is of an account of the type asset or liability")
+        kept["said_beside"], kept["said_account"] = None, of.id
+        kept.setdefault("said_currency", of.currency)  # for a file that names none
     elif "account_id" in given:
+        kept["said_account"] = None
         if not (files := (await book.files_of_accounts(user_id)).get(said.account_id)):
             raise NotFound("Account not found")
         if file_id in files:  # it is there already: the person says that it is rightly so

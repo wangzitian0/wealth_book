@@ -6,7 +6,7 @@ import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { NAV } from "@/components/navigation";
 import { ErrorAlert, Loading } from "@/components/ui";
-import { useRefreshReportsWhenFilesFinish, useSignOut, useToConfirm, useUser } from "@/lib/api/queries";
+import { useFiles, useRefreshReportsWhenFilesFinish, useSignOut, useToConfirm, useUser } from "@/lib/api/queries";
 
 import { AddSheet } from "./AddSheet";
 
@@ -15,6 +15,7 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   const user = useUser(); // a visitor without a session is sent to /login by the client
   const signOut = useSignOut();
   useRefreshReportsWhenFilesFinish();
+  const files = useFiles().data; // the same list as that call reads
   const open = useToConfirm(user.data !== undefined).data?.length;
   const [adding, setAdding] = useState(false);
 
@@ -34,6 +35,7 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
         onSignOut={() => signOut.mutate()}
         onAdd={() => setAdding(true)}
         error={signOut.error?.message}
+        files={files}
       >
         {children}
       </AppShell>

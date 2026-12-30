@@ -40,7 +40,7 @@ export default function FilePage() {
   const again = useReadFileAgain();
   const unlocking = useUnlockFile();
   const error = file.error ?? reading.error ?? books.error ?? categories.error ?? settings.error;
-  const failed = deletion.error ?? again.error ?? unlocking.error ?? say.error;
+  const failed = deletion.error ?? again.error ?? say.error;
 
   function confirmDelete(of: FileState) {
     if (window.confirm(`Delete ${of.name}? What it brought leaves your books and reports.`)) {
@@ -60,6 +60,7 @@ export default function FilePage() {
           <FileList
             files={[file.data]}
             onUnlock={unlocking.mutate}
+            refused={unlocking.error ? { id: unlocking.variables.file.id, reason: unlocking.error.message } : undefined}
             onReadAgain={again.mutate}
             onDelete={confirmDelete}
           />

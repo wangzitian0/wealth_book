@@ -248,7 +248,9 @@ def _is_what_for(account: ledger.Account) -> bool:
 # What a row of a file calls the money that goes to such an account, or comes from it.
 _PLACED = {
     ledger.Nature.INVESTMENT: book.Category.INVESTMENT_TRADE,
+    ledger.Nature.FUND: book.Category.INVESTMENT_TRADE,
     ledger.Nature.LOAN: book.Category.LOAN_PRINCIPAL,
+    ledger.Nature.MORTGAGE: book.Category.LOAN_PRINCIPAL,
 }
 
 

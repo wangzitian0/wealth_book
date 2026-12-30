@@ -10,6 +10,7 @@ export type Target = { name: string } & (
       query: { account_id: string; currency: string; start_date: string; end_date: string };
     }
   | { path: "/reports/cash-flow/entries"; query: { line_id: string; start_date: string; end_date: string } }
+  | { path: "/reports/holdings/entries"; query: { account_id: string; currency: string; security: string; as_of_date: string } }
   | { path: "/reports/balance-sheet/causes"; query: { as_of_date: string } }
 );
 
@@ -26,12 +27,13 @@ export function causes(day: string): Target {
   return { name: "the difference", path: "/reports/balance-sheet/causes", query: { as_of_date: day } };
 }
 
-/** A security is in the balance sheet with what else its account holds in that currency: that line is opened. */
+/** One security of an account: what is behind it alone, not behind all that the account holds. */
 export function holdingLine(of: Holdings["holdings"][number], day: string): Target {
+  const security = of.symbol ?? of.name ?? "";
   return {
-    name: `${of.account} holdings`,
-    path: "/reports/balance-sheet/entries",
-    query: { account_id: of.account_id, currency: of.currency, holdings: true, as_of_date: day },
+    name: `${security} in ${of.account}`,
+    path: "/reports/holdings/entries",
+    query: { account_id: of.account_id, currency: of.currency, security, as_of_date: day },
   };
 }
 

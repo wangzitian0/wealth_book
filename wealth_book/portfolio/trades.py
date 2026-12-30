@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book import book, ledger
 from wealth_book.money import Currency, Money, for_display, to_money
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
-from wealth_book.platform.errors import Invalid
+from wealth_book.platform.errors import Invalid, NotFound
 
 
 class Side(StrEnum):
@@ -231,6 +231,19 @@ async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
         await book.void_entry(user_id, entry_id, "The trade was deleted")
 
 
+async def set_method(user_id: UUID, symbol: str, method: Method) -> None:
+    """Which units the sales of a holding take, said afterwards: of every trade of the security. Lots and gains are
+    worked out from the trades when they are read, so they follow; no entry and no frozen package is changed.
+    """
+    query = select(TradeRow).where(TradeRow.user_id == user_id, TradeRow.symbol == symbol.upper())
+    async with session() as db:
+        rows = list(await db.scalars(query))
+        if not rows:
+            raise NotFound("No trade of yours is of this security")
+        for row in rows:
+            row.method = method
+
+
 def movements(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], trades: Sequence[Trade]
 ) -> set[UUID]:
@@ -245,6 +258,7 @@ class Booked:
 
     entry: ledger.Entry
     line: ledger.Line
+    brought: Decimal = Decimal(0)  # of a sale: what of its line came from the opening balances
 
 
 def _movements(
@@ -271,7 +285,7 @@ def _movements(
                     line
                     for line in entries[at].lines
                     if line.direction is way
-                    and accounts[line.account_id].nature is ledger.Nature.INVESTMENT
+                    and accounts[line.account_id].nature in ledger.SECURITIES
                     and (line.currency, line.amount) == (of.currency, of.amount)
                 ),
                 None,
@@ -297,21 +311,54 @@ def with_realized_gains(
     trades: Sequence[Trade],
 ) -> tuple[dict[UUID, ledger.Account], list[ledger.Entry], dict[UUID, Booked]]:
     """The accounts and entries of the books, with each sale split into the cost of what was sold and its gain; and
-    the movement of each trade that the books have."""
+    the movement of each trade that the books have.
+
+    A sale takes out of the investments what was put into them. What it takes of units that no movement of the books
+    paid for comes into them from the opening balances on its day, so that their account does not end below zero."""
     accounts, entries = dict(accounts), list(entries)
     found = _movements(accounts, entries, trades)
+    brought: dict[UUID, Decimal] = {}
+    extra: list[ledger.Entry] = []
     for sale in lots_of(trades).sales:
-        if not sale.gain or sale.trade.id not in found:
+        if sale.trade.id not in found:
             continue
-        at, proceeds = found[sale.trade.id]
-        key = uuid5(user_id, f"realized {proceeds.currency}")
-        name = "Income - Realized Capital Gains"
-        accounts[key] = ledger.Account(key, ledger.AccountType.INCOME, None, name, proceeds.currency, True)
-        way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
-        income = book.Category.INVESTMENT_INCOME.value
-        gain = ledger.Line(key, way, abs(sale.gain), proceeds.currency, proceeds.rate, income)
-        cost = replace(proceeds, amount=sale.cost)
-        found[sale.trade.id] = at, cost
-        lines = [cost if line is proceeds else line for line in entries[at].lines]
-        entries[at] = replace(entries[at], lines=(*lines, gain))
-    return accounts, entries, {trade: Booked(entries[at], line) for trade, (at, line) in found.items()}
+        at, line = found[sale.trade.id]
+        if sale.gain:
+            key = uuid5(user_id, f"realized {line.currency}")
+            name = "Income - Realized Capital Gains"
+            accounts[key] = ledger.Account(key, ledger.AccountType.INCOME, None, name, line.currency, True)
+            way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
+            income = book.Category.INVESTMENT_INCOME.value
+            gain = ledger.Line(key, way, abs(sale.gain), line.currency, line.rate, income)
+            cost = replace(line, amount=sale.cost)
+            lines = [cost if each is line else each for each in entries[at].lines]
+            entries[at] = replace(entries[at], lines=(*lines, gain))
+            line = cost
+            found[sale.trade.id] = at, line
+        entry = entries[at]
+        if sale.taken is None:  # no purchases say what it cost: all that the account lacks
+            standing = sum(
+                (
+                    ledger.sign(each, ledger.AccountType.ASSET) * each.amount
+                    for of in (*entries, *extra)
+                    if of.day <= entry.day
+                    for each in of.lines
+                    if (each.account_id, each.currency) == (line.account_id, line.currency)
+                ),
+                Decimal(0),
+            )
+            amount = max(Decimal(0), min(-standing, line.amount))
+        else:
+            unpaid = (lot.units * lot.unit_cost for lot in sale.taken if lot.purchase not in found)
+            amount = to_money(sum(unpaid, Decimal(0)))
+        if amount:
+            opening = book.opening_account(user_id, entry.base_currency, line.currency)
+            accounts.setdefault(opening.id, opening)
+            paid = replace(line, direction=ledger.Direction.DEBIT, amount=amount)
+            other = replace(paid, account_id=opening.id, direction=ledger.Direction.CREDIT, category=None)
+            memo = f"What the sold {sale.trade.symbol} cost and no file or entry paid"
+            entry_id = uuid5(entry.id, f"brought {sale.trade.id}")
+            extra.append(replace(entry, id=entry_id, memo=memo, lines=(paid, other)))
+            brought[sale.trade.id] = amount
+    booked = {trade: Booked(entries[at], line, brought.get(trade, Decimal(0))) for trade, (at, line) in found.items()}
+    return accounts, sorted([*entries, *extra], key=lambda entry: entry.day), booked

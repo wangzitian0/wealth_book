@@ -778,6 +778,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/holdings/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Holdings Entries
+         * @description What one line of the holdings is from: `security` is its symbol, or its name where it has none.
+         */
+        get: operations["holdings_entries_reports_holdings_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet/entries": {
         parameters: {
             query?: never;
@@ -969,6 +989,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/packages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview
+         * @description What a package of a period would hold if it were frozen now. Nothing is kept.
+         */
+        get: operations["preview_reports_packages_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/packages/{package_id}": {
         parameters: {
             query?: never;
@@ -1148,6 +1188,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trades/method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Method */
+        put: operations["set_method_trades_method_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trades/{trade_id}": {
         parameters: {
             query?: never;
@@ -1194,7 +1251,7 @@ export interface components {
             /** Name */
             name?: string | null;
             /** Kind */
-            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            kind?: ("bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss") | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Code */
@@ -1267,6 +1324,11 @@ export interface components {
             currency: string;
             /** Include Restricted */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Total Assets */
             total_assets: string;
             /** Total Liabilities */
@@ -1286,6 +1348,16 @@ export interface components {
             name: string;
             /** Value */
             value: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
         };
         /** AllocationRow */
         AllocationRow: {
@@ -1390,6 +1462,11 @@ export interface components {
              * @default true
              */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Assets */
             assets: components["schemas"]["ReportLine"][];
             /** Liabilities */
@@ -1535,6 +1612,11 @@ export interface components {
             proof_state: string;
             /** Proof Reasons */
             proof_reasons: string[];
+            /**
+             * Late Accounts
+             * @default []
+             */
+            late_accounts: string[];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -1579,6 +1661,12 @@ export interface components {
             /** Ending Cash */
             ending_cash: string;
         };
+        /**
+         * CashFlowType
+         * @description What a person says the cash was that moved against a typed line.
+         * @enum {string}
+         */
+        CashFlowType: "INVESTMENT_TRADE" | "LOAN_PRINCIPAL" | "CARD_REPAYMENT" | "SETTLEMENT";
         /**
          * Category
          * @enum {string}
@@ -1854,6 +1942,25 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileRef"][];
         };
+        /**
+         * ExcludedHolding
+         * @description What one class of things that is left out is worth; a debt counts in the class of what it paid for.
+         */
+        ExcludedHolding: {
+            /** Asset Class */
+            asset_class: string;
+            /** Total Assets */
+            total_assets: string | null;
+            /** Total Liabilities */
+            total_liabilities: string | null;
+            /** Net Worth */
+            net_worth: string | null;
+            /**
+             * Without Rate
+             * @default []
+             */
+            without_rate: string[];
+        };
         /** FetchedPrice */
         FetchedPrice: {
             /** Symbol */
@@ -1917,6 +2024,8 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["CheckOut"][];
             listed: components["schemas"]["HoldingListOut"] | null;
+            /** Holding Checks */
+            holding_checks: components["schemas"]["HoldingCheckOut"][];
             /** Start */
             start: string | null;
             /** End */
@@ -1999,6 +2108,11 @@ export interface components {
              * @default true
              */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Assets */
             assets: components["schemas"]["FrozenLine"][];
             /** Liabilities */
@@ -2064,6 +2178,11 @@ export interface components {
             proof_state: string;
             /** Proof Reasons */
             proof_reasons: string[];
+            /**
+             * Late Accounts
+             * @default []
+             */
+            late_accounts: string[];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -2404,12 +2523,29 @@ export interface components {
             /** Geography */
             geography?: string | null;
         };
+        /** HoldingCheckOut */
+        HoldingCheckOut: {
+            /** Currency */
+            currency: string | null;
+            /** Difference */
+            difference: string;
+            /** Says */
+            says: string;
+        };
         /** HoldingListOut */
         HoldingListOut: {
             /** On */
             on: string | null;
             /** Holdings */
             holdings: components["schemas"]["HoldingOut"][];
+            /** Total */
+            total: string | null;
+        };
+        /** HoldingMethod */
+        HoldingMethod: {
+            /** Symbol */
+            symbol: string;
+            method: components["schemas"]["Method"];
         };
         /** HoldingOut */
         HoldingOut: {
@@ -2635,6 +2771,7 @@ export interface components {
             base_amount: string | null;
             /** Category */
             category: string | null;
+            cash_flow_type: components["schemas"]["CashFlowType"] | null;
         };
         /**
          * Liquidity
@@ -2709,10 +2846,11 @@ export interface components {
         };
         /**
          * Nature
-         * @description What an account is, where its type does not say enough. An asset or a liability can be each but the last.
+         * @description What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE` and `OPENING` are of the books
+         *     alone; a person can say each of the others of an account of its type.
          * @enum {string}
          */
-        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment" | "opening";
+        Nature: "bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "in_transit" | "outside" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "opening" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss";
         /** NetWorth */
         NetWorth: {
             /**
@@ -2758,7 +2896,7 @@ export interface components {
             /** Currency */
             currency: string;
             /** Kind */
-            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            kind?: ("bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss") | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Code */
@@ -3622,6 +3760,7 @@ export interface components {
             amount: number | string;
             /** Rate */
             rate?: number | string | null;
+            cash_flow_type?: components["schemas"]["CashFlowType"] | null;
         };
         /** TypedValue */
         TypedValue: {
@@ -5289,6 +5428,40 @@ export interface operations {
             };
         };
     };
+    holdings_entries_reports_holdings_entries_get: {
+        parameters: {
+            query: {
+                account_id: string;
+                currency: string;
+                security: string;
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     balance_sheet_entries_reports_balance_sheet_entries_get: {
         parameters: {
             query: {
@@ -5677,6 +5850,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_reports_packages_preview_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+                reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+                include_restricted?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
                 };
             };
             /** @description Validation Error */
@@ -6124,6 +6332,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TradeId"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_method_trades_method_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldingMethod"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

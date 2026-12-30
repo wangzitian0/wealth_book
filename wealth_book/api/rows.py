@@ -69,6 +69,15 @@ class HoldingListOut(BaseModel):
 
     on: date | None
     holdings: list[HoldingOut]
+    total: Decimal | None  # as the file prints it
+
+
+class HoldingCheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    currency: str | None
+    difference: Decimal
+    says: str
 
 
 class FileHeaderOut(BaseModel):
@@ -82,6 +91,7 @@ class FileHeaderOut(BaseModel):
     balances: list[BalanceOut]
     checks: list[CheckOut]
     listed: HoldingListOut | None
+    holding_checks: list[HoldingCheckOut]  # what of the list does not add up
     start: date | None  # the first and the last day that the file shows of the account
     end: date | None
     book_account: str | None = None  # the name of the account of the books; None while the file is not in them
@@ -103,12 +113,19 @@ async def source_rows(
 
 @router.get("/file-headers", response_model=FileHeaderList)
 async def file_headers(user_id: CurrentUser, file_id: UUID | None = None):
-    holders = await book.holders(user_id)
+    headers = await extraction.headers(user_id, file_id=file_id)
+    names = {key: holder.name for key, holder in (await book.holders(user_id)).items()}
+    # A receipt that a statement lists has no account of its own: it is on the account that paid, as its row is.
+    receipts = {of.file_id for of in headers if of.receipt and of.account_id not in names}
+    if receipts:
+        on = await book.row_accounts(user_id)
+        for receipt in receipts:
+            for line in await extraction.rows(user_id, limit=None, offset=0, file_id=receipt):
+                if line.id in on:
+                    names.setdefault(line.account_id, on[line.id])
     return {
         "items": [
-            FileHeaderOut.model_validate(of).model_copy(
-                update={"book_account": holders[of.account_id].name if of.account_id in holders else None}
-            )
-            for of in await extraction.headers(user_id, file_id=file_id)
+            FileHeaderOut.model_validate(of).model_copy(update={"book_account": names.get(of.account_id)})
+            for of in headers
         ]
     }

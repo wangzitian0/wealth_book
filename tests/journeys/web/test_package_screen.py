@@ -26,6 +26,14 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
     page.goto("/?report=packages&start=2026-01-01&end=2026-03-31")
+    # The package of the period can be read before it is frozen: nothing is kept and nothing is downloaded.
+    page.get_by_role("link", name="Preview", exact=True).click()
+    preview = page.get_by_role("article", name="Package preview")
+    expect(preview).to_contain_text("Jan 1, 2026 to Mar 31, 2026, not frozen")
+    expect(preview.get_by_role("region", name="Annualized income schedule")).to_contain_text("SGD 5,075.00")
+    expect(preview.get_by_role("link", name="Download")).to_have_count(0)
+    expect(page.get_by_text("No package yet.")).to_be_visible()
+    assert_no_sideways_scroll(page)
     page.get_by_role("button", name="Freeze Jan 1, 2026").click()
     page.get_by_role("list", name="Packages", exact=True).get_by_role("link").click()
     schedule = page.get_by_role("region", name="Annualized income schedule")

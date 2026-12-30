@@ -552,3 +552,65 @@ def test_money_of_an_export_that_names_no_account_does_not_go_to_a_broker_that_o
         "Harbour Brokers 1111": ("investment", True, [], [files["march.csv"]]),
         "Unnamed account": ("bank", False, [Decimal("68")], [files["paynow.csv"]]),
     }
+
+
+def listed_line(symbol: str, units: str, price: str, value: str, **more) -> dict:
+    return {"symbol": symbol, "units": units, "price": price, "value": value, "currency": "SGD", **more}
+
+
+# The second line prints 1400.00 for 40 units at 25.00, so the lines are 400.00 over the printed total too. The bond
+# adds up at its price per 100 of face value, and a price of 100.00 is rounded from what makes 333.33.
+LIST_OF_MARCH = {
+    "institution": "Invented Brokers",
+    "period_end": "2026-03-31",
+    "accounts": [
+        {
+            "account_number": "555-000-9999",
+            "holdings_date": "2026-03-31",
+            "holdings_total": "7328.33",
+            "holdings": [
+                listed_line("QZX", "10", "500.00", "5000.00"),
+                listed_line("QZY", "40", "25.00", "1400.00"),
+                listed_line("QZB", "1000", "99.50", "995.00", bond=True),
+                listed_line("QZR", "3.333", "100.00", "333.33"),
+            ],
+        }
+    ],
+}
+
+
+@pytest.mark.uc("UC-32")
+def test_a_list_of_holdings_that_does_not_add_up_is_to_confirm(start, sign_in, work, model):
+    model.sees = lambda pictures: LIST_OF_MARCH
+    app = sign_in(start())
+    work(**model.settings)
+    page = io.BytesIO()
+    Image.new("RGB", (600, 800), "white").save(page, "PNG")
+    file_id = upload(app, "march.png", page.getvalue())
+    booked(app)
+
+    of_line = "QZY: 40 units at 25 make SGD 1,000.00, and the list prints SGD 1,400.00."
+    of_total = "The lines of the list of holdings add up to SGD 7,728.33, and it prints SGD 7,328.33 as their total."
+    open_ = app.get("/to-confirm").json()["items"]
+    assert [
+        (of["kind"], of["name"], of["file_id"], Decimal(of["amount"]), of["day"], of["reason"]) for of in open_
+    ] == [
+        ("difference", "Invented Brokers 9999", file_id, 400, "2026-03-31", of_line),
+        ("difference", "Invented Brokers 9999", file_id, 400, "2026-03-31", of_total),
+    ]
+    [header] = app.get("/file-headers").json()["items"]
+    assert [(Decimal(of["difference"]), of["says"]) for of in header["holding_checks"]] == [
+        (400, of_line),
+        (-400, of_total),
+    ]
+    package = app.get("/reports/packages/status", params={"start_date": "2026-01-01", "end_date": "2026-03-31"})
+    assert [of["says"] for of in package.json()["open_points"]] == [
+        f"Invented Brokers 9999: {of_line}",
+        f"Invented Brokers 9999: {of_total}",
+    ]
+    # Nothing is refused: what is held is what the list prints.
+    assert [of[3] for of in held(app, "2026-03-31")] == [995, Decimal("333.33"), 5000, 1400]
+    assert total_assets(app, "2026-03-31") == Decimal("7728.33")
+
+    assert app.delete(f"/files/{file_id}").status_code == 204
+    assert app.get("/to-confirm").json()["items"] == []

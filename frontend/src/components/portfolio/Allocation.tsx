@@ -1,29 +1,27 @@
 // What net worth is made of. A liability is below zero, so the rows add up to net worth.
 
+import { ExcludedHoldings } from "@/components/reports/ExcludedHoldings";
+import type { Target } from "@/components/reports/lines";
 import type { Allocation as Report } from "@/lib/api/queries";
+import { WORDS } from "@/lib/assetClasses";
 import { money } from "@/lib/format";
-
-const WORDS: Record<string, string> = {
-  cash: "Cash",
-  public_equity: "Public equity",
-  restricted_comp: "Restricted compensation",
-  real_estate: "Real estate",
-  retirement_and_benefit_assets: "Retirement and benefit assets",
-  liability: "Liability",
-  other: "Other",
-  liquid: "Liquid",
-  restricted: "Restricted",
-  illiquid: "Illiquid",
-};
 
 interface Props {
   report: Report;
   include: boolean; // as chosen: the figures follow when the server answers
   onInclude: (include: boolean) => void;
+  /** A thing that a row is made of was chosen: what is behind it. */
+  onOpen: (target: Target) => void;
 }
 
-export function Allocation({ report, include, onInclude }: Props) {
+export function Allocation({ report, include, onInclude, onOpen }: Props) {
   const { currency, rows } = report;
+  // A thing of a row is a line of the balance sheet of the day: what is behind it there is behind it here.
+  const behind = (of: Report["rows"][number]["lines"][number], held: string): Target => ({
+    name: of.name,
+    path: "/reports/balance-sheet/entries",
+    query: { account_id: of.account_id, currency: held, holdings: of.holdings, as_of_date: report.as_of_date },
+  });
   return (
     <section aria-label="Allocation" className="card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm">
@@ -41,9 +39,20 @@ export function Allocation({ report, include, onInclude }: Props) {
               <span className="min-w-0 break-words">
                 <span className="font-medium">{WORDS[row.asset_class] ?? row.asset_class}</span>
                 <span className="block text-xs text-content-muted">
-                  {[WORDS[row.liquidity], row.source_currency, ...row.lines.map((of) => of.name)]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {[WORDS[row.liquidity], row.source_currency].filter(Boolean).join(" · ")}
+                  {row.lines.map((of) => (
+                    <span key={`${of.account_id} ${of.holdings}`}>
+                      {" · "}
+                      <button
+                        type="button"
+                        onClick={() => onOpen(behind(of, row.source_currency))}
+                        aria-label={`What makes up ${of.name}`}
+                        className="text-left text-accent hover:underline"
+                      >
+                        {of.name}
+                      </button>
+                    </span>
+                  ))}
                 </span>
               </span>
               <span className="shrink-0 text-right tabular-nums">
@@ -66,6 +75,11 @@ export function Allocation({ report, include, onInclude }: Props) {
         <span>{report.include_restricted ? "Net worth" : "Liquid net worth"}</span>
         <span className="tabular-nums">{money(report.net_worth, currency)}</span>
       </p>
+      {!report.include_restricted && !!report.excluded_holdings?.length && (
+        <div className="border-t px-4 py-2">
+          <ExcludedHoldings rows={report.excluded_holdings} currency={currency} />
+        </div>
+      )}
     </section>
   );
 }

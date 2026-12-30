@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 import type { Said } from "@/lib/api/client";
-import { useBanks, useOwnAccounts } from "@/lib/api/queries";
+import { useBanks, useFileTargets } from "@/lib/api/queries";
 
 /** The choice that takes back what was said of the account before. */
 const AS_THE_FILE_SAYS = "as-the-file-says";
@@ -27,7 +27,7 @@ export function saidIn(form: HTMLFormElement): Said {
 
 /** The fields in which a person says what `of` is. `again`: of a file that may have been spoken of before. */
 export function SaidFields({ of, again = false }: { of: string; again?: boolean }) {
-  const accounts = useOwnAccounts();
+  const accounts = useFileTargets();
   const banks = useBanks();
   const known = useId();
   return (

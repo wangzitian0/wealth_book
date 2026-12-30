@@ -4,7 +4,7 @@ it there."""
 import time
 
 from playwright.sync_api import expect
-from test_file_page import EVERYDAY, FOREIGN, LAYOUT, LOOSE, SAVINGS, judges, sheets
+from test_file_page import EVERYDAY, FOREIGN, JAR, LAYOUT, LOOSE, SAVINGS, judges, sheets
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 
 
@@ -127,10 +127,11 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     model.says("Travel account", {key: value for key, value in LAYOUT.items() if key != "currency"})
     unnamed = {key: value for key, value in LAYOUT.items() if key not in ("account_cell", "institution")}
     model.says("Wallet export", unnamed)
+    model.says("Jar export", unnamed | {"currency": "SGD"})
     rates.closes["JPYSGD"] = "0.009"
     work(**model.settings, **rates.settings)
     sign_up(page)
-    files_in_the_books(page, {"foreign.csv": FOREIGN, "loose.csv": LOOSE})
+    files_in_the_books(page, {"foreign.csv": FOREIGN, "loose.csv": LOOSE, "jar.csv": JAR})
     nav = page.get_by_role("navigation", name="Main")
     nav.get_by_role("link", name="To confirm").click()
     listed = page.get_by_role("list", name="To confirm").locator(":scope > li")
@@ -142,6 +143,14 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     currency.get_by_role("button", name="Confirm").click()
     expect(currency).to_have_count(0)
 
+    # Where no account of theirs is the one, the person adds it where they are asked.
+    jar = page.get_by_role("form", name="Questions on jar.csv")
+    jar.get_by_label("Which account jar.csv is of").select_option(label="Add a new account…")
+    jar.get_by_label("Name of the new account of jar.csv").fill("Kitchen jar")
+    jar.get_by_label("Kind of the new account of jar.csv").select_option(label="Bank account or cash")
+    jar.get_by_role("button", name="Confirm").click()
+    expect(jar).to_have_count(0)
+
     # On the list of files, the question stands at its file.
     nav.get_by_role("link", name="Files").click()
     # Looked for in the list of files: the page before it has a form of the same name until it is gone.
@@ -151,3 +160,6 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     expect(account).to_have_count(0)
     open_file(page, "loose.csv")
     expect(page.get_by_role("region", name="Kite Credit Union")).to_be_visible()
+    nav.get_by_role("link", name="Files").click()
+    open_file(page, "jar.csv")
+    expect(page.get_by_role("region", name="No institution named")).to_contain_text("Kitchen jar")

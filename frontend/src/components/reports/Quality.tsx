@@ -18,14 +18,17 @@ const PARTS: Record<Report["parts"][number]["part"], string> = {
 };
 
 /** How good the data is, and where to put right what takes points away. No report waits for it. */
-export function Quality({ report, sheet }: { report: Report; sheet: string }) {
+export function Quality({ report, sheet, open }: { report: Report; sheet: string; open: number }) {
   const places: Record<Report["parts"][number]["part"], [string, string]> = {
     equation: [sheet, "Open the balance sheet"],
     balances: ["/to-confirm", "See what is to confirm"],
     categories: ["/to-confirm", "Say what the money was"],
     files: ["/files", "Open the files"],
   };
-  const [badge, says] = GRADES[report.grade];
+  const [badge, ofGrade] = GRADES[report.grade];
+  // A high grade is not the same as nothing open: a part, or the list of what is to confirm, can still hold something.
+  const waits = open > 0 || report.parts.some((part) => part.open > 0);
+  const says = report.grade === "A" && waits ? GRADES.B[1] : ofGrade;
   return (
     <div className="space-y-4">
       <p className="text-sm text-content-muted">At the end of {day(report.as_of_date)}</p>

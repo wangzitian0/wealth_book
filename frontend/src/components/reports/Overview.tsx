@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Overview as Report } from "@/lib/api/queries";
 import { day, money, percent, signed } from "@/lib/format";
 
+import { ExcludedHoldings } from "./ExcludedHoldings";
 import { balanceLine, cashLine, incomeLine, type Target } from "./lines";
 import { Warnings } from "./Section";
 
@@ -24,6 +25,8 @@ interface Line {
   name: string;
   amount: string;
   target: Target;
+  /** A debt stands among what is owned, both as amounts above zero. */
+  owed?: boolean;
 }
 
 /** The largest first, in or out. The number only orders: what is shown is the server's text. */
@@ -41,6 +44,7 @@ function linesOf({ balance_sheet, income_statement, cash_flow }: Report, shown: 
       name: line.name,
       amount: line.amount,
       target: balanceLine(line, balance_sheet.as_of_date),
+      owed: balance_sheet.liabilities.includes(line),
     }));
   }
   if (shown === "income-statement") {
@@ -119,6 +123,7 @@ export function Overview({ report, address, onOpen }: Props) {
           </article>
         ))}
       </div>
+      <ExcludedHoldings rows={sheet.excluded_holdings} currency={currency} />
       <section aria-label="Largest lines" className="card p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-content-muted">The largest lines. Choose one to see what it is made of.</p>
@@ -145,7 +150,10 @@ export function Overview({ report, address, onOpen }: Props) {
                 onClick={() => onOpen(line.target)}
                 className="flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs hover:border-accent"
               >
-                <span className="min-w-0 break-words">{line.name}</span>
+                <span className="min-w-0 break-words">
+                  {line.name}
+                  {line.owed && <span className="badge-muted ml-2">Owed</span>}
+                </span>
                 <span className="shrink-0 font-medium tabular-nums">{money(line.amount, currency)} ›</span>
               </button>
             </li>

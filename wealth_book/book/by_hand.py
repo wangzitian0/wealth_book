@@ -16,13 +16,46 @@ from wealth_book.platform import users
 from wealth_book.platform.database import session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound
 
-# What a person can say an account is, and of which type such an account is.
-KINDS = {
-    ledger.Nature.BANK: ledger.AccountType.ASSET,
-    ledger.Nature.INVESTMENT: ledger.AccountType.ASSET,
-    ledger.Nature.CARD: ledger.AccountType.LIABILITY,
-    ledger.Nature.LOAN: ledger.AccountType.LIABILITY,
+_Nature = ledger.Nature
+_BY_TYPE = {
+    ledger.AccountType.ASSET: (
+        _Nature.BANK,
+        _Nature.INVESTMENT,
+        _Nature.FUND,
+        _Nature.RESTRICTED_COMPENSATION,
+        _Nature.PROPERTY,
+        _Nature.INVESTMENT_PROPERTY,
+        _Nature.RETIREMENT_AND_INSURANCE,
+        _Nature.RECEIVABLE,
+        _Nature.OTHER_ASSET,
+        _Nature.TAX_RECEIVABLE,
+    ),
+    ledger.AccountType.LIABILITY: (
+        _Nature.CARD,
+        _Nature.LOAN,
+        _Nature.MORTGAGE,
+        _Nature.TAX_PAYABLE,
+        _Nature.OTHER_LIABILITY,
+    ),
+    ledger.AccountType.EQUITY: (_Nature.OWNER_EQUITY,),
+    ledger.AccountType.INCOME: (
+        _Nature.OPERATING_INCOME,
+        _Nature.INTEREST_INCOME,
+        _Nature.DIVIDEND_INCOME,
+        _Nature.INVESTMENT_GAIN,
+        _Nature.FX_GAIN,
+    ),
+    ledger.AccountType.EXPENSE: (
+        _Nature.OPERATING_EXPENSE,
+        _Nature.INTEREST_EXPENSE,
+        _Nature.INVESTMENT_FEE,
+        _Nature.WITHHOLDING_TAX,
+        _Nature.INVESTMENT_LOSS,
+        _Nature.FX_LOSS,
+    ),
 }
+# What a person can say an account is, and of which type such an account is.
+KINDS = {kind: type_ for type_, kinds_of_it in _BY_TYPE.items() for kind in kinds_of_it}
 
 
 @dataclass(frozen=True)
@@ -31,6 +64,7 @@ class NewLine:
     direction: ledger.Direction
     amount: Decimal
     rate: Decimal | None = None  # of one unit of the account's currency in the base currency
+    cash_flow_type: ledger.CashFlowType | None = None  # what the person says the cash against this line was
 
 
 async def _base_of(user_id: UUID) -> str:
@@ -110,6 +144,7 @@ async def _keep(
                         amount=line.amount,
                         currency=line.currency,
                         rate=line.rate,
+                        cash_flow_type=line.cash_flow_type,
                     )
                 )
     await books.rebuild(user_id)
@@ -153,7 +188,10 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     for line in lines:
         currency = accounts[line.account_id].currency
         rate = None if currency == base else line.rate or await _rate_of(user_id, base, currency, day)
-        typed_lines.append(ledger.Line(line.account_id, line.direction, line.amount, currency, rate))
+        said = line.cash_flow_type
+        typed_lines.append(
+            ledger.Line(line.account_id, line.direction, line.amount, currency, rate, cash_flow_type=said)
+        )
     entry_id = uuid4()
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
@@ -191,7 +229,7 @@ async def type_trade(
     accounts = await _accounts(user_id, cash_id)
     cash, base = accounts[cash_id], await _base_of(user_id)
     into = accounts.get(into_id)
-    if into is None or into.nature is not ledger.Nature.INVESTMENT or into.currency != cash.currency or into == cash:
+    if into is None or into.nature not in ledger.SECURITIES or into.currency != cash.currency or into == cash:
         into = books.investments_account(user_id, base, cash.currency)
     accounts[into.id] = into
     debit, credit = (into, cash) if buys else (cash, into)
@@ -238,7 +276,10 @@ async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
 
 
 def _as_entry(of: typed.Hand) -> ledger.Entry:
-    lines = tuple(ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate) for at in of.lines)
+    lines = tuple(
+        ledger.Line(at.account_id, at.direction, at.amount, at.currency, at.rate, cash_flow_type=at.cash_flow_type)
+        for at in of.lines
+    )
     return ledger.Entry(of.id, of.day, of.memo, of.id, of.base_currency, lines, typed=True)
 
 
@@ -366,6 +407,8 @@ async def delete_account(user_id: UUID, account_id: UUID) -> None:
     account = (await _accounts(user_id, account_id))[account_id]
     if account_id not in await made_accounts(user_id):
         raise Conflict(f"The account {account.name} comes from your files or your books, and goes when they do")
+    if account_id in await books.files_of_accounts(user_id):
+        raise Conflict(f"The account {account.name} has files: say which other account they are of first")
     _, entries = await ledger.journal(user_id, until=date.max)
     if any(line.account_id == account_id for entry in entries for line in entry.lines):
         raise Conflict(f"The account {account.name} has entries: void them first")

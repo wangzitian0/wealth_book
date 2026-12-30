@@ -186,7 +186,7 @@ async def trades(user_id: CurrentUser, as_of_date: date | None = None):
     on_day = portfolio.lots_of(typed, as_of_date or date.max)
     accounts, entries = await ledger.journal(user_id, until=date.max)
     listed = portfolio.listed_sales(accounts, entries, lots.sales)
-    nowhere = await portfolio.unfound(user_id, portfolio.movements(accounts, entries, typed))
+    nowhere = portfolio.unfound(await portfolio.load(user_id), portfolio.movements(accounts, entries, typed))
     items = []
     for of in sorted(typed, key=lambda of: of.day, reverse=True):
         sale = sales.get(of.id)
@@ -225,6 +225,16 @@ async def add_trade(body: TradeIn, user_id: CurrentUser):
             user_id, body.symbol, body.currency, body.account_id, body.cash_account_id
         )
     return {"id": await portfolio.add_trade(user_id, **body.model_dump(), into_id=into)}
+
+
+class HoldingMethod(BaseModel):
+    symbol: Name
+    method: portfolio.Method
+
+
+@router.put("/trades/method", status_code=204)
+async def set_method(body: HoldingMethod, user_id: CurrentUser) -> None:
+    await portfolio.set_method(user_id, body.symbol, body.method)
 
 
 @router.delete("/trades/{trade_id}", status_code=204)

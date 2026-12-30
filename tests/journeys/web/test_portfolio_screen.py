@@ -106,8 +106,22 @@ def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricte
     expect(allocation).to_contain_text("SGD 12,000.00")
     assert_no_sideways_scroll(page)
 
+    # What a row is made of opens on its entries.
+    grant.get_by_role("button", name="What makes up Orchard grant (restricted stock units)").click()
+    behind = page.get_by_role("dialog")
+    expect(behind).to_contain_text("1 entry, adding up to")
+    expect(behind.get_by_role("list", name="Entries behind the figure")).to_contain_text("Orchard grant, typed")
+    expect(behind).to_contain_text("SGD 9,000.00")
+    page.keyboard.press("Escape")
+    expect(behind).to_have_count(0)
+
     allocation.get_by_label("Include restricted and illiquid").uncheck()
-    expect(grant).to_have_count(0)
+    # No row of it any more, and what is left out is named with its amount.
+    expect(allocation.get_by_role("button", name="What makes up Orchard grant (restricted stock units)")).to_have_count(
+        0
+    )
+    left = allocation.get_by_role("note", name="Left out").get_by_role("listitem")
+    expect(left).to_have_text(["Restricted compensation SGD 9,000.00"])
     expect(allocation).to_contain_text("Liquid net worth")
     expect(allocation.get_by_role("listitem").filter(has_text="Coin collection")).to_contain_text("100.00%")
 
@@ -143,6 +157,14 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     lots = trades.get_by_role("list", name="Open lots")
     expect(lots).to_contain_text("QZX · 10 units held since Jan 5, 2026")
     expect(lots).to_contain_text("Cost SGD 1,000.00")
+    # The method of the holding can be changed afterwards: the gain of the sale and the lots that are left follow.
+    method = trades.get_by_label("Cost basis of QZX")
+    expect(method).to_have_value("LIFO")
+    method.select_option(value="FIFO")
+    expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,000.00, gain +SGD 500.00")
+    expect(lots).to_contain_text("QZX · 10 units held since Feb 5, 2026")
+    expect(lots).to_contain_text("Cost SGD 1,300.00")
+    expect(method).to_have_value("FIFO")
     assert_no_sideways_scroll(page)
     # The fields of the form of a trade stand apart, on a wide screen and on a phone, which does not scroll sideways.
     wide = page.viewport_size

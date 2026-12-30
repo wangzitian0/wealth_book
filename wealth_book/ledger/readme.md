@@ -9,7 +9,9 @@ an account is.
   give the same ids. An entry that a person typed carries the id of their record, and says that it is typed.
 - A balance is above zero on the side by which its type grows: assets and expenses with debits, the rest with
   credits. So what a card is owed is above zero.
-- A line keeps its own currency and, where one is stored, its rate to the base currency.
+- A line keeps its own currency and, where one is stored, its rate to the base currency. A line that a person typed
+  may also keep what they said the cash of it was (`cash_flow_type`).
+- An account has a type and, where that does not say enough, a nature (`Nature`): what it holds or what it is owed for.
 
 Tables: `accounts`, `journal_entries`, `journal_lines`. Import from `wealth_book.ledger`: `replace`, `accounts`,
-`entries`, `journal`, `balances`, `balanced`, `differences`, `base_amount`, `sign`.
+`entries`, `journal`, `balanced`, `differences`, `base_amount`, `sign`.

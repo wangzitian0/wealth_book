@@ -5,6 +5,7 @@ import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewEntry } from "@/lib/api/queries";
 
 import { accountLabel } from "./accountLabel";
+import { CASH_FLOW_TYPES, type CashFlowType } from "./cashFlowTypes";
 
 interface Line {
   key: number;
@@ -12,6 +13,7 @@ interface Line {
   direction: "debit" | "credit";
   amount: string;
   rate: string;
+  cashFlowType: CashFlowType | "";
 }
 
 const line = (key: number, direction: Line["direction"]): Line => ({
@@ -20,7 +22,11 @@ const line = (key: number, direction: Line["direction"]): Line => ({
   direction,
   amount: "",
   rate: "",
+  cashFlowType: "",
 });
+
+/** The cash-flow types that can be said of a line of this account. */
+const offeredOf = (account: Account | undefined) => CASH_FLOW_TYPES[account?.type ?? ""] ?? [];
 
 /** Today, where the person is. */
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -54,6 +60,10 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
         direction: each.direction,
         amount: ungrouped(each.amount),
         rate: each.rate || null,
+        // What was chosen for another account, before this one, is not said.
+        cash_flow_type:
+          offeredOf(accounts.find((of) => of.id === each.account)).find(([value]) => value === each.cashFlowType)?.[0] ??
+          null,
       })),
     };
     if (await onType(entry)) {
@@ -132,6 +142,21 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
                 value={each.rate}
                 onChange={(e) => change(each.key, { rate: e.target.value })}
               />
+            )}
+            {offeredOf(chosen).length > 0 && (
+              <select
+                aria-label={`Cash-flow type of line ${at + 1}`}
+                className="input py-1 text-sm"
+                value={each.cashFlowType}
+                onChange={(e) => change(each.key, { cashFlowType: e.target.value as Line["cashFlowType"] })}
+              >
+                <option value="">Cash-flow type: not set</option>
+                {offeredOf(chosen).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             )}
             {lines.length > 2 && (
               <button

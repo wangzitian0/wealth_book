@@ -14,12 +14,19 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID, uuid5
 
+from wealth_book.book.accounts import Listing
 from wealth_book.book.categories import OWN_MOVE, Category
+from wealth_book.money import to_money
 
 # A bracket with what is in it, up to the first one that closes. One that none closes is taken whole and kept:
 # looked for again from each "(" on, a long text takes minutes.
 _BRACKETS = re.compile(r"\([^)\n]*\)?")
 _PAYER_LENGTH = 200  # a name is the key of what is said of a payer: the database indexes no key of thousands
+# A month, or a month with its year, as a statement prints the period that a payment is for.
+_MONTH = re.compile(
+    r"(JAN(UARY)?|FEB(RUARY)?|MAR(CH)?|APR(IL)?|MAY|JUNE?|JULY?|AUG(UST)?|SEP(T(EMBER)?)?|OCT(OBER)?|NOV(EMBER)?|"
+    r"DEC(EMBER)?)('?\d\d)?"
+)
 NAMESPACE = UUID("2b0f6a53-9d3e-4a57-8f0c-7a3f6d1b9c24")
 # A card shows a payment on the day it was made and the bank after the weekend, so money can arrive before it left.
 EARLIEST, LATEST = -3, 7
@@ -78,10 +85,13 @@ NEAR = timedelta(days=3)
 
 
 def payer(text: str) -> str:
-    """Who is on the other side, as far as the text says it: the text without dates, references and numbers."""
+    """Who is on the other side, as far as the text says it: the text without dates, references and numbers, and
+    without the months that end it. A month further inside, or right after TO or FROM, may be part of a name."""
     plain = _BRACKETS.sub(lambda found: " " if found[0].endswith(")") else found[0], text.upper())
-    words = re.sub(r"[#*/:_-]", " ", plain).split()
-    return " ".join(word for word in words if not re.search(r"\d{3,}", word))[:_PAYER_LENGTH] or "?"
+    words = [word for word in re.sub(r"[#*/:_-]", " ", plain).split() if not re.search(r"\d{3,}", word)]
+    while len(words) > 1 and _MONTH.fullmatch(words[-1]) and words[-2] not in ("TO", "FROM"):
+        words.pop()
+    return " ".join(words)[:_PAYER_LENGTH] or "?"
 
 
 @dataclass(frozen=True)
@@ -168,6 +178,76 @@ def stood_for[Of: Record](events: Iterable[Event], records: Sequence[Of]) -> lis
         if event.id not in taken and place in free:
             taken.add(event.id)
             found.append((event, free.pop(place)))
+    return found
+
+
+def signed(of: Row | TypedMove) -> Decimal:
+    """What a movement adds to its account."""
+    return of.amount if of.money_in else -of.amount
+
+
+def left_open(
+    listing: Listing,
+    printed: Iterable[Listing],
+    events: Iterable[Event],
+    typed: Iterable[TypedMove] = (),
+    amounts: Mapping[UUID, Decimal] = {},
+) -> Decimal:
+    """What the rows of these days leave open between the two balances that a file prints.
+
+    Another file of the same account and days, such as a CSV beside its PDF, adds its rows. `typed` is what a person
+    typed that no row is of: money that moved too. `amounts`: what an event that was read wrong moved in truth.
+    """
+    balance = listing.printed
+    of_the_days = {of.file_id for of in printed if (of.printed.start, of.printed.end) == (balance.start, balance.end)}
+    moved = sum(
+        amounts.get(event.id, signed(event.first))
+        for event in events
+        if any(row.file_id in of_the_days for row in event.rows)
+    )
+    moved += sum(signed(of) for of in typed if balance.start < of.on <= balance.end)
+    return to_money(balance.closing - balance.opening - moved)
+
+
+def read_wrong(
+    events: Sequence[Event],
+    records: Sequence[TypedMove],
+    accounts: Mapping[UUID, Sequence[Listing]],
+    right: set[UUID],
+) -> list[tuple[Event, TypedMove]]:
+    """The movements that were read wrong and that a person typed right: the typed line stands for the row.
+
+    The owner's rule: where the model misread a row and a person typed the same, the person is trusted. The line is of
+    the same account and currency and at most `NEAR` away, and it differs from the row by exactly what a file of the
+    row leaves open between its two printed balances. `right`: the events that a line of their own amount stands for.
+    """
+    free, amounts, found = list(records), {}, []
+    for account_id, listings in accounts.items():
+        printed = [of for of in listings if of.printed]
+        own = sorted(
+            (event for event in events if event.first.account_id == account_id),
+            key=lambda event: (event.first.on, str(event.id)),
+        )
+        for listing in sorted(printed, key=lambda of: (of.printed.end, of.printed.start, of.order)):
+            if not (short := left_open(listing, printed, own, amounts=amounts)):
+                continue
+            near = [
+                ((abs(event.first.on - record.on), event.first.on, str(event.id), str(record.entry_id)), event, record)
+                for event in own
+                if event.id not in right
+                and event.id not in amounts
+                and any(row.file_id == listing.file_id for row in event.rows)
+                for record in free
+                if record.account_id == account_id
+                and record.currency == event.first.currency
+                and abs(event.first.on - record.on) <= NEAR
+                and signed(record) == signed(event.first) + short
+            ]
+            if near:
+                _, event, record = min(near, key=lambda each: each[0])
+                amounts[event.id] = signed(record)
+                free.remove(record)
+                found.append((event, record))
     return found
 
 

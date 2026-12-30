@@ -2,6 +2,7 @@ import type { BalanceSheet as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 import { nested } from "@/lib/nested";
 
+import { ExcludedHoldings } from "./ExcludedHoldings";
 import { balanceLine, causes, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
@@ -39,11 +40,7 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (tar
         </p>
       )}
       <Warnings messages={fx_warnings.map((each) => each.message)} />
-      {!report.include_restricted && (
-        <p className="text-sm text-content-muted">
-          Restricted and illiquid holdings are left out, with what is owed on them.
-        </p>
-      )}
+      <ExcludedHoldings rows={report.excluded_holdings} currency={currency} />
       <Section
         title="Assets"
         currency={currency}

@@ -27,6 +27,8 @@ from wealth_book.book.resolution import (
     pair_transfers,
     payer,
     payer_of,
+    read_wrong,
+    signed,
     stood_for,
     word_on,
 )
@@ -111,16 +113,18 @@ class Read:
     rows: list[Row]  # without their own accounts
 
 
-async def _read(user_id: UUID, base: str) -> Read:
+async def _read(user_id: UUID) -> Read:
     # In this order: a row of a reading that lands between the two waits for the job of that file.
     headers = await extraction.headers(user_id)
-    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0), base)
+    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
 
 
-def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState], base: str) -> Read:
-    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the base currency."""
+def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState]) -> Read:
+    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the one that was
+    taken at its upload."""
     # Files are read side by side: rows may be of a reading that the headers do not list yet.
     listed = {header.account_id for header in headers}
+    taken = {header.account_id: header.taken_currency for header in headers}
     beside = {of.id: of.balance_after for of in found}
     rows, unsaid = [], set[UUID]()
     for of in found:
@@ -136,7 +140,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                 on=of.date,
                 money_in=of.direction == "in",
                 amount=of.amount,
-                currency=of.currency or base,
+                currency=of.currency or taken[of.account_id],
                 text=of.text,
                 position=of.position,
                 party=of.party,
@@ -155,7 +159,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
     for header in headers:
         ends: defaultdict[str, dict] = defaultdict(dict)
         for balance in header.balances:
-            ends[balance.currency or base][balance.kind] = balance
+            ends[balance.currency or header.taken_currency][balance.kind] = balance
         currencies = set(currencies_of[header.account_id])
         if header.listed is not None and header.listed.holdings:
             ends = {
@@ -164,12 +168,16 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                 if _is_cash(
                     found,
                     of_listing.get((header.account_id, currency), []),
-                    [of.value for of in header.listed.holdings if (of.currency or base) == currency and of.value],
+                    [
+                        of.value
+                        for of in header.listed.holdings
+                        if (of.currency or header.taken_currency) == currency and of.value
+                    ],
                 )
             }
         currencies |= {currency for currency, found in ends.items() if _printed(found, []) is not None}
         if header.listed is not None and not currencies:  # holdings only: the account is there, and moves nothing
-            currencies = {next((of.currency for of in header.listed.holdings if of.currency), base)}
+            currencies = {next((of.currency for of in header.listed.holdings if of.currency), header.taken_currency)}
         for currency in sorted(currencies):
             own = of_listing.get((header.account_id, currency), [])
             listings.append(
@@ -182,6 +190,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     institution=header.institution,
                     card=header.card,
                     beside=header.beside,
+                    said_account=header.said_account,
                     rows=tuple((row.on, row.amount if row.money_in else -row.amount) for row in own),
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
@@ -360,13 +369,14 @@ def _as_said(
 ) -> list[ledger.Account]:
     """The accounts with what a person said of them: their name, code and description, what they are and what they are
     part of, and whether they are still in use."""
-    for of in known:
+    # One that a person made comes last: of a file that was said to be of it, its name is the one that holds.
+    for of in sorted(known, key=lambda of: of.made):
         account = accounts.get(now[of.account_id])
         if account:
             parent = None if of.parent_id is None else now.get(of.parent_id, of.parent_id)
             accounts[account.id] = replace(
                 account,
-                name=of.name or account.name,
+                name=of.name or (of.known_as if of.made else account.name),
                 # A person's word over what the file or the category says, and the model's only where neither says one.
                 nature=Nature(of.kind) if of.kind else account.nature or _nature(of.suggested_kind),
                 parent_id=parent if parent in accounts else None,
@@ -398,7 +408,8 @@ def typed_entry(
     for line in of.lines:
         account_id = now.get(line.account_id, line.account_id)
         category = accounts[account_id].category if account_id in accounts else None
-        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category))
+        said = line.cash_flow_type
+        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category, said))
     entry = ledger.Entry(of.id, of.day, of.memo, of.id, base, tuple(lines), typed=True)
     # It balanced when it was typed. What other rates no longer let balance is an exchange difference.
     for unit, difference in ledger.differences(entry).items():
@@ -440,7 +451,9 @@ def _derived(
     ]
 
 
-def _reason(event: Event) -> str:
+def _reason(event: Event, wrong: bool) -> str:
+    if wrong:
+        return "read wrong: the entry that a person typed moves what the printed balances of the file show"
     if event.other is not None:
         return "exchange between own accounts" if event.exchanged else "transfer between own accounts"
     files = len({row.file_id for row in event.rows})
@@ -483,6 +496,7 @@ class Books:
     accounts: list[ledger.Account]
     entries: list[ledger.Entry]
     stood_for: dict[UUID, UUID]  # the events that a typed entry stands for
+    read_wrong: frozenset[UUID]  # those of them whose rows were read with another amount than the person typed
 
 
 def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
@@ -498,6 +512,21 @@ def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) 
                 del own[key]
 
 
+def _told_of(listings: Sequence[Listing], made: Mapping[UUID, typed.Known]) -> list[Listing]:
+    """What a person said of a file, that it is of an account which they made, holds while that account is there, in
+    the currency of the file. The file is then a card's or not as that account is."""
+    told = []
+    for listing in listings:
+        if listing.said_account:
+            account = made.get(listing.said_account)
+            if account is None or account.currency != listing.currency:
+                listing = replace(listing, said_account=None)
+            else:
+                listing = replace(listing, card=account.type is AccountType.LIABILITY)
+        told.append(listing)
+    return told
+
+
 def books_of(
     user_id: UUID,
     base: str,
@@ -509,7 +538,11 @@ def books_of(
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
-    own = {_ledger_id(user_id, account.key): account for account in own_accounts(read.listings)}
+    made = {of.account_id: of for of in by_hand.known if of.made}
+    own = {
+        account.said or _ledger_id(user_id, account.key): account
+        for account in own_accounts(_told_of(read.listings, made))
+    }
     of_listing = {
         (listing.reading_account_id, listing.currency): key
         for key, account in own.items()
@@ -558,20 +591,25 @@ def books_of(
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
     # An opening balance is what was there, not money that moved: no row of a file is it.
-    typed_rows = stood_for(events, [of for of in moves if not of.opening])
-    stands = {event.id: move.entry_id for event, move in typed_rows}
+    of_money = [of for of in moves if not of.opening]
+    typed_rows = stood_for(events, of_money)
     used = {id(move) for _, move in typed_rows}
+    printed = {key: account.listings for key, account in own.items()}
+    unused = [move for move in of_money if id(move) not in used]
+    wrong = read_wrong(events, unused, printed, {event.id for event, _ in typed_rows})
+    used |= {id(move) for _, move in wrong}
+    stands = {event.id: move.entry_id for event, move in typed_rows + wrong}
+    amounts = {event.id: signed(move) for event, move in wrong}
     apart = [move for move in moves if id(move) not in used]
     pair_transfers([event for event in events if event.id not in stands], book.value)
-    printed = {key: account.listings for key, account in own.items()}
     accounts = dict(of_ledger)
-    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart))
+    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart, amounts))
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
             accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
     entries += [typed_entry(user_id, base, of, rates, accounts, now) for of in by_hand.entries]
-    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands)
+    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands, frozenset(amounts))
 
 
 def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
@@ -621,16 +659,19 @@ async def _fetch_rates(
                 days[line.currency].add(of.day)
         for of in await pricing.stated_valuations(db, user_id):
             days[of.currency].add(of.day)
+    taken = {}  # by account of a reading: the currency of what its file names none for
     for header in await extraction.headers(user_id):
+        taken[header.account_id] = header.taken_currency
         for balance in header.balances:
             if balance.on:
-                days[balance.currency or base].add(balance.on)
+                days[balance.currency or header.taken_currency].add(balance.on)
         if header.listed:
             for holding in header.listed.holdings:
-                days[holding.currency or base].add(header.listed.on or header.uploaded_at.date())
+                day = header.listed.on or header.uploaded_at.date()
+                days[holding.currency or header.taken_currency].add(day)
     for row in await extraction.rows(user_id, limit=None, offset=0):
-        if row.date:
-            days[row.currency or base].add(row.date)
+        if row.date and row.account_id in taken:
+            days[row.currency or taken[row.account_id]].add(row.date)
     for currency, asked in (also or {}).items():
         days[currency] |= asked
     if view and view != base:
@@ -658,7 +699,7 @@ async def rebuild(user_id: UUID) -> None:
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
         base = (await users.settings_of(db, user_id)).base_currency
         rates = await pricing.stored_rates(db, user_id, base)
-        read = await _read(user_id, base)
+        read = await _read(user_id)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
         words, said = _payer_words(judged), _row_words(judged, read.rows)
         books = books_of(user_id, base, read, words, said, rates, await typed.load(db, user_id))
@@ -676,7 +717,7 @@ async def rebuild(user_id: UUID) -> None:
                         "account_id": row.account_id,
                         "event_id": event.id,
                         "other_event_id": event.other.id if event.other else None,
-                        "reason": _reason(event),
+                        "reason": _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
                     }
                     for event in books.events
@@ -719,7 +760,7 @@ async def judge_payers(user_id: UUID, *, again: bool = False) -> int:
         settings = await users.settings_of(db, user_id)
     if not settings.ai_classification:
         return 0
-    movements = movements_of(await _read(user_id, settings.base_currency))
+    movements = movements_of(await _read(user_id))
     words = _payer_words(await _judgements(user_id))
     judged = await payers.ask(
         movements, {of: word.category for of, word in words.items() if word.by_person or not again}
@@ -777,9 +818,7 @@ def _said_of_payer(row: Row, words: Mapping[tuple[str, bool], Word], category: C
 
 async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
     """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
-    async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
-    listed = (await _read(user_id, base)).rows
+    listed = (await _read(user_id)).rows
     rows, subjects = {row.id: row for row in listed}, _subjects(listed)
     if any(answer.row_id not in rows for answer in answers):
         raise NotFound("Row not found")
@@ -867,6 +906,15 @@ async def holders(user_id: UUID) -> dict[UUID, Holder]:
     async with session() as db:
         found = list(await db.scalars(select(FileAccountRow).where(FileAccountRow.user_id == user_id)))
     return holders_of(found, await ledger.accounts(user_id))
+
+
+async def row_accounts(user_id: UUID) -> dict[UUID, str]:
+    """The name of the own account that each row in the books is on. A receipt that a statement lists has no account
+    of its own: its row is on the account that paid."""
+    names = {of.id: of.name for of in await ledger.accounts(user_id)}
+    query = select(ResolutionRow.row_id, ResolutionRow.account_id).where(ResolutionRow.user_id == user_id)
+    async with session() as db:
+        return {row_id: names[account_id] for row_id, account_id in await db.execute(query) if account_id in names}
 
 
 async def booked_files(user_id: UUID) -> set[UUID]:

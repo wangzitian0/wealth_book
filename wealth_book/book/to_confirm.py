@@ -1,9 +1,9 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
 That list holds the files that could not be read, what a file does not say of its currency or its account, the money
-between printed balances that no row explains, the payers that nobody knows, the receipts of which nobody has said which
-account paid, and the accounts of which nobody knows what kind they are. All of it is read from the records of the books:
-nothing is worked out here.
+between printed balances that no row explains, the lists of holdings that do not add up, the payers that nobody knows,
+the receipts of which nobody has said which account paid, and the accounts of which nobody knows what kind they are. All
+of it is read from the records of the books: nothing is worked out here.
 """
 
 import sys
@@ -25,6 +25,7 @@ from wealth_book.book.books import (
     _read,
     _row_words,
     booked_files,
+    holders,
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
@@ -61,7 +62,7 @@ class Point:
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
-    reason: str | None = None  # why a file could not be read
+    reason: str | None = None  # why a file could not be read, or what of its list of holdings does not add up
     money_in: bool | None = None
     currency: str | None = None
     amount: Decimal | None = None
@@ -80,7 +81,7 @@ class Point:
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payer, direction, currency and category of what is in the books."""
-    read = await _read(user_id, base)
+    read = await _read(user_id)
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
         query = query.where(ResolutionRow.typed_id.is_(None))  # what a person typed is no question of its payer
@@ -162,11 +163,31 @@ def _most_money_first(points: list[Point]) -> list[Point]:
     )
 
 
-async def _differences(user_id: UUID) -> list[Point]:
-    """What the books hold between printed balances that no row explains."""
+async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """What the books hold between printed balances that no row explains, and what a list of holdings of a file in the
+    books does not add up to."""
     accounts, entries = await ledger.journal(user_id, until=date.max)
-    files = {header.account_id: header.file_id for header in await extraction.headers(user_id)}
+    headers = await extraction.headers(user_id)
+    files = {header.account_id: header.file_id for header in headers}
+    held_by = await holders(user_id)
     found = []
+    for header in headers:
+        if holder := held_by.get(header.account_id):
+            day = (header.listed and header.listed.on) or header.uploaded_at.date()
+            for check in header.holding_checks:
+                currency, amount = check.currency or header.taken_currency, abs(check.difference)
+                found.append(
+                    Point(
+                        "difference",
+                        holder.name,
+                        file_id=header.file_id,
+                        reason=check.says,
+                        currency=currency,
+                        amount=amount,
+                        base_amount=_worth(amount, currency, day, base, rates),
+                        day=day,
+                    )
+                )
     for entry in entries:
         own, other = entry.lines[0], entry.lines[-1]
         if entry.typed or other.account_id not in {
@@ -192,7 +213,7 @@ async def _differences(user_id: UUID) -> list[Point]:
 
 async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payment that is in `Receipts`: no statement lists it, so a person says which account paid."""
-    read = await _read(user_id, base)
+    read = await _read(user_id)
     of_receipts = {_ledger_id(user_id, f"receipts:{row.currency}") for row in read.rows}
     query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
         ResolutionRow.user_id == user_id,
@@ -273,12 +294,13 @@ async def to_confirm(user_id: UUID) -> list[Point]:
         Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
     ]
     asked = await questions(user_id)
+    taken = {header.file_id: header.taken_currency for header in await extraction.headers(user_id)}
     unsaid = [  # it decides how the money is counted, so it comes before the money
-        Point(question.value, of.name, file_id=of.id, currency=base)
+        Point(question.value, of.name, file_id=of.id, currency=taken[of.id])
         for question in Question  # the currencies first
         for of in files
         if question in asked.get(of.id, [])
     ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
-    money = _most_money_first([*await _differences(user_id), *unknown, *receipts])
+    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts])
     return [*failed, *unsaid, *money, *await _unsorted(user_id)]

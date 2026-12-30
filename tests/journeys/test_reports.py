@@ -109,6 +109,10 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert income["fx_warnings"] == sheet["fx_warnings"]
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
+    assert [of["subcategory"] for of in flow["operating"] if "Fees" in of["subcategory"]] == [
+        "Expense - Fees (SGD)",
+        "Expense - Fees (USD)",
+    ]
     assert lines_of(flow["operating"], "description") == [
         ("Inflow - Income - Interest", "USD", 0, 10),
         ("Outflow - Expense - Fees (SGD)", "SGD", -10, -10),
@@ -164,6 +168,24 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert app.put("/exchange-rates", json=stated).status_code == 204
     sheet = sheet_of(app)
     assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]
+
+
+@pytest.mark.uc("UC-42")
+def test_what_rounding_leaves_of_an_exchange_has_no_line(start, sign_in, work, model, read_files, rates):
+    a_model_of_both_accounts(model)
+    rates.closes["USDSGD"] = "1.530001"  # the 100 dollars that arrive make 153.0001 of the 153.00 that left
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
+    upload(app, "home-february.csv", HOME_IN_FEBRUARY)
+    read_files(app)
+    booked(app)
+    february = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
+    income = report(app, "income-statement", **february)
+    # It would read 0.00. The total still has it, and the sheet adds up.
+    assert (income["income"], income["expenses"]) == ([], [])
+    assert figures(income, "total_income", "total_expenses") == [Decimal("0.0001"), 0]
+    assert report(app, "balance-sheet", as_of_date="2026-02-28")["is_balanced"]
 
 
 def a_model_of_both_accounts(model) -> None:
@@ -472,6 +494,29 @@ CARD_SAID = {
     "PAYMENT RECEIVED - THANK YOU": "CARD_REPAYMENT",
     "STRIDEWELL CARD PAYMENT": "CARD_REPAYMENT",
 }
+
+
+@pytest.mark.uc("UC-29")
+def test_money_back_beyond_what_was_spent_on_it_is_income(start, sign_in, work, model, read_files):
+    said = {"SKYWAYS FARE": "TRAVEL", "SKYWAYS FARE REFUND": "TRAVEL"}
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": said[of["text"]], "why": "as printed"} for of in payers
+    ]
+    model.says("Paying account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv",
+           b"Paying account of,222-333-444\n"
+           b"From,2026-01-01,To,2026-01-31,Opening,1000.00,Closing,1400.00\n"
+           b"Date,Details,Amount\n"
+           b"2026-01-05,SKYWAYS FARE,-100.00\n"
+           b"2026-01-20,SKYWAYS FARE REFUND,500.00\n")  # fmt: skip
+    read_files(app)
+    booked(app)
+
+    income = report(app, "income-statement", **JANUARY)
+    assert lines_of(income["income"]) == [("Income - Refunds", "SGD", 500, 500)]
+    assert lines_of(income["expenses"]) == [("Expense - Travel", "SGD", 100, 100)]
 
 
 @pytest.mark.uc("UC-29", "UC-42")

@@ -144,15 +144,18 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(card(page, "Balance sheet", "Net worth")).to_have_text(money(worth[LEDGER.end]))
     assert_no_sideways_scroll(page)
 
-    # A security of the holdings opens the line of the balance sheet that it is part of.
+    # A security of the holdings opens what is behind it alone, not all that its account holds.
     securities = LEDGER.holdings(LEDGER.end)
     page.goto("/?report=holdings&end=2026-03-31")
     listed_there = page.get_by_role("region", name="Moomoo 9021")
     listed_there.get_by_role("button").filter(has_text=securities[0].symbol).click()
-    drawer = page.get_by_role("dialog", name="Behind Moomoo 9021 holdings")
+    drawer = page.get_by_role("dialog", name=f"Behind {securities[0].symbol} in Moomoo 9021")
     entries = drawer.get_by_role("list", name="Entries behind the figure").locator(":scope > li")
-    expect(entries).to_have_count(len(securities))
-    expect(entries.first).to_contain_text("The holdings that this file lists")
+    assert len(securities) > 1
+    expect(entries).to_have_count(1)
+    expect(entries).to_contain_text(securities[0].symbol)
+    expect(entries).to_contain_text("The holdings that this file lists")
+    expect(drawer).to_contain_text(f"1 entry, adding up toUSD {securities[0].market_value:,.2f}")
     assert_no_sideways_scroll(page)
 
 
@@ -191,3 +194,40 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
     nav.get_by_role("link", name="Reports").click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
+
+    # The card leads to the button that asks the market for the rest.
+    rates.closes["QZY"], rates.currencies["QZY"] = "26", "SGD"
+    stale.get_by_role("link", name="Open").click()
+    expect(page).to_have_url("/portfolio")
+    page.get_by_role("button", name="Refresh market prices").click()
+    fetched = page.get_by_role("status").filter(has_text="Prices fetched: 1.")
+    expect(fetched).to_contain_text("The market gave none for QZW, QZX")
+    nav.get_by_role("link", name="Reports").click()
+    expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
+
+
+def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work, model):  # noqa: F811
+    a_model_of_these_files(model)
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Reports").click()
+    banner = page.get_by_role("note", name="Your files")
+    expect(banner).to_contain_text("Upload your first statement")
+    banner.get_by_role("link", name="Upload statements").click()
+    expect(page).to_have_url("/files")
+
+    # No worker has taken it yet: it waits.
+    drop(page, {"january.csv": FILES["january.csv"]})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("Waiting to be read", exact=True)).to_have_count(1)
+    nav.get_by_role("link", name="Reports").click()
+    expect(banner).to_contain_text("Your files: 1 waiting to be read")
+    # The worker takes it, and the model does not answer yet: it is being read.
+    model.holds = 1
+    work(**model.settings)
+    expect(banner).to_contain_text("Your files: 1 being read", timeout=60_000)
+    model.released.set()
+    # Once it is done with, Home says no more of it.
+    expect(page.get_by_text("being read")).to_have_count(0, timeout=120_000)
+    expect(page.get_by_text("Upload your first statement")).to_have_count(0)
+    assert_no_sideways_scroll(page)
