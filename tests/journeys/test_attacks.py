@@ -269,7 +269,9 @@ def slow_to_draw() -> bytes:
 def test_a_file_that_takes_too_long_or_has_too_many_lines_fails_and_says_why(start, sign_in, work, model):
     model.says("EXAMPLE SHOP", LAYOUT)
     app = sign_in(start())
-    work(**model.settings, READ_TIME_LIMIT_SECONDS="8")
+    # The limit is far under what the slow file takes to draw, and far over what a small file takes on a busy machine:
+    # a job starts its own process, and the machine draws the slow page beside it.
+    work(**model.settings, READ_TIME_LIMIT_SECONDS="30")
     upload(app, "slow.pdf", slow_to_draw())
     upload(app, "endless.csv", csv_of(*["2026-01-05,EXAMPLE SHOP,-1.00,000011112222,SGD"] * 50_000))
     upload(app, "good.csv", csv_of("2026-01-05,EXAMPLE SHOP,-10.00,000011112222,SGD"))
