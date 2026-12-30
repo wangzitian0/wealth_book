@@ -45,9 +45,9 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, childre
   const words = folded ? "md:sr-only" : "";
   const Fold = folded ? PanelLeftOpen : PanelLeftClose;
   return (
-    <div className={`min-h-dvh ${folded ? "md:pl-16" : "md:pl-56"}`}>
+    <div className={`min-h-dvh print:pl-0 ${folded ? "md:pl-16" : "md:pl-56"}`}>
       <header
-        className={`flex items-center justify-between gap-3 border-b bg-surface-card px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r ${
+        className={`print:hidden flex items-center justify-between gap-3 border-b bg-surface-card px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r ${
           folded ? "md:w-16 md:px-2" : "md:w-56"
         }`}
       >
@@ -117,12 +117,17 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, childre
           </button>
         </div>
       </header>
-      <OpenTabs current={current} name={(href) => tabName(nav, href)} />
+      {/* Paper holds the report alone: no tabs and no offer to install. */}
+      <div className="print:hidden">
+        <OpenTabs current={current} name={(href) => tabName(nav, href)} />
+      </div>
       {/* The page of a file shows its pages beside its rows, so it is wider. */}
       <main
-        className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 ${current.startsWith("/files/") ? "max-w-7xl" : "max-w-4xl"}`}
+        className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 print:max-w-none print:p-0 ${current.startsWith("/files/") ? "max-w-7xl" : "max-w-4xl"}`}
       >
-        <InstallPrompt />
+        <div className="print:hidden">
+          <InstallPrompt />
+        </div>
         {error && (
           <p role="alert" className="alert-error mb-4">
             {error}

@@ -279,48 +279,51 @@ function Reports() {
   return (
     <>
       <div className="space-y-4">
-        <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
-        {/* On Home only: the other reports are tabs beside it. */}
-        {shown === "overview" && open.data && <OpenLine points={open.data} />}
-        <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
-          {REPORTS.map(([key, label]) => (
-            <Link
-              key={key}
-              href={address({ report: key })}
-              aria-current={shown === key ? "page" : undefined}
-              className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
-                shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
-        <div className="flex flex-wrap items-center gap-3">
-          {!NO_CURRENCY.includes(shown) && base && currencies && (
-            <CurrencyChoice
-              base={base}
-              chosen={currency}
-              currencies={currencies}
-              onChoose={(to) => router.push(address({ currency: to }))}
-            />
-          )}
-          {WITH_RESTRICTED.includes(shown) && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={restricted}
-                onChange={(event) => router.push(address({ include_restricted: event.target.checked ? undefined : "false" }))}
+        {/* Paper holds the report alone, not what chooses it. */}
+        <div className="space-y-4 print:hidden">
+          <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
+          {/* On Home only: the other reports are tabs beside it. */}
+          {shown === "overview" && open.data && <OpenLine points={open.data} />}
+          <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
+            {REPORTS.map(([key, label]) => (
+              <Link
+                key={key}
+                href={address({ report: key })}
+                aria-current={shown === key ? "page" : undefined}
+                className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
+                  shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
+          <div className="flex flex-wrap items-center gap-3">
+            {!NO_CURRENCY.includes(shown) && base && currencies && (
+              <CurrencyChoice
+                base={base}
+                chosen={currency}
+                currencies={currencies}
+                onChoose={(to) => router.push(address({ currency: to }))}
               />
-              Include restricted holdings
-            </label>
-          )}
-          {ready && AS_CSV.includes(shown) && (
-            <a href={csvOf(shown, period, params)} download className="btn-secondary">
-              Download CSV
-            </a>
-          )}
+            )}
+            {WITH_RESTRICTED.includes(shown) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={restricted}
+                  onChange={(event) => router.push(address({ include_restricted: event.target.checked ? undefined : "false" }))}
+                />
+                Include restricted holdings
+              </label>
+            )}
+            {ready && AS_CSV.includes(shown) && (
+              <a href={csvOf(shown, period, params)} download className="btn-secondary">
+                Download CSV
+              </a>
+            )}
+          </div>
         </div>
         {ready ? (
           <Tab
@@ -334,7 +337,11 @@ function Reports() {
         ) : (
           <Loading label="Loading the report" />
         )}
-        {shown === "overview" && brief && <AdvisorBrief books={brief} onAsk={ask} />}
+        {shown === "overview" && brief && (
+          <div className="print:hidden">
+            <AdvisorBrief books={brief} onAsk={ask} />
+          </div>
+        )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
       {target && <Behind target={target} onClose={() => setTarget(undefined)} />}

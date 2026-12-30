@@ -1,7 +1,9 @@
-"""The reports in a browser with something left out. The export and every figure are invented."""
+"""The reports in a browser: with something left out, and a package on paper. The export and every figure are
+invented."""
 
 import re
 
+import pypdfium2
 import pytest
 from playwright.sync_api import expect
 from test_reports import LAYOUT
@@ -82,3 +84,33 @@ def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model
     expect(sheet).to_contain_text("Liquid net worth")
     expect(sheet).not_to_contain_text("SGD 3,715.00")
     assert_no_sideways_scroll(page)
+
+
+def printed(page) -> str:  # noqa: F811
+    """The words of the PDF that the browser makes of the page."""
+    pdf = pypdfium2.PdfDocument(page.pdf(format="A4"))
+    return " ".join(" ".join(sheet.get_textpage().get_text_range() for sheet in pdf).split())
+
+
+@pytest.mark.uc("UC-46")
+def test_a_person_prints_a_package_or_saves_it_as_pdf(page, work, model):  # noqa: F811
+    book(page, work, model)
+    page.goto(f"/?report=packages&{MARCH}")
+    page.get_by_role("button", name="Freeze Mar 1, 2026").click()
+    page.get_by_role("list", name="Packages", exact=True).get_by_role("link").click()
+    package = page.get_by_role("article", name="Frozen package")
+    expect(package).to_be_visible()
+    page.evaluate("window.print = () => { window.asked = true }")
+    package.get_by_role("button", name="Print / Save as PDF").click()
+    assert page.evaluate("window.asked")
+
+    words = printed(page)
+    for part in ("Mar 1, 2026 to Mar 31, 2026", "Balance sheet", "Income statement", "SGD 3,000.00"):
+        assert part in words, part
+    # The paper holds the package alone: no menu, no choice of period, no button.
+    for part in ("Sign out", "Custom", "Freeze Mar", "Download ZIP", "Print / Save as PDF", "owner@example.com"):
+        assert part not in words, part
+    # Dark letters on paper, whatever the theme of the screen.
+    page.evaluate("document.documentElement.dataset.theme = 'dark'")
+    page.emulate_media(media="print")
+    assert page.evaluate("getComputedStyle(document.body).color") == "rgb(9, 9, 11)"
