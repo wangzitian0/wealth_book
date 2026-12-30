@@ -90,6 +90,8 @@ the period, an amount and a direction.
   balance only when the file then checks better.
 - When a check fails, the model is shown the pages it is about once more, the pages of a PDF drawn larger, with what
   was found wrong. What still fails is shown all pages of its account once more: three passes at most.
+- The pages that are shown again may put rows right, but not a printed balance: where the first reading or the reading
+  of the balances alone gave one, a later reading may not put a third figure in its place.
 - A reading is replaced only by another reading of the file that checks better. It never keeps fewer printed
   balances or holdings, and it has fewer rows only when more of its sums then add up. No amount is changed or made up
   to close a sum: what still does not add up is kept as it was read, and shows as the difference.

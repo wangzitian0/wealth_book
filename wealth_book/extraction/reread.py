@@ -12,6 +12,7 @@ better (`checks`), and what still does not add up is kept as it was read, and sh
 import asyncio
 import logging
 from collections.abc import Sequence
+from contextlib import suppress
 from decimal import Decimal
 
 from wealth_book import llm
@@ -28,13 +29,20 @@ logger = logging.getLogger(__name__)
 _SHARE_OF_TIME = 0.8
 
 
+def _printed(accounts: list[Account]) -> set[tuple[str, Decimal]]:
+    """Which balances a reading says that the pages print, without their signs: those are of the kind of account."""
+    return {(of.kind, abs(of.amount)) for account in accounts for of in account.balances}
+
+
 class _Kept:
     """The best reading so far: the reply of each call over the pages, and what the balances read apart add before and
-    after them."""
+    after them. `seen` are the balances that the first reading and the reading of the balances alone gave: a later one
+    may choose among them or add to them, and may not put another in the place of one."""
 
     def __init__(self, parts: list[statement.Reply]) -> None:
         self.parts, self.before, self.after = parts, [], []
         self.accounts = statement.accounts_of(parts)
+        self.seen = _printed(self.accounts)
 
     def offer(self, parts=None, before=None, after=None, *, fills: bool = False) -> bool:
         """Keep this reading if it checks better. `fills`: instead, if it only adds balances that the kept one lacks."""
@@ -48,8 +56,9 @@ class _Kept:
         if fills:  # each account keeps its rows: else the balances did not go where they were meant to
             keep = [len(of.rows) for of in accounts] == [len(of.rows) for of in self.accounts]
             keep = keep and sum(len(of.balances) for of in accounts) > sum(len(of.balances) for of in self.accounts)
-        else:
-            keep = checks.better(accounts, self.accounts)
+        else:  # a sum that a rewritten balance closes proves nothing
+            rewritten = _printed(self.accounts) - _printed(accounts) and _printed(accounts) - self.seen
+            keep = not rewritten and checks.better(accounts, self.accounts)
         if keep:
             self.parts, self.before, self.after, self.accounts = parts, before, after, accounts
         return keep
@@ -98,6 +107,8 @@ def _hear(kept: _Kept, reply: statement.Reply) -> None:
     """Take from a reading of the balances alone what the rows were read without, and then what checks better where the
     two readings differ."""
     heard = _of_known_accounts(reply, kept.accounts)
+    with suppress(Invalid):  # it may give no balance at all
+        kept.seen |= _printed(statement.accounts_of([heard]))
     # The pages' own opening comes before `after`, and their own closing comes after `before`: both only fill.
     kept.offer(before=[_only(heard, "closing")], after=[_only(heard, "opening")], fills=True)
     filled = kept.before, kept.after
