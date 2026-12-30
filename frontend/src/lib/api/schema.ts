@@ -1713,6 +1713,29 @@ export interface components {
          * @enum {string}
          */
         Direction: "debit" | "credit";
+        /** Disposed */
+        Disposed: {
+            /** Account */
+            account: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string | null;
+            /**
+             * Acquired
+             * Format: date
+             */
+            acquired: string;
+            /**
+             * Disposed
+             * Format: date
+             */
+            disposed: string;
+        };
         /** DividendList */
         DividendList: {
             /** Items */
@@ -2129,6 +2152,11 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
+            /**
+             * Disposed
+             * @default []
+             */
+            disposed: components["schemas"]["Disposed"][];
         };
         /** FrozenIncomeLine */
         FrozenIncomeLine: {
@@ -2385,6 +2413,11 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
+            /**
+             * Disposed
+             * @default []
+             */
+            disposed: components["schemas"]["Disposed"][];
         };
         /** IncomeLine */
         IncomeLine: {
@@ -2637,6 +2670,22 @@ export interface components {
             non_compliance_statement: string;
             /** Items */
             items: components["schemas"]["Note"][];
+        };
+        /** OpenLot */
+        OpenLot: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string;
         };
         /** OpenLots */
         OpenLots: {
@@ -3093,6 +3142,33 @@ export interface components {
          * @enum {string}
          */
         Side: "BUY" | "SELL";
+        /**
+         * SoldLot
+         * @description What one sale took.
+         */
+        SoldLot: {
+            /** Symbol */
+            symbol: string;
+            /** Currency */
+            currency: string;
+            /** Acquired */
+            acquired: string | null;
+            /**
+             * Sold
+             * Format: date
+             */
+            sold: string;
+            /** Units */
+            units: string;
+            /** Cost */
+            cost: string | null;
+            /** Proceeds */
+            proceeds: string;
+            /** Gain */
+            gain: string | null;
+            /** Days */
+            days: number | null;
+        };
         /** Source */
         Source: {
             /**
@@ -3221,6 +3297,10 @@ export interface components {
             items: components["schemas"]["TradeOut"][];
             /** Open */
             open: components["schemas"]["OpenLots"][];
+            /** Lots */
+            lots: components["schemas"]["OpenLot"][];
+            /** Sold */
+            sold: components["schemas"]["SoldLot"][];
             /** Accounts */
             accounts: components["schemas"]["ListingAccount"][];
         };
@@ -4943,6 +5023,7 @@ export interface operations {
             query?: {
                 as_of_date?: string | null;
                 currency?: string | null;
+                include_disposed?: boolean;
             };
             header?: never;
             path?: never;
@@ -5718,7 +5799,9 @@ export interface operations {
     };
     trades_trades_get: {
         parameters: {
-            query?: never;
+            query?: {
+                as_of_date?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5732,6 +5815,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradeList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

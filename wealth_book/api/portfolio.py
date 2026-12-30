@@ -108,6 +108,28 @@ class OpenLots(BaseModel):
     since: date  # of the oldest lot
 
 
+class OpenLot(BaseModel):
+    symbol: str
+    currency: str
+    day: date  # of its purchase
+    units: Decimal  # that are not sold
+    cost: Decimal  # of those, with their share of the fees
+
+
+class SoldLot(BaseModel):
+    """What one sale took."""
+
+    symbol: str
+    currency: str
+    acquired: date | None  # the oldest purchase that it took from; None: more were sold than are recorded as bought
+    sold: date
+    units: Decimal
+    cost: Decimal | None
+    proceeds: Decimal  # less the fees
+    gain: Decimal | None
+    days: int | None  # from `acquired` to `sold`
+
+
 class ListingAccount(BaseModel):
     id: UUID  # what a trade names as its account_id
     name: str
@@ -116,15 +138,34 @@ class ListingAccount(BaseModel):
 
 class TradeList(BaseModel):
     items: list[TradeOut]  # the newest day first
-    open: list[OpenLots]  # what the purchases leave after the sales
+    open: list[OpenLots]  # what the purchases leave after the sales, up to `as_of_date`
+    lots: list[OpenLot]  # the same, purchase by purchase
+    sold: list[SoldLot]  # the sales up to `as_of_date`, the oldest first
     accounts: list[ListingAccount]  # that lists of holdings are of: a trade can say that it is of one
 
 
+def _sold(sale: portfolio.Sale) -> dict:
+    of = sale.trade
+    acquired = None if sale.taken is None else min(lot.day for lot in sale.taken)
+    return {
+        "symbol": of.symbol,
+        "currency": of.currency,
+        "acquired": acquired,
+        "sold": of.day,
+        "units": of.units,
+        "cost": sale.cost,
+        "proceeds": of.amount,
+        "gain": sale.gain,
+        "days": None if acquired is None else (of.day - acquired).days,
+    }
+
+
 @router.get("/trades", response_model=TradeList)
-async def trades(user_id: CurrentUser):
+async def trades(user_id: CurrentUser, as_of_date: date | None = None):
     typed = await portfolio.load_trades(user_id)
     lots = portfolio.lots_of(typed)
     sales = {sale.trade.id: sale for sale in lots.sales}
+    on_day = portfolio.lots_of(typed, as_of_date or date.max)
     accounts, entries = await ledger.journal(user_id, until=date.max)
     listed = portfolio.listed_sales(accounts, entries, lots.sales)
     nowhere = await portfolio.unfound(user_id, portfolio.movements(accounts, entries, typed))
@@ -136,14 +177,26 @@ async def trades(user_id: CurrentUser):
         said["to_confirm"] = of.id in nowhere
         items.append(said)
     found = []
-    for (symbol, currency), of in sorted(lots.open.items()):
+    purchases = []
+    for (symbol, currency), of in sorted(on_day.open.items()):
+        purchases += [
+            {
+                "symbol": symbol,
+                "currency": currency,
+                "day": lot.day,
+                "units": lot.units,
+                "cost": to_money(lot.units * lot.unit_cost),
+            }
+            for lot in of
+        ]
         if of:
             units = sum((lot.units for lot in of), Decimal(0))
             cost = to_money(sum((lot.units * lot.unit_cost for lot in of), Decimal(0)))
             found.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
     holders = portfolio.listing_accounts(await portfolio.load(user_id))
     named = [{"id": key, "name": name, "symbols": symbols} for key, name, symbols in holders]
-    return {"items": items, "open": found, "accounts": named}
+    sold = [_sold(sale) for sale in on_day.sales]
+    return {"items": items, "open": found, "lots": purchases, "sold": sold, "accounts": named}
 
 
 @router.post("/trades", response_model=TradeId, status_code=201)

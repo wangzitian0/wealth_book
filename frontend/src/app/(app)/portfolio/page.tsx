@@ -27,12 +27,15 @@ import { iso } from "@/lib/period";
 
 export default function PortfolioPage() {
   const [include, setInclude] = useState(true);
-  const today = iso(new Date());
-  const allocation = useAllocation(today, include);
-  const holdings = useHoldings(today);
-  const performance = usePerformance(today);
+  // The day that the page is of; none is today.
+  const [chosen, setChosen] = useState("");
+  const [showDisposed, setShowDisposed] = useState(false);
+  const asOf = chosen || iso(new Date());
+  const allocation = useAllocation(asOf, include);
+  const holdings = useHoldings(asOf, undefined, showDisposed);
+  const performance = usePerformance(asOf);
   const price = useSavePrice();
-  const trades = useTrades();
+  const trades = useTrades(asOf);
   const accounts = useAccounts();
   const addTrade = useSaveTrade();
   const removeTrade = useDeleteTrade();
@@ -64,6 +67,21 @@ export default function PortfolioPage() {
     <div className="space-y-4">
       <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
       {error && <ErrorAlert message={error.message} />}
+      <div className="flex flex-wrap items-end gap-3 text-sm">
+        <label className="grid gap-1">
+          <span className="text-xs text-content-muted">As of</span>
+          <input type="date" className="input py-1" value={asOf} onChange={(event) => setChosen(event.target.value)} />
+        </label>
+        {chosen && (
+          <button type="button" className="btn-secondary py-1" onClick={() => setChosen("")}>
+            Today
+          </button>
+        )}
+        <label className="flex items-center gap-2 py-1">
+          <input type="checkbox" checked={showDisposed} onChange={(event) => setShowDisposed(event.target.checked)} />
+          Show disposed
+        </label>
+      </div>
       {allocation.data ? (
         <Allocation report={allocation.data} include={include} onInclude={setInclude} />
       ) : (
@@ -72,6 +90,9 @@ export default function PortfolioPage() {
       {holdings.data ? (
         <Gains
           report={holdings.data}
+          lots={trades.data?.lots ?? []}
+          sold={trades.data?.sold ?? []}
+          showDisposed={showDisposed}
           disabled={price.isPending}
           onPrice={(said, saved) => price.mutate(said, { onSuccess: saved })}
         />

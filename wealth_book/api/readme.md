@@ -48,7 +48,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /dividends` | the dividends of the books, the newest first: what arrived, the tax that was said to be withheld, the gross |
 | `PUT /dividends` | the tax that was withheld from a dividend, named by the day, currency and amount of the payment |
 | `DELETE /dividends/{id}` | take that back |
-| `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, whether one is to confirm, and the open lots |
+| `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, whether one is to confirm; and up to `as_of_date` (all) the open lots and what each sale took |
 | `POST /trades` | a purchase or a sale in units, which units a sale takes, and, where said, the broker account and the account that the money moved on |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
@@ -60,7 +60,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/net-worth` | total assets, total liabilities and net assets over `start_date` (1 January) to `end_date` (today): for each day, or for each month of a period longer than 92 days |
 | `GET /reports/performance` | how the investments did from `start_date` (1 January) to `end_date` (today): XIRR, the return of the period, the dividend yield, and why one is not there |
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
-| `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
+| `GET /reports/holdings` | what is held at the end of `as_of_date` (today); `include_disposed=true` lists what was held before and is not |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |

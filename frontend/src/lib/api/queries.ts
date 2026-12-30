@@ -510,8 +510,13 @@ export function useSavePrice() {
 
 // --- trades
 
-export function useTrades() {
-  return useQuery({ queryKey: ["reports", "trades"], queryFn: () => get("/trades") });
+/** The typed trades, with the lots as they were at the end of `asOf`. */
+export function useTrades(asOf: string) {
+  return useQuery({
+    queryKey: ["reports", "trades", asOf],
+    queryFn: () => get("/trades", { as_of_date: asOf }),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useSaveTrade() {
@@ -618,10 +623,11 @@ export function useCashFlow(start: string, end: string, currency?: string) {
   });
 }
 
-export function useHoldings(asOf: string, currency?: string) {
+export function useHoldings(asOf: string, currency?: string, includeDisposed?: boolean) {
   return useQuery({
-    queryKey: ["reports", "holdings", asOf, currency],
-    queryFn: () => get("/reports/holdings", { as_of_date: asOf, currency }),
+    queryKey: ["reports", "holdings", asOf, currency, includeDisposed],
+    queryFn: () =>
+      get("/reports/holdings", { as_of_date: asOf, currency, include_disposed: includeDisposed ? "true" : undefined }),
     placeholderData: keepPreviousData,
   });
 }
@@ -646,6 +652,7 @@ export function usePerformance(end: string) {
   return useQuery({
     queryKey: ["reports", "performance", end],
     queryFn: () => get("/reports/performance", { end_date: end }),
+    placeholderData: keepPreviousData,
   });
 }
 

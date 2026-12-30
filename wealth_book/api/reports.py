@@ -163,6 +163,18 @@ class Share(BaseModel):
     count: int  # holdings
 
 
+class Disposed(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    account: str | None  # None: only trades speak of it, and name no account
+    symbol: str
+    currency: str
+    units: Decimal  # that were held last, or all that were sold
+    cost: Decimal | None  # of those units
+    acquired: date
+    disposed: date
+
+
 class Holdings(BaseModel):
     as_of_date: date
     currency: str
@@ -175,6 +187,7 @@ class Holdings(BaseModel):
     total_gain_percent: Decimal | None
     without_cost: int  # holdings that have no gain to show
     fx_warnings: list[dict[str, str]]
+    disposed: list[Disposed] = []  # held before and not on this day; only when they are asked for
 
 
 class AllocationLine(BaseModel):
@@ -359,9 +372,11 @@ async def performance(user_id: CurrentUser, start_date: date | None = None, end_
 
 
 @router.get("/holdings", response_model=Holdings)
-async def holdings(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
+async def holdings(
+    user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None, include_disposed: bool = False
+):
     day = as_of_date or date.today()
-    return reporting.holdings(await reporting.books_for(user_id, day, view=view), day)
+    return reporting.holdings(await reporting.books_for(user_id, day, view=view), day, include_disposed)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)

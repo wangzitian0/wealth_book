@@ -41,6 +41,8 @@ withheld from a dividend (`portfolio`).
   is its value at the rate of the day less its cost at the rate of the day of its list, or, where the typed trades say
   the cost, each open lot at the rate of its own day. One without a recorded cost has no gain, and then there is no
   total gain either.
+  Asked to, it lists what was held before the day and is not: what an account held last, or what was bought and sold,
+  with the day of the sale, else of the first list without it.
   `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
   without a name.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
