@@ -195,12 +195,6 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
                     holds=header.listed is not None,
-                    securities=tuple(
-                        said
-                        for of in (header.listed.holdings if header.listed else ())
-                        for said in (of.symbol, of.name)
-                        if said
-                    ),
                     receipt=header.receipt,
                 )
             )
@@ -590,23 +584,12 @@ def books_of(
     with_money = {
         bank_of(account.institution) for key, account in own.items() if of_ledger[key].nature != Nature.INVESTMENT
     }
-    banks = {key: bank_of(account.institution) for key, account in own.items()}
-    shown: defaultdict[str, set[str]] = defaultdict(set)  # by holder: what its lists ever showed
-    for account in own.values():
-        shown[account.holder].update(said for listing in account.listings for said in listing.securities)
     brokers = [
-        Broker(
-            banks[key],
-            account.currency,
-            key,
-            frozenset(shown[account.holder]),
-            without_money=of_ledger[key].nature == Nature.INVESTMENT,
-            by_name=of_ledger[key].nature == Nature.INVESTMENT and banks[key] not in with_money | {""},
-        )
+        Broker(bank_of(account.institution), account.currency, key)
         for key, account in own.items()
-        if any(listing.holds for listing in account.listings)
+        if of_ledger[key].nature == Nature.INVESTMENT and bank_of(account.institution) not in with_money | {""}
     ]
-    book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers, banks)
+    book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
     # An opening balance is what was there, not money that moved: no row of a file is it.
     of_money = [of for of in moves if not of.opening]
     typed_rows = stood_for(events, of_money)

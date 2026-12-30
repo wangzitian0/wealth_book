@@ -10,7 +10,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid5
 
-from wealth_book.book.accounts import Listing, bank_of, names
+from wealth_book.book.accounts import Listing, names
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.resolution import EARLIEST, LATEST, NAMESPACE, Event, TypedMove, left_open, signed
 from wealth_book.ledger import Direction
@@ -80,20 +80,16 @@ _MEMOS = {
 
 @dataclass(frozen=True)
 class Broker:
-    """An account whose files list what it holds."""
+    """An account of a broker whose files only list what it holds: no row of it can pair with a transfer."""
 
     name: str  # the `bank_of` its institution
     currency: str
     account_id: UUID
-    securities: frozenset[str]  # the symbols and names that its lists ever showed
-    without_money: bool  # its files only list: no row of it can pair with a transfer
-    by_name: bool  # and no account with money has its name: a row that names it went to it
 
 
 class Book:
-    def __init__(self, base: str, rates: Rates, brokers: Sequence[Broker] = (), banks: Mapping[UUID, str] = {}) -> None:
+    def __init__(self, base: str, rates: Rates, brokers: Sequence[Broker] = ()) -> None:
         self.base, self.rates, self.brokers = base, rates, brokers
-        self.banks = banks  # the `bank_of` of each own account
 
     def value(self, event: Event) -> Decimal | None:
         """The amount in the base currency. `None`: no rate is stored for its currency."""
@@ -108,35 +104,14 @@ class Book:
         rate = None if currency == self.base else self.rates(currency, on)
         return Line(of, Direction.DEBIT if money_in else Direction.CREDIT, amount, currency, rate)
 
-    def _showing(self, event: Event) -> list[Broker]:
-        """The accounts without money of the one broker whose lists show a security that a purchase or sale names.
-        Nothing where the row is of an account that lists holdings itself, or names another institution."""
-        own = event.first.account_id
-        others = set(self.banks.values()) - {"", self.banks.get(own)}
-        if (
-            event.category is not Category.INVESTMENT_TRADE
-            or any(of.account_id == own for of in self.brokers)
-            or any(names(row.text, bank) for row in event.rows for bank in others)
-        ):
-            return []
-        showing = []
-        for of in self.brokers:
-            # Not a number, which can be units or a reference, and not one or two letters, which can be a word.
-            said = {key for key in map(bank_of, of.securities) if len(key) > 2 and not key.isdigit()}
-            if any(names(row.text, key) for row in event.rows for key in said):
-                showing.append(of)
-        one = len({of.name or of.account_id for of in showing}) == 1
-        return showing if one and all(of.without_money for of in showing) else []
-
     def _broker(self, event: Event) -> UUID | None:
-        """The account of the broker that the movement names, else of the one that lists the security that it names,
-        one of its currency before another."""
-        named = [of for of in self.brokers if of.by_name and any(names(row.text, of.name) for row in event.rows)]
-        found = [
+        """The account of the broker that the movement names, one of its currency before another."""
+        named = [
             (of.currency != event.first.currency, str(of.account_id), of.account_id)
-            for of in named or self._showing(event)
+            for of in self.brokers
+            if any(names(row.text, of.name) for row in event.rows)
         ]
-        return min(found)[2] if found else None
+        return min(named)[2] if named else None
 
     def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> UUID | Side | Category | Named:
         row = event.first
