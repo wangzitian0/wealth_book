@@ -34,7 +34,7 @@ export function says(point: Point) {
 
 /** The question to the chat about one point: what the page shows of it, and what a person wants to know. */
 function questionOfPoint(point: Point) {
-  if (point.kind === "file") return `Why is the file "${point.name}" not in my books, and what can I do? ${point.reason}`;
+  if (point.kind === "file") return `What is wrong with the file "${point.name}", and what can I do? ${point.reason}`;
   if (point.kind === "account") return `What kind of account is "${point.name}"?`;
   if (point.kind === "holding") return `Why is "${point.name}" in no total, and what can I do?`;
   if (point.kind === "currency") return `Which currency are the amounts of "${point.name}" in? ${says(point)}`;
