@@ -1,0 +1,29 @@
+"""A right reply, and a row that the code cannot read: the books of the first, and what is listed of the second."""
+
+from through_the_books import BANK, RENT, SALARY, Model, account, book, holds, line, statement
+
+from wealth_book.book.to_confirm import unread
+
+
+def test_a_right_reply_makes_the_books_that_the_pages_print(model: Model) -> None:
+    read = model.read(statement(account([SALARY, RENT], "10000.00", "14000.00")))
+
+    booked = book(read)
+
+    holds(booked, model, accounts=1, rows=2, closing={"4417": "14000"})
+    assert booked.on_own("4417") == 14000
+    assert booked.differences == []
+    assert model.asked == ["first"]
+
+
+def test_a_row_that_cannot_be_read_is_listed_as_open(model: Model) -> None:
+    unreadable = line("2026-03-09", "BLUE DOOR RENTALS", "one thousand", "OUT")
+    read = model.read(statement(account([SALARY, unreadable])))
+
+    booked = book(read)
+
+    holds(booked, model, accounts=1, rows=2, closing={})
+    assert booked.on_own("4417") == 5000  # the other row is booked
+    file_id = booked.rows[0].file_id
+    [point] = unread(booked.rows, [(file_id, f"{BANK}.pdf")])
+    assert (point.kind, point.file_id, point.unread) == ("file", file_id, 1)

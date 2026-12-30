@@ -7,7 +7,8 @@ of it is read from the records of the books: nothing is worked out here.
 """
 
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -26,6 +27,7 @@ from wealth_book.book.books import (
     _row_words,
     booked_files,
     holders,
+    unbooked,
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
@@ -77,6 +79,7 @@ class Point:
     transfer: bool = False  # the movements are sides of transfers between own accounts
     judged: bool = True  # False: nobody has said yet what the payer is, neither a person nor the model
     movements: tuple[Movement, ...] = ()  # of a payer, in the order of their days
+    unread: int = 0  # the rows of a file that was read and that are in no report
 
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
@@ -188,6 +191,17 @@ async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
                         day=day,
                     )
                 )
+    return [*found, *unexplained(user_id, accounts, entries, files)]
+
+
+def unexplained(
+    user_id: UUID,
+    accounts: Mapping[UUID, ledger.Account],
+    entries: Iterable[ledger.Entry],
+    files: Mapping[UUID, UUID],  # the file of each account of a reading
+) -> list[Point]:
+    """One point for each entry that makes up what no row explains between two printed balances."""
+    found = []
     for entry in entries:
         own, other = entry.lines[0], entry.lines[-1]
         if entry.typed or other.account_id not in {
@@ -209,6 +223,20 @@ async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
             )
         )
     return found
+
+
+def unread(rows: Sequence[extraction.RowState], files: Iterable[tuple[UUID, str]]) -> list[Point]:
+    """One point for each of these files, by id and name, that has rows which are in no report (`unbooked`)."""
+    found = Counter(row.file_id for row in unbooked(rows))
+    points = []
+    for file_id, name in files:
+        if count := found[file_id]:
+            reason = (
+                f"Rows without a date, an amount or a direction that can be read: {count}. "
+                "What they moved is in no report."
+            )
+            points.append(Point("file", name, file_id=file_id, reason=reason, unread=count))
+    return points
 
 
 async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
@@ -277,8 +305,8 @@ async def payer_list(user_id: UUID) -> list[Point]:
 
 
 async def to_confirm(user_id: UUID) -> list[Point]:
-    """What is open: the files that could not be read, what the others do not say, then by the money, most first, then
-    the accounts of unknown kind."""
+    """What is open: the files that could not be read and those with rows that could not be, what the others do not say,
+    then by the money, most first, then the accounts of unknown kind."""
     base, rates = await _rates(user_id)
     files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
     # Until every file is in the books, a payer that nobody has judged is still being sorted, and a statement to come
@@ -303,4 +331,6 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
     money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts])
-    return [*failed, *unsaid, *money, *await _unsorted(user_id)]
+    rows = await extraction.rows(user_id, limit=None, offset=0)
+    partly = unread(rows, [(of.id, of.name) for of in files])
+    return [*failed, *partly, *unsaid, *money, *await _unsorted(user_id)]
