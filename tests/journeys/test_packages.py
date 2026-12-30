@@ -165,7 +165,6 @@ def test_the_package_of_a_year_is_an_archive_with_a_manifest_that_holds_each_fil
         "as_of_date": "2026-12-31",
         "tax_year": 2026,
         "reporting_currency": "SGD",
-        "reporting_standard": None,
         "data_quality": {"score": 100, "grade": "A"},
         "readiness": "ready",
         "blockers": [],
@@ -196,31 +195,6 @@ def test_the_package_of_a_year_is_an_archive_with_a_manifest_that_holds_each_fil
     state_rate(app, "2")
     assert app.delete(f"/files/{dollars}").status_code == 204
     assert export(app, package["id"], "zip", year["end_date"]).content == found.content
-
-
-@pytest.mark.uc("UC-46")
-def test_a_package_follows_the_standard_that_it_is_frozen_under(start, sign_in, work, model, read_files):
-    app, _ = a_month_of_books(start, sign_in, work, model, read_files)
-
-    def frozen(**asked: str) -> tuple:
-        document = freeze(app, JANUARY | asked)["document"]
-        flow = document["cash_flow"]["summary"]
-        activities = (flow["operating_activities"], flow["investing_activities"])
-        return (document["reporting_standard"], *map(Decimal, activities))
-
-    # One dollar at 1.25: the interest earned is 12.50, investing under the HK-like standard only.
-    assert frozen() == (None, -35, 0)
-    assert frozen(reporting_standard="personal_hkfrs_like") == (
-        "personal_hkfrs_like",
-        Decimal("-47.5"),
-        Decimal("12.5"),
-    )
-    # A pick is of that package alone: the setting is as it was, and a package follows the setting without one.
-    assert app.get("/settings").json()["reporting_standard"] is None
-    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
-    assert frozen() == ("personal_hkfrs_like", Decimal("-47.5"), Decimal("12.5"))
-    assert frozen(reporting_standard="personal_us_gaap_like") == ("personal_us_gaap_like", -35, 0)
-    assert app.post("/reports/packages", json=JANUARY | {"reporting_standard": "other"}).status_code == 422
 
 
 # Pay of thirteen months and a day, a dividend and interest; the first pay is a day older than the year that counts.

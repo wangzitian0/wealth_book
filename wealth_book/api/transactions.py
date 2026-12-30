@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from wealth_book import book, extraction, ledger
+from wealth_book import book, extraction, ledger, reporting
 from wealth_book.api.books import AccountName, Amount, LineOut, line_out
 from wealth_book.api.deps import CurrentUser, Offset
 
@@ -99,7 +99,19 @@ class ActOut(BaseModel):
     undone: bool
 
 
+class SettledOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    transaction_id: UUID | None  # None: no purchase is known
+    day: date | None
+    memo: str
+    amount: Decimal
+    currency: str
+
+
 class TransactionOut(Standing):
+    settles: list[SettledOut]  # of a repayment of a card: what it paid, oldest debt first
+    settled_by: list[SettledOut]  # of a purchase on a card: the repayments that paid it
     evidence: list[EvidenceOut]
     history: list[VersionOut]
     changes: list[ActOut]  # what a person did on it, the first first
@@ -303,7 +315,10 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
     said = _standing(
         number, list(found.parts), accounts, found.typed, len(rows), state, await book.tagging(user_id), found.id
     )
+    settles, settled_by = await reporting.of_transaction(user_id, transaction_id)
     return TransactionOut(
+        settles=[SettledOut.model_validate(of) for of in settles],
+        settled_by=[SettledOut.model_validate(of) for of in settled_by],
         id=found.id,
         day=found.day,
         memo=found.memo,

@@ -4,7 +4,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
-import type { Standard } from "@/lib/standards";
 import { forgetTabs } from "@/lib/tabs";
 
 import {
@@ -585,18 +584,6 @@ export function useSaveBaseCurrency() {
   });
 }
 
-/** Where the reports put interest follows the standard. */
-export function useSaveReportingStandard() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (reporting_standard: Standard) => patch("/settings", { reporting_standard }),
-    onSuccess: (saved) => {
-      client.setQueryData(["settings"], saved);
-      return client.invalidateQueries({ queryKey: ["reports"] });
-    },
-  });
-}
-
 // --- typed values
 
 export function useValuations() {
@@ -763,11 +750,29 @@ export function useIncomeStatement(
   });
 }
 
-export function useCashFlow(start: string, end: string, currency?: string) {
+/** `group`: the labels that it is laid out by; none is the first group. */
+export function useCashFlow(start: string, end: string, currency?: string, group?: string, enabled = true) {
   return useQuery({
-    queryKey: ["reports", "cash-flow", start, end, currency],
-    queryFn: () => get("/reports/cash-flow", { start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "cash-flow", start, end, currency, group],
+    queryFn: () => get("/reports/cash-flow", { start_date: start, end_date: end, currency, group_id: group }),
     placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** The entries of some lines of a cash flow statement, the latest first. */
+export function useCashFlowEntries(report: CashFlow, lineIds: string[]) {
+  const { start_date, end_date, group_id } = report;
+  return useQuery({
+    queryKey: ["reports", "cash-flow", "entries", start_date, end_date, group_id, lineIds],
+    queryFn: async () => {
+      const found = await Promise.all(
+        lineIds.map((line_id) => get("/reports/cash-flow/entries", { line_id, start_date, end_date, group_id })),
+      );
+      return found
+        .flatMap(({ currency, items }) => items.map((of) => ({ ...of, currency })))
+        .sort((one, other) => other.day.localeCompare(one.day));
+    },
   });
 }
 
@@ -831,20 +836,18 @@ export function usePackage(id: string | null) {
 }
 
 /** Whether a package of these days would be ready, and what is open. The books change it, so its key is theirs. */
-export function usePackageStatus(start: string, end: string, currency?: string, standard?: Standard) {
+export function usePackageStatus(start: string, end: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "package-status", start, end, currency, standard],
-    queryFn: () =>
-      get("/reports/packages/status", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+    queryKey: ["reports", "package-status", start, end, currency],
+    queryFn: () => get("/reports/packages/status", { start_date: start, end_date: end, currency }),
   });
 }
 
 /** What a package of these days would hold if it were frozen now, while it is looked at. */
-export function usePackagePreview(asked: boolean, start: string, end: string, currency?: string, standard?: Standard) {
+export function usePackagePreview(asked: boolean, start: string, end: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "package-preview", start, end, currency, standard],
-    queryFn: () =>
-      get("/reports/packages/preview", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+    queryKey: ["reports", "package-preview", start, end, currency],
+    queryFn: () => get("/reports/packages/preview", { start_date: start, end_date: end, currency }),
     enabled: asked,
   });
 }
@@ -852,7 +855,7 @@ export function usePackagePreview(asked: boolean, start: string, end: string, cu
 export function useFreeze(onFrozen: (id: string) => void) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (period: { start_date: string; end_date: string; currency?: string; reporting_standard?: Standard }) =>
+    mutationFn: (period: { start_date: string; end_date: string; currency?: string }) =>
       post("/reports/packages", period),
     onSuccess: (made) => {
       client.setQueryData(["packages", made.id], made);

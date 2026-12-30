@@ -59,8 +59,8 @@ def test_a_payslip_splits_the_net_pay_into_gross_tax_and_retirement(start, sign_
     assert [(of["file_name"], of["row"]["text"]) for of in behind["sources"]] == [("may.csv", "PAY ACME")]
     sheet = report(app, "balance-sheet", as_of_date="2026-05-31")
     assert (sheet["is_balanced"], amounts(sheet["assets"])) == (True, {"2333": 5000, "Retirement fund": 1000})
-    summary = report(app, "cash-flow", **period)["summary"]
-    assert [Decimal(summary[f"{of}_activities"]) for of in ("operating", "investing")] == [5000, -1000]
+    lines = report(app, "cash-flow", **period)["lines"]
+    assert sorted(Decimal(of["amount"]) for of in lines) == [-1000, 5000]
     assert not [of for of in open_points(app) if of["kind"] == "difference"]
 
 
@@ -102,9 +102,7 @@ def test_a_loan_instalment_is_split_into_principal_and_interest(start, sign_in, 
     assert amounts(sheet["assets"]) == {"2333": 1000}
     period = {"start_date": "2026-05-01", "end_date": "2026-06-30"}
     assert amounts(report(app, "income-statement", **period)["expenses"]) == {"Loan interest": Decimal("1596.80")}
-    summary = report(app, "cash-flow", **period)["summary"]
-    assert [Decimal(summary[f"{of}_activities"]) for of in ("operating", "financing")] == [
-        Decimal("-1596.80"),
-        Decimal("-2403.20"),
-    ]
+    lines = report(app, "cash-flow", **period)["lines"]
+    # The interest and the principal that left the bank, each apart.
+    assert sorted(Decimal(of["amount"]) for of in lines) == [Decimal("-2403.20"), Decimal("-1596.80")]
     assert not [of for of in open_points(app) if of["kind"] == "difference"]

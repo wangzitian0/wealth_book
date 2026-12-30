@@ -1,4 +1,5 @@
 import {
+  Banknote,
   BarChart3,
   BookOpen,
   FileText,
@@ -21,6 +22,7 @@ export const NAV: NavItem[] = [
   { href: "/", label: "首页", icon: BarChart3, tab: true },
   { href: "/transactions", label: "审计", icon: ScanSearch, tab: true },
   { href: "/chat", label: "聊天", icon: MessageSquare, tab: true },
+  { href: "/cash-flow", label: "现金流量表", icon: Banknote },
   { href: "/files", label: "文件", icon: FileText },
   { href: "/to-confirm", label: "待确认", icon: ListChecks },
   { href: "/tags", label: "标签", icon: Tags },

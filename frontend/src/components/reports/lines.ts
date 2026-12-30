@@ -57,7 +57,7 @@ export function statedBalances(report: CashFlow): Target {
   };
 }
 
-export function cashLine(line: CashFlow["operating"][number], report: CashFlow): Target {
+export function cashLine(line: CashFlow["lines"][number], report: CashFlow): Target {
   const { start_date, end_date } = report;
   return {
     name: line.description,

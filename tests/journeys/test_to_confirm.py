@@ -384,7 +384,9 @@ def test_an_account_that_is_not_there_yet_is_made_while_answering(start, sign_in
     assert named() == {"HOUSING": ["Storage unit"], "INVESTMENT_TRADE": ["Club share"]}
     assert spent_and_earned(app) == {"Income - Salary": 1000, "Storage unit": 90}
     flow = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")
-    assert Decimal(flow["summary"]["investing_activities"]) == -40
+    assert [(of["description"], Decimal(of["amount"])) for of in flow["lines"] if "投资" in of["description"]] == [
+        ("投资理财 › 买卖投资", -40)
+    ]
 
     # The next file of the payer goes to the account that was made, also after the books are worked out again.
     upload_all(app, read_files, {"february.csv": FEBRUARY})

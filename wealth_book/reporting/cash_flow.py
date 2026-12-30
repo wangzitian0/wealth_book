@@ -1,10 +1,10 @@
-"""Where the cash of a period came from and went, from the entries that touch cash.
+"""Where the cash of a period came from and went, from the entries that touch cash, by the labels of one group.
 
-Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it says by its
-other side what the movement was. A balance that a file states is no movement: the first one of an account on the
-first day is part of the cash at the beginning, any other one is an adjustment of its own. A movement is taken at the
-rate of its day and the two ends at the rate of theirs; the difference is the effect of the rates, and so is what the
-two sides of an exchange differ by.
+Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it is filed by its
+other side: under the label of what was bought or received, and a repayment of a card under the labels of what it paid. A
+balance that a file states is no movement: the first one of an account on the first day is part of the cash at the
+beginning, any other one is an adjustment of its own. A movement is taken at the rate of its day and the two ends at the
+rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by.
 """
 
 from collections import defaultdict
@@ -12,76 +12,15 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger
-from wealth_book.ledger import AccountType, CashFlowType, Nature
+from wealth_book import book, ledger
+from wealth_book.ledger import AccountType, Direction, Nature
+from wealth_book.money import to_money
+from wealth_book.platform.errors import NotFound
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
+from wealth_book.reporting.settlement import settled
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
-_SECTIONS = ("Operating", "Investing", "Financing")
-_HKFRS = "personal_hkfrs_like"
-
-# What a person said the cash of a typed line was, and on which types of account it can be said of one.
-_SAID = {
-    CashFlowType.INVESTMENT_TRADE: ("Investing", (AccountType.ASSET,)),
-    CashFlowType.LOAN_PRINCIPAL: ("Financing", (AccountType.LIABILITY,)),
-    CashFlowType.CARD_REPAYMENT: ("Financing", (AccountType.LIABILITY,)),
-    CashFlowType.SETTLEMENT: ("Operating", (AccountType.ASSET, AccountType.LIABILITY)),
-}
-# The activity of the cash that moves against an account of each nature. Every other one is operating.
-_BY_NATURE = {
-    **dict.fromkeys(
-        (
-            Nature.INVESTMENT,
-            Nature.FUND,
-            Nature.RESTRICTED_COMPENSATION,
-            Nature.PROPERTY,
-            Nature.INVESTMENT_PROPERTY,
-            Nature.RETIREMENT_AND_INSURANCE,
-            Nature.RECEIVABLE,
-            Nature.OTHER_ASSET,
-            Nature.INVESTMENT_GAIN,
-            Nature.INVESTMENT_FEE,
-            Nature.INVESTMENT_LOSS,
-        ),
-        "Investing",
-    ),
-    **dict.fromkeys(
-        (
-            Nature.CARD,
-            Nature.LOAN,
-            Nature.MORTGAGE,
-            Nature.OTHER_LIABILITY,
-            Nature.OUTSIDE,
-            Nature.OWNER_EQUITY,
-            Nature.OPENING,
-        ),
-        "Financing",
-    ),
-}
-# The two standards differ in where interest and dividends go.
-_UNDER_HKFRS = {
-    Nature.INTEREST_INCOME: "Investing",
-    Nature.DIVIDEND_INCOME: "Investing",
-    Nature.INTEREST_EXPENSE: "Financing",
-}
-
-
-def _activity(account: ledger.Account, each: ledger.Line, standard: str | None) -> str:
-    """Of the cash that moved against a line: what a person said on the line, else what the account is, else what the
-    category of the line says."""
-    if each.cash_flow_type and account.type in _SAID[each.cash_flow_type][1]:
-        return _SAID[each.cash_flow_type][0]
-    if account.nature is not None:
-        said = _UNDER_HKFRS.get(account.nature) if standard == _HKFRS else None
-        return said or _BY_NATURE.get(account.nature, "Operating")
-    # Equity is on a line of its own only where a person typed it: what an owner put in or took out.
-    if account.type is AccountType.EQUITY:
-        return "Financing"
-    if each.category == "INVESTMENT_INCOME":
-        return "Investing"
-    if standard == _HKFRS and each.category in ("INTEREST", "INTEREST_EXPENSE"):
-        return "Investing" if each.category == "INTEREST" else "Financing"
-    return "Operating"
+NO_LABEL = "未打标签"
 
 
 def _months_between(first: date | None, last: date | None) -> list[str]:
@@ -100,8 +39,53 @@ def _delta(each: ledger.Line, amount: Decimal) -> Decimal:
     return ledger.sign(each, AccountType.ASSET) * amount
 
 
-def cash_flow(books: Books, start: date, end: date) -> dict:
+def _shares(amounts: list[Decimal], value: Decimal, native: Decimal) -> list[tuple[Decimal, Decimal]]:
+    """A movement cut as its parts are: in the base currency and in its own. The last one takes what rounding leaves."""
+    whole, found = sum(amounts, ZERO), []
+    for number, amount in enumerate(amounts, 1):
+        if number == len(amounts):
+            found.append((value - sum((of for of, _ in found), ZERO), native - sum((of for _, of in found), ZERO)))
+        else:
+            found.append((to_money(value * amount / whole), to_money(native * amount / whole)))
+    return found
+
+
+def _by_label(tree: book.Tree, lines: list[dict]) -> list[dict]:
+    """What each label comes to, with what is under it (`total`) and by itself (`own`), a label before those under it.
+    What nothing files comes last."""
+    own: defaultdict[UUID | None, Decimal] = defaultdict(Decimal)
+    total: defaultdict[UUID | None, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        own[line["tag_id"]] += line["amount"]
+        at = line["tag_id"]
+        total[at] += line["amount"]
+        while at and tree.tags[tree.tags[at].parent_id].parent_id:  # up to the labels of the group
+            at = tree.tags[at].parent_id
+            total[at] += line["amount"]
+    found = [
+        {
+            "tag_id": tag.id,
+            "parent_id": tag.parent_id if tree.tags[tag.parent_id].parent_id else None,
+            "name": tag.name,
+            "total": total[tag.id],
+            "own": own.get(tag.id, ZERO),
+        }
+        for tag in tree.tags.values()
+        if tag.id in total
+    ]
+    if None in total:
+        found.append({"tag_id": None, "parent_id": None, "name": NO_LABEL, "total": total[None], "own": own[None]})
+    return found
+
+
+def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None) -> dict:
+    """`group_id`: the group of labels that the movements are filed by; without one, the first of them."""
+    tree = books.labels.tree
+    group_id = group_id or tree.groups()[0].id
+    if group_id not in tree.tags or tree.tags[group_id].parent_id is not None:
+        raise NotFound("There is no such group of labels")
     held = [entry for entry in books.entries if entry.day <= end]  # day by day
+    paid = settled(books.accounts, held)
     missing = unrated(books, held)
     prior = start - timedelta(days=1) if start > date.min else start
     # Of each cash account and currency: before the period, up to its end, and what was booked inside it.
@@ -112,7 +96,7 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
     opened, adjustment, spread = ZERO, ZERO, ZERO
     stated: list[tuple[ledger.Entry, Decimal]] = []  # the entries that the adjustment is made of
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
-    moved: dict[tuple, list] = {}  # by activity, other account and direction: the line of the report
+    moved: dict[tuple, dict] = {}  # by label, currency and direction: the line of the report
     gaps, reasons = set[str](), set[str]()
     late = set[str]()  # the accounts of which the first balance is inside the period
     first_day: dict[UUID, date] = {}  # of each cash account
@@ -165,26 +149,45 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
             if in_transit and account.type in (AccountType.INCOME, AccountType.EXPENSE):
                 spread += value  # what two sides of an exchange differ by is an effect of the rates
                 continue
-            activity = _activity(account, other, books.standard)
-            direction = "Inflow" if native > 0 else "Outflow"
-            row = moved.setdefault(
-                (activity, account.id, direction),
-                {
-                    "line_id": f"{activity}-{direction}-{account.id}".lower(),
-                    "category": activity,
-                    "subcategory": account.name,
-                    "description": f"{direction} - {account.name}",
-                    "account_id": account.id,
-                    "confirmed": account.confirmed,
-                    "amount": ZERO,
-                    "source_currency": other.currency,
-                    "native_amount": ZERO,
-                    "entries": [],
-                },
-            )
-            row["amount"] += value
-            row["native_amount"] += native
-            row["entries"].append((entry, native))
+            debts = paid.get((entry.part, account.id, other.currency)) if other.direction is Direction.DEBIT else None
+            if debts:  # a card was paid: each part is of what was bought
+                of_whom = [(of.entry, of.category, of.account_id or account.id) for of in debts]
+                parts = _shares([of.amount for of in debts], value, native)
+            else:
+                of_whom, parts = [(entry, other.category, account.id)], [(value, native)]
+            for (bought, category, booked_to), (value, native) in zip(of_whom, parts, strict=True):
+                tag_id = books.labels.of(bought.id, group_id, category)[0] if bought else None
+                direction = "in" if native > 0 else "out"
+                path = tree.path(tag_id) if tag_id else []
+                row = moved.setdefault(
+                    (tag_id, other.currency, direction),
+                    {
+                        "line_id": f"{direction}-{tag_id or 'none'}-{other.currency}".lower(),
+                        "tag_id": tag_id,
+                        "path": path,
+                        "direction": direction,
+                        "description": " › ".join(path) or NO_LABEL,
+                        "confirmed": True,
+                        "amount": ZERO,
+                        "source_currency": other.currency,
+                        "native_amount": ZERO,
+                        "entries": [],
+                        "paid_for": {},  # by `Entry.part` of a payment of a card: what its parts were bought with
+                    },
+                )
+                row["confirmed"] = row["confirmed"] and books.accounts[booked_to].confirmed
+                row["amount"] += value
+                row["native_amount"] += native
+                row["entries"].append((entry, native))
+                if debts:
+                    row["paid_for"].setdefault(entry.part, []).append(
+                        {
+                            "transaction_id": bought.id if bought else None,
+                            "day": bought.day if bought else None,
+                            "memo": bought.memo if bought else "",
+                            "amount": native,
+                        }
+                    )
 
     beginning, ending, effect = opened, ZERO, ZERO
     unconverted: defaultdict[str, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])  # at the start and at the end
@@ -201,18 +204,8 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         ending += at_end
         effect += at_end - at_start - booked[key]
 
-    sections = {
-        section: sorted(
-            (row for row in moved.values() if row["category"] == section),
-            key=lambda row: (-abs(row["amount"]), row["line_id"]),
-        )
-        for section in _SECTIONS
-    }
-    # A list shows the description of a line and the chart its account: each says the currency where two share it.
-    for name in ("description", "subcategory"):
-        sections = {section: told_apart(rows, name) for section, rows in sections.items()}
-    totals = {section: sum((row["amount"] for row in rows), ZERO) for section, rows in sections.items()}
-    classified = sum(totals.values(), ZERO)
+    lines = told_apart(sorted(moved.values(), key=lambda row: (-abs(row["amount"]), row["line_id"])), "description")
+    classified = sum((row["amount"] for row in lines), ZERO)
     effect += spread
     difference = ending - beginning - (classified + adjustment + effect)
     if missing:
@@ -221,13 +214,12 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         "start_date": start,
         "end_date": end,
         "currency": books.base,
-        **{section.lower(): rows for section, rows in sections.items()},
+        "group_id": group_id,
+        "lines": lines,
+        "by_label": _by_label(tree, lines),
         # A line as `trace.behind` takes one, of `cash_bridge.opening_stock_adjustment`.
         "stated_balances": {"source_currency": books.base, "native_amount": adjustment, "entries": stated},
         "summary": {
-            "operating_activities": totals["Operating"],
-            "investing_activities": totals["Investing"],
-            "financing_activities": totals["Financing"],
             "net_cash_flow": ending - beginning - adjustment,
             "beginning_cash": beginning,
             "ending_cash": ending,

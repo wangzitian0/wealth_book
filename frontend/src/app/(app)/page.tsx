@@ -8,8 +8,6 @@ import { Behind } from "@/app/(app)/Behind";
 import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { OpenLine } from "@/components/books/OpenLine";
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
-import { CashFlow } from "@/components/reports/CashFlow";
-import { CashFlowChart } from "@/components/reports/CashFlowChart";
 import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
 import { IncomeFilter, type IncomeFilters } from "@/components/reports/IncomeFilter";
@@ -24,7 +22,6 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
   useBrief,
-  useCashFlow,
   useCategories,
   useCurrencies,
   useFiles,
@@ -44,13 +41,11 @@ import {
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
 import { readPeriod, today } from "@/lib/period";
-import { standardOf, type Standard } from "@/lib/standards";
 
 const REPORTS = [
   ["overview", "Overview"],
   ["balance-sheet", "Balance sheet"],
   ["income-statement", "Income statement"],
-  ["cash-flow", "Cash flow"],
   ["holdings", "Holdings"],
   ["quality", "Data quality"],
   ["packages", "Packages"],
@@ -63,7 +58,7 @@ const NO_CURRENCY: readonly string[] = ["quality"];
 /** The reports where what cannot be had is left in or out. */
 const WITH_RESTRICTED: readonly string[] = ["overview", "balance-sheet"];
 /** The reports that can be downloaded by themselves, as CSV. */
-const AS_CSV: readonly string[] = ["balance-sheet", "income-statement", "cash-flow"];
+const AS_CSV: readonly string[] = ["balance-sheet", "income-statement"];
 
 interface TabProps {
   start: string;
@@ -144,20 +139,6 @@ function IncomeStatementTab({ start, end, currency, address, onOpen }: TabProps)
   );
 }
 
-function CashFlowTab({ start, end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useCashFlow(start, end, currency);
-  return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && (
-        <div className="space-y-4">
-          <CashFlow report={data} onOpen={onOpen} />
-          <CashFlowChart report={data} />
-        </div>
-      )}
-    </Frame>
-  );
-}
-
 function HoldingsTab({ end, currency, onOpen }: TabProps) {
   const { data, error, isPlaceholderData } = useHoldings(end, currency);
   return (
@@ -185,12 +166,8 @@ function PackagesTab({ start, end, currency, address }: TabProps) {
   const listed = usePackages();
   const shown = usePackage(previewing ? null : chosen);
   const freeze = useFreeze((id) => router.push(address({ package: id })));
-  const settings = useSettings();
-  const [picked, setPicked] = useState<Standard>();
-  // None picked: the one of the settings.
-  const standard = picked ?? standardOf(settings.data?.reporting_standard);
-  const status = usePackageStatus(start, end, currency, picked);
-  const preview = usePackagePreview(previewing, start, end, currency, picked);
+  const status = usePackageStatus(start, end, currency);
+  const preview = usePackagePreview(previewing, start, end, currency);
   const error = listed.error ?? shown.error ?? freeze.error ?? status.error ?? preview.error;
   return (
     <div className="space-y-4">
@@ -206,9 +183,7 @@ function PackagesTab({ start, end, currency, address }: TabProps) {
         freezing={freeze.isPending}
         status={status.data}
         address={(id) => address({ package: id })}
-        standard={standard}
-        onStandard={setPicked}
-        onFreeze={() => freeze.mutate({ start_date: start, end_date: end, currency, reporting_standard: picked })}
+        onFreeze={() => freeze.mutate({ start_date: start, end_date: end, currency })}
       />
     </div>
   );
@@ -218,7 +193,6 @@ const TABS = {
   overview: OverviewTab,
   "balance-sheet": BalanceSheetTab,
   "income-statement": IncomeStatementTab,
-  "cash-flow": CashFlowTab,
   holdings: HoldingsTab,
   quality: QualityTab,
   packages: PackagesTab,

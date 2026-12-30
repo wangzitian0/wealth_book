@@ -44,7 +44,7 @@
 - {id: UC-42, area: reports, title: "Balance the balance sheet equation"}
 - {id: UC-43, area: reports, title: "Find the cause of an equation that is off"}
 - {id: UC-44, area: reports, title: "Compare income and spending by month"}
-- {id: UC-45, area: reports, title: "Reconcile cash flow over all activities"}
+- {id: UC-45, area: reports, title: "Lay the cash flow out by label and reconcile it"}
 - {id: UC-46, area: reports, title: "Freeze a report package and export it"}
 - {id: UC-47, area: reports, title: "Export a yearly package as an archive"}
 - {id: UC-48, area: reports, title: "Trace a report figure to its source document"}

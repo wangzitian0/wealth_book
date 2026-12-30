@@ -49,6 +49,30 @@ function said(aspect: string, value: unknown): string {
   return "";
 }
 
+/** What a repayment of a card paid, or what paid for a purchase on it, each with a way to it. */
+function Debts({ title, none, of }: { title: string; none: string; of: Transaction["settles"] }) {
+  if (of.length === 0) return null;
+  return (
+    <section aria-label={title} className="card space-y-1 p-3 text-sm">
+      <h2 className="text-content-muted">{title}</h2>
+      <ul className="space-y-1">
+        {of.map((each) => (
+          <li key={`${each.transaction_id} ${each.currency}`} className="flex justify-between gap-3">
+            {each.transaction_id ? (
+              <Link href={`/transactions/${each.transaction_id}`} className="min-w-0 break-words text-accent">
+                {chineseDay(each.day as string)} {each.memo}
+              </Link>
+            ) : (
+              <span className="min-w-0 break-words">{none}</span>
+            )}
+            <span className="shrink-0 tabular-nums">{money(each.amount, each.currency)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function RowCard({
   of,
   apart,
@@ -241,6 +265,9 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
           </button>
         </section>
       )}
+
+      <Debts title="还清了这些消费" none="之前欠下的，不知道是哪几笔" of={of.settles} />
+      <Debts title="这笔是什么时候还的" none="" of={of.settled_by} />
 
       {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
 

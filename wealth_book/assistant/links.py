@@ -33,7 +33,8 @@ def _report(tool: str, gave: str) -> tuple[str, str]:
     if "as_of_date" in found:
         return f"{name}, {_day(found['as_of_date'])}", f"/?report={report}&end={found['as_of_date']}"
     start, end = found["start_date"], found["end_date"]
-    return f"{name}, {_day(start)} to {_day(end)}", f"/?report={report}&start={start}&end={end}"
+    page = "/cash-flow?" if report == "cash-flow" else f"/?report={report}&"
+    return f"{name}, {_day(start)} to {_day(end)}", f"{page}start={start}&end={end}"
 
 
 async def behind(user_id: UUID, read: list[tuple[str, Any]]) -> list[dict[str, str]]:

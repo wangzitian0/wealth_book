@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger, portfolio, pricing
+from wealth_book import book, ledger, portfolio, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -18,10 +18,10 @@ ZERO = Decimal(0)
 @dataclass(frozen=True)
 class Books:
     base: str
-    standard: str | None  # the reporting standard that the user chose
     accounts: Mapping[UUID, ledger.Account]
     entries: Sequence[ledger.Entry]  # in the order of their days
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
+    labels: book.Tagging  # what files each transaction
     holdings: portfolio.Holdings = portfolio.Holdings()
     valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
 
@@ -42,13 +42,14 @@ async def load(user_id: UUID, until: date) -> Books:
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
         typed = await pricing.stated_valuations(db, user_id)
     accounts, entries = await ledger.journal(user_id, until=until)
+    labels = await book.tagging(user_id)
     held = await portfolio.load(user_id)
     accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
     held = portfolio.counted(held, portfolio.movements(accounts, entries, held.trades))
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
     base = chosen.base_currency
-    return Books(base, chosen.reporting_standard, accounts, entries, rates, held, typed)
+    return Books(base, accounts, entries, rates, labels, held, typed)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

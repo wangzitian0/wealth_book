@@ -1,6 +1,5 @@
 """`/reports/packages`: the reports of a period frozen as they were, and their export."""
 
-from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -204,7 +203,6 @@ class Traceability(BaseModel):
 
 
 class Document(BaseModel):
-    reporting_standard: str | None
     balance_sheet: FrozenBalanceSheet  # at the end of the period
     income_statement: FrozenIncomeStatement
     cash_flow: FrozenCashFlow
@@ -240,7 +238,6 @@ class Period(BaseModel):
     start_date: date | None = None  # 1 January of the last day's year
     end_date: date | None = None  # today
     currency: str | None = None  # that the reports add up in; None: the base currency
-    reporting_standard: Literal["personal_us_gaap_like", "personal_hkfrs_like"] | None = None  # None: the setting
     # True: the balance sheet has what cannot be had; None: that, and what is owed on it, is left off and a note names it
     include_restricted: bool | None = None
 
@@ -249,8 +246,6 @@ async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str,
     """The period, the currency and what a package of them holds if it is made now."""
     start, end = period(body.start_date, body.end_date)
     books = await reporting.books_for(user_id, end, start, view=body.currency)
-    if body.reporting_standard:
-        books = replace(books, standard=body.reporting_standard)
     reports = await reporting.current_reports(user_id, books, start, end, bool(body.include_restricted))
     return start, end, books.base, reports
 

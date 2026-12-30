@@ -41,7 +41,7 @@ DAYS = "Jan 1, 2026 to Mar 31, 2026"
 BEHIND = [
     ("Balance sheet, Mar 31, 2026", "/?report=balance-sheet&end=2026-03-31"),
     (f"Income statement, {DAYS}", "/?report=income-statement&start=2026-01-01&end=2026-03-31"),
-    (f"Cash flow, {DAYS}", "/?report=cash-flow&start=2026-01-01&end=2026-03-31"),
+    (f"Cash flow, {DAYS}", "/cash-flow?start=2026-01-01&end=2026-03-31"),
     ("Holdings, Mar 31, 2026", "/?report=holdings&end=2026-03-31"),
     ("Files", "/files"),
     ("Accounts", "/accounts"),
@@ -178,7 +178,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert theirs["get_balance_sheet"]["assets"] == theirs["get_balance_sheet"]["liabilities"] == []
     assert Decimal(theirs["get_balance_sheet"]["total_assets"]) == 0
     assert "total_expenses" not in theirs["get_income_statement"]
-    assert [theirs["get_cash_flow"][part] for part in ("operating", "investing", "financing")] == [[], [], []]
+    assert theirs["get_cash_flow"]["lines"] == []
     assert theirs["get_holdings"]["holdings"] == theirs["get_statements_overview"]["items"] == []
     assert theirs["get_statements_overview"]["files"] == theirs["get_open_points"]["open_points"] == 0
     assert theirs["get_accounts"]["items"] == []

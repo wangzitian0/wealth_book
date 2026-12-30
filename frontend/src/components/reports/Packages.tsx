@@ -4,9 +4,7 @@ import Link from "next/link";
 
 import type { Package, PackageDocument, PackageReadiness, PackageSummary } from "@/lib/api/queries";
 import { day, moment } from "@/lib/format";
-import { standardName, type Standard } from "@/lib/standards";
 
-import { StandardSelect } from "../StandardSelect";
 import { Loading } from "../ui";
 import { AnnualizedIncome } from "./AnnualizedIncome";
 import { BalanceSheet } from "./BalanceSheet";
@@ -75,8 +73,8 @@ function Frozen({ of }: { of: Package }) {
       <div className="card space-y-2 p-4">
         <h2 className="font-semibold">{period(of)}</h2>
         <p className="text-sm text-content-muted">
-          Frozen {moment(of.created_at)}, in {of.currency}, under the {standardName(of.document.reporting_standard)}{" "}
-          standard. Data quality then: {quality.score} of 100, grade {quality.grade}.
+          Frozen {moment(of.created_at)}, in {of.currency}. Data quality then: {quality.score} of 100, grade{" "}
+          {quality.grade}.
         </p>
         <p className="flex flex-wrap gap-2 print:hidden">
           {EXPORTS.map(([format, label]) => (
@@ -106,8 +104,8 @@ function Preview({ start, end, document }: { start: string; end: string; documen
           {day(start)} to {day(end)}, not frozen
         </h2>
         <p className="text-sm text-content-muted">
-          The reports as they are now, in {balance_sheet.currency}, under the {standardName(document.reporting_standard)}{" "}
-          standard. They change as the books do. Data quality: {quality.score} of 100, grade {quality.grade}.
+          The reports as they are now, in {balance_sheet.currency}. They change as the books do. Data quality:{" "}
+          {quality.score} of 100, grade {quality.grade}.
         </p>
       </div>
       <Sections document={document} />
@@ -129,14 +127,11 @@ interface Props {
   /** Of a package of the period above, if it were made now. */
   status?: PackageReadiness;
   address: (id: string) => string;
-  /** That a new package follows. */
-  standard: Standard;
-  onStandard: (standard: Standard) => void;
   onFreeze: () => void;
 }
 
 export function Packages(props: Props) {
-  const { start, end, packages, chosen, freezing, status, address, standard, onStandard, onFreeze } = props;
+  const { start, end, packages, chosen, freezing, status, address, onFreeze } = props;
   const { previewing, preview, previewAddress } = props;
   return (
     <div className="space-y-4">
@@ -145,7 +140,6 @@ export function Packages(props: Props) {
           A package keeps the reports of a period as they are now, to hand on or to keep for a year.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <StandardSelect value={standard} onChange={onStandard} />
           <Link href={previewAddress} aria-current={previewing ? "true" : undefined} className="btn-secondary">
             Preview
           </Link>

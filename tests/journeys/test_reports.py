@@ -109,14 +109,11 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert income["fx_warnings"] == sheet["fx_warnings"]
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
-    assert [of["subcategory"] for of in flow["operating"] if "Fees" in of["subcategory"]] == [
-        "Expense - Fees (SGD)",
-        "Expense - Fees (USD)",
-    ]
-    assert lines_of(flow["operating"], "description") == [
-        ("Inflow - Income - Interest", "USD", 0, 10),
-        ("Outflow - Expense - Fees (SGD)", "SGD", -10, -10),
-        ("Outflow - Expense - Fees (USD)", "USD", 0, -30),
+    # Cash is laid out by the label of what it was for. Two lines of one label say their currencies.
+    assert lines_of(flow["lines"], "description") == [
+        ("投资理财 › 利息分红", "USD", 0, 10),
+        ("生活开销 › 其他支出 (SGD)", "SGD", -10, -10),
+        ("生活开销 › 其他支出 (USD)", "USD", 0, -30),
     ]
     assert [(of["currency"], *figures(of, "beginning_cash", "ending_cash")) for of in flow["unconverted_cash"]] == [
         ("USD", 1000, 980)
@@ -138,14 +135,9 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
         -39,
     ]
     flow = report(app, "cash-flow", **JANUARY)
-    assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1810, 2068, -41]
-    assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [299, 0]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1810, 2068]
+    assert figures(flow["cash_bridge"], "classified_activity", "fx_effect", "discrepancy") == [-41, 299, 0]
     assert (flow["proof_state"], flow["fx_warnings"], flow["unconverted_cash"]) == ("proven", [], [])
-
-    # Under the other standard the interest earned is investing.
-    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
-    flow = report(app, "cash-flow", **JANUARY)
-    assert figures(flow["summary"], "operating_activities", "investing_activities") == [-55, 14]
 
     # An exchange is no income and no spending, but what its two sides differ by is.
     rates.closes["USDSGD"]["2026-02-10"] = "1.5"
@@ -160,7 +152,7 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert lines_of(income["income"]) == []
     assert lines_of(income["expenses"]) == [("Expense - Exchange Differences", "SGD", 3, 3)]
     flow = report(app, "cash-flow", **february)
-    assert flow["operating"] + flow["investing"] + flow["financing"] == []
+    assert flow["lines"] == flow["by_label"] == []
     # From 2068 to 1967: the dollars held lost 98 to the rate, and the exchange 3.
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [2068, 1967]
     assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [-101, 0]
@@ -231,7 +223,8 @@ def test_the_reports_add_up_in_the_base_currency_that_the_user_chooses(start, si
         ("Expense - Fees (USD)", "USD", 30, 30),
     ]
     assert figures(income, "total_income", "total_expenses", "net_income") == [10, 38, -28]
-    assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1408, 1380, -28]
+    assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1408, 1380]
+    assert figures(flow["cash_bridge"], "classified_activity") == [-28]
     assert {entry["base_currency"] for entry in app.get("/journal-entries").json()["items"]} == {"USD"}
 
     assert app.patch("/settings", json={"base_currency": "SGD"}).status_code == 200
@@ -412,16 +405,13 @@ MONEY_SAID = {
 }
 
 
-def activities(flow: dict) -> dict[str, list[tuple]]:
-    """The lines of each section as their account and amount."""
-    return {
-        section: sorted((of["subcategory"], Decimal(of["amount"])) for of in flow[section])
-        for section in ("operating", "investing", "financing")
-    }
+def flows(flow: dict) -> list[tuple]:
+    """The lines of a cash flow statement as their label and amount."""
+    return sorted((of["description"], Decimal(of["amount"])) for of in flow["lines"])
 
 
 @pytest.mark.uc("UC-42", "UC-45")
-def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, sign_in, work, model, read_files):
+def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, sign_in, work, model, read_files):
     model.judges = lambda payers: [
         {"index": of["index"], "category": MONEY_SAID[of["text"]], "why": "as printed"} for of in payers
     ]
@@ -433,18 +423,20 @@ def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, 
     booked(app)
 
     flow = report(app, "cash-flow", **JANUARY)
-    assert activities(flow) == {
-        "operating": [
-            ("Expense - Housing", -1500),
-            ("Expense - Interest", -80),
-            ("Income - Interest", 3),
-            ("Income - Salary", 5000),
-        ],
-        "investing": [("Income - Investment", 120), ("Investments", -8000), ("Investments", 3000)],
-        "financing": [("Loans Payable", -1000), ("Loans Payable", 20000)],
-    }
-    totals = ("operating_activities", "investing_activities", "financing_activities", "net_cash_flow")
-    assert figures(flow["summary"], *totals) == [3423, -4880, 19000, 17543]
+    assert flows(flow) == [
+        ("借贷还款 › 利息支出", -80),
+        ("借贷还款 › 贷款本金", -1000),
+        ("借贷还款 › 贷款本金", 20000),
+        ("工作收入 › 工资", 5000),
+        ("投资理财 › 买卖投资", -8000),
+        ("投资理财 › 买卖投资", 3000),
+        ("投资理财 › 利息分红", 123),  # the interest and the dividend
+        ("生活开销 › 居住", -1500),
+    ]
+    # A label comes to what is under it: what came in less what went out.
+    top = {of["name"]: Decimal(of["total"]) for of in flow["by_label"] if of["parent_id"] is None}
+    assert top == {"工作收入": 5000, "生活开销": -1500, "投资理财": -4877, "借贷还款": 18920}
+    assert figures(flow["summary"], "net_cash_flow") == [17543]
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [10000, 27543]
     bridge = flow["cash_bridge"]
     assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
@@ -459,12 +451,6 @@ def test_the_cash_flow_reconciles_over_operating_investing_and_financing(start, 
         "Investments": 5000,
         "Loans Payable": 19000,
     }
-
-    # Under the other standard the interest earned is investing and the interest paid is financing.
-    assert app.patch("/settings", json={"reporting_standard": "personal_hkfrs_like"}).status_code == 200
-    flow = report(app, "cash-flow", **JANUARY)
-    assert figures(flow["summary"], *totals) == [3500, -4877, 18920, 17543]
-    assert flow["cash_bridge"]["reconciles"]
 
 
 # A month on a card that the bank pays: a pair of shoes goes back to the shop, a grocer gives a credit that the model
@@ -563,8 +549,8 @@ def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start
     }
     assert figures(sheet, "total_assets", "total_liabilities", "net_income") == [935, 85, -150]
     flow = report(app, "cash-flow", **JANUARY)
-    assert activities(flow)["financing"] == [("1207", -65)]  # by the other side: the card
-    assert flow["operating"] == flow["investing"] == []
+    # What the payment paid: the oldest debt first, so it is all of the shoes.
+    assert flows(flow) == [("生活开销 › 购物", -65)]
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1000, 935]
     assert flow["cash_bridge"]["reconciles"]
 

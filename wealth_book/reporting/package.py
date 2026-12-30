@@ -81,7 +81,6 @@ async def current_reports(
     flow = cash_flow(books, start, end)
     held = holdings(books, end)
     reports = {
-        "reporting_standard": books.standard,
         "balance_sheet": sheet,
         "income_statement": income,
         "cash_flow": flow,
@@ -183,10 +182,7 @@ def _income_statement(of: Mapping) -> Iterator[dict]:
 
 
 def _cash_flow(of: Mapping) -> Iterator[dict]:
-    for activity in ("operating", "investing", "financing"):
-        yield from (_line(activity.capitalize(), line, "description") for line in of[activity])
-        total = (f"Net from {activity} activities", f"{activity}_activities")
-        yield from _totals(activity.capitalize(), of["summary"], total)
+    yield from (_line("Cash flow", line, "description") for line in of["lines"])
     yield from _totals(
         "Cash", of["summary"], ("Cash at the start", "beginning_cash"), ("Net cash flow", "net_cash_flow")
     )
@@ -344,7 +340,6 @@ def as_zip(kept: ReportPackage) -> bytes:
         "as_of_date": kept.end_date.isoformat(),
         "tax_year": kept.end_date.year,
         "reporting_currency": kept.currency,
-        "reporting_standard": kept.document["reporting_standard"],
         "data_quality": {"score": quality_then["score"], "grade": quality_then["grade"]},
         "readiness": readiness["state"] if (readiness := kept.document.get("readiness")) else None,
         "blockers": readiness["blockers"] if readiness else [],

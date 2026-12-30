@@ -299,7 +299,7 @@ def test_holdings_and_cash_of_a_broker_are_the_assets_once(start, sign_in, work,
     income = report(app, "income-statement", start_date="2026-03-01", end_date="2026-05-31")
     assert (Decimal(income["total_income"]), Decimal(income["total_expenses"])) == (40, 0)
     flow = report(app, "cash-flow", start_date="2026-03-01", end_date="2026-05-31")
-    assert Decimal(flow["summary"]["investing_activities"]) == Decimal("-930")  # the two purchases, and the 40
+    assert Decimal(flow["cash_bridge"]["classified_activity"]) == Decimal("-930")  # the two purchases, and the 40
     assert flow["cash_bridge"]["reconciles"]
 
 

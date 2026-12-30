@@ -1,7 +1,5 @@
 """Accounts that a person makes, names, sorts under one another and deletes. Every name and number is invented."""
 
-from decimal import Decimal
-
 import pytest
 from household_books import report
 from test_journal import account, bank_account, journal, type_entry
@@ -88,102 +86,48 @@ def test_a_person_makes_names_and_sorts_accounts(start, sign_in, work, model, re
     assert "Rainy day jar" not in accounts(app)
 
 
-@pytest.mark.uc("UC-03")
-def test_what_a_person_says_an_account_is_moves_its_money_in_the_cash_flow(start, sign_in, work, model, read_files):
-    a_model_of_these_files(model)
-    app = sign_in(start())
-    work(**model.settings)
-    upload_all(app, read_files, {"january.csv": JANUARY})
-    broker = make(app, "Broker cash", "asset")
-    bought = type_entry(
-        app, "2026-02-02", "Sent to the broker", (broker, "debit", "100"), (bank_account(app)["id"], "credit", "100")
-    )
-    assert bought.status_code == 201, bought.text
-
-    def moved() -> tuple[Decimal, Decimal]:
-        summary = report(app, "cash-flow", start_date="2026-02-01", end_date="2026-02-28")["summary"]
-        return Decimal(summary["operating_activities"]), Decimal(summary["investing_activities"])
-
-    assert moved() == (-100, 0)
-    assert change(app, broker, kind="investment").status_code == 204
-    assert moved() == (0, -100)
-    assert change(app, broker, kind=None).status_code == 204
-    assert moved() == (-100, 0)
-
-
-# Every kind that a person can say, by the type of account: the activity of the cash that moves against it under the
-# US-like and under the HK-like standard, and for an asset its class in the allocation.
+# Every kind that a person can say, by the type of account, and for an asset its class in the allocation.
 KINDS = {
     "asset": {
-        "investment": ("investing", "investing", "public_equity"),
-        "fund": ("investing", "investing", "public_equity"),
-        "restricted_compensation": ("investing", "investing", "restricted_comp"),
-        "property": ("investing", "investing", "real_estate"),
-        "investment_property": ("investing", "investing", "real_estate"),
-        "retirement_and_insurance": ("investing", "investing", "retirement_and_benefit_assets"),
-        "receivable": ("investing", "investing", "other"),
-        "other_asset": ("investing", "investing", "other"),
-        "tax_receivable": ("operating", "operating", "other"),
+        "investment": "public_equity",
+        "fund": "public_equity",
+        "restricted_compensation": "restricted_comp",
+        "property": "real_estate",
+        "investment_property": "real_estate",
+        "retirement_and_insurance": "retirement_and_benefit_assets",
+        "receivable": "other",
+        "other_asset": "other",
+        "tax_receivable": "other",
     },
-    "liability": {
-        "card": ("financing", "financing"),
-        "loan": ("financing", "financing"),
-        "mortgage": ("financing", "financing"),
-        "tax_payable": ("operating", "operating"),
-        "other_liability": ("financing", "financing"),
-    },
-    "equity": {"owner_equity": ("financing", "financing")},
-    "income": {
-        "operating_income": ("operating", "operating"),
-        "interest_income": ("operating", "investing"),
-        "dividend_income": ("operating", "investing"),
-        "investment_gain": ("investing", "investing"),
-        "fx_gain": ("operating", "operating"),
-    },
-    "expense": {
-        "operating_expense": ("operating", "operating"),
-        "interest_expense": ("operating", "financing"),
-        "investment_fee": ("investing", "investing"),
-        "withholding_tax": ("operating", "operating"),
-        "investment_loss": ("investing", "investing"),
-        "fx_loss": ("operating", "operating"),
-    },
+    "liability": dict.fromkeys(("card", "loan", "mortgage", "tax_payable", "other_liability")),
+    "equity": dict.fromkeys(("owner_equity",)),
+    "income": dict.fromkeys(("operating_income", "interest_income", "dividend_income", "investment_gain", "fx_gain")),
+    "expense": dict.fromkeys(
+        ("operating_expense", "interest_expense", "investment_fee", "withholding_tax", "investment_loss", "fx_loss")
+    ),
 }
 
 
 @pytest.mark.uc("UC-03")
-def test_each_kind_that_a_person_can_say_places_its_account_in_the_cash_flow_and_the_allocation(start, sign_in):
+def test_each_kind_that_a_person_can_say_is_kept_and_places_an_asset_in_the_allocation(start, sign_in):
     app = sign_in(start())
     bank = make(app, "Everyday", "asset", kind="bank")
     of_type = {type_: make(app, f"A {type_}", type_) for type_ in KINDS}
-    # One movement of cash against each account, each in a month of its own.
-    months = dict(zip(KINDS, range(2, 7), strict=True))
-    for type_, month in months.items():
-        out = type_ in ("asset", "expense")
-        lines = [(of_type[type_], "debit" if out else "credit", "100"), (bank, "credit" if out else "debit", "100")]
-        assert type_entry(app, f"2026-{month:02}-02", f"With the {type_}", *lines).status_code == 201
-
-    def activity(type_: str) -> str:
-        month = months[type_]
-        flow = report(app, "cash-flow", start_date=f"2026-{month:02}-01", end_date=f"2026-{month:02}-28")
-        (found,) = [of for of in ("operating", "investing", "financing") if flow[of]]
-        return found
+    lines = [(of_type["asset"], "debit", "100"), (bank, "credit", "100")]
+    assert type_entry(app, "2026-02-02", "Put aside", *lines).status_code == 201
 
     def held_as() -> str:
         rows = report(app, "allocation", as_of_date="2026-02-28")["rows"]
         (found,) = [r["asset_class"] for r in rows if "A asset" in [of["name"] for of in r["lines"]]]
         return found
 
-    assert (activity("asset"), held_as()) == ("operating", "other")  # of an account of no kind
-    for standard, at in (("personal_us_gaap_like", 0), ("personal_hkfrs_like", 1)):
-        assert app.patch("/settings", json={"reporting_standard": standard}).status_code == 200
-        for type_, kinds in KINDS.items():
-            for kind, expected in kinds.items():
-                assert change(app, of_type[type_], kind=kind).status_code == 204, kind
-                assert accounts(app)[f"A {type_}"]["nature"] == kind
-                assert activity(type_) == expected[at], (standard, kind)
-                if type_ == "asset":
-                    assert held_as() == expected[2], kind
+    assert held_as() == "other"  # of an account of no kind
+    for type_, kinds in KINDS.items():
+        for kind, held in kinds.items():
+            assert change(app, of_type[type_], kind=kind).status_code == 204, kind
+            assert accounts(app)[f"A {type_}"]["nature"] == kind
+            if held:
+                assert held_as() == held, kind
     # A kind of another type is refused.
     for type_, kind in (("asset", "mortgage"), ("liability", "property"), ("income", "operating_expense")):
         assert change(app, of_type[type_], kind=kind).status_code == 422, kind

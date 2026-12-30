@@ -219,9 +219,8 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     chips = page.get_by_role("group", name="Categories")
     expect(chips.get_by_role("button", name="To confirm", exact=True)).to_be_visible()
 
-    page.goto(f"/?report=cash-flow&{SPRING}")
-    late = "Not proven: the first balance of 0999 is after the start of this period"
-    expect(page.get_by_text(late)).to_be_visible()
+    page.goto(f"/cash-flow?{SPRING}")
+    expect(page.get_by_text("0999 的第一个余额在这段时间开始之后")).to_be_visible()
 
     # The bars of a chart are on paper too.
     page.goto(f"/?report=packages&{SPRING}")

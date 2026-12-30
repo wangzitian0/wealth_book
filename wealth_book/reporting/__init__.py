@@ -21,12 +21,14 @@ from wealth_book.reporting.package import (
 )
 from wealth_book.reporting.performance import performance
 from wealth_book.reporting.quality import quality
+from wealth_book.reporting.settlement import Settled, of_transaction
 from wealth_book.reporting.trace import behind
 from wealth_book.reporting.view import books_for, view_currencies
 
 __all__ = [
     "Books",
     "ReportPackage",
+    "Settled",
     "as_csv",
     "as_zip",
     "allocation",
@@ -42,6 +44,7 @@ __all__ = [
     "keep",
     "load",
     "net_worth",
+    "of_transaction",
     "open_points",
     "overview",
     "package",

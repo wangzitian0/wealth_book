@@ -6,6 +6,7 @@ The app, the worker and the stand-ins are those of the HTTP journeys. The pages 
 """
 
 import os
+import re
 import subprocess
 import time
 from decimal import Decimal
@@ -134,6 +135,26 @@ def assert_no_sideways_scroll(page: Page) -> None:
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
 
 
+def assert_the_cash_flow(page: Page, truth: dict) -> None:
+    """现金流量表: the cash at both ends, and a label that opens down to a transaction."""
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="现金流量表").click()
+    page.goto(f"/cash-flow?start={LEDGER.start.isoformat()}&end={LEDGER.end.isoformat()}")
+    expect(total(page, "期初现金")).to_have_text(money(truth[CASH_FLOW, "beginning cash"]))
+    expect(total(page, "期末现金")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
+    by_label = page.get_by_role("region", name="按标签")
+    for name in ("生活开销", "日用"):
+        label = by_label.get_by_role("button", name=re.compile(name))
+        expect(label).to_be_visible()
+        if label.get_attribute("aria-expanded") == "false":
+            label.click()
+        expect(label).to_have_attribute("aria-expanded", "true")
+    movement = by_label.locator('a[href^="/transactions/"]').first
+    expect(movement).to_be_visible()
+    movement.click()
+    expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+$"))
+    expect(page.get_by_role("region", name="科目")).to_be_visible()
+
+
 @pytest.mark.uc("UC-05", "UC-13")
 def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work, model, rates):
     model.sees = reader(reading_of)
@@ -173,19 +194,10 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(total(page, "Total expenses")).to_have_text(money(truth[INCOME_STATEMENT, "total expenses"]))
     expect(total(page, "Net income")).to_have_text(money(truth[INCOME_STATEMENT, "net income"]))
 
-    page.get_by_role("link", name="Cash flow").click()
-    expect(total(page, "Cash at the start")).to_have_text(money(truth[CASH_FLOW, "beginning cash"]))
-    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
-    page.reload()  # the report and its days stand in the URL
-    expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
-    # The flows are drawn too: each line of an activity is in the drawing, on the side of its direction.
-    chart = page.get_by_role("region", name="Cash flow chart")
-    stated = page.get_by_role("region", name="Operating activities").get_by_role("listitem")
-    drawn = [chart.get_by_role("group", name=f"Operating {way}").get_by_role("listitem") for way in ("in", "out")]
-    assert stated.count() > 1
-    expect(drawn[0].or_(drawn[1])).to_have_count(stated.count())
+    assert_the_cash_flow(page, truth)
 
-    page.get_by_role("link", name="Holdings").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="首页").click()
+    page.get_by_role("navigation", name="Reports").get_by_role("link", name="Holdings").click()
     broker = page.get_by_role("region", name="Moomoo 9021")
     for of in LEDGER.holdings(LEDGER.end):
         expect(broker.get_by_role("listitem").filter(has_text=of.symbol)).to_contain_text(f"USD {of.market_value:,.2f}")
@@ -193,8 +205,8 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(total(page, "Total value")).to_have_text(money(held))
 
     page.set_viewport_size(PHONE)
-    tabs = ("balance-sheet", "income-statement", "cash-flow", "holdings")
-    for address in ("/files", "/", *(f"/?report={tab}" for tab in tabs)):
+    tabs = ("balance-sheet", "income-statement", "holdings")
+    for address in ("/files", "/", "/cash-flow", *(f"/?report={tab}" for tab in tabs)):
         page.goto(address)
         expect(page.get_by_role("status")).to_have_count(0)
         expect(page.get_by_role("heading", level=1)).to_be_visible()
@@ -341,28 +353,14 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.get_by_label("Read in").select_option("SGD")
     expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
 
-    # The standard is chosen on screen: the interest earned moves from operating to investing.
-    page.get_by_role("link", name="Cash flow").click()
-    investing = total(page, "Net from investing activities")
-    expect(investing).to_have_text("SGD 0.00")
-    nav.get_by_role("link", name="设置").click()
-    standard = page.get_by_role("region", name="Reporting standard").get_by_label("Standard")
-    expect(standard).to_have_value("personal_us_gaap_like")
-    standard.select_option(label="HK-like")
-    expect(standard).to_have_value("personal_hkfrs_like")
-    custom_report(page, "Cash flow")
-    show(page, From="2026-01-01", To="2026-01-31")
-    expect(investing).to_have_text("SGD 12.50")
-
-    # A package follows the setting unless another standard is picked for it.
-    page.get_by_role("link", name="Packages").click()
-    expect(page.get_by_label("Standard")).to_have_value("personal_hkfrs_like")
     # Whether a package of the period would be ready, and what is open, is said before it is frozen.
+    custom_report(page, "Income statement")
+    show(page, From="2026-01-01", To="2026-01-31")
+    page.get_by_role("link", name="Packages").click()
     expect(page.get_by_role("region", name="Readiness")).to_contain_text("Nothing is open.")
-    page.get_by_label("Standard").select_option(label="US-like")
     page.get_by_role("button", name="Freeze").click()
     frozen = page.get_by_role("article", name="Frozen package")
-    expect(frozen).to_contain_text("under the US-like standard")
+    expect(frozen).to_contain_text("in SGD. Data quality then")
     expect(frozen.get_by_role("region", name="Readiness")).to_contain_text("Ready")
     expect(frozen.get_by_role("region", name="Notes and disclosures")).to_contain_text("not a regulated filing")
 

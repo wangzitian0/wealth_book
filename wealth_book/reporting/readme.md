@@ -31,19 +31,16 @@ withheld from a dividend (`portfolio`).
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
   What rounding leaves of an exchange, under half a cent, is in the totals and has no line.
-- **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
-  investing or financing by its other side. What a person said on a typed line holds first: an investment bought or
-  sold is investing (of an asset), loan principal and a card repayment are financing (of a liability), a settlement is
-  operating (of either). Else it goes by the kind of the account: cards, loans, home loans, other debts, the owner's
-  capital and own accounts outside these books are financing; investments, funds, shares from an employer, property,
-  retirement savings, money owed to the person and other assets are investing, and so are gains, losses and fees of
-  investments; the rest is operating, tax owed or to come back with it. Of an account of no kind: equity is financing,
-  investment income is investing, the rest is operating. Under `personal_hkfrs_like` interest earned and dividends of
-  such a kind are investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
-  no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
-  the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
-  rates did: to the cash that was held, and between the two sides of an exchange. `late_accounts` names the accounts
-  whose first balance is inside the period, so that the cash before it is not known.
+- **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is filed by
+  its other side, under the label of one group (`group_id`; without one, the use of money): a line for each label,
+  currency and direction, and `by_label` sums them up the tree, `total` with what is under a label and `own` without.
+  A line with no label says `未打标签`. Money that pays a card down is filed under what it paid: the debt of the card is
+  paid oldest first, a refund pays off its own purchase first, and what was owed before the first file, or was paid
+  before it was owed, has no label. It is worked out when read, so a new label on a purchase moves the month that paid
+  for it. A balance that a file states or that a person types as an opening balance is no movement; what such balances
+  change the cash by inside the period, the difference to the stated balances, is a line that opens like the others.
+  `fx_effect` is what the rates did: to the cash that was held, and between the two sides of an exchange.
+  `late_accounts` names the accounts whose first balance is inside the period, so that the cash before it is not known.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
@@ -129,9 +126,6 @@ the readiness, and the SHA-256 and size of each CSV.
 
 The balance sheet, the income statement and the cash flow are also exported one by one, as they are now: the same
 table with the rows of that report alone.
-
-A package follows the reporting standard of the settings, unless another one is named for it
-(`reporting_standard`); its document keeps which.
 
 A package also says about itself, as of when it was made:
 

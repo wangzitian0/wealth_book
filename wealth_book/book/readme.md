@@ -126,9 +126,6 @@ debits equal its credits; a rate that is left out is looked up, and what other r
 exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
 is not voided. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
-A typed line can say what the cash against it was (`cash_flow_type`): an investment bought or sold, loan principal, a
-card repayment or a settlement of money that is owed. Only the cash flow statement reads it.
-
 ## A statement says how much, a note says what for
 
 An entry that a person typed (a note) and a receipt are evidence of money, and a line of a statement decides how much
