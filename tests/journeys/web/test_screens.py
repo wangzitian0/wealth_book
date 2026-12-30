@@ -229,6 +229,9 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     chooser.value.set_files(payloads({name: content}))
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    # The list says what the file opens and closes with, and that its rows lead from the one to the other.
+    for words in ("Opening: SGD 900.00", "Closing: SGD 717.00", "Adds up"):
+        expect(listed).to_contain_text(words)
 
     def asked_again(holds) -> None:
         """Wait for the model to be asked: the list says "In the books" before a click too."""

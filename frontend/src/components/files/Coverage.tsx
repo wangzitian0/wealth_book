@@ -36,7 +36,15 @@ export function Coverage({ report }: { report: Report }) {
                 {[...of.months, ...of.missing].sort().map((each) => (
                   <li key={each} className={missing.has(each) ? "badge-warning" : "badge-muted"}>
                     {month(`${each}-01`)}
-                    {missing.has(each) && " missing"}
+                    {missing.has(each) && (
+                      <>
+                        {" missing · "}
+                        {/* The files are dropped at the top of this page. */}
+                        <a href="#upload" aria-label={`Upload ${month(`${each}-01`)} of ${of.name}`} className="underline">
+                          Upload
+                        </a>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

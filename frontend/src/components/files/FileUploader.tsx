@@ -28,7 +28,7 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
   }
 
   return (
-    <div className="space-y-3">
+    <div id="upload" className="scroll-mt-4 space-y-3">
       <label
         onDragOver={(event) => {
           event.preventDefault();

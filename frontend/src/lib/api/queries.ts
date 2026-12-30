@@ -138,6 +138,16 @@ export function useFileReading(file: FileState | undefined) {
   });
 }
 
+/** What each account of each file opens and closes with, for the list of files. Asked anew when a file moves on. */
+export function useFileHeaders(files: FileState[] | undefined) {
+  return useQuery({
+    queryKey: ["reports", "file-headers", files?.map((file) => [file.id, file.stage_at, file.booked])],
+    queryFn: async () => (await get("/file-headers")).items,
+    enabled: files !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
 // The banks that the old app offered; a person can name any other.
 const BANKS = [
   "DBS",

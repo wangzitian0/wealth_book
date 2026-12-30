@@ -8,8 +8,10 @@ import {
   type FileState,
   useCoverage,
   useDeleteFile,
+  useFileHeaders,
   useFiles,
   useReadFileAgain,
+  useSettings,
   useUnlockFile,
   useUploads,
 } from "@/lib/api/queries";
@@ -17,11 +19,13 @@ import {
 export default function FilesPage() {
   const files = useFiles();
   const coverage = useCoverage();
+  const headers = useFileHeaders(files.data);
+  const base = useSettings().data?.base_currency;
   const { uploads, add, resend, remove } = useUploads();
   const deletion = useDeleteFile();
   const reading = useReadFileAgain();
   const unlocking = useUnlockFile();
-  const failed = deletion.error ?? reading.error ?? unlocking.error;
+  const failed = deletion.error ?? reading.error ?? unlocking.error ?? headers.error;
 
   function confirmDelete(file: FileState) {
     if (window.confirm(`Delete ${file.name}? What it brought leaves your books and reports.`)) deletion.mutate(file);
@@ -36,6 +40,8 @@ export default function FilesPage() {
       {files.data ? (
         <FileList
           files={files.data}
+          headers={headers.data}
+          base={base}
           onUnlock={unlocking.mutate}
           onReadAgain={reading.mutate}
           onDelete={confirmDelete}
