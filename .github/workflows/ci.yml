@@ -120,39 +120,83 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
-      - name: Install uv
-        run: pipx install "uv==${UV_VERSION}"
+      - name: Install devcontainer CLI
+        run: npm install -g @devcontainers/cli@0.93.0
 
-      - name: Types against the API, lint, type check and build of the web pages
-        run: make web-check
+      - name: Start devcontainer and stand-ins
+        run: devcontainer up --workspace-folder .
 
-      - name: Start the whole app, from its images
-        run: make up
-
-      - name: Its web pages are served and reach the API
+      - name: Types against the API, lint, type check, build, and browser journeys
         run: |
-          curl -sSf -o /dev/null http://127.0.0.1:3000/login
-          curl -sSf http://127.0.0.1:3000/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
+          devcontainer exec --workspace-folder . env \
+            -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
+            -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
+            NEXT_TELEMETRY_DISABLED=1 \
+            JOURNEYS_AREA="${{ matrix.area }}" \
+            bash -euo pipefail -s <<'EOF'
+          mkdir -p tmp
+          uv run --locked python -c 'import json; from wealth_book.app import create_app; print(json.dumps(create_app().openapi()), file=open("tmp/openapi.json", "w"))'
+          (
+            cd frontend
+            npm ci --no-audit --no-fund
+            npx openapi-typescript ../tmp/openapi.json -o src/lib/api/schema.ts
+          )
+          EOF
+          git diff --exit-code -- frontend/src/lib/api/schema.ts
+          devcontainer exec --workspace-folder . env \
+            -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
+            -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
+            NEXT_TELEMETRY_DISABLED=1 \
+            JOURNEYS_AREA="${{ matrix.area }}" \
+            bash -euo pipefail -s <<'EOF'
+          (
+            cd frontend
+            npm run lint
+            npm run typecheck
+            npm run build
+          )
+          uv run --locked --group web playwright install chromium
+          uv run --locked --group web pytest -v tests/journeys/web -n 2 --dist worksteal --durations=15 -o faulthandler_timeout=240 --junitxml=tmp/journeys-web.xml
+          EOF
 
-      - name: Browser journeys of this area
-        run: |
-          uv run --locked --group web playwright install --with-deps chromium
-          make web-journey
-        env:
-          JOURNEYS_AREA: ${{ matrix.area }}
-
-      # The one journey whose jobs are done by the `worker` of docker-compose.yml, so it runs where `make up` started
-      # that. `API journeys` leaves it out: the worker there is a process that the job starts by hand.
+      # The one journey whose jobs are done by the `worker` of docker-compose.yml, so it runs against the built image
+      # on the devcontainer network. `API journeys` leaves it out: the worker there is a process that the job starts by hand.
       - name: The worker of the stack takes a job
         if: ${{ !matrix.files }} # in one job: each matrix has exactly one area without `files`
-        run: uv run --locked pytest -v tests/journeys/test_csv.py::test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it
+        run: |
+          docker build --build-arg GIT_COMMIT_SHA="${GITHUB_SHA}" -t wealth-book-worker:ci .
+          docker run -d --name wealth-book-compose-worker \
+            --network wealth-book-devcontainer_default \
+            -e ENVIRONMENT=local_dev \
+            -e DATABASE_URL=postgresql://testkit:testkit-postgres@postgres:5432/testkit \
+            -e REDIS_URL=redis://:testkit-redis@redis:6379/0 \
+            -e S3_ENDPOINT=http://s3:9000 \
+            -e S3_BUCKET=wealth-book \
+            -e S3_ACCESS_KEY=testkit-s3 \
+            -e S3_SECRET_KEY=testkit-s3-secret \
+            -e PREFECT_API_URL=http://prefect:4200/api \
+            wealth-book-worker:ci
+          devcontainer exec --workspace-folder . env \
+            -u LLM_PROVIDER -u LLM_BASE_URL -u LLM_API_KEY \
+            -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
+            uv run --locked pytest -v tests/journeys/test_csv.py::test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it
+
+      - name: Worker logs on failure
+        if: ${{ failure() && !matrix.files }}
+        run: docker logs --tail 100 wealth-book-compose-worker || true
 
       - name: Say what was measured
         run: |
           echo "Web journeys, ${{ matrix.area }}: passed in a browser, on the invented household." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tear down devcontainer and stand-ins
+        if: always()
+        run: |
+          docker rm -f wealth-book-compose-worker 2>/dev/null || true
+          docker compose -p wealth-book-devcontainer -f .devcontainer/compose.yaml \
+            --profile openpanel --profile llm --profile prefect \
+            down --volumes --remove-orphans
 
   journeys:
     name: "API journeys: ${{ matrix.area }}"
