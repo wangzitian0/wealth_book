@@ -1,0 +1,200 @@
+"""A person puts a transaction right and takes it back again; each word holds when the files are read again.
+The exports are invented; every figure is their arithmetic."""
+
+from decimal import Decimal
+
+import pytest
+from household_books import booked, report
+from test_to_confirm import JANUARY, a_model_of_these_files, export, upload_all
+from test_transactions import ids_by_memo, transaction
+
+# January once more, from a second export that words the last movement another way.
+AGAIN = export(
+    "Everyday account of", "111-222-333", "2026-01-01", "2026-01-31", "1000.00", "1870.00",
+    "2026-01-12,XK 4471 PURCHASE,-90.00",
+)  # fmt: skip
+# A line that is printed twice, and that the closing balance counts once.
+TWICE = export(
+    "Everyday account of", "111-222-333", "2026-01-01", "2026-01-31", "1000.00", "1870.00",
+    "2026-01-05,PAY ACME,1000.00",
+    "2026-01-09,QR 7F3K,-40.00",
+    "2026-01-12,XK 4471,-90.00",
+    "2026-01-12,XK 4471,-90.00",
+)  # fmt: skip
+
+
+def listed(app, **params) -> dict:
+    found = app.get("/transactions", params={"start": "2026-01-01", "end": "2026-01-31", **params})
+    assert found.status_code == 200, found.text
+    return found.json()
+
+
+def row(app, memo: str) -> dict:
+    (found,) = [of for of in listed(app)["items"] if of["memo"] == memo]
+    return found
+
+
+def say(app, transaction_id: str, aspect: str, **said) -> None:
+    done = app.post(f"/transactions/{transaction_id}/words", json={"aspect": aspect, **said})
+    assert done.status_code == 204, done.text
+
+
+def undo(app, transaction_id: str) -> None:
+    """Take back the latest thing that was done and still stands."""
+    act = [of for of in transaction(app, transaction_id)["changes"] if not of["undone"]][-1]["id"]
+    done = app.post(f"/transactions/{transaction_id}/undo", json={"act": act})
+    assert done.status_code == 204, done.text
+
+
+def spent(app) -> Decimal:
+    return Decimal(report(app, "income-statement", start_date="2026-01-01", end_date="2026-01-31")["total_expenses"])
+
+
+def books(start, sign_in, work, model, read_files, files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, files)
+    return app
+
+
+@pytest.mark.uc("UC-52")
+def test_the_list_says_what_wants_a_look_until_a_person_looks(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+
+    found = listed(app)
+
+    # Nobody knows what the two purchases were for; the pay is the model's word. All three want a look.
+    assert (found["total"], found["to_look"]) == (3, 3)
+    assert [(of["memo"], of["how"], of["needs_look"], of["rows"]) for of in found["items"]] == [
+        ("XK 4471", "", True, 1),
+        ("QR 7F3K", "", True, 1),
+        ("PAY ACME", "model", True, 1),
+    ]
+    assert listed(app, start="2026-02-01", end="2026-02-28")["total"] == 0
+
+    say(app, row(app, "PAY ACME")["id"], "reviewed")
+
+    pay = row(app, "PAY ACME")
+    assert (pay["reviewed"], pay["needs_look"], pay["changed"]) == (True, False, False)
+    assert listed(app)["to_look"] == 2
+    assert transaction(app, pay["id"])["changes"] == []  # a look changes nothing
+
+
+@pytest.mark.uc("UC-52")
+def test_a_category_and_a_split_are_kept_and_taken_back(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+    purchase = row(app, "XK 4471")["id"]
+
+    say(app, purchase, "category", category="DINING")
+
+    one = transaction(app, purchase)
+    assert [of["category"] for of in one["lines"]] == [None, "DINING"]
+    assert (one["how"], one["changed"], one["needs_look"]) == ("person", True, False)
+
+    say(app, purchase, "split", shares=[{"category": "DINING", "amount": "60"}, {"category": "OFFICE", "amount": "25"}])
+
+    one = transaction(app, purchase)
+    # What the shares leave of the money is to confirm, and the transaction wants a look again.
+    assert [(of["category"], Decimal(of["amount"])) for of in one["lines"]] == [
+        (None, 90), ("DINING", 60), ("OFFICE", 25), ("TO_CONFIRM", 5)
+    ]  # fmt: skip
+    assert one["needs_look"] is True
+    assert spent(app) == 130
+
+    undo(app, purchase)  # the split: the category holds again
+    assert [of["category"] for of in transaction(app, purchase)["lines"]] == [None, "DINING"]
+    undo(app, purchase)  # and then nothing was said
+    assert [of["category"] for of in transaction(app, purchase)["lines"]] == [None, "TO_CONFIRM"]
+    said = transaction(app, purchase)["changes"]
+    assert [(of["aspect"], of["undone"]) for of in said] == [("category", True), ("split", True)]
+
+
+@pytest.mark.uc("UC-52")
+def test_a_row_that_is_not_real_is_struck_out_and_can_come_back(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": TWICE})
+    twice = [of["id"] for of in listed(app)["items"] if of["memo"] == "XK 4471"]
+    assert len(twice) == 2 and "Unexplained on a statement" in ids_by_memo(app)
+
+    say(app, twice[0], "void")
+
+    one = transaction(app, twice[0])
+    assert (one["lines"], [of["counted"] for of in one["evidence"]]) == ([], [False])
+    # Without it the rows lead from one printed balance to the other.
+    assert "Unexplained on a statement" not in ids_by_memo(app)
+    assert spent(app) == 130
+    assert listed(app)["total"] == 4  # it is still there to be looked at
+
+    undo(app, twice[0])
+
+    assert len(transaction(app, twice[0])["lines"]) == 2
+    assert "Unexplained on a statement" in ids_by_memo(app)
+
+
+@pytest.mark.uc("UC-52")
+def test_an_amount_read_wrong_is_put_right_and_holds_when_the_file_is_read_again(
+    start, sign_in, work, model, read_files
+):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+    purchase = row(app, "XK 4471")["id"]
+    closing = Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"])
+
+    say(app, purchase, "amount", amount="95")
+
+    one = transaction(app, purchase)
+    assert [Decimal(of["amount"]) for of in one["lines"]] == [95, 95]
+    (evidence,) = one["evidence"]
+    assert (Decimal(evidence["amount"]), Decimal(evidence["read_amount"])) == (95, 90)
+    # The statement prints what the account held: the difference shows as money that no row explains.
+    assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"]) == closing
+
+    file = app.get("/files").json()["items"][0]["id"]
+    assert app.post(f"/files/{file}/reading").status_code == 202
+    read_files(app)
+    booked(app)
+
+    assert [Decimal(of["amount"]) for of in transaction(app, purchase)["lines"]] == [95, 95]
+    undo(app, purchase)
+    assert [Decimal(of["amount"]) for of in transaction(app, purchase)["lines"]] == [90, 90]
+    assert transaction(app, purchase)["evidence"][0]["read_amount"] is None
+
+
+@pytest.mark.uc("UC-52")
+def test_rows_that_a_person_keeps_apart_are_two_movements(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY, "again.csv": AGAIN})
+    one = ids_by_memo(app)["XK 4471"]
+    assert len(transaction(app, one)["evidence"]) == 2
+
+    second = [of for of in transaction(app, one)["evidence"] if of["text"] == "XK 4471 PURCHASE"][0]["row_id"]
+    say(app, one, "alone", row_id=second)
+
+    apart = [of for of in listed(app)["items"] if of["memo"].startswith("XK 4471")]
+    assert len(apart) == 2 and {of["rows"] for of in apart} == {1}
+    other = next(of["id"] for of in apart if of["id"] != one)
+    assert transaction(app, other)["changes"][-1]["aspect"] == "alone"
+
+    undo(app, other)  # they were one after all
+
+    assert len(transaction(app, one)["evidence"]) == 2
+
+
+@pytest.mark.uc("UC-52")
+def test_what_cannot_be_said_is_refused_and_changes_nothing(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+    purchase = row(app, "XK 4471")["id"]
+    before = transaction(app, purchase)
+
+    nobody = "00000000-0000-0000-0000-000000000000"
+    for said, status in (
+        ({"aspect": "amount", "amount": "-1"}, 422),
+        ({"aspect": "category", "category": "DINING", "row_id": nobody}, 404),
+        ({"aspect": "split", "shares": []}, 422),
+        ({"aspect": "split", "shares": [{"category": "TRANSFER", "amount": "5"}]}, 422),
+        ({"aspect": "colour"}, 422),
+    ):
+        refused = app.post(f"/transactions/{purchase}/words", json=said)
+        assert refused.status_code == status, (said, refused.text)
+    assert app.post(f"/transactions/{purchase}/undo", json={"act": nobody}).status_code == 404
+    assert app.post(f"/transactions/{nobody}/words", json={"aspect": "void"}).status_code == 404
+
+    assert transaction(app, purchase) == before

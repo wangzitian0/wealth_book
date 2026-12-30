@@ -9,7 +9,7 @@ nobody knows what kind they are. All of it is read from the records of the books
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -20,10 +20,9 @@ from sqlalchemy import select
 from wealth_book import extraction, ledger, pricing
 from wealth_book.book.books import (
     ResolutionRow,
-    _judgements,
     _ledger_id,
     _payer_words,
-    _read,
+    _read_as_said,
     _row_words,
     booked_files,
     holders,
@@ -84,7 +83,7 @@ class Point:
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payer, direction, currency and category of what is in the books."""
-    read = await _read(user_id)
+    read, holding = await _read_as_said(user_id)
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
         query = query.where(ResolutionRow.typed_id.is_(None))  # what a person typed is no question of its payer
@@ -92,8 +91,7 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
             row_id: (event_id, other)
             for row_id, event_id, other in await db.execute(query.where(ResolutionRow.user_id == user_id))
         }
-    judged = await _judgements(user_id)
-    words, said = _payer_words(judged), _row_words(judged, read.rows)
+    words, said = _payer_words(holding), _row_words(holding, read)
     alike: defaultdict[tuple[UUID, bool], list] = defaultdict(list)
     for row in read.rows:
         if row.id in found:  # else its file is not in the books yet
@@ -103,6 +101,8 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     groups: defaultdict[tuple, list[tuple[Movement, Row]]] = defaultdict(list)
     for (event_id, transfer), rows in alike.items():
         event = Event(event_id, sorted(rows, key=lambda row: (row.text, str(row.file_id))))
+        if event.void:  # struck out: it asks nothing of anyone
+            continue
         judge([event], words, said)
         row = speaker(event.rows, words)
         own = next((of for of in event.rows if of.id in said), row)
@@ -116,8 +116,14 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
             row.picture,
             tuple(dict.fromkeys(of.file_id for of in event.rows)),
         )
-        of = (payer_of(row), row.money_in, row.currency, event.category, event.account, transfer)
-        groups[of].append((movement, row))
+        shares = [(part.category, part.account, part.amount) for part in event.split]
+        if not shares:
+            shares = [(event.category, event.account, row.amount)]
+        elif (left := row.amount - sum(amount for _, _, amount in shares)) > 0:
+            shares.append((Category.TO_CONFIRM, None, left))  # what the shares leave is booked as to confirm
+        for category, account, amount in shares:
+            of = (payer_of(row), row.money_in, row.currency, category, account, transfer)
+            groups[of].append((replace(movement, amount=amount), row))
 
     points = []
     for (name, money_in, currency, category, account, transfer), of_payer in groups.items():
@@ -241,7 +247,7 @@ def unread(rows: Sequence[extraction.RowState], files: Iterable[tuple[UUID, str]
 
 async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payment that is in `Receipts`: no statement lists it, so a person says which account paid."""
-    read = await _read(user_id)
+    read, _ = await _read_as_said(user_id)
     of_receipts = {_ledger_id(user_id, f"receipts:{row.currency}") for row in read.rows}
     query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
         ResolutionRow.user_id == user_id,
@@ -250,7 +256,7 @@ async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
     )
     async with session() as db:
         events = {row_id: event_id for row_id, event_id in await db.execute(query)}
-    found = {events[row.id]: row for row in read.rows if row.id in events}
+    found = {events[row.id]: row for row in read.rows if row.id in events and not row.void}
     return [
         Point(
             "receipt",

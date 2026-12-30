@@ -165,6 +165,9 @@ class Transaction:
     """A transaction as it is now, with what it rests on and what made each of its states."""
 
     id: UUID
+    day: date
+    memo: str
+    typed: bool
     parts: Sequence[Entry]  # one for each day; none when the books have it no more
     evidence: Sequence[Evidence]
     history: Sequence[Version]
@@ -570,6 +573,13 @@ async def entries(
     return [_part(part[0], heads[part[0]], lines[part]) for part in map(tuple, wanted) if part in lines]
 
 
+async def held(user_id: UUID) -> list[tuple[int, Entry]]:
+    """Every transaction that the books have now, all its lines in one entry, with the number of its state. One whose
+    rows a person struck out has no line."""
+    async with session() as db:
+        return [(head.number, entry) for head, entry in (await _stored(db, user_id)).values() if not head.gone]
+
+
 async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
     """Every entry of that day or earlier, day by day, and the accounts of the user.
 
@@ -614,6 +624,9 @@ async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
         rests_on = [_evidence(row) for row in await db.scalars(evidence.order_by(EvidenceRow.day, EvidenceRow.id))]
     return Transaction(
         transaction_id,
+        head.day,
+        head.memo,
+        head.typed,
         [_part(transaction_id, head, of) for _, of in sorted(lines.items(), key=lambda part: part[0][0])],
         rests_on,
         [Version(version.number, audit.at, audit.cause, version.gone) for version, audit in versions],

@@ -75,7 +75,8 @@ class Entry:
 
 
 def evidence_of(events: Iterable[Event], *, counted: bool = True) -> tuple[Evidence, ...]:
-    """The rows of these events as what a transaction rests on. Of the rows of one event, one is counted."""
+    """The rows of these events as what a transaction rests on. Of the rows of one event, one is counted, and none
+    that was struck out."""
     return tuple(
         Evidence(
             "row",
@@ -86,7 +87,7 @@ def evidence_of(events: Iterable[Event], *, counted: bool = True) -> tuple[Evide
             row.currency,
             row.id,
             row.position,
-            counted and at == 0,
+            counted and at == 0 and not row.void,
             row.text,
         )
         for event in events
@@ -157,10 +158,29 @@ class Book:
             return Side.CONFIRM_INCOME if row.money_in else Side.CONFIRM_EXPENSE
         return Named(event.category, event.account) if event.account else event.category
 
+    def _split(self, event: Event) -> Entry:
+        """One line for each share that a person gave. What the shares leave of the money is to confirm."""
+        row = event.first
+        lines = [self._line(row.account_id, row.money_in, row.amount, row.currency, row.on)]
+        left = row.amount
+        for part in event.split:
+            of = Named(part.category, part.account) if part.account else part.category
+            lines.append(self._line(of, not row.money_in, part.amount, row.currency, row.on))
+            left -= part.amount
+        if left:
+            side = Side.CONFIRM_INCOME if row.money_in else Side.CONFIRM_EXPENSE
+            way = not row.money_in if left > 0 else row.money_in  # more shares than money go the other way
+            lines.append(self._line(side, way, abs(left), row.currency, row.on))
+        return Entry(event.id, row.on, row.text, tuple(lines), row.id, evidence=evidence_of([event]))
+
     def _entry(self, event: Event, read_until: Mapping[UUID, date]) -> Entry:
         row = event.first
+        if event.void:  # it is a transaction still, with no line in any report
+            return Entry(event.id, row.on, row.text, (), row.id, evidence=evidence_of([event]))
         if event.other is not None:
             return self._transfer(event, event.other)
+        if event.split:
+            return self._split(event)
         side = self._other_side(event, read_until)
         # Money in transit is kept in the base currency, at the rate of the day that it left.
         value = self.value(event) if side is Side.IN_TRANSIT else None
@@ -222,7 +242,7 @@ class Book:
             reached = added + sum(
                 amounts.get(event.id, signed(event.first))
                 for event in events
-                if event.first.on < balance.start or any(row.file_id in seen for row in event.rows)
+                if not event.void and (event.first.on < balance.start or any(row.file_id in seen for row in event.rows))
             )
             reached += sum(signed(of) for of in typed if of.on <= balance.end)
             missing = to_money(balance.closing - reached)

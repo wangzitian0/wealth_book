@@ -1,0 +1,271 @@
+"""`/transactions`: each movement of money once, what decided what it is, and what a person says back to it."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, ConfigDict, Field
+
+from wealth_book import book, extraction, ledger
+from wealth_book.api.books import AccountName, Amount, LineOut, line_out
+from wealth_book.api.deps import CurrentUser, Offset
+
+router = APIRouter(tags=["transactions"])
+
+How = Literal["typed", "person", "payer", "transfer", "model", "balance", ""]
+
+
+class TransactionLineOut(LineOut):
+    day: date  # only the second side of a transfer has another day than the first line
+
+
+class Standing(BaseModel):
+    """What a person needs to know before looking: who decided what it is, and whether it wants a look."""
+
+    id: UUID
+    day: date
+    memo: str
+    lines: list[TransactionLineOut]  # none when its rows were struck out, or the books have it no more
+    how: How  # "": nobody has said what it is
+    reviewed: bool  # the person has looked at it as it is now
+    changed: bool  # a person has said something of its rows that holds
+    needs_look: bool
+
+
+class TransactionSummary(Standing):
+    rows: int  # the rows of files that it rests on
+
+
+class TransactionList(BaseModel):
+    items: list[TransactionSummary]  # the latest day first
+    total: int  # of the days asked for
+    to_look: int  # those of them that want a look
+
+
+class EvidenceOut(BaseModel):
+    kind: str  # "row", or what a printed balance makes
+    file_id: UUID
+    file_name: str | None
+    row_id: UUID | None
+    row_number: int | None  # the place of the row in its file, the first is 1
+    text: str
+    day: date
+    money_in: bool
+    amount: Decimal
+    currency: str
+    read_day: date | None  # what the file says, where a person put another day or amount
+    read_amount: Decimal | None
+    counted: bool  # False: it lists money that something else counts, or a person struck it out
+
+
+class VersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    at: datetime
+    cause: str
+    gone: bool  # the books had it no more from then on
+
+
+class ActOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    at: datetime
+    aspect: book.Aspect
+    value: Any  # None: it took a word back
+    undone: bool
+
+
+class TransactionOut(Standing):
+    evidence: list[EvidenceOut]
+    history: list[VersionOut]
+    changes: list[ActOut]  # what a person did on it, the first first
+    successor_id: UUID | None  # the transaction that what it rested on went to
+
+
+class _Change(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row_id: UUID | None = None  # the row that it is about; None: all rows of the transaction
+
+
+class CategoryChange(_Change):
+    aspect: Literal["category"]
+    category: book.Category
+    account: AccountName | None = None  # an account of the category; one that is not there yet is made
+    for_payer: bool = False  # True: it holds for every movement of the payer
+
+
+class ShareIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: book.Category
+    amount: Amount
+    account: AccountName | None = None
+
+
+class SplitChange(_Change):
+    aspect: Literal["split"]
+    shares: list[ShareIn] = Field(min_length=1, max_length=50)  # what they leave of the money is to confirm
+
+
+class VoidChange(_Change):
+    aspect: Literal["void"]
+
+
+class AloneChange(_Change):
+    aspect: Literal["alone"]
+
+
+class AmountChange(_Change):
+    aspect: Literal["amount"]
+    amount: Amount
+
+
+class DayChange(_Change):
+    aspect: Literal["day"]
+    day: date
+
+
+class ReviewedChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["reviewed"]
+
+
+Change = Annotated[
+    CategoryChange | SplitChange | VoidChange | AloneChange | AmountChange | DayChange | ReviewedChange,
+    Field(discriminator="aspect"),
+]
+
+
+class Undo(BaseModel):
+    act: UUID
+
+
+def _standing(number: int, lines: list[TransactionLineOut], typed: bool, rows: int, state: book.State | None) -> dict:
+    how = state.how if state else "typed" if typed else "" if rows else "balance"
+    reviewed = bool(state) and state.seen == number
+    pending = any(line.category == book.Category.TO_CONFIRM for line in lines)
+    moved_since = bool(state) and state.seen not in (None, number)
+    return {
+        "lines": lines,
+        "how": how,
+        "reviewed": reviewed,
+        "changed": bool(state and state.changed),
+        "needs_look": not reviewed and (pending or how == "model" or moved_since),
+    }
+
+
+def _lines(entry: ledger.Entry) -> list[TransactionLineOut]:
+    return [
+        TransactionLineOut(day=line.day, **line_out(line, entry.base_currency).model_dump()) for line in entry.lines
+    ]
+
+
+@router.get("/transactions", response_model=TransactionList)
+async def transactions(
+    user_id: CurrentUser,
+    start: date | None = None,
+    end: date | None = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
+    offset: Offset = 0,
+):
+    """The transactions of these days, the latest first: those of rows of files and those that a person typed. What
+    only a printed balance makes is no movement to look at."""
+    states = await book.states(user_id)
+    found = []
+    for number, entry in await ledger.held(user_id):
+        rows = sum(1 for of in entry.evidence if of.row_id)
+        if (rows or entry.typed) and (start is None or entry.day >= start) and (end is None or entry.day <= end):
+            said = _standing(number, _lines(entry), entry.typed, rows, states.get(entry.id))
+            found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
+    found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
+    return {
+        "items": found[offset : offset + limit],
+        "total": len(found),
+        "to_look": sum(1 for of in found if of.needs_look),
+    }
+
+
+async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[EvidenceOut]:
+    sources = await extraction.sources(user_id, {of.row_id or of.file_id for of in rests_on})
+    found = []
+    for of in rests_on:
+        source = sources.get(of.row_id or of.file_id)
+        row = source.row if source else None
+        found.append(
+            EvidenceOut(
+                kind=of.kind,
+                file_id=of.file_id,
+                file_name=source.file_name if source else None,
+                row_id=of.row_id,
+                row_number=row.position + 1 if row else None,
+                text=of.text,
+                day=of.day,
+                money_in=of.money_in,
+                amount=of.amount,
+                currency=of.currency,
+                read_day=row.date if row and row.date != of.day else None,
+                read_amount=row.amount if row and row.amount != of.amount else None,
+                counted=of.counted,
+            )
+        )
+    return found
+
+
+@router.get("/transactions/{transaction_id}", response_model=TransactionOut)
+async def transaction(transaction_id: UUID, user_id: CurrentUser):
+    """One transaction: its lines, what it rests on, what was done to it, and each state that it had."""
+    found = await ledger.transaction(user_id, transaction_id)
+    lines = [line for part in found.parts for line in _lines(part)]
+    rows = [of.row_id for of in found.evidence if of.row_id]
+    state = (await book.states(user_id)).get(transaction_id)
+    said = _standing(found.history[-1].number, lines, found.typed, len(rows), state)
+    return TransactionOut(
+        id=found.id,
+        day=found.day,
+        memo=found.memo,
+        evidence=await _evidence(user_id, list(found.evidence)),
+        history=[VersionOut.model_validate(of) for of in found.history],
+        changes=[ActOut.model_validate(of) for of in await book.acts(user_id, transaction_id, rows)],
+        successor_id=found.successor_id,
+        **said,
+    )
+
+
+@router.post("/transactions/{transaction_id}/words", status_code=204)
+async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> None:
+    """Say one thing of a transaction. It is kept with when it was said, and can be taken back."""
+    match body:
+        case CategoryChange():
+            await book.categorize(
+                user_id,
+                transaction_id,
+                body.category,
+                account=body.account,
+                for_payer=body.for_payer,
+                row_id=body.row_id,
+            )
+        case SplitChange():
+            shares = [book.Share(of.category, str(of.amount), of.account) for of in body.shares]
+            await book.split(user_id, transaction_id, shares, row_id=body.row_id)
+        case VoidChange():
+            await book.strike(user_id, transaction_id, row_id=body.row_id)
+        case AloneChange():
+            await book.keep_apart(user_id, transaction_id, row_id=body.row_id)
+        case AmountChange():
+            await book.correct(user_id, transaction_id, amount=str(body.amount), row_id=body.row_id)
+        case DayChange():
+            await book.correct(user_id, transaction_id, day=body.day, row_id=body.row_id)
+        case ReviewedChange():
+            await book.looked_at(user_id, transaction_id)
+
+
+@router.post("/transactions/{transaction_id}/undo", status_code=204)
+async def undo(transaction_id: UUID, body: Undo, user_id: CurrentUser) -> None:
+    """Take back one thing that was done to the transaction."""
+    await book.undo(user_id, transaction_id, body.act)

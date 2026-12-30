@@ -1,8 +1,8 @@
-"""`/accounts`, `/journal-entries`, `/transactions`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
+"""`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
 person says back to the books and to the prices."""
 
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -109,40 +109,6 @@ class EntryOut(BaseModel):
 
 class EntryList(BaseModel):
     items: list[EntryOut]
-
-
-class TransactionLineOut(LineOut):
-    day: date  # only the second side of a transfer has another day than the first line
-
-
-class EvidenceOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    kind: str  # "row", or what a printed balance makes
-    file_id: UUID
-    row_id: UUID | None
-    day: date
-    money_in: bool
-    amount: Decimal
-    currency: str
-    counted: bool  # False: it lists money that something else counts
-
-
-class VersionOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    number: int
-    at: datetime
-    cause: str
-    gone: bool  # the books had it no more from then on
-
-
-class TransactionOut(BaseModel):
-    id: UUID
-    lines: list[TransactionLineOut]  # none when the books have it no more
-    evidence: list[EvidenceOut]
-    history: list[VersionOut]
-    successor_id: UUID | None  # the transaction that what it rested on went to
 
 
 class ResolutionOut(BaseModel):
@@ -389,7 +355,7 @@ async def _files_of(user_id: UUID, entries: list[ledger.Entry]) -> dict[UUID, li
     return found
 
 
-def _line_out(line: ledger.Line, base: str) -> LineOut:
+def line_out(line: ledger.Line, base: str) -> LineOut:
     return LineOut(
         account_id=line.account_id,
         direction=line.direction,
@@ -411,7 +377,7 @@ def _entry_out(
         memo=entry.memo,
         source_id=entry.source_id,
         base_currency=entry.base_currency,
-        lines=[_line_out(line, entry.base_currency) for line in entry.lines],
+        lines=[line_out(line, entry.base_currency) for line in entry.lines],
         gap_from=entry.gap_from,
         gap_to=entry.gap_to,
         typed=entry.typed,
@@ -513,24 +479,6 @@ async def delete_draft(entry_id: UUID, user_id: CurrentUser) -> None:
 @router.post("/journal-entries/{entry_id}/void", status_code=204)
 async def void_entry(entry_id: UUID, body: Voiding, user_id: CurrentUser) -> None:
     await book.void_entry(user_id, entry_id, body.reason)
-
-
-@router.get("/transactions/{transaction_id}", response_model=TransactionOut)
-async def transaction(transaction_id: UUID, user_id: CurrentUser):
-    """One transaction: its lines, what it rests on, and each state that it had."""
-    found = await ledger.transaction(user_id, transaction_id)
-    lines = [
-        TransactionLineOut(day=part.day, **_line_out(line, part.base_currency).model_dump())
-        for part in found.parts
-        for line in part.lines
-    ]
-    return TransactionOut(
-        id=found.id,
-        lines=lines,
-        evidence=[EvidenceOut.model_validate(of) for of in found.evidence],
-        history=[VersionOut.model_validate(of) for of in found.history],
-        successor_id=found.successor_id,
-    )
 
 
 @router.get("/resolutions", response_model=ResolutionList)

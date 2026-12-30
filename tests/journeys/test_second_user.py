@@ -53,7 +53,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     taken_back["/trades/{trade_id}"] = trade_id
     taken_back["/auth/api-keys/{key_id}"] = api_key_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
-    of_every |= of_page | of_reading | {"/transactions/{transaction_id}"}
+    of_every |= of_page | of_reading
+    of_every |= {f"/transactions/{{transaction_id}}{more}" for more in ("", "/words", "/undo")}
     assert by_id == of_every | taken_back.keys()
     for path, record in taken_back.items():
         theirs, nobodys = (other.delete(path.rsplit("/", 1)[0] + f"/{of}") for of in (record, uuid.uuid4()))
@@ -75,6 +76,18 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     ):
         theirs = other.request(method, path.format(file_id=file_id, session_id=session_id), json=body)
         nobodys = other.request(method, path.format(file_id=uuid.uuid4(), session_id=uuid.uuid4()), json=body)
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    # Nobody else's transaction can be spoken of.
+    of_owner = owner.get("/transactions").json()["items"]
+    assert of_owner and other.get("/transactions").json() == {"items": [], "total": 0, "to_look": 0}
+    for method, path, body in (
+        ("GET", "/transactions/{id}", None),
+        ("POST", "/transactions/{id}/words", {"aspect": "void"}),
+        ("POST", "/transactions/{id}/undo", {"act": str(uuid.uuid4())}),
+    ):
+        theirs = other.request(method, path.format(id=of_owner[0]["id"]), json=body)
+        nobodys = other.request(method, path.format(id=uuid.uuid4()), json=body)
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     mine = {"type": "asset", "currency": "USD"}

@@ -561,26 +561,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/transactions/{transaction_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Transaction
-         * @description One transaction: its lines, what it rests on, and each state that it had.
-         */
-        get: operations["transaction_transactions__transaction_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/resolutions": {
         parameters: {
             query?: never;
@@ -738,6 +718,87 @@ export interface paths {
         /** Put Price */
         put: operations["put_price_prices_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transactions
+         * @description The transactions of these days, the latest first: those of rows of files and those that a person typed. What
+         *     only a printed balance makes is no movement to look at.
+         */
+        get: operations["transactions_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transaction
+         * @description One transaction: its lines, what it rests on, what was done to it, and each state that it had.
+         */
+        get: operations["transaction_transactions__transaction_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say Of
+         * @description Say one thing of a transaction. It is kept with when it was said, and can be taken back.
+         */
+        post: operations["say_of_transactions__transaction_id__words_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo
+         * @description Take back one thing that was done to the transaction.
+         */
+        post: operations["undo_transactions__transaction_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1427,6 +1488,24 @@ export interface components {
          * @enum {string}
          */
         AccountType: "asset" | "liability" | "equity" | "income" | "expense";
+        /** ActOut */
+        ActOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            aspect: components["schemas"]["Aspect"];
+            /** Value */
+            value: unknown;
+            /** Undone */
+            undone: boolean;
+        };
         /** Added */
         Added: {
             /**
@@ -1494,6 +1573,28 @@ export interface components {
             percent: string | null;
             /** Lines */
             lines: components["schemas"]["AllocationLine"][];
+        };
+        /** AloneChange */
+        AloneChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "alone";
+        };
+        /** AmountChange */
+        AmountChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "amount";
+            /** Amount */
+            amount: number | string;
         };
         /**
          * AnnualizedIncome
@@ -1595,6 +1696,11 @@ export interface components {
             /** Revoked At */
             revoked_at?: string | null;
         };
+        /**
+         * Aspect
+         * @enum {string}
+         */
+        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -1906,6 +2012,24 @@ export interface components {
          * @enum {string}
          */
         Category: "SALARY" | "SALES" | "GRANTS" | "INTEREST" | "INVESTMENT_INCOME" | "REFUND" | "OTHER_INCOME" | "DINING" | "GROCERIES" | "TRANSPORT" | "HOUSING" | "UTILITIES" | "SHOPPING" | "HEALTHCARE" | "ENTERTAINMENT" | "TRAVEL" | "EDUCATION" | "INSURANCE" | "FEES" | "MEMBERSHIP" | "OFFICE" | "CUSTOMER_RETURNS" | "INTEREST_EXPENSE" | "INCOME_TAX" | "OTHER_EXPENSE" | "TRANSFER" | "CARD_REPAYMENT" | "LOAN_PRINCIPAL" | "INVESTMENT_TRADE" | "TO_CONFIRM";
+        /** CategoryChange */
+        CategoryChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "category";
+            category: components["schemas"]["Category"];
+            /** Account */
+            account?: string | null;
+            /**
+             * For Payer
+             * @default false
+             */
+            for_payer: boolean;
+        };
         /** CategoryList */
         CategoryList: {
             /** Items */
@@ -2060,6 +2184,21 @@ export interface components {
             /** Items */
             items: string[];
         };
+        /** DayChange */
+        DayChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "day";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
         /**
          * Direction
          * @enum {string}
@@ -2212,8 +2351,14 @@ export interface components {
              * Format: uuid
              */
             file_id: string;
+            /** File Name */
+            file_name: string | null;
             /** Row Id */
             row_id: string | null;
+            /** Row Number */
+            row_number: number | null;
+            /** Text */
+            text: string;
             /**
              * Day
              * Format: date
@@ -2225,6 +2370,10 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+            /** Read Day */
+            read_day: string | null;
+            /** Read Amount */
+            read_amount: string | null;
             /** Counted */
             counted: boolean;
         };
@@ -3672,6 +3821,14 @@ export interface components {
             /** Note */
             note: string | null;
         };
+        /** ReviewedChange */
+        ReviewedChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "reviewed";
+        };
         /**
          * Said
          * @description What a person says a file is of.
@@ -3742,6 +3899,14 @@ export interface components {
             percent: string | null;
             /** Count */
             count: number;
+        };
+        /** ShareIn */
+        ShareIn: {
+            category: components["schemas"]["Category"];
+            /** Amount */
+            amount: number | string;
+            /** Account */
+            account?: string | null;
         };
         /**
          * Side
@@ -3839,6 +4004,18 @@ export interface components {
              * Format: date
              */
             end: string;
+        };
+        /** SplitChange */
+        SplitChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "split";
+            /** Shares */
+            shares: components["schemas"]["ShareIn"][];
         };
         /**
          * Stage
@@ -4038,6 +4215,15 @@ export interface components {
              */
             day: string;
         };
+        /** TransactionList */
+        TransactionList: {
+            /** Items */
+            items: components["schemas"]["TransactionSummary"][];
+            /** Total */
+            total: number;
+            /** To Look */
+            to_look: number;
+        };
         /** TransactionOut */
         TransactionOut: {
             /**
@@ -4045,14 +4231,64 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
             /** Lines */
             lines: components["schemas"]["TransactionLineOut"][];
+            /**
+             * How
+             * @enum {string}
+             */
+            how: "typed" | "person" | "payer" | "transfer" | "model" | "balance" | "";
+            /** Reviewed */
+            reviewed: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Needs Look */
+            needs_look: boolean;
             /** Evidence */
             evidence: components["schemas"]["EvidenceOut"][];
             /** History */
             history: components["schemas"]["VersionOut"][];
+            /** Changes */
+            changes: components["schemas"]["ActOut"][];
             /** Successor Id */
             successor_id: string | null;
+        };
+        /** TransactionSummary */
+        TransactionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Lines */
+            lines: components["schemas"]["TransactionLineOut"][];
+            /**
+             * How
+             * @enum {string}
+             */
+            how: "typed" | "person" | "payer" | "transfer" | "model" | "balance" | "";
+            /** Reviewed */
+            reviewed: boolean;
+            /** Changed */
+            changed: boolean;
+            /** Needs Look */
+            needs_look: boolean;
+            /** Rows */
+            rows: number;
         };
         /** Trend */
         Trend: {
@@ -4135,6 +4371,14 @@ export interface components {
             /** Ending Cash */
             ending_cash: string;
         };
+        /** Undo */
+        Undo: {
+            /**
+             * Act
+             * Format: uuid
+             */
+            act: string;
+        };
         /** Update */
         Update: {
             /** Display Name */
@@ -4200,6 +4444,16 @@ export interface components {
             cause: string;
             /** Gone */
             gone: boolean;
+        };
+        /** VoidChange */
+        VoidChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "void";
         };
         /** Voiding */
         Voiding: {
@@ -5583,37 +5837,6 @@ export interface operations {
             };
         };
     };
-    transaction_transactions__transaction_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transaction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     resolutions_resolutions_get: {
         parameters: {
             query?: {
@@ -5849,6 +6072,137 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Price"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transactions_transactions_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transaction_transactions__transaction_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_of_transactions__transaction_id__words_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_transactions__transaction_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Undo"];
             };
         };
         responses: {

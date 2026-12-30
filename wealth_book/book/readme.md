@@ -93,6 +93,18 @@ A payer is judged once. A person can have the model judge every payer that they 
 for example with a better model or after a file was read again with a hint. It runs as a job; a payer that the model
 gives no answer for stays as it was.
 
+## What a person says of a transaction
+
+A person can say what a transaction is, split it over several categories, strike out a row that is not real, correct an
+amount or a day that was read wrong, keep rows apart that are no one movement, and mark it as looked at. Each is kept as
+a word on the movements of its rows, so it holds when a file is read or uploaded again. What a split leaves of the money
+is to confirm. A struck-out row is in no report and stays with its transaction. An amount or a day is put right on every
+row of one side, so that they stay one movement; the balances that a file prints stay what they are.
+
+Words are added and never changed: what was said, when and by whom is kept, and taking one back is one more word that
+brings back what held before. A look holds for the state of the transaction that was seen: one that changes afterwards
+wants a look again.
+
 ## Accounts that a person names
 
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
@@ -182,11 +194,12 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
-`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
-`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
+`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
+`strike`, `keep_apart`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
+`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` and `tests/replies` run them.

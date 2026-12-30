@@ -51,3 +51,4 @@
 - {id: UC-49, area: book, title: "Flag recurring payments and unusual ones"}
 - {id: UC-50, area: assistant, title: "Ask questions of the books in plain language"}
 - {id: UC-51, area: book, title: "Keep a transaction and its history while files come and go"}
+- {id: UC-52, area: book, title: "Put a transaction right and take it back"}
