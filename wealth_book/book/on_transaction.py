@@ -72,6 +72,13 @@ async def states(user_id: UUID) -> dict[UUID, State]:
     }
 
 
+async def struck(user_id: UUID) -> set[UUID]:
+    """The rows that a person struck out."""
+    subjects = {of.subject for of in await words.holding(user_id) if of.aspect is Aspect.VOID}
+    read = await _read(user_id)
+    return {row_id for row_id, subject in read.subjects.items() if subject in subjects}
+
+
 async def acts(user_id: UUID, transaction_id: UUID, row_ids: Sequence[UUID]) -> list[Act]:
     """What a person did on the transaction and on the movements of its rows, the first first."""
     read = await _read(user_id)
@@ -150,11 +157,12 @@ async def split(user_id: UUID, transaction_id: UUID, shares: Sequence[Share], *,
     await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.SPLIT, value) for row in _side(rows, row_id)])
 
 
-async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None) -> None:
-    """The row is not real: it moves nothing and is in no report."""
+async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None, restore: bool = False) -> None:
+    """The row is not real: it moves nothing and is in no report. `restore` says that it is real after all."""
     rows, subjects = await _rows(user_id, transaction_id, row_id)
     chosen = [row for row in rows if row_id in (None, row.id)]
-    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.VOID, True) for row in chosen])
+    said = None if restore else True
+    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.VOID, said) for row in chosen])
 
 
 async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None) -> None:
