@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 
-import type { Category, Point, Word } from "@/lib/api/queries";
+import type { Account, Category, Point, Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
 const TAKE_BACK = "take back";
@@ -11,6 +11,10 @@ export function says(point: Point) {
   if (point.kind === "file") return point.reason;
   if (point.kind === "account") return "Say what kind of account it is.";
   if (point.kind === "holding") return "It has no price, so it is not in the totals.";
+  if (point.kind === "receipt") {
+    const paid = point.day ? `A receipt of ${day(point.day)}` : "A receipt";
+    return `${paid}, and no statement lists its payment. Say which account paid.`;
+  }
   if (point.kind === "difference") {
     if (point.gap_from && point.gap_to) return `No file covers ${day(point.gap_from)} to ${day(point.gap_to)}.`;
     return point.day ? `The rows do not reach the balance printed for ${day(point.day)}.` : null;
@@ -28,6 +32,7 @@ function questionOfPoint(point: Point) {
   if (point.kind === "file") return `Why is the file "${point.name}" not in my books, and what can I do? ${point.reason}`;
   if (point.kind === "account") return `What kind of account is "${point.name}"?`;
   if (point.kind === "holding") return `Why is "${point.name}" in no total, and what can I do?`;
+  if (point.kind === "receipt") return `Which account paid the receipt of "${point.name}"? ${says(point)}`;
   const amount = money(point.amount!, point.currency!);
   if (point.kind === "difference") return `Why do my books not add up for "${point.name}" (${amount})? ${says(point)}`;
   const way = point.money_in ? "from" : "to";
@@ -127,6 +132,37 @@ function CategoryChoice(props: ChoiceProps) {
   );
 }
 
+/** The accounts that files are of, and the word that one of them paid a receipt: its file is then read again. */
+export interface PaidFrom {
+  accounts: Account[];
+  onPaid: (file_id: string, account_id: string) => void;
+}
+
+function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
+  // The account that holds the receipt itself is not one that paid it.
+  const offered = paidFrom.accounts.filter(
+    (of) => of.currency === point.currency && !of.file_ids.includes(point.file_id!),
+  );
+  return (
+    <select
+      aria-label={`Which account paid ${point.name}`}
+      className="input max-w-full py-1 text-xs"
+      value=""
+      disabled={offered.length === 0}
+      onChange={(event) => paidFrom.onPaid(point.file_id!, event.target.value)}
+    >
+      <option value="" disabled>
+        Which account paid?
+      </option>
+      {offered.map((of) => (
+        <option key={of.id} value={of.id}>
+          {of.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 interface ListProps {
   label: string;
   points: Point[];
@@ -136,6 +172,8 @@ interface ListProps {
   onSay: (words: Word[], saved: () => void) => void;
   /** Ask the chat about a point or a payment. */
   onAsk: (question: string) => void;
+  /** Where the list may hold a receipt. */
+  paidFrom?: PaidFrom;
 }
 
 /** The page on which a person acts on a point, where that is another one. */
@@ -145,7 +183,7 @@ function place(point: Point) {
 }
 
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
-export function PointList({ label, points, categories, disabled, onSay, onAsk }: ListProps) {
+export function PointList({ label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
   const [chosen, setChosen] = useState<Record<string, Word>>({});
   const count = Object.keys(chosen).length;
 
@@ -199,6 +237,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk }:
             <p className="break-words text-xs text-content-muted">
               {says(point)} <Ask about={point.name} onAsk={() => onAsk(questionOfPoint(point))} />
             </p>
+            {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
             {point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}

@@ -23,7 +23,12 @@ function reason(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
-    return detail.map((item: { loc: string[]; msg: string }) => `${item.loc.at(-1)}: ${item.msg}`).join("; ");
+    // What is wrong with the address itself is said alone: the name of a part of it means nothing to a person.
+    return detail
+      .map((item: { loc: string[]; msg: string }) =>
+        item.loc[0] === "path" ? item.msg : `${item.loc.at(-1)}: ${item.msg}`,
+      )
+      .join("; ");
   }
   return `Request failed with ${status}`;
 }

@@ -112,3 +112,40 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     booked(app)
     february = report(app, "balance-sheet", as_of_date="2026-02-28")
     assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-69.5000"}
+
+
+@pytest.mark.uc("UC-11", "UC-12")
+def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken(
+    start, sign_in, work, model, read_files
+):
+    photos = {300: receipt("HILL BAKERY", "2026-01-09", "6.50"), 340: receipt("CORNER KIOSK", "2026-01-28", "10.00")}
+    a_model_of_the_photos(model, photos)
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "bank.csv", BANK)
+    for width in photos:
+        upload(app, f"photo-{width}.png", photo(width))
+    read_files(app)
+    booked(app)
+    files = {of["name"]: of["id"] for of in app.get("/files").json()["items"]}
+
+    def asked() -> list[tuple]:
+        found = app.get("/to-confirm").json()["items"]
+        return [
+            (of["kind"], of["name"], of["money_in"], of["currency"], of["amount"], of["file_id"])
+            for of in found
+            if of["kind"] == "receipt"
+        ]
+
+    kiosk = ("receipt", "CORNER KIOSK", False, "SGD", "10.0000", files["photo-340.png"])
+    bakery = ("receipt", "HILL BAKERY", False, "SGD", "6.5000", files["photo-300.png"])
+    assert asked() == [kiosk, bakery]  # the most money first
+
+    bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "0111")
+    again = app.post(f"/files/{files['photo-340.png']}/reading", json={"account_id": bank})
+    assert again.status_code == 202, again.text
+    read_files(app)
+    booked(app)
+    assert asked() == [bakery]
+    held = {of["name"]: of["amount"] for of in sheet_of(app)["assets"]}
+    assert held == {"0111": "3427.0000", "Receipts": "-6.5000"}

@@ -1,5 +1,6 @@
 """What a report reads: the accounts, the entries and the rates. And the sums that all three reports take."""
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -110,8 +111,19 @@ def line(account: ledger.Account, currency: str, amount: Decimal, of: Sum) -> di
     }
 
 
+def told_apart(lines: list[dict], name: str = "name") -> list[dict]:
+    """The lines of one part of a report. Where lines of several currencies bear one name, each says its currency."""
+    currencies: defaultdict[str, set[str]] = defaultdict(set)
+    for of in lines:
+        currencies[of[name]].add(of["source_currency"])
+    return [
+        {**of, name: f"{of[name]} ({of['source_currency']})"} if len(currencies[of[name]]) > 1 else of for of in lines
+    ]
+
+
 def by_name(lines: list[dict]) -> list[dict]:
-    return sorted(lines, key=lambda of: (of["name"].lower(), of["source_currency"]))
+    """By their names, told apart."""
+    return told_apart(sorted(lines, key=lambda of: (of["name"].lower(), of["source_currency"])))
 
 
 def missing_rates(books: Books, currencies: Iterable[str]) -> list[dict[str, str]]:

@@ -15,9 +15,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.money import Currency, InvalidCurrencyError
+from wealth_book.money import Currency
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, owned, session
-from wealth_book.platform.errors import Invalid
 
 
 class Liquidity(StrEnum):
@@ -128,10 +127,7 @@ async def put_valuation(
 ) -> None:
     """Keep what a person types. The same thing on the same day is corrected by typing it again. A name is the same
     in capitals or not, and the last spelling names the thing."""
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
+    currency = Currency(currency).code
     said = {"currency": currency, "value": value, "basis": basis, "note": note}
     thing = (ValuationRow.user_id == user_id, ValuationRow.kind == kind)
     async with session() as db:

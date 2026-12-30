@@ -10,10 +10,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.money import Currency, InvalidCurrencyError
+from wealth_book.money import Currency
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
-from wealth_book.platform.errors import Invalid
 from wealth_book.pricing.yahoo import daily_closes
 
 # How old a stored rate may be for a day before one is fetched: the markets close over weekends and holidays.
@@ -33,10 +32,7 @@ class ExchangeRateRow(IdMixin, OwnedMixin, Base):
 
 
 async def put_rate(user_id: UUID, currency: str, quote: str, day: date, rate: Decimal) -> None:
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
+    currency = Currency(currency).code
     async with session() as db:
         await db.execute(
             insert(ExchangeRateRow)

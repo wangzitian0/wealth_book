@@ -344,7 +344,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(currency).to_have_value("SGD")
     currency.fill("xxq")
     page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.get_by_role("alert").filter(has_text="not an ISO 4217 currency code")).to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="That is not a currency code.")).to_be_visible()
     currency.fill("usd")
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()

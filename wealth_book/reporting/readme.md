@@ -28,7 +28,8 @@ withheld from a dividend (`portfolio`).
   investing or financing by its other side: cards, loans and own accounts outside these books are financing,
   investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
   investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
-  no movement; other equity that a person typed against cash is financing. `fx_effect` is what the
+  no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
+  the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
@@ -51,6 +52,9 @@ withheld from a dividend (`portfolio`).
   that day, stated, listed or of a trade; a security without one leaves the figure out. `dividend_yield` is the dividends of the
   365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
   units of each security on the day, and a figure that cannot be told is left out with a note.
+
+Where lines of one part of a report, in several currencies, bear one name, each says its currency: `Opening balances
+(SGD)`, as the old app named its accounts of each currency.
 
 ## Another currency
 

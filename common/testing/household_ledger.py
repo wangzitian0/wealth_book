@@ -562,7 +562,7 @@ def report_figures(
         add(report, "net worth", Decimal(sheet["total_assets"]) - Decimal(sheet["total_liabilities"]))
     for side, lines in (("income", income["income"]), ("expense", income["expenses"])):
         for line in lines:
-            card_bill = line["name"] == "Expense - Card Bills"
+            card_bill = line["name"].startswith("Expense - Card Bills")  # with its currency where there are two
             add(
                 INCOME_STATEMENT,
                 CARD_BILLS if card_bill else f"{side} {line['category'] or line['name']}",

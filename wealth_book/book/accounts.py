@@ -56,6 +56,11 @@ class Listing:
     receipt: bool = False  # a photo of one payment, which names no account
 
 
+def _only_lists(listings: Iterable["Listing"]) -> bool:
+    """Whether these files only list what is held, and show no money."""
+    return all(of.holds and not of.rows and not of.printed for of in listings)
+
+
 @dataclass
 class OwnAccount:
     key: str
@@ -75,6 +80,10 @@ class OwnAccount:
     @property
     def card(self) -> bool:
         return any(of.card for of in self.listings)
+
+    @property
+    def securities_only(self) -> bool:
+        return _only_lists(self.listings)
 
     @property
     def currency(self) -> str:
@@ -298,7 +307,14 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             else:
                 left.append(group)
         for group in sorted(left, key=lambda group: min(map(_place_in_time, group))):
-            possible = [a for a in known if _same_bank(group, a) and not _any(_is_another, group, a.listings)]
+            # An account that no file shows money on is one of securities: it takes no file of money by guess.
+            possible = [
+                a
+                for a in known
+                if (_only_lists(group) or not a.securities_only)
+                and _same_bank(group, a)
+                and not _any(_is_another, group, a.listings)
+            ]
             if len(possible) == 1:
                 possible[0].listings += group
                 continue

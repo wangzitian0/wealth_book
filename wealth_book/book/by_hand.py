@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
 from wealth_book.book import books, kinds, typed
+from wealth_book.money import Currency
 from wealth_book.platform import users
 from wealth_book.platform.database import session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound
@@ -240,6 +241,7 @@ async def create_account(
 ) -> UUID:
     await _accounts(user_id, parent_id)
     _fits(kind, type_)
+    currency = Currency(currency).code
     account_id = uuid4()
     async with session() as db:
         db.add(

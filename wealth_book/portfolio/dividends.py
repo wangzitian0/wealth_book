@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import book, ledger
-from wealth_book.money import Currency, InvalidCurrencyError
+from wealth_book.money import Currency
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, owned, session
 from wealth_book.platform.errors import Invalid
 
@@ -58,12 +58,9 @@ async def put_withheld(
 ) -> None:
     """Keep what a person says of a dividend: what was withheld, which security paid it, or both. Said again of the
     same payment, it is corrected, also where only the second time names the security."""
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
+    currency = Currency(currency).code
     if tax is None and not security:
-        raise Invalid("say what was withheld from the dividend, or which security paid it")
+        raise Invalid("Say what was withheld from the dividend, or which security paid it")
     payment = (WithheldRow.user_id == user_id, WithheldRow.day == day, WithheldRow.currency == currency)
     payment += (WithheldRow.net == net,)
     async with session() as db:

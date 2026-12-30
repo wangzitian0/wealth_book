@@ -48,7 +48,8 @@ export function readPeriod(params: Pick<URLSearchParams, "get">, now: Date, firs
   const given = calendarDay(params.get("end"));
   const end = given || asOfNow;
   const custom = calendarDay(params.get("start"));
-  if (custom && custom <= end) return { preset: null, start: custom, end, previousEnd: null, nextEnd: null };
+  // Also one that starts after it ends: the server says so, and no other days are shown in its place.
+  if (custom) return { preset: null, start: custom, end, previousEnd: null, nextEnd: null };
 
   const preset = PRESETS.find((each) => each === params.get("period")) ?? "All";
   const last = local(end);

@@ -517,3 +517,38 @@ def test_the_open_list_says_which_security_is_in_no_total_and_which_account_is_o
     assert open_points() == [("holding", "QZW", None)]
     state(app, "2.00", "QZW", "2026-04-01")
     assert open_points() == []
+
+
+# An export of payments that says neither a bank nor the number of its account.
+UNSAID = b"Date,PayNow details,Amount\n2026-04-02,PAYNOW FROM LEE,80.00\n2026-04-03,PAYNOW NOODLE STALL,-12.00\n"
+UNSAID_LAYOUT = {"header_line": 0, "date": 0, "description": [1], "amount": 2, "positive_is": "in", "currency": "SGD"}
+
+
+@pytest.mark.uc("UC-02", "UC-32")
+def test_money_of_an_export_that_names_no_account_does_not_go_to_a_broker_that_only_lists_securities(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", EXPORT)
+    model.says("PayNow details", UNSAID_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    for name, content in (("march.csv", MARCH_FIRST), ("paynow.csv", UNSAID)):
+        upload(app, name, content)
+        read_files(app)
+    booked(app)
+
+    files = {of["name"]: of["id"] for of in app.get("/files").json()["items"]}
+    found = {
+        of["name"]: (
+            of["nature"],
+            of["confirmed"],
+            [Decimal(each["amount"]) for each in of["balances"]],
+            of["file_ids"],
+        )
+        for of in accounts_of(app).values()
+        if of["file_ids"]
+    }
+    assert found == {
+        "Harbour Brokers 1111": ("investment", True, [], [files["march.csv"]]),
+        "Unnamed account": ("bank", False, [Decimal("68")], [files["paynow.csv"]]),
+    }

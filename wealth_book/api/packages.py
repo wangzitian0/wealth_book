@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from wealth_book import pricing, reporting
-from wealth_book.api.deps import CurrentUser, Offset
+from wealth_book.api.deps import CurrentUser, Offset, period
 from wealth_book.api.reports import (
     BalanceSheet,
     CashFlow,
@@ -22,7 +22,6 @@ from wealth_book.api.reports import (
     Quality,
     ReportLine,
 )
-from wealth_book.platform.errors import Invalid
 
 router = APIRouter(prefix="/reports/packages", tags=["reports"])
 
@@ -186,9 +185,7 @@ class Period(BaseModel):
 
 async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str, dict]:
     """The period, the currency and what a package of them holds if it is made now."""
-    start, end = reporting.period_of(body.start_date, body.end_date)
-    if start > end:
-        raise Invalid("start_date is after end_date")
+    start, end = period(body.start_date, body.end_date)
     books = await reporting.books_for(user_id, end, start, view=body.currency)
     if body.reporting_standard:
         books = replace(books, standard=body.reporting_standard)

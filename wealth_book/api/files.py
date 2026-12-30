@@ -13,9 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from wealth_book import book, extraction, ledger
 from wealth_book.api.deps import CurrentUser, Offset
-from wealth_book.money import ISO_4217_CODES, normalize_currency_code
+from wealth_book.money import Currency
 from wealth_book.platform import jobs
-from wealth_book.platform.errors import Invalid, NotFound, Unavailable
+from wealth_book.platform.errors import NotFound, Unavailable
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -61,10 +61,7 @@ async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, ob
     if "note" in given:
         kept["said_note"] = (said.note or "").strip() or None
     if "currency" in given:
-        code = None if said.currency is None else normalize_currency_code(said.currency)
-        if code is not None and code not in ISO_4217_CODES:
-            raise Invalid("That is not a currency code.")
-        kept["said_currency"] = code
+        kept["said_currency"] = None if said.currency is None else Currency(said.currency).code
     if "account_id" in given and said.account_id is None:
         kept["said_beside"] = None
     elif "account_id" in given:

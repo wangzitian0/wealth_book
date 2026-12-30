@@ -103,6 +103,8 @@ header says of an account:
 - the last four letters or digits of its number, or nothing. No more of the number is kept in the database or
   given by the API. The uploaded file itself is kept as it is, and so is what a description prints.
 - the institution as the file names it, or nothing;
+- its printed balances, each with its currency: the one that it names, else the one that every movement of the
+  account names;
 - whether it is a card (`card`) or a bank account: what the file says, the name of the institution, or a balance
   that is owed at both ends;
 - the list of holdings it prints (`listed`), or nothing.

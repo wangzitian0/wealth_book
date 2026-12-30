@@ -14,7 +14,8 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
   legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
 - A file that only lists what is held is of an own account too, one of investments. `holders` says which account
-  each list is of.
+  each list is of. No file with money and without a number goes to an account of which the files only list what is
+  held: it stays an account of its own.
 - A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
   money, went to it or came from it. Not when an account with money has the same institution, and not when a person
   named an account of their own for it.
@@ -58,7 +59,7 @@ The model judges each payer once, with all payers in front of it, when no file o
 is asked three times and the majority counts. A call that fails leaves the payers to confirm. Money back from a
 seller - a refund or a reversal - takes the category of the purchase and lowers that spending. Where the owner spent
 nothing on that category, it is income, `Refunds`; other income needs money in. A person's word, on one
-row or on its payer, wins and can be taken back. A word on one row is kept under what the movement says (day,
+row or on its payer, wins and can be taken back: what was said before it, by the model or on the payer, holds again. A word on one row is kept under what the movement says (day,
 direction, amount, currency, payer), so it holds when the file is read or uploaded again.
 
 The setting `ai_classification` turns this off: no payer is asked about, no picture is looked at and no kind of account
@@ -143,9 +144,11 @@ category, with its movements. A person's word on a payer is given by naming one 
 once.
 
 One list says what a person can still look at: the files that could not be read, then by the money, most first, the
-differences between printed balances and rows, and the payers that nobody knows, each with its movements; after them
+differences between printed balances and rows, the payers that nobody knows, each with its movements, and the receipts
+that no statement lists, of which a person says which account paid; after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
-made can be. A payer that nobody has judged is not listed while a file of the user is still on its way into the books.
+made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,
+and no receipt is.
 The pages and the chat read this list through `reporting.open_points`, which adds the securities without a value.
 
 ## Tables and interface

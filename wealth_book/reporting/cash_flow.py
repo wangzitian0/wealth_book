@@ -14,7 +14,7 @@ from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
-from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, unrated
+from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
 _SECTIONS = ("Operating", "Investing", "Financing")
@@ -59,6 +59,7 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
     booked: defaultdict[tuple, Decimal] = defaultdict(Decimal)
     # The balances stated on the first day: in the base currency, and by currency where there is no rate.
     opened, adjustment, spread = ZERO, ZERO, ZERO
+    stated: list[tuple[ledger.Entry, Decimal]] = []  # the entries that the adjustment is made of
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
     moved: dict[tuple, list] = {}  # by activity, other account and direction: the line of the report
     gaps, reasons = set[str](), set[str]()
@@ -94,6 +95,8 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
                         opened_unconverted[each.currency] += _delta(each, each.amount)
                 continue
             adjustment += value
+            if value:
+                stated.append((entry, value))
             months = _months_between(entry.gap_from, entry.gap_to)
             gaps.update(months)
             if not months:
@@ -145,9 +148,12 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         effect += at_end - at_start - booked[key]
 
     sections = {
-        section: sorted(
-            (row for row in moved.values() if row["category"] == section),
-            key=lambda row: (-abs(row["amount"]), row["line_id"]),
+        section: told_apart(
+            sorted(
+                (row for row in moved.values() if row["category"] == section),
+                key=lambda row: (-abs(row["amount"]), row["line_id"]),
+            ),
+            "description",
         )
         for section in _SECTIONS
     }
@@ -162,6 +168,8 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         "end_date": end,
         "currency": books.base,
         **{section.lower(): rows for section, rows in sections.items()},
+        # A line as `trace.behind` takes one, of `cash_bridge.opening_stock_adjustment`.
+        "stated_balances": {"source_currency": books.base, "native_amount": adjustment, "entries": stated},
         "summary": {
             "operating_activities": totals["Operating"],
             "investing_activities": totals["Investing"],

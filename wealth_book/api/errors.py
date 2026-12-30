@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from infra2_sdk.telemetry import current_request_id
 from starlette.exceptions import HTTPException
 
+from wealth_book.money import InvalidCurrencyError
 from wealth_book.platform import errors
 
 _STATUS = {
@@ -33,6 +34,10 @@ def install(app: FastAPI) -> None:
         status, error_id = _STATUS[type(error)]
         return _body(status, error_id, str(error), {"WWW-Authenticate": "Bearer"} if status == 401 else None)
 
+    @app.exception_handler(InvalidCurrencyError)
+    async def no_currency(request: Request, error: InvalidCurrencyError) -> JSONResponse:
+        return _body(422, "unprocessable_entity", "That is not a currency code.")
+
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, error: HTTPException) -> JSONResponse:
         # A status that an app error also has keeps that error's id, whatever Python calls the status.
@@ -43,6 +48,10 @@ def install(app: FastAPI) -> None:
     async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
         # `input` and `ctx` echo the request: only where it is wrong, and why, goes back.
         detail = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
+        for item in detail:
+            if item["type"].startswith("uuid"):  # why it is no id is of no use to a person
+                nowhere = item["loc"][0] == "path"
+                item["msg"] = "There is nothing at this address" if nowhere else "This is not an id"
         return _body(422, "unprocessable_entity", detail)
 
     @app.exception_handler(Exception)

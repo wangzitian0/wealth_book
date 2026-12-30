@@ -2,7 +2,15 @@
 
 import { PointList } from "@/components/books/ToConfirm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { inProgress, useCategories, useFiles, useSay, useToConfirm } from "@/lib/api/queries";
+import {
+  inProgress,
+  useCategories,
+  useFiles,
+  useOwnAccounts,
+  useReadFileAgain,
+  useSay,
+  useToConfirm,
+} from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
 
 export default function ToConfirmPage() {
@@ -11,7 +19,14 @@ export default function ToConfirmPage() {
   const categories = useCategories();
   const say = useSay();
   const ask = useAskAbout();
-  const error = points.error ?? categories.error ?? say.error;
+  const accounts = useOwnAccounts();
+  const again = useReadFileAgain();
+  const error = points.error ?? categories.error ?? accounts.error ?? say.error ?? again.error;
+
+  function paidBy(file_id: string, account_id: string) {
+    const file = files.data?.find((of) => of.id === file_id);
+    if (file) again.mutate({ file, said: { account_id } });
+  }
   return (
     <div className="space-y-4">
       <PageHeader title="To confirm" description="What your files do not say, the most money first." />
@@ -33,6 +48,7 @@ export default function ToConfirmPage() {
             disabled={say.isPending}
             onSay={(words, saved) => say.mutate(words, { onSuccess: saved })}
             onAsk={ask}
+            paidFrom={{ accounts: accounts.data ?? [], onPaid: paidBy }}
           />
         )
       ) : (

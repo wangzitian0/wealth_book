@@ -14,10 +14,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.money import Currency, InvalidCurrencyError, to_money
+from wealth_book.money import Currency, to_money
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
-from wealth_book.platform.errors import Invalid
 from wealth_book.pricing.yahoo import last_close
 
 _TICKER = re.compile(r"\^?[A-Za-z0-9]+([.\-=][A-Za-z0-9]+)*")
@@ -56,10 +55,7 @@ class Worth:
 
 
 async def put_price(user_id: UUID, symbol: str, day: date, currency: str, price: Decimal) -> None:
-    try:
-        currency = Currency(currency).code
-    except InvalidCurrencyError as error:
-        raise Invalid("currency is not an ISO 4217 currency code") from error
+    currency = Currency(currency).code
     await _keep(user_id, symbol.strip().upper(), day, {"currency": currency, "price": price, "stated": True})
 
 

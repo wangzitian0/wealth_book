@@ -102,8 +102,8 @@ def test_a_package_keeps_the_reports_of_its_period_while_the_books_change(start,
     assert amounts(rows, "balance_sheet") == [
         ("2333", 1225, "dollars.csv"),
         ("5666", 500, "home.csv"),
-        ("Opening balances", 510, "home.csv"),
-        ("Opening balances", 1250, "dollars.csv"),
+        ("Opening balances (SGD)", 510, "home.csv"),
+        ("Opening balances (USD)", 1250, "dollars.csv"),
         ("Total assets", 1725, ""),
         ("Total liabilities", 0, ""),
         ("Total equity", 1760, ""),
@@ -120,8 +120,8 @@ def test_a_package_keeps_the_reports_of_its_period_while_the_books_change(start,
         if row["statement"] == "income_statement" and row["native_amount"]
     ] == [
         ("Income", "Income - Interest", Decimal("12.5"), 10, "USD"),
-        ("Expenses", "Expense - Fees", 10, 10, "SGD"),
-        ("Expenses", "Expense - Fees", Decimal("37.5"), 30, "USD"),
+        ("Expenses", "Expense - Fees (SGD)", 10, 10, "SGD"),
+        ("Expenses", "Expense - Fees (USD)", Decimal("37.5"), 30, "USD"),
     ]
     assert amounts(rows, "cash_flow")[-1] == ("Cash at the end", 1725, "")
 

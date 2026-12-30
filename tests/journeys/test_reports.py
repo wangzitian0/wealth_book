@@ -99,15 +99,20 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     ]
     income = report(app, "income-statement", **JANUARY)
     assert lines_of(income["income"]) == [("Income - Interest", "USD", 0, 10)]
-    assert lines_of(income["expenses"]) == [("Expense - Fees", "SGD", 10, 10), ("Expense - Fees", "USD", 0, 30)]
+    # Two lines of one name say their currencies; the one that has its name to itself does not.
+    assert lines_of(income["expenses"]) == [
+        ("Expense - Fees (SGD)", "SGD", 10, 10),
+        ("Expense - Fees (USD)", "USD", 0, 30),
+    ]
+    assert [of["name"] for of in sheet["equity"]] == ["Opening balances (SGD)", "Opening balances (USD)"]
     assert figures(income, "total_income", "total_expenses") == [0, 10]
     assert income["fx_warnings"] == sheet["fx_warnings"]
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
-    assert lines_of(flow["operating"], "subcategory") == [
-        ("Expense - Fees", "SGD", -10, -10),
-        ("Expense - Fees", "USD", 0, -30),
-        ("Income - Interest", "USD", 0, 10),
+    assert lines_of(flow["operating"], "description") == [
+        ("Inflow - Income - Interest", "USD", 0, 10),
+        ("Outflow - Expense - Fees (SGD)", "SGD", -10, -10),
+        ("Outflow - Expense - Fees (USD)", "USD", 0, -30),
     ]
     assert [(of["currency"], *figures(of, "beginning_cash", "ending_cash")) for of in flow["unconverted_cash"]] == [
         ("USD", 1000, 980)
@@ -197,7 +202,10 @@ def test_the_reports_add_up_in_the_base_currency_that_the_user_chooses(start, si
     assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
     assert figures(sheet, "total_assets", "total_equity", "net_income") == [1380, 1408, -28]
     assert lines_of(income["income"]) == [("Income - Interest", "USD", 10, 10)]
-    assert lines_of(income["expenses"]) == [("Expense - Fees", "SGD", 8, 10), ("Expense - Fees", "USD", 30, 30)]
+    assert lines_of(income["expenses"]) == [
+        ("Expense - Fees (SGD)", "SGD", 8, 10),
+        ("Expense - Fees (USD)", "USD", 30, 30),
+    ]
     assert figures(income, "total_income", "total_expenses", "net_income") == [10, 38, -28]
     assert figures(flow["summary"], "beginning_cash", "ending_cash", "operating_activities") == [1408, 1380, -28]
     assert {entry["base_currency"] for entry in app.get("/journal-entries").json()["items"]} == {"USD"}

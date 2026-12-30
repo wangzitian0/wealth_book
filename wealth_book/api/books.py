@@ -140,7 +140,7 @@ Kind = Literal[ledger.Nature.BANK, ledger.Nature.INVESTMENT, ledger.Nature.CARD,
 class NewAccount(BaseModel):
     name: AccountName
     type: ledger.AccountType
-    currency: Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+    currency: str
     kind: Kind | None = None
     parent_id: UUID | None = None
     code: AccountCode | None = None
@@ -173,7 +173,7 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "difference", "payer", "account", "holding"]
+    kind: Literal["file", "difference", "payer", "receipt", "account", "holding"]
     name: str
     file_id: UUID | None
     account_id: UUID | None

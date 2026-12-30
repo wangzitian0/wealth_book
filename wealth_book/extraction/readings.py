@@ -428,13 +428,6 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
         said = {account.id: currency for account, _, _, currency, _ in accounts}
-        for balance in await db.scalars(
-            select(PrintedBalance)
-            .where(PrintedBalance.account_id.in_(balances))
-            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
-        ):
-            currency = balance.currency or said[balance.account_id]
-            balances[balance.account_id].append(BalanceState(balance.kind, balance.amount, currency, balance.on))
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -444,6 +437,16 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
             .where(SourceRow.account_id.in_(balances))
         ):
             rows[row.account_id].append(row)
+        for balance in await db.scalars(
+            select(PrintedBalance)
+            .where(PrintedBalance.account_id.in_(balances))
+            .order_by(PrintedBalance.kind, PrintedBalance.on, PrintedBalance.currency, PrintedBalance.amount)
+        ):
+            # A balance that names no currency is of the one that every movement of its account names, as where an
+            # export says the currency in a column.
+            of_rows = {row.currency for row in rows[balance.account_id] if row.direction and row.amount}
+            currency = balance.currency or said[balance.account_id] or (of_rows.pop() if len(of_rows) == 1 else None)
+            balances[balance.account_id].append(BalanceState(balance.kind, balance.amount, currency, balance.on))
         holdings: dict[UUID, list[Holding]] = {key: [] for key in balances}
         for of in await db.scalars(
             select(SourceHolding).where(SourceHolding.account_id.in_(balances)).order_by(SourceHolding.position)

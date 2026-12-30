@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
 from wealth_book import ledger, pricing, reporting
-from wealth_book.api.deps import CurrentUser
+from wealth_book.api.deps import CurrentUser, period
 from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
 
@@ -320,7 +320,7 @@ async def currencies(user_id: CurrentUser):
 async def overview(
     user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return reporting.overview(await reporting.books_for(user_id, end, start, view=view), start, end)
 
 
@@ -354,7 +354,7 @@ async def allocation(user_id: CurrentUser, as_of_date: date | None = None, inclu
 
 @router.get("/performance", response_model=Performance)
 async def performance(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return await reporting.performance(user_id, await reporting.books_for(user_id, end, start), start, end)
 
 
@@ -385,7 +385,7 @@ async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = N
 async def income_statement(
     user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return reporting.income_statement(await reporting.books_for(user_id, end, view=view), start, end)
 
 
@@ -397,7 +397,7 @@ async def income_statement_entries(
     start_date: date | None = None,
     end_date: date | None = None,
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     found = reporting.income_statement(await reporting.books_for(user_id, end), start, end)
     return await _behind(user_id, [*found["income"], *found["expenses"]], _of_account(account_id, currency))
 
@@ -406,7 +406,7 @@ async def income_statement_entries(
 async def cash_flow(
     user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end)
 
 
@@ -414,7 +414,8 @@ async def cash_flow(
 async def cash_flow_entries(
     user_id: CurrentUser, line_id: str, start_date: date | None = None, end_date: date | None = None
 ):
-    start, end = reporting.period_of(start_date, end_date)
+    start, end = period(start_date, end_date)
     flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end)
     lines = [*flow["operating"], *flow["investing"], *flow["financing"]]
+    lines.append({"line_id": "stated", **flow["stated_balances"]})
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

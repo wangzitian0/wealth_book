@@ -12,10 +12,10 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.money import Currency, InvalidCurrencyError
+from wealth_book.money import Currency
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, IdMixin, TimeMixin
-from wealth_book.platform.errors import Conflict, Invalid, NotFound
+from wealth_book.platform.errors import Conflict, NotFound
 
 DEFAULT_BASE_CURRENCY = "SGD"
 # The model tokens that one upload may spend on a second look, unless the user says otherwise.
@@ -90,10 +90,7 @@ async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str,
     """Change the settings that `changes` names; the others stay."""
     user = await get_user(db, user_id)
     if "base_currency" in changes:
-        try:
-            user.base_currency = Currency(changes["base_currency"]).code
-        except InvalidCurrencyError as error:
-            raise Invalid("base_currency is not an ISO 4217 currency code") from error
+        user.base_currency = Currency(changes["base_currency"]).code
     if "reporting_standard" in changes:
         user.reporting_standard = changes["reporting_standard"]
     kept = {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}
