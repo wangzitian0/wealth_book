@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { ErrorAlert } from "@/components/ui";
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewEntry } from "@/lib/api/queries";
 
 import { accountLabel } from "./accountLabel";
@@ -49,7 +50,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
       lines: lines.map((each) => ({
         account_id: each.account,
         direction: each.direction,
-        amount: each.amount,
+        amount: ungrouped(each.amount),
         rate: each.rate || null,
       })),
     };
@@ -113,7 +114,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               aria-label={`Amount of line ${at + 1}`}
               required
               inputMode="decimal"
-              pattern="\d+(\.\d{1,4})?"
+              pattern={grouped(4)}
               className="input w-28 py-1 text-right text-sm"
               placeholder="0.00"
               value={each.amount}

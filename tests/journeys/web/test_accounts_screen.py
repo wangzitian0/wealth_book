@@ -48,11 +48,11 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     expect(before.get_by_role("alert")).to_have_text(
         "Balances must be positive amounts. Leave an account empty if nothing was there."
     )
-    before.get_by_label("Opening balance of Rainy day jar").fill("25")
+    before.get_by_label("Opening balance of Rainy day jar").fill("2,500")
     expect(before.get_by_role("alert")).to_have_count(0)
     before.get_by_role("button", name="Record").click()
     expect(before).to_have_count(0)
-    expect(jar).to_contain_text("SGD 25.00")
+    expect(jar).to_contain_text("SGD 2,500.00")
     wide = page.viewport_size
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)

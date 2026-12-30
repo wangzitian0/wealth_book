@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewTrade, TradeList } from "@/lib/api/queries";
 import { day, money, plain, signed } from "@/lib/format";
 
@@ -101,8 +102,9 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
           event.preventDefault();
           const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
           const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
+          const numbers = { units: ungrouped(said.units), price: ungrouped(said.price), fees: ungrouped(said.fees) || "0" };
           const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
-          onSave({ ...trade, fees: said.fees || "0", ...named }, () => {
+          onSave({ ...trade, ...numbers, ...named }, () => {
             setSaved((count) => count + 1);
             setTyped(NOTHING_TYPED);
           });
@@ -133,11 +135,11 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
           </label>
           <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Units</span>
-            <input name="units" required inputMode="decimal" pattern="\d+(\.\d{1,6})?" className="input" />
+            <input name="units" required inputMode="decimal" pattern={grouped(6)} className="input" />
           </label>
           <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Price of one</span>
-            <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input" />
+            <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input" />
           </label>
           <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Currency</span>
@@ -145,7 +147,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
           </label>
           <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">Fees</span>
-            <input name="fees" inputMode="decimal" pattern="\d+(\.\d{1,4})?" placeholder="0" className="input" />
+            <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
           </label>
           <label className="grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">A sale takes</span>

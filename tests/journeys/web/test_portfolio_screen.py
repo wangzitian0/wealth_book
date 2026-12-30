@@ -34,9 +34,9 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
     dividends = page.get_by_role("region", name="Dividends")
-    dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("30")
+    dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("1,030")
     dividends.get_by_role("button", name="Save tax").click()
-    expect(dividends.get_by_text("Gross USD 100.00, tax withheld USD 30.00")).to_be_visible()
+    expect(dividends.get_by_text("Gross USD 1,100.00, tax withheld USD 1,030.00")).to_be_visible()
     assert_no_sideways_scroll(page)
 
     page.goto("/?report=income-statement&start=2026-01-01&end=2026-01-31")
@@ -67,6 +67,11 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
     form.get_by_role("button", name="Save price").click()
     expect(fund).to_contain_text("+SGD 2,000.00 (50.00%)")
     expect(gains).to_contain_text("+SGD 1,900.00 (34.55%)")
+    form.get_by_label("Price of").select_option("QZX")  # the form is empty again
+    form.get_by_label("One unit").fill("1,600")  # an amount may be grouped in threes
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save price").click()
+    expect(fund).to_contain_text("+SGD 12,000.00 (300.00%)")
     assert_no_sideways_scroll(page)
 
 
@@ -140,6 +145,18 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     delete.click()
     expect(typed).to_have_count(2)
     expect(lots).to_contain_text("QZX · 20 units")
+
+    # Units, a price and fees may be grouped in threes.
+    form.get_by_label("Side").select_option(label="Buy")
+    form.get_by_label("Security").fill("qzk")
+    form.get_by_label("Day").fill("2026-04-05")
+    form.get_by_label("Units").fill("1,000")
+    form.get_by_label("Price of one").fill("1,250.5")
+    form.get_by_label("Fees").fill("1,500")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+    large = typed.filter(has_text="Bought 1000 QZK")
+    expect(large).to_contain_text("at 1250.5 SGD · fees SGD 1,500.00")
 
 
 @pytest.mark.uc("UC-39")

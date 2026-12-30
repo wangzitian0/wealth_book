@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { accountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewOpeningBalances } from "@/lib/api/queries";
 
 /** The accounts that can have held something: what a person has or owes, in use. Money on its way and money outside
@@ -27,7 +28,7 @@ export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: 
   const [zero, setZero] = useState(false); // the last try to record had a zero in a box
   const offered = accounts.filter(canOpen);
   const balances = Object.fromEntries(
-    Object.entries(amounts).flatMap(([id, amount]) => (amount.trim() ? [[id, amount.trim()]] : [])),
+    Object.entries(amounts).flatMap(([id, amount]) => (amount.trim() ? [[id, ungrouped(amount.trim())]] : [])),
   );
 
   async function save(event: React.FormEvent) {
@@ -56,7 +57,7 @@ export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: 
               <input
                 aria-label={`Opening balance of ${account.name}`}
                 inputMode="decimal"
-                pattern="\d+(\.\d{1,4})?"
+                pattern={grouped(4)}
                 className="input w-32 py-1 text-right text-sm"
                 placeholder="0.00"
                 value={amounts[account.id] ?? ""}

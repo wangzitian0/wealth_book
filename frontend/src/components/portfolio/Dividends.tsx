@@ -1,6 +1,7 @@
 // The dividends of the books. A statement lists what arrived; what was withheld before is typed here, and which
 // security paid where the statement does not say.
 
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Dividend, Withheld } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
@@ -58,7 +59,7 @@ export function Dividends({ items, securities, disabled, onSave, onDelete }: Pro
                   onSubmit={(event) => {
                     event.preventDefault();
                     const said = new FormData(event.currentTarget);
-                    const tax = String(said.get("tax") ?? "") || null;
+                    const tax = ungrouped(String(said.get("tax") ?? "")) || null;
                     const security = of.security || String(said.get("security") ?? "");
                     if (tax || security !== of.security)
                       onSave({ day: of.day, currency: of.currency, net: of.net, tax, security });
@@ -83,7 +84,7 @@ export function Dividends({ items, securities, disabled, onSave, onDelete }: Pro
                     <input
                       name="tax"
                       inputMode="decimal"
-                      pattern="\d+(\.\d{1,4})?"
+                      pattern={grouped(4)}
                       aria-label={`Tax withheld from ${name} of ${day(of.day)}`}
                       placeholder={`Tax withheld (${of.currency})`}
                       className="input w-44 py-1 text-sm"

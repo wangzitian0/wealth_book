@@ -1,3 +1,4 @@
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Valuations, Valuation } from "@/lib/api/queries";
 
 const BASES: [NonNullable<Valuation["basis"]>, string][] = [
@@ -30,7 +31,7 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
         const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
         const typed = {
           ...(said as unknown as Omit<Valuation, "id">),
-          value: said.value.replaceAll(",", ""), // the pattern lets commas group the thousands, and only that
+          value: ungrouped(said.value),
           currency: said.currency.toUpperCase(),
           basis: (said.basis || null) as Valuation["basis"],
           note: said.note || null,
@@ -66,7 +67,7 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
               name="value"
               required
               inputMode="decimal"
-              pattern="(\d+|\d{1,3}(,\d{3})+)(\.\d{1,4})?"
+              pattern={grouped(4)}
               className="input min-w-0 flex-1"
             />
             <input

@@ -1,5 +1,6 @@
 // What is held, what was paid for it and what it has gained since. A newer price is typed here.
 
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Holdings, Price } from "@/lib/api/queries";
 import { day, money, plain, signed } from "@/lib/format";
 
@@ -67,7 +68,11 @@ export function Gains({ report, disabled, onPrice }: Props) {
             event.preventDefault();
             const form = event.currentTarget;
             const said = Object.fromEntries(new FormData(form)) as Record<string, string>;
-            const price = { ...(said as unknown as Price), currency: said.currency.toUpperCase() };
+            const price = {
+              ...(said as unknown as Price),
+              price: ungrouped(said.price),
+              currency: said.currency.toUpperCase(),
+            };
             onPrice(price, () => form.reset());
           }}
         >
@@ -92,7 +97,7 @@ export function Gains({ report, disabled, onPrice }: Props) {
             </label>
             <label className="grid gap-1">
               <span className="text-xs text-content-muted">One unit</span>
-              <input name="price" required inputMode="decimal" pattern="\d+(\.\d{1,8})?" className="input w-28" />
+              <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input w-28" />
             </label>
             <label className="grid gap-1">
               <span className="text-xs text-content-muted">Currency</span>
