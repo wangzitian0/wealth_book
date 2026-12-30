@@ -1,9 +1,9 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
 That list holds the files that could not be read and those with rows that could not be, what a file does not say of its
-currency or its account, the money between printed balances that no row explains, the lists of holdings that do not add up, the payers that nobody knows,
-the receipts of which nobody has said which account paid, and the accounts of which nobody knows what kind they are. All
-of it is read from the records of the books: nothing is worked out here.
+currency or its account, the money between printed balances that no row explains, the lists of holdings that do not add
+up, the payers that nobody knows, the receipts of which nobody has said which account paid, and the accounts of which
+nobody knows what kind they are. All of it is read from the records of the books: nothing is worked out here.
 """
 
 import sys
