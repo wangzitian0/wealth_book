@@ -386,3 +386,26 @@ def test_a_person_reads_the_years_realized_gain_and_dividend_income(page):  # no
     expect(performance).to_contain_text(f"Realized gain in {date.today().year}")
     expect(performance).to_contain_text(f"Dividend income in {date.today().year}")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-39")
+def test_a_person_reads_a_stale_price_and_what_the_figures_are_from(page, work, model):  # noqa: F811
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    drop(page, {"meadow.csv": meadow("2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD")})
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    fund = page.get_by_role("region", name="Unrealized gain").get_by_role("listitem").filter(has_text="QZM")
+    expect(fund).to_contain_text("of Jan 31, 2026, from a list")
+    expect(fund).to_contain_text("Stale price")
+
+    performance = page.get_by_role("region", name="Performance")
+    expect(performance).to_contain_text("Money-weighted return a year (XIRR)")
+    performance.get_by_text("What the figures are from").click()
+    held = performance.get_by_role("list", name="Sources: Held at the end")
+    expect(held).to_contain_text("holdings listed on 2026-01-31")
+    expect(held.get_by_role("link", name="meadow.csv")).to_be_visible()
+    assert_no_sideways_scroll(page)

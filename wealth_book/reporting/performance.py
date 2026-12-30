@@ -13,6 +13,7 @@ from wealth_book import ledger, portfolio
 from wealth_book.money import Ratio, to_money
 from wealth_book.reporting.books import ZERO, Books, closing, rated
 from wealth_book.reporting.holdings import holdings
+from wealth_book.reporting.sources import of_performance
 
 
 def _yearly_rate(flows: Sequence[tuple[date, Decimal]]) -> Decimal | None:
@@ -235,4 +236,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
         "time_weighted_return": weighted,
         "dividend_yield": dividend_yield,
         "notes": list(dict.fromkeys(note for note in notes if note)),
+        "sources": await of_performance(
+            user_id, books, (start, end), [of for of in returned if of.day > start], of_year, sales
+        ),
     }

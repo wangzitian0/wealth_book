@@ -22,6 +22,7 @@ from wealth_book.portfolio.holdings import (
     lists_of,
     load,
     positions,
+    price_source,
     sold_since,
     unfound,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "lots_of",
     "movements",
     "positions",
+    "price_source",
     "put_withheld",
     "record_dividend",
     "sold_since",

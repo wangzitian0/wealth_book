@@ -1864,6 +1864,20 @@ export interface components {
             /** Not Found */
             not_found: string[];
         };
+        /** FigureSource */
+        FigureSource: {
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "value_at_start" | "value" | "bought_and_sold" | "dividends" | "dividend_income" | "realized_gain";
+            /** Label */
+            label: string;
+            /** File Id */
+            file_id: string | null;
+            /** File Name */
+            file_name: string | null;
+        };
         /** FileHeaderList */
         FileHeaderList: {
             /** Items */
@@ -2087,6 +2101,13 @@ export interface components {
              * Format: date
              */
             price_date: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "list" | "typed" | "fetched";
+            /** Stale */
+            stale: boolean;
             /** Currency */
             currency: string;
             /** Value */
@@ -2324,6 +2345,13 @@ export interface components {
              * Format: date
              */
             price_date: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "list" | "typed" | "fetched";
+            /** Stale */
+            stale: boolean;
             /** Currency */
             currency: string;
             /** Value */
@@ -2871,6 +2899,8 @@ export interface components {
             dividend_yield: string | null;
             /** Notes */
             notes: string[];
+            /** Sources */
+            sources: components["schemas"]["FigureSource"][];
         };
         /** Period */
         Period: {

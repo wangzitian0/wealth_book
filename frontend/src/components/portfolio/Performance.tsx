@@ -1,14 +1,23 @@
 // How the investments did: the return of all that was invested, the return of this year, what the dividends are of
 // what is held, and what was gained and paid this year. A figure that cannot be told is not there, and the report
-// says why.
+// says why. What each figure is from is listed below them.
 
 import type { Performance as Report } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
+const FIGURES = {
+  value_at_start: "Held at the start",
+  value: "Held at the end",
+  bought_and_sold: "Money paid and received, and the returns",
+  dividends: "Dividends of the period",
+  realized_gain: "Realized gain",
+  dividend_income: "Dividend income",
+};
+
 export function Performance({ report }: { report: Report }) {
   const { currency, start_date, end_date } = report;
   const returns = [
-    ["A year, all that was invested (XIRR)", report.xirr],
+    ["Money-weighted return a year (XIRR)", report.xirr],
     [`Since ${day(start_date)}`, report.time_weighted_return],
     ["Dividend yield, last 12 months", report.dividend_yield],
   ] as const;
@@ -41,6 +50,35 @@ export function Performance({ report }: { report: Report }) {
           </div>
         ))}
       </dl>
+      {report.sources.length > 0 && (
+        <details className="border-t px-4 py-3 text-sm">
+          <summary className="cursor-pointer text-accent">What the figures are from</summary>
+          {Object.entries(FIGURES).map(([figure, title]) => {
+            const from = report.sources.filter((of) => of.figure === figure);
+            if (from.length === 0) return null;
+            return (
+              <div key={figure} className="mt-2">
+                <h3 className="text-xs font-semibold text-content-muted">{title}</h3>
+                <ul aria-label={`Sources: ${title}`}>
+                  {from.map((of) => (
+                    <li key={`${of.label} ${of.file_id}`} className="break-words">
+                      {of.label}
+                      {of.file_id && (
+                        <>
+                          {" · "}
+                          <a href={`/api/files/${of.file_id}/content`} className="text-accent hover:underline">
+                            {of.file_name}
+                          </a>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </details>
+      )}
       {report.notes.length > 0 && (
         <ul aria-label="Why a figure is not there" className="space-y-1 border-t px-4 py-3 text-sm text-content-muted">
           {report.notes.map((note) => (

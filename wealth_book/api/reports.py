@@ -142,6 +142,8 @@ class Holding(BaseModel):
     units: Decimal | None
     price: Decimal | None
     price_date: date
+    price_source: Literal["list", "typed", "fetched"]
+    stale: bool  # True: the price is of a day before that of the report
     currency: str
     value: Decimal | None
     amount: Decimal | None  # in the base currency; None without a value or a rate
@@ -231,6 +233,13 @@ class NetWorth(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class FigureSource(BaseModel):
+    figure: Literal["value_at_start", "value", "bought_and_sold", "dividends", "dividend_income", "realized_gain"]
+    label: str
+    file_id: UUID | None  # the file that says it; None: a person typed it, or it was fetched
+    file_name: str | None
+
+
 class Performance(BaseModel):
     start_date: date
     end_date: date
@@ -242,10 +251,11 @@ class Performance(BaseModel):
     dividends: Decimal | None
     realized_gain: Decimal | None  # by the sales from 1 January of the year of end_date to end_date
     dividend_income: Decimal | None  # gross, over the same days
-    xirr: Decimal | None  # a year, in percent, of every trade and dividend up to end_date
+    xirr: Decimal | None  # money-weighted: a year, in percent, of every trade and dividend up to end_date
     time_weighted_return: Decimal | None  # from start_date to end_date, in percent
     dividend_yield: Decimal | None  # the dividends of the 365 days up to end_date of the value then, in percent
     notes: list[str]  # why a figure is not there
+    sources: list[FigureSource]  # what each figure is from
 
 
 class Overview(BaseModel):

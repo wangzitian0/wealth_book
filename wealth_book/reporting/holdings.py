@@ -156,6 +156,8 @@ def holdings(books: Books, day: date, include_disposed: bool = False) -> dict:
                 "units": of.units,
                 "price": of.price,
                 "price_date": of.price_day,
+                "price_source": portfolio.price_source(books.holdings, of),
+                "stale": of.price_day < day,
                 "currency": of.currency,
                 "value": of.value,
                 "amount": amount,

@@ -420,6 +420,15 @@ def _without_sold(found: Sequence[Position], sold: Sequence[Sold]) -> list[Posit
     return result
 
 
+def price_source(held: Holdings, of: Position) -> str:
+    """Where the price of a position is from: the `list`, a price that was `typed`, or a close that was `fetched`."""
+    symbol = (of.symbol or of.name).upper()
+    said = [price for price in held.prices if (price.symbol, price.day) == (symbol, of.price_day)]
+    if any(price.stated for price in said):
+        return "typed"
+    return "fetched" if said and of.price_day != of.listed_on else "list"
+
+
 @dataclass(frozen=True)
 class Disposed:
     """A security that an account held, or that was bought and sold, and that is not held on a day."""

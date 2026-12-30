@@ -6,6 +6,8 @@ import { day, money, plain, signed } from "@/lib/format";
 
 import { Lots } from "./Lots";
 
+const PRICE_FROM = { list: "from a list", typed: "typed by you", fetched: "a fetched close" };
+
 interface Props {
   report: Holdings;
   lots: TradeList["lots"];
@@ -40,7 +42,12 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
                 <span className="block text-xs text-content-muted">
                   {of.account}
                   {of.price !== null && ` · at ${plain(of.price)} ${of.currency} of ${day(of.price_date)}`}
+                  {of.price !== null && `, ${PRICE_FROM[of.price_source]}`}
                 </span>
+                <a href={`/api/files/${of.file_id}/content`} className="text-xs text-accent hover:underline">
+                  List of {day(of.statement_date)}
+                </a>
+                {of.stale && <span className="badge-warning ml-2">Stale price</span>}
               </span>
               <span className="shrink-0 tabular-nums">
                 {of.amount === null ? "No value" : money(of.amount, currency)}

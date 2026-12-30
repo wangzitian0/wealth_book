@@ -41,14 +41,15 @@ withheld from a dividend (`portfolio`).
   is its value at the rate of the day less its cost at the rate of the day of its list, or, where the typed trades say
   the cost, each open lot at the rate of its own day. One without a recorded cost has no gain, and then there is no
   total gain either.
+  Each says where its price is from, and is `stale` where the price is of a day before that of the report.
   Asked to, it lists what was held before the day and is not: what an account held last, or what was bought and sold,
   with the day of the sale, else of the first list without it.
   `by_sector` and `by_geography` share the value out by what the lists say of each security; what none says is a share
   without a name.
 - **Performance**: the money of the typed trades and of the dividends, gross, against what the holdings lists are
   worth. A dividend counts where the person's word of it or the movement itself names a security that was bought
-  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr` is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
-  `realized_gain` and `dividend_income` are those of the calendar year of `end_date`.
+  by its day; for the yield, one that is held at `end_date`. A note counts those that name neither. `xirr`, the money-weighted return, is the yearly rate of all of it up to `end_date`, the value then taken as money that came back.
+  `realized_gain` and `dividend_income` are those of the calendar year of `end_date`, and `sources` names what each figure is from.
   `time_weighted_return` is that of `start_date` to `end_date`, cut at each day of a purchase or a sale: each part
   gains what is there at its end and its dividends over what was there and what was put in, and the growths of the
   parts are multiplied. So money that goes in or out changes no return. What is there on such a day takes the price of
