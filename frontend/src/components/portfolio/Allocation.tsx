@@ -1,20 +1,9 @@
 // What net worth is made of. A liability is below zero, so the rows add up to net worth.
 
+import { ExcludedHoldings } from "@/components/reports/ExcludedHoldings";
 import type { Allocation as Report } from "@/lib/api/queries";
+import { WORDS } from "@/lib/assetClasses";
 import { money } from "@/lib/format";
-
-const WORDS: Record<string, string> = {
-  cash: "Cash",
-  public_equity: "Public equity",
-  restricted_comp: "Restricted compensation",
-  real_estate: "Real estate",
-  retirement_and_benefit_assets: "Retirement and benefit assets",
-  liability: "Liability",
-  other: "Other",
-  liquid: "Liquid",
-  restricted: "Restricted",
-  illiquid: "Illiquid",
-};
 
 interface Props {
   report: Report;
@@ -66,6 +55,11 @@ export function Allocation({ report, include, onInclude }: Props) {
         <span>{report.include_restricted ? "Net worth" : "Liquid net worth"}</span>
         <span className="tabular-nums">{money(report.net_worth, currency)}</span>
       </p>
+      {!report.include_restricted && !!report.excluded_holdings?.length && (
+        <div className="border-t px-4 py-2">
+          <ExcludedHoldings rows={report.excluded_holdings} currency={currency} />
+        </div>
+      )}
     </section>
   );
 }

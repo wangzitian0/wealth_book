@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Overview as Report } from "@/lib/api/queries";
 import { day, money, percent, signed } from "@/lib/format";
 
+import { ExcludedHoldings } from "./ExcludedHoldings";
 import { balanceLine, cashLine, incomeLine, type Target } from "./lines";
 import { Warnings } from "./Section";
 
@@ -119,6 +120,7 @@ export function Overview({ report, address, onOpen }: Props) {
           </article>
         ))}
       </div>
+      <ExcludedHoldings rows={sheet.excluded_holdings} currency={currency} />
       <section aria-label="Largest lines" className="card p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-content-muted">The largest lines. Choose one to see what it is made of.</p>

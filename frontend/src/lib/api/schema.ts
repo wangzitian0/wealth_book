@@ -1267,6 +1267,11 @@ export interface components {
             currency: string;
             /** Include Restricted */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Total Assets */
             total_assets: string;
             /** Total Liabilities */
@@ -1390,6 +1395,11 @@ export interface components {
              * @default true
              */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Assets */
             assets: components["schemas"]["ReportLine"][];
             /** Liabilities */
@@ -1860,6 +1870,25 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileRef"][];
         };
+        /**
+         * ExcludedHolding
+         * @description What one class of things that is left out is worth; a debt counts in the class of what it paid for.
+         */
+        ExcludedHolding: {
+            /** Asset Class */
+            asset_class: string;
+            /** Total Assets */
+            total_assets: string | null;
+            /** Total Liabilities */
+            total_liabilities: string | null;
+            /** Net Worth */
+            net_worth: string | null;
+            /**
+             * Without Rate
+             * @default []
+             */
+            without_rate: string[];
+        };
         /** FetchedPrice */
         FetchedPrice: {
             /** Symbol */
@@ -2007,6 +2036,11 @@ export interface components {
              * @default true
              */
             include_restricted: boolean;
+            /**
+             * Excluded Holdings
+             * @default []
+             */
+            excluded_holdings: components["schemas"]["ExcludedHolding"][];
             /** Assets */
             assets: components["schemas"]["FrozenLine"][];
             /** Liabilities */

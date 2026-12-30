@@ -54,6 +54,12 @@ _COLUMNS = (
     "day",  # of an entry of the appendix, and the rows that it is from
     "source_row",
 )
+# The classes of the things that can be left out as restricted or illiquid.
+_CLASSES = {
+    "real_estate": "Real estate",
+    "restricted_comp": "Restricted compensation",
+    "retirement_and_benefit_assets": "Retirement and benefit assets",
+}
 
 
 class ReportPackage(IdMixin, OwnedMixin, Base):
@@ -147,6 +153,21 @@ def _balance_sheet(of: Mapping) -> Iterator[dict]:
         ("Translation adjustment", "cta_adjustment"),
         ("Difference", "equation_delta"),
     )
+    yield from _left_out(of)
+
+
+def _left_out(of: Mapping) -> Iterator[dict]:
+    """What the sheet leaves out as restricted or illiquid: each class with what it is worth net of what is owed on it,
+    and, where something is owed, how much."""
+    for each in of.get("excluded_holdings", ()):
+        row = {"section": "Left out as restricted or illiquid", "line": _CLASSES[each["asset_class"]]}
+        if each["net_worth"] is None:
+            said = f"{row['line']}: no exchange rate for {', '.join(each['without_rate'])}"
+            yield row | {"line": said}
+            continue
+        yield row | {"amount": each["net_worth"]}
+        if Decimal(each["total_liabilities"]):
+            yield row | {"line": f"{row['line']}: owed on it", "amount": each["total_liabilities"]}
 
 
 def _income_statement(of: Mapping) -> Iterator[dict]:

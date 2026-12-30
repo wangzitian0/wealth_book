@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from wealth_book import pricing
 from wealth_book.ledger import AccountType, Nature
@@ -53,6 +54,27 @@ def out_of_reach(assets: Sequence[dict], liabilities: Sequence[dict]) -> tuple[l
     held = [of for of in typed if of["liquidity"] in _OUT_OF_REACH]
     owed = [debt for debt in liabilities if (of := _financed(debt, typed)) and of["liquidity"] in _OUT_OF_REACH]
     return held, owed
+
+
+def excluded(assets: Sequence[dict], liabilities: Sequence[dict], unrated: set[str]) -> list[dict]:
+    """What a figure without the restricted leaves out, by the class of the thing: its value, what is owed on it, and
+    what of the two is left. A class with a value in a currency without a rate has no amount, and names the currency.
+    """
+    typed = [of for of in assets if "typed" in of]
+    held, owed = out_of_reach(assets, liabilities)
+    found: dict[str, tuple[list[dict], list[dict]]] = {}
+    for side, lines in enumerate((held, owed)):
+        for of in lines:
+            thing = of if side == 0 else _financed(of, typed)  # a debt is of the class of what it paid for
+            found.setdefault(pricing.KINDS[thing["typed"].kind].asset_class, ([], []))[side].append(of)
+    rows = []
+    for asset_class, (things, debts) in sorted(found.items()):
+        missing = sorted({of["source_currency"] for of in (*things, *debts)} & unrated)
+        worth, owes = (sum((of["amount"] for of in lines), ZERO) for lines in (things, debts))
+        amounts: tuple[Decimal | None, ...] = (None, None, None) if missing else (worth, owes, worth - owes)
+        row = dict(zip(("total_assets", "total_liabilities", "net_worth"), amounts, strict=True))
+        rows.append({"asset_class": asset_class, **row, "without_rate": missing})
+    return rows
 
 
 def _words(line: dict) -> set[str]:

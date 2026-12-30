@@ -11,8 +11,9 @@ assets = liabilities + equity + net income + unrealized FX + translation adjustm
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
 entries whose debits and credits differ: `unbalanced` names them.
 
-Without the restricted, what cannot be had and what is owed on it are on no line and in no total. A debt of the books
-that is left out stands in the typed values, so the sheet still adds up.
+Without the restricted, what cannot be had and what is owed on it are on no line and in no total; `excluded_holdings`
+names them by class, with their amounts. A debt of the books that is left out stands in the typed values, so the sheet
+still adds up.
 """
 
 from collections import Counter
@@ -35,7 +36,7 @@ from wealth_book.reporting.books import (
     unrated,
 )
 from wealth_book.reporting.holdings import valuation
-from wealth_book.reporting.typed_values import out_of_reach, typed_values
+from wealth_book.reporting.typed_values import excluded, out_of_reach, typed_values
 
 _OWN = (Nature.BANK, Nature.CARD)
 
@@ -98,7 +99,9 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     for each in typed.lines:
         lines[each["type"]].append(each)
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
+    excluded_holdings: list[dict] = []
     if not include_restricted:
+        excluded_holdings = excluded(lines[AccountType.ASSET], lines[AccountType.LIABILITY], missing)
         held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
         for side, left_out in ((AccountType.ASSET, held_back), (AccountType.LIABILITY, owed_on_it)):
             lines[side] = [each for each in lines[side] if each not in left_out]
@@ -112,6 +115,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         "as_of_date": day,
         "currency": books.base,
         "include_restricted": include_restricted,
+        "excluded_holdings": excluded_holdings,  # what is left out, by class
         "assets": by_name(lines[AccountType.ASSET]),
         "liabilities": by_name(lines[AccountType.LIABILITY]),
         "equity": by_name(lines[AccountType.EQUITY]),

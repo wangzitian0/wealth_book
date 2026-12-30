@@ -83,14 +83,23 @@ def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model
     expect(total(page, "Total assets")).to_have_text("SGD 3,090.00")
     expect(assets).not_to_contain_text("Pelican grant")
     expect(page.get_by_text("Balanced")).to_be_visible()
+    left = page.get_by_role("note", name="Left out")
+    expect(left.get_by_role("listitem")).to_have_text(["Restricted compensation SGD 625.00"])
     href = re.compile("include_restricted=false")
     expect(page.get_by_role("link", name="Download CSV")).to_have_attribute("href", href)
     # The choice stays on the other report that it changes.
     page.get_by_role("navigation", name="Reports").get_by_role("link", name="Overview").click()
     expect(switch).not_to_be_checked()
+    expect(left).to_contain_text("Restricted compensation SGD 625.00")
     sheet = page.get_by_role("article", name="Balance sheet")
     expect(sheet).to_contain_text("Liquid net worth")
     expect(sheet).not_to_contain_text("SGD 3,715.00")
+    # And on the allocation of the portfolio, which has a switch of its own.
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    allocation = page.get_by_role("region", name="Allocation", exact=True)
+    expect(allocation.get_by_role("note", name="Left out")).to_have_count(0)
+    allocation.get_by_label("Include restricted and illiquid").click()
+    expect(allocation.get_by_role("note", name="Left out")).to_contain_text("Restricted compensation SGD 625.00")
     assert_no_sideways_scroll(page)
 
 

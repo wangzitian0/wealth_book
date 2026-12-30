@@ -30,6 +30,24 @@ def allocated(app, **asked) -> tuple[list, list[tuple]]:
     return totals, rows
 
 
+def left_out(app, name: str, **asked) -> list[tuple]:
+    """What a report says it leaves out: each class with its value, what is owed on it and what is left of the two."""
+    days = (
+        {"start_date": "2026-03-01", "end_date": "2026-03-31"} if name == "overview" else {"as_of_date": "2026-03-31"}
+    )
+    found = report(app, name, **days, **asked)
+    found = found["balance_sheet"] if name == "overview" else found
+    figures = ("total_assets", "total_liabilities", "net_worth")
+    return [
+        (
+            of["asset_class"],
+            *(None if of[key] is None else Decimal(of[key]) for key in figures),
+            of["without_rate"],
+        )
+        for of in found["excluded_holdings"]
+    ]
+
+
 @pytest.mark.uc("UC-38")
 def test_the_allocation_adds_what_is_held_and_owed_by_class_liquidity_and_currency(
     start, sign_in, work, model, rates, read_files
@@ -65,6 +83,19 @@ def test_the_allocation_adds_what_is_held_and_owed_by_class_liquidity_and_curren
     assert [row[:4] for row in rows if row[0] == "cash"] == [("cash", "liquid", "SGD", 500)]
 
     # Without what cannot be had, and what is owed on it: the flat with its loan, and the grant.
+    assert left_out(app, "allocation") == []
+    assert left_out(app, "allocation", include_restricted="false") == [
+        ("real_estate", 500000, 300000, 200000, []),
+        ("restricted_comp", 42000, 0, 42000, []),
+    ]
+    # Home and the balance sheet name the same. A class with a currency that has no rate has no amount.
+    typed(app, kind="retirement_account", name="Pelican pension", value="10", day="2026-03-01", currency="EUR")
+    for name in ("allocation", "balance-sheet", "overview"):
+        assert left_out(app, name, include_restricted="false") == [
+            ("real_estate", 500000, 300000, 200000, []),
+            ("restricted_comp", 42000, 0, 42000, []),
+            ("retirement_and_benefit_assets", None, None, None, ["EUR"]),
+        ], name
     totals, rows = allocated(app, include_restricted="false")
     assert totals == [6900, 900, 6000]
     assert [row[:4] for row in rows] == [

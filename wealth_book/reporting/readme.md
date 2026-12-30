@@ -24,7 +24,9 @@ withheld from a dividend (`portfolio`).
   liabilities + equity + net income + the four.
   With `include_restricted=false` the sheet, the overview, net worth over time and the sheet's CSV leave those lines
   out, debts and all, and every total is of what can be had; a debt of the books that is left out then stands in
-  `valuation_adjustment`. A package leaves them out unless it is asked for with `include_restricted=true`.
+  `valuation_adjustment`. `excluded_holdings` then names what is left out by class, on the sheet and the allocation:
+  what it is worth, what is owed on it and what is left of the two, or the currency that has no rate; the sheet's CSV
+  and a package's have it as rows. A package leaves them out unless it is asked for with `include_restricted=true`.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.

@@ -42,10 +42,21 @@ class IncomeLine(ReportLine):
     category: str | None
 
 
+class ExcludedHolding(BaseModel):
+    """What one class of things that is left out is worth; a debt counts in the class of what it paid for."""
+
+    asset_class: str
+    total_assets: Decimal | None  # None: a currency of the class has no rate
+    total_liabilities: Decimal | None
+    net_worth: Decimal | None
+    without_rate: list[str] = []  # the currencies without one
+
+
 class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
+    excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     assets: list[ReportLine]
     liabilities: list[ReportLine]
     equity: list[ReportLine]
@@ -215,6 +226,7 @@ class Allocation(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool
+    excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     total_assets: Decimal
     total_liabilities: Decimal
     net_worth: Decimal

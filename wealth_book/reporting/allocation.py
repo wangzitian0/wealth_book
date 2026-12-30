@@ -9,7 +9,7 @@ from wealth_book.ledger import AccountType, Nature
 from wealth_book.money import Ratio
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books
-from wealth_book.reporting.typed_values import out_of_reach
+from wealth_book.reporting.typed_values import excluded, out_of_reach
 
 # The class of an asset account of each nature. Any other asset is "other".
 _CLASS_BY_NATURE = {
@@ -40,7 +40,10 @@ def _liquidity(line: dict) -> pricing.Liquidity:
 def allocation(books: Books, day: date, include_restricted: bool) -> dict:
     sheet = balance_sheet(books, day)
     assets, liabilities = sheet["assets"], sheet["liabilities"]
+    excluded_holdings: list[dict] = []
     if not include_restricted:
+        unrated = {warning["base_currency"] for warning in sheet["fx_warnings"]}
+        excluded_holdings = excluded(assets, liabilities, unrated)
         held_back, owed_on_it = out_of_reach(assets, liabilities)
         assets = [of for of in assets if of not in held_back]
         liabilities = [of for of in liabilities if of not in owed_on_it]
@@ -70,6 +73,7 @@ def allocation(books: Books, day: date, include_restricted: bool) -> dict:
         "as_of_date": day,
         "currency": books.base,
         "include_restricted": include_restricted,
+        "excluded_holdings": excluded_holdings,
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
         "net_worth": net_worth,
