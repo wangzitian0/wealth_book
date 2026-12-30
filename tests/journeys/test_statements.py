@@ -34,7 +34,8 @@ def expected_rows(statement_id: str) -> list[tuple]:
     rows = []
     for position, (row, text) in enumerate(LEDGER.listed(statement), start=1):
         running += row.amount
-        way, after = "in" if row.amount > 0 else "out", None if account.card else f"{running:.4f}"
+        way = "in" if row.amount > 0 else "out"
+        after = None if account.card or statement.interest_by_day else f"{running:.4f}"
         rows.append((position, row.day.isoformat(), way, f"{abs(row.amount):.4f}", account.currency, text, after))
     return rows
 
