@@ -147,6 +147,10 @@ def test_a_transfer_between_own_accounts_is_one_transaction(start, sign_in, work
     taken = transaction(app, other)
     assert (taken["lines"], taken["successor_id"], taken["history"][-1]["cause"]) == ([], one, "answer")
     assert [of["day"] for of in transaction(app, one)["lines"]] == ["2026-01-10"] * 2 + [arrives] * 2
+    # What moved, from which own account to which: the money on its way is neither.
+    both = transaction(app, one)
+    assert (both["transfer"], [Decimal(of["amount"]) for of in both["moved"]]) == (True, [500])
+    assert len(both["paid_from"]) == len(both["paid_to"]) == 1 and both["paid_from"] != both["paid_to"]
     # Between the two days the money is on its way, and in the total all the same.
     for day in ("2026-01-09", "2026-01-11", "2026-01-31"):
         assert Decimal(report(app, "balance-sheet", as_of_date=day)["total_assets"]) == 1200

@@ -112,7 +112,7 @@ jobs:
           - area: file-screens
             files: >-
               test_screens.py test_file_screen.py test_to_confirm_screen.py test_accounts_screen.py
-              test_journal_screen.py
+              test_journal_screen.py test_audit_screen.py
           - area: report-screens-and-the-rest
     steps:
       - uses: actions/checkout@v7

@@ -3255,6 +3255,13 @@ export interface components {
          * @enum {string}
          */
         Method: "FIFO" | "LIFO" | "AvgCost";
+        /** MovedOut */
+        MovedOut: {
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string;
+        };
         /** MovementOut */
         MovementOut: {
             /**
@@ -4242,6 +4249,14 @@ export interface components {
             memo: string;
             /** Lines */
             lines: components["schemas"]["TransactionLineOut"][];
+            /** Moved */
+            moved: components["schemas"]["MovedOut"][];
+            /** Paid From */
+            paid_from: string[];
+            /** Paid To */
+            paid_to: string[];
+            /** Transfer */
+            transfer: boolean;
             /**
              * How
              * @enum {string}
@@ -4278,6 +4293,14 @@ export interface components {
             memo: string;
             /** Lines */
             lines: components["schemas"]["TransactionLineOut"][];
+            /** Moved */
+            moved: components["schemas"]["MovedOut"][];
+            /** Paid From */
+            paid_from: string[];
+            /** Paid To */
+            paid_to: string[];
+            /** Transfer */
+            transfer: boolean;
             /**
              * How
              * @enum {string}

@@ -75,8 +75,8 @@ export function AccountSheet({ account, onClose }: { account: Account; onClose: 
         !entries.error && <Loading label="Loading the transactions" />
       )}
       <p className="mt-4 text-sm">
-        <Link href="/journal" className="text-accent hover:underline">
-          Open the journal
+        <Link href="/transactions" className="text-accent hover:underline">
+          在审计里查看
         </Link>
       </p>
     </Sheet>

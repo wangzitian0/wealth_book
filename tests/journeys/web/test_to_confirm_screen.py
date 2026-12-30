@@ -50,9 +50,9 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
 
     # What is open is counted in the navigation on every page, and Home names what comes first.
     nav = page.get_by_role("navigation", name="Main")
-    waiting = nav.get_by_role("link", name="To confirm")
-    expect(waiting).to_have_text("To confirm6")
-    nav.get_by_role("link", name="Reports").click()
+    waiting = nav.get_by_role("link", name="待确认")
+    expect(waiting).to_have_text("待确认6")
+    nav.get_by_role("link", name="首页").click()
     line = page.get_by_role("note", name="What is open")
     expect(line).to_contain_text("6 points are open. First: broken.pdf: ")
     line.get_by_role("link", name="6 points are open").click()
@@ -85,12 +85,12 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
     assert_above_the_bar(page, open_points.last)
     bar = page.get_by_role("navigation", name="Main")
-    expect(bar.get_by_role("link")).to_have_text(["Files", "To confirm6", "Reports", "Chat", "More"])
+    expect(bar.get_by_role("link")).to_have_text(["首页", "审计", "聊天", "更多6"])
     page.set_viewport_size(wide)
     # What is chosen and not saved is still there after a look at another page, and after a reload.
     waiting.click()
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Journal").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("Journal")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="手工记账").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("手工记账")
     waiting.click()
     expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
     page.reload()
@@ -100,8 +100,8 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
-    expect(waiting).to_have_text("To confirm3")
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Payers").click()
+    expect(waiting).to_have_text("待确认3")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="收款方").click()
     payers = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li")
     xk = payers.filter(has_text="XK 4471")
     expect(xk).to_contain_text("You said what it is. In your account Storage unit.")
@@ -115,10 +115,10 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
 
     # A statement names no payee for a cheque; the picture in the file does, and the list says so.
     a_model_of_the_cheques(model)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Files").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="文件").click()
     drop(page, {"march.pdf": pdf("March")})
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES) + 1, timeout=120_000)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Payers").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="收款方").click()
     league = payers.filter(has_text="City League")
     league.get_by_text("The payments").click()
     expect(league.get_by_role("list", name="Payments of City League")).to_contain_text(
@@ -162,7 +162,7 @@ def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, 
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
     # Nothing is counted in the navigation, the list is empty, and the reports say that nothing is open.
-    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="To confirm")
+    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="待确认")
     waiting.click()
     expect(page.get_by_text("Nothing is open.")).to_be_visible()
     expect(waiting).to_have_text("To confirm")

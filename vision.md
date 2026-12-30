@@ -18,12 +18,15 @@ Work that does not serve this waits.
 |---|---|---|
 | 1. Reading | one file | **Source rows**: every line of the file, with its own ID, and the balances and holdings that the file prints |
 | 2. Resolution | the rows of all files | **Resolutions**: which account a file is of, which rows are one event, which two events are one transfer between own accounts |
-| 3. Accounts | the events | **Judgements**: what each payer is, said by the model or by a person; and one balanced **transaction** for each event, one for the two sides of a transfer |
+| 3. Accounts | the events | **Words**: what the model or a person said of a payer, a row or a transaction; and one balanced **transaction** for each event, one for the two sides of a transfer |
 | 4. Reports | the transactions, prices and rates | Nothing. They add up |
 
 A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload.
 
 What is worked out is then matched to the transactions that are stored, by the rows that both rest on. So a transaction keeps its identity and its history while files are added, read again or taken away. Nothing stored of a transaction is rewritten: a change adds a state to it, with what made it.
+
+A word is added and never overwritten, and a person's latest one holds over the model's. It is kept under what the
+movement says, so it holds when the file is read or uploaded again, and it can be taken back.
 
 What no row says is booked and marked `to confirm`. It never stops a report.
 
@@ -36,7 +39,7 @@ A package exists because it owns a decision. A second place that takes the same 
 | What does the file say? | `extraction` |
 | Which own account is this file of? Which rows are one event? Which events are one own transfer? | `book` |
 | What is this payer? Which account does it go to? | `book` (one list of categories) |
-| What did a person say? | `book` (a judgement by a person wins) |
+| What did a person say? | `book` (a person's latest word wins) |
 | What should a person look at next? | `book` (one list, most money first) |
 | Does a transaction balance? Which one is it? What is the balance of an account? | `ledger` |
 | What is held, in units? | `portfolio` |
@@ -51,7 +54,7 @@ One loop, run after the first pass and only while there is budget:
 
 1. Take the largest amount that is not certain: a statement whose rows do not reach its printed balance, or a payer to confirm.
 2. Get **more evidence** for it. Read the page again, larger. Read what the row leaves out: the picture of the cheque, the deposit slip, the other pages of the same file.
-3. Write a source row or a judgement, like the first pass does. The books follow.
+3. Write a source row or a word, like the first pass does. The books follow.
 4. Stop when the budget is spent or when a round gains nothing.
 
 Thinking longer over the same rows is not evidence. What does help is to look at the same evidence in another way: read a page whole and cut down to its pictures, and judge a payer more than once, each time without the other answers.

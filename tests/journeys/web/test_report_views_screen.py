@@ -87,7 +87,7 @@ def test_a_person_reads_one_side_or_one_category_of_the_income_statement(page, w
 @pytest.mark.uc("UC-37")
 def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model):  # noqa: F811
     book(page, work, model)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
     page.goto(f"/?report=balance-sheet&{MARCH}")
@@ -112,7 +112,7 @@ def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model
     expect(sheet).to_contain_text("Liquid net worth")
     expect(sheet).not_to_contain_text("SGD 3,715.00")
     # And on the allocation of the portfolio, which has a switch of its own.
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="投资").click()
     allocation = page.get_by_role("region", name="Allocation", exact=True)
     expect(allocation.get_by_role("note", name="Left out")).to_have_count(0)
     allocation.get_by_label("Include restricted and illiquid").click()
@@ -200,7 +200,7 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     files.get_by_role("link", name="second.csv", exact=True).click()
     expect(page.get_by_role("navigation", name="Open tabs").get_by_role("link", name="second.csv")).to_be_visible()
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-03-15", "300000")
 
     # A debt among the largest lines says that it is one.

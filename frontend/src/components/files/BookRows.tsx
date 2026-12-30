@@ -60,7 +60,7 @@ function Row({ row, book, currency, onlyThis, categories, disabled, onSay, onAsk
       )}
       {book?.typed && (
         <p className="text-xs text-content-muted">
-          An entry of the <Link href="/journal" className="text-accent hover:underline">journal</Link> stands for it.
+          An <Link href="/journal" className="text-accent hover:underline">entry that you typed</Link> stands for it.
         </p>
       )}
       {book && !book.typed && (

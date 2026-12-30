@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui";
 export default function MorePage() {
   return (
     <div className="space-y-4">
-      <PageHeader title="More" />
+      <PageHeader title="更多" />
       <ul className="card divide-y">
         {NAV.filter((of) => !of.tab).map(({ href, label }) => (
           <li key={href}>

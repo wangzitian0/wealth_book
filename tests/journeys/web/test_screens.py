@@ -120,7 +120,7 @@ def show(page: Page, **days: str) -> None:
 
 def custom_report(page: Page, tab: str) -> None:
     """One report of the reports page, ready for two days of one's own."""
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="首页").click()
     page.get_by_role("navigation", name="Reports").get_by_role("link", name=tab).click()
     page.get_by_role("button", name="Custom period").click()
 
@@ -157,7 +157,7 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(STATEMENTS), timeout=240_000)
 
     truth, last = expected_reports(LEDGER), LEDGER.end.isoformat()
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Reports").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="首页").click()
     page.get_by_role("navigation", name="Reports").get_by_role("link", name="Balance sheet").click()
     page.get_by_role("button", name="Custom period").click()
     show(page, As_of=last)
@@ -273,10 +273,11 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     # The page of a file says what was read from it: whose it is, its days, its balances and its rows. An entry of the
     # journal leads there.
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Journal").click()
-    page.get_by_role("listitem", name="PAYNOW TO HUI LING").get_by_role("link", name=name).click()
+    page.goto("/transactions?month=all")
+    page.get_by_role("link", name="PAYNOW TO HUI LING").click()
+    page.get_by_role("region", name="明细").get_by_role("link", name=name).click()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
-    expect(nav.get_by_role("link", name="Files")).to_have_attribute("aria-current", "page")
+    expect(nav.get_by_role("link", name="文件")).to_have_attribute("aria-current", "page")
     found = page.get_by_role("region").filter(has=page.get_by_role("list", name="Rows"))
     expect(found).to_contain_text("Jan 1, 2026 – Feb 1, 2026")
     expect(found).to_contain_text("Opening balanceSGD 900.00 on Jan 1, 2026")
@@ -289,7 +290,7 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
     page.set_viewport_size(wide)
-    nav.get_by_role("link", name="Files").click()
+    nav.get_by_role("link", name="文件").click()
 
     # A person says which account a file is of and reads it again with that.
     listed.get_by_role("listitem").filter(has_text=name).get_by_text("Read with a hint").click()
@@ -344,7 +345,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.get_by_role("link", name="Cash flow").click()
     investing = total(page, "Net from investing activities")
     expect(investing).to_have_text("SGD 0.00")
-    nav.get_by_role("link", name="Settings").click()
+    nav.get_by_role("link", name="设置").click()
     standard = page.get_by_role("region", name="Reporting standard").get_by_label("Standard")
     expect(standard).to_have_value("personal_us_gaap_like")
     standard.select_option(label="HK-like")
@@ -365,7 +366,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(frozen.get_by_role("region", name="Readiness")).to_contain_text("Ready")
     expect(frozen.get_by_role("region", name="Notes and disclosures")).to_contain_text("not a regulated filing")
 
-    nav.get_by_role("link", name="Settings").click()
+    nav.get_by_role("link", name="设置").click()
     currency = page.get_by_label("Base currency")
     expect(currency).to_have_value("SGD")
     currency.fill("xxq")
@@ -534,8 +535,8 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     work(**model.settings, **rates.settings)
     sign_up(page)
     nav = page.get_by_role("navigation", name="Main")
-    add, sheet = nav.get_by_role("button", name="Add"), page.get_by_role("dialog")
-    nav.get_by_role("link", name="Payers").click()
+    add, sheet = nav.get_by_role("button", name="添加"), page.get_by_role("dialog")
+    nav.get_by_role("link", name="收款方").click()
 
     # A file: the sheet takes it and leads to the files.
     add.click()
@@ -553,7 +554,7 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
 
     # On a phone the button stands in the row of tabs, and the sheet stays on its page when something is saved.
     page.set_viewport_size(PHONE)
-    nav.get_by_role("link", name="Chat").click()
+    nav.get_by_role("link", name="聊天").click()
     assert_above_the_bar(page, page.get_by_role("button", name="Ask", exact=True))
     add.click()
     sheet.get_by_role("button", name="Journal entry").click()
@@ -602,20 +603,20 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
     sign_up(page)
     nav = page.get_by_role("navigation", name="Main")
     opened = page.get_by_role("navigation", name="Open tabs")
-    for title in ("Payers", "Journal", "Reports"):  # home has no tab
-        nav.get_by_role("link", name=title).click()
+    for label, title in (("收款方", "Payers"), ("手工记账", "手工记账"), ("首页", "Reports")):  # home has no tab
+        nav.get_by_role("link", name=label).click()
         expect(page.get_by_role("heading", level=1)).to_have_text(title)
-    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
-    opened.get_by_role("link", name="Journal").click()
-    expect(opened.get_by_role("link", name="Journal")).to_have_attribute("aria-current", "page")
-    opened.get_by_role("link", name="Journal").press("ArrowRight")  # from the last one round to the first
+    expect(opened.get_by_role("link")).to_have_text(["文件", "收款方", "手工记账"])
+    opened.get_by_role("link", name="手工记账").click()
+    expect(opened.get_by_role("link", name="手工记账")).to_have_attribute("aria-current", "page")
+    opened.get_by_role("link", name="手工记账").press("ArrowRight")  # from the last one round to the first
     expect(page).to_have_url("/files")
 
     # The tabs are there after a reload, and one is closed.
     page.reload()
-    expect(opened.get_by_role("link")).to_have_text(["Files", "Payers", "Journal"])
-    opened.get_by_role("button", name="Close Payers tab").click()
-    expect(opened.get_by_role("link")).to_have_text(["Files", "Journal"])
+    expect(opened.get_by_role("link")).to_have_text(["文件", "收款方", "手工记账"])
+    opened.get_by_role("button", name="Close 收款方 tab").click()
+    expect(opened.get_by_role("link")).to_have_text(["文件", "手工记账"])
     expect(page).to_have_url("/files")
 
     # The sidebar folds to its icons, the page takes the room, and every link keeps its name.
@@ -624,7 +625,7 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
     page.get_by_role("button", name="Collapse sidebar").click()
     expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
     assert nav.bounding_box()["width"] < wide / 2 and main.bounding_box()["x"] < room
-    nav.get_by_role("link", name="Accounts").click()
+    nav.get_by_role("link", name="账户").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Accounts")
     assert_no_sideways_scroll(page)
     page.get_by_role("button", name="Expand sidebar").click()
