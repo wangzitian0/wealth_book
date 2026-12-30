@@ -141,6 +141,20 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     bakery = ("receipt", "HILL BAKERY", False, "SGD", "6.5000", files["photo-300.png"])
     assert asked() == [kiosk, bakery]  # the most money first
 
+    # A package says the same of them, up to its last day, and is made all the same.
+    def open_receipts(end: str) -> list[str]:
+        found = app.get("/reports/packages/status", params={"start_date": "2026-01-01", "end_date": end})
+        assert found.status_code == 200, found.text
+        return [of["says"] for of in found.json()["open_points"] if of["kind"] == "receipt"]
+
+    assert open_receipts("2026-01-31") == [
+        "Nobody has said which account paid the SGD 10.00 receipt of CORNER KIOSK.",
+        "Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY.",
+    ]
+    assert open_receipts("2026-01-15") == ["Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY."]
+    made = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-01-31"})
+    assert made.status_code == 201, made.text
+
     bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "0111")
     again = app.post(f"/files/{files['photo-340.png']}/reading", json={"account_id": bank})
     assert again.status_code == 202, again.text

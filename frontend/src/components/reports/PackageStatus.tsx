@@ -25,6 +25,7 @@ const PAGE: Record<OpenPoint["kind"], string> = {
   file: "/files",
   difference: "/to-confirm",
   payer: "/to-confirm",
+  receipt: "/to-confirm",
   account: "/accounts",
   holding: "/portfolio",
 };

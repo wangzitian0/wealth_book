@@ -2463,7 +2463,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer" | "account" | "holding";
+            kind: "file" | "difference" | "payer" | "receipt" | "account" | "holding";
             /** Says */
             says: string;
             /** Amount */

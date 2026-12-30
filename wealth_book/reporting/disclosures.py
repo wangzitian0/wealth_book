@@ -39,6 +39,11 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
         amount = sum(paid, ZERO)
         of_it = f"from {point.name} is" if point.money_in else f"paid to {point.name} was"
         says = f"Nobody knows what {_money(amount, currency)} {of_it} for."
+    elif point.kind == "receipt":
+        if point.day > until:
+            return
+        moved = "received" if point.money_in else "paid"
+        says = f"Nobody has said which account {moved} the {_money(amount, currency)} receipt of {point.name}."
     elif point.kind == "holding":
         says = f"{point.name} has no value: it is in no total."
     else:  # an account of which nobody knows the kind
