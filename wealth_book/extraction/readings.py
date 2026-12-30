@@ -466,6 +466,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
             File.said_currency,
             File.said_beside,
             File.said_institution,
+            File.name,
         )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
@@ -478,7 +479,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
     async with session() as db:
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, _, currency, _, _ in accounts}
+        said = {account.id: currency for account, _, _, currency, _, _, _ in accounts}
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -519,7 +520,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside, institution in accounts:
+    for account, of, uploaded_at, _, beside, institution, name in accounts:
         listed = None
         if account.lists_holdings:
             listed = HoldingList(account.holdings_on, holdings[account.id], account.holdings_total)
@@ -542,7 +543,8 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 or any(holding.currency is None for holding in holdings[account.id]),
                 start=start,
                 end=end,
-                holding_checks=holding_checks(listed) if listed else [],
+                # What the model read is checked. A CSV export is copied by code, and names no bond priced per 100.
+                holding_checks=holding_checks(listed) if listed and content_type_of(name) != "text/csv" else [],
             )
         )
     return found

@@ -88,7 +88,7 @@ def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign
     open_at_first = {"equation": (40, 0), "balances": (5, 2), "categories": (7, 4), "files": (5, 1)}
     assert quality(app) == (57, "D", open_at_first)
     said = {of["part"]: of["summary"] for of in report(app, "quality", as_of_date="2026-03-31")["parts"]}
-    assert said["balances"] == "Money that no row explains, in 2026-02, 2026-03."
+    assert said["balances"] == "Figures of the files do not add up, in 2026-02, 2026-03."
     assert said["categories"] == "4 of 6 movements have no category."
     assert said["files"] == "1 of 4 files are not in the books."
     # Of the end of January: one of four payments has a category, and no money is unexplained yet.

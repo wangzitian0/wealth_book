@@ -579,6 +579,7 @@ LIST_OF_MARCH = {
 }
 
 
+@pytest.mark.uc("UC-32")
 def test_a_list_of_holdings_that_does_not_add_up_is_to_confirm(start, sign_in, work, model):
     model.sees = lambda pictures: LIST_OF_MARCH
     app = sign_in(start())
