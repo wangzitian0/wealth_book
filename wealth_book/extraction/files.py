@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book.extraction.pages import LOCKED, unlocked
+from wealth_book.extraction.pages import LOCKED, MAX_PAGES, page_count, page_pictures, photo_picture, unlocked
 from wealth_book.platform import files as store
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, now, owned, session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
@@ -247,3 +247,25 @@ async def original(user_id: UUID, file_id: UUID) -> Original:
     async with session() as db:
         row = await _of_user(db, file_id, user_id)
     return Original(content=await store.get(row.stored_key), content_type=content_type_of(row.name))
+
+
+async def pages(user_id: UUID, file_id: UUID) -> tuple[int, int]:
+    """How many pages of the file can be shown, and how many it has: a picture is one, a CSV export none."""
+    found = await original(user_id, file_id)
+    if found.content_type == "text/csv":
+        return 0, 0
+    count = await page_count(found.content) if found.content_type == "application/pdf" else 1
+    return min(count, MAX_PAGES), count
+
+
+async def page(user_id: UUID, file_id: UUID, number: int) -> Original:
+    """One page of the file as a picture, from 1: a phone browser shows no PDF inside a page."""
+    found = await original(user_id, file_id)
+    drawn = []
+    if found.content_type == "application/pdf" and number <= MAX_PAGES:
+        drawn = await page_pictures(found.content, [number])
+    elif found.content_type.startswith("image/") and number == 1:
+        drawn = [await photo_picture(found.content, found.content_type)]
+    if not drawn:
+        raise NotFound("The file has no such page")
+    return Original(content=drawn[0][1], content_type=drawn[0][0])

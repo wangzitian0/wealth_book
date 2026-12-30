@@ -1,4 +1,4 @@
-"""`/files`: upload, list, get, the bytes, delete, read again, and the password of a locked PDF.
+"""`/files`: upload, list, get, the bytes and the pages, delete, read again, and the password of a locked PDF.
 
 With an upload or a second reading a person may say what the file is of. What they leave out stays as it was said
 before, and `null` takes it back.
@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from wealth_book import book, extraction, ledger
@@ -40,6 +40,11 @@ class FileOut(BaseModel):
 
 class FileList(BaseModel):
     items: list[FileOut]
+
+
+class Pages(BaseModel):
+    shown: int  # the pages that can be asked for; 0: there is nothing to look at
+    count: int  # the pages of the file
 
 
 class Password(BaseModel):
@@ -141,6 +146,20 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
     await extraction.delete_file(user_id, file_id)
     await book.rebuild(user_id)  # what the file brought leaves the books before the answer
+
+
+@router.get("/{file_id}/pages", response_model=Pages)
+async def pages(file_id: UUID, user_id: CurrentUser):
+    shown, count = await extraction.pages(user_id, file_id)
+    return Pages(shown=shown, count=count)
+
+
+@router.get("/{file_id}/pages/{page}", response_class=Response)
+async def page_picture(file_id: UUID, page: Annotated[int, Path(ge=1)], user_id: CurrentUser) -> Response:
+    """One page of the file, drawn as a picture."""
+    picture = await extraction.page(user_id, file_id, page)
+    headers = {"Content-Type": picture.content_type, "X-Content-Type-Options": "nosniff"}
+    return Response(picture.content, headers=headers)
 
 
 @router.get("/{file_id}/content", response_class=Response)

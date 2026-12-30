@@ -1,7 +1,12 @@
 """What the page of an uploaded file asks of the server: what the books say of each row, the pages beside them, what the
 file does not name, a reading again with hints, and the history of the readings. The files are invented."""
 
+import io
+
 from household_books import booked
+from PIL import Image
+from reportlab.lib.pdfencrypt import StandardEncryption
+from reportlab.pdfgen.canvas import Canvas
 from test_csv import upload
 
 LAYOUT = {
@@ -73,3 +78,46 @@ def test_each_row_of_a_file_says_what_the_books_make_of_it(start, sign_in, work,
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/book-rows", params={"file_id": everyday}).status_code == 404
+
+
+def sheets(*texts: str, password: str | None = None) -> bytes:
+    """A PDF with one page for each text."""
+    out = io.BytesIO()
+    canvas = Canvas(out, encrypt=StandardEncryption(password) if password else None, invariant=1)
+    for text in texts:
+        canvas.drawString(72, 720, text)
+        canvas.showPage()
+    canvas.save()
+    return out.getvalue()
+
+
+def width(response) -> int:
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("image/"), response.headers
+    return Image.open(io.BytesIO(response.content)).width
+
+
+def test_the_pages_of_a_file_are_shown_as_pictures(start, sign_in):
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    two = upload(app, "two.pdf", sheets("Page one", "Page two"))
+    photo = io.BytesIO()
+    Image.new("RGB", (60, 40), "white").save(photo, "JPEG")
+    picture = upload(app, "slip.jpg", photo.getvalue())
+    csv = upload(app, "everyday.csv", EVERYDAY)
+
+    assert app.get(f"/files/{two}/pages").json() == {"shown": 2, "count": 2}
+    assert [width(app.get(f"/files/{two}/pages/{page}")) > 600 for page in (1, 2)] == [True, True]
+    assert app.get(f"/files/{two}/pages/3").status_code == 404
+    assert app.get(f"/files/{picture}/pages").json() == {"shown": 1, "count": 1}
+    assert width(app.get(f"/files/{picture}/pages/1")) == 60
+    assert app.get(f"/files/{picture}/pages/2").status_code == 404
+    assert app.get(f"/files/{csv}/pages").json() == {"shown": 0, "count": 0}
+    assert app.get(f"/files/{csv}/pages/1").status_code == 404
+
+    locked = upload(app, "locked.pdf", sheets("Secret", password="s3same open"))
+    refused = app.get(f"/files/{locked}/pages")
+    assert (refused.status_code, refused.json()["detail"]) == (422, "This PDF is locked with a password.")
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    for path in ("pages", "pages/1"):
+        assert other.get(f"/files/{two}/{path}").status_code == 404

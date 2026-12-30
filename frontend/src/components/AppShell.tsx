@@ -118,7 +118,10 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, childre
         </div>
       </header>
       <OpenTabs current={current} name={(href) => tabName(nav, href)} />
-      <main className="mx-auto max-w-4xl px-4 pb-24 pt-6 md:px-8 md:pb-10">
+      {/* The page of a file shows its pages beside its rows, so it is wider. */}
+      <main
+        className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 ${current.startsWith("/files/") ? "max-w-7xl" : "max-w-4xl"}`}
+      >
         <InstallPrompt />
         {error && (
           <p role="alert" className="alert-error mb-4">

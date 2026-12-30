@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import { FileList } from "@/components/files/FileList";
+import { Pages } from "@/components/files/Pages";
 import { Reading } from "@/components/files/Reading";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
@@ -13,6 +14,7 @@ import {
   useDeleteFile,
   useFile,
   useFileReading,
+  usePages,
   useReadFileAgain,
   useSay,
   useSettings,
@@ -25,6 +27,7 @@ export default function FilePage() {
   const router = useRouter();
   const file = useFile(id);
   const reading = useFileReading(file.data);
+  const pages = usePages(file.data);
   const books = useBookRows(file.data);
   const categories = useCategories();
   const say = useSay();
@@ -57,19 +60,24 @@ export default function FilePage() {
             onReadAgain={again.mutate}
             onDelete={confirmDelete}
           />
-          {reading.data && settings.data && (
-            <Reading
-              headers={reading.data.headers}
-              rows={reading.data.rows}
-              books={books.data ?? []}
-              categories={categories.data ?? []}
-              disabled={say.isPending}
-              onSay={say.mutate}
-              onAsk={ask}
-              base={settings.data.base_currency}
-              stage={file.data.stage}
-            />
-          )}
+          <div className={pages.data?.shown ? "grid items-start gap-4 xl:grid-cols-[2fr_3fr]" : undefined}>
+            {pages.data && pages.data.shown > 0 && <Pages fileId={file.data.id} {...pages.data} />}
+            <div className="min-w-0 space-y-4">
+              {reading.data && settings.data && (
+                <Reading
+                  headers={reading.data.headers}
+                  rows={reading.data.rows}
+                  books={books.data ?? []}
+                  categories={categories.data ?? []}
+                  disabled={say.isPending}
+                  onSay={say.mutate}
+                  onAsk={ask}
+                  base={settings.data.base_currency}
+                  stage={file.data.stage}
+                />
+              )}
+            </div>
+          </div>
         </>
       ) : (
         !error && <Loading label="Loading the file" />

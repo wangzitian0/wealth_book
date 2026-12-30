@@ -134,6 +134,15 @@ export function useFileReading(file: FileState | undefined) {
   });
 }
 
+/** How many pages of a file can be looked at. A locked one shows none until it is opened. */
+export function usePages(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["files", file?.id, "pages"],
+    queryFn: () => get(`/files/${file!.id}/pages` as "/files/{file_id}/pages"),
+    enabled: file !== undefined && !file.locked,
+  });
+}
+
 /** What the books say of each row of a file. Its key is under "reports": an answer makes it old. */
 export function useBookRows(file: FileState | undefined) {
   return useQuery({

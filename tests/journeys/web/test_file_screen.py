@@ -1,7 +1,8 @@
-"""The page of one file in a browser: a person sees what each row is, and corrects it there."""
+"""The page of one file in a browser: a person sees its pages beside its rows, sees what each row is, and corrects
+it there."""
 
 from playwright.sync_api import expect
-from test_file_page import EVERYDAY, LAYOUT, SAVINGS, judges
+from test_file_page import EVERYDAY, LAYOUT, SAVINGS, judges, sheets
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 
 
@@ -54,3 +55,36 @@ def test_a_person_corrects_the_rows_on_the_page_of_a_file(page, work, model, rat
     # A row can be asked about.
     page.get_by_role("button", name="Ask about TRANSFER FROM EVERYDAY on Feb 6, 2026").click()
     expect(page).to_have_url("/chat")
+
+
+PRINTED = {
+    "institution": "Invented Bank",
+    "accounts": [
+        {
+            "account_number": "777-888-999",
+            "currency": "SGD",
+            "transactions": [{"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}],
+        }
+    ],
+}
+
+
+def test_the_pages_of_a_file_stand_beside_its_rows(page, work, model, rates):  # noqa: F811
+    model.sees = lambda pictures: PRINTED
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    files_in_the_books(page, {"statement.pdf": sheets("Page one", "Page two")})
+    open_file(page, "statement.pdf")
+
+    pages = page.get_by_role("region", name="Pages of the file")
+    expect(pages.get_by_role("img")).to_have_count(2)
+    first = pages.get_by_role("img", name="Page 1")
+    expect(first).to_have_js_property("complete", True)
+    assert first.evaluate("image => image.naturalWidth") > 600
+    rows = page.get_by_role("list", name="Rows")
+    expect(rows).to_be_visible()
+    beside, under = pages.bounding_box(), rows.bounding_box()
+    assert beside["x"] + beside["width"] <= under["x"]  # side by side on a wide screen
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert pages.bounding_box()["y"] < rows.bounding_box()["y"]
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
