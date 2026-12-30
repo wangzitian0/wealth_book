@@ -1105,7 +1105,8 @@ export interface paths {
         get: operations["dividends_dividends_get"];
         /** Put Withheld */
         put: operations["put_withheld_dividends_put"];
-        post?: never;
+        /** Record Dividend */
+        post: operations["record_dividend_dividends_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1762,6 +1763,8 @@ export interface components {
             security: string;
             /** Memo */
             memo: string | null;
+            /** Recorded */
+            recorded: boolean;
         };
         /** Document */
         Document: {
@@ -3002,6 +3005,24 @@ export interface components {
             state: "ready" | "draft" | "blocked";
             /** Blockers */
             blockers: components["schemas"]["Blocker"][];
+        };
+        /** RecordedDividend */
+        RecordedDividend: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Gross */
+            gross: number | string;
+            /** Tax */
+            tax?: number | string | null;
+            /** Security */
+            security: string;
+            /** Account Id */
+            account_id?: string | null;
         };
         /** Registration */
         Registration: {
@@ -5747,6 +5768,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Withheld"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_dividend_dividends_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordedDividend"];
             };
         };
         responses: {

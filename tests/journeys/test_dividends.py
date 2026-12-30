@@ -117,3 +117,42 @@ def test_a_dividend_that_is_typed_as_a_split_and_listed_by_the_bank_counts_once(
     assert figures(report(app, "balance-sheet", as_of_date=PERIOD["end_date"]), "total_assets") == [2140]
     # That word now finds no payment of its own, and is listed as such.
     assert listed(app) == [(100, 0, 100, True), (70, 30, 100, False)]
+
+
+@pytest.mark.uc("UC-34")
+def test_a_dividend_that_no_file_lists_is_recorded_with_its_gross_and_the_tax(start, sign_in, work, model, read_files):
+    a_model(model)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    work(**model.settings)
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    account_of = {"name": "Broker cash", "type": "asset", "currency": "USD", "kind": "bank"}
+    cash = app.post("/accounts", json=account_of).json()["id"]
+    said = {"day": "2026-01-19", "currency": "USD", "gross": "100", "tax": "30", "security": "QZX", "account_id": cash}
+    for wrong in ({"tax": "100"}, {"gross": "0"}, {"security": " "}, {"currency": "SGD"}):
+        assert app.post("/dividends", json=said | wrong).status_code == 422, wrong
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.post("/dividends", json=said).status_code == 404
+
+    # Recorded twice it is one payment.
+    assert app.post("/dividends", json=said).status_code == 204
+    assert app.post("/dividends", json=said).status_code == 204
+    assert listed(app) == [(70, 30, 100, True)]
+
+    def income_and_assets() -> list[Decimal]:
+        income = report(app, "income-statement", **PERIOD)
+        sheet = report(app, "balance-sheet", as_of_date=PERIOD["end_date"])
+        assert sheet["is_balanced"]
+        return [*figures(income, "total_income", "total_expenses"), Decimal(sheet["total_assets"])]
+
+    assert income_and_assets() == [200, 60, 140]
+    # Deleted, the money that it moved goes with it.
+    assert app.delete(f"/dividends/{app.get('/dividends').json()['items'][0]['id']}").status_code == 204
+    assert (listed(app), income_and_assets()) == ([], [0, 0, 0])
+
+    # On the account of a statement that lists it a day later, it counts once.
+    upload(app, "dollars.csv", EXPORT)
+    read_files(app)
+    booked(app)
+    assert app.post("/dividends", json=said | {"account_id": bank_account(app)["id"]}).status_code == 204
+    assert listed(app) == [(70, 30, 100, True)]
+    assert income_and_assets() == [200, 60, 2140]

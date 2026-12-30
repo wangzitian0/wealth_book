@@ -162,7 +162,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `type_trade`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
+`type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The

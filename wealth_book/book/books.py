@@ -322,6 +322,17 @@ def investments_account(user_id: UUID, base: str, currency: str) -> ledger.Accou
     return _other_account(user_id, base, Category.INVESTMENT_TRADE, currency)
 
 
+def brokerage_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """Where money from a broker stands when no account is told to have received it."""
+    key = _ledger_id(user_id, f"brokerage cash:{currency}")
+    return ledger.Account(key, AccountType.ASSET, Nature.BANK, "Brokerage Cash", currency, True)
+
+
+def dividends_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """The income that a dividend is."""
+    return _other_account(user_id, base, Category.INVESTMENT_INCOME, currency)
+
+
 def locate(
     known: Sequence[typed.Known], own: Mapping[UUID, ledger.Account], files: Mapping[tuple[UUID, str], Sequence[UUID]]
 ) -> dict[UUID, UUID]:

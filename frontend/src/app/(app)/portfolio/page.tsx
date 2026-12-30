@@ -17,6 +17,7 @@ import {
   useDividends,
   useHoldings,
   usePerformance,
+  useRecordDividend,
   useSavePrice,
   useSaveTrade,
   useSaveWithheld,
@@ -42,6 +43,7 @@ export default function PortfolioPage() {
   const dividends = useDividends();
   const save = useSaveWithheld();
   const remove = useDeleteWithheld();
+  const record = useRecordDividend();
   const error =
     allocation.error ??
     holdings.error ??
@@ -52,16 +54,17 @@ export default function PortfolioPage() {
     addTrade.error ??
     removeTrade.error ??
     save.error ??
-    remove.error;
+    remove.error ??
+    record.error;
 
   function confirmTradeDelete(trade: { id: string; symbol: string; day: string }) {
     const of = `${trade.symbol} of ${day(trade.day)}`;
     if (window.confirm(`Delete the trade of ${of}? The lots and the gains are worked out again without it.`))
       removeTrade.mutate(trade.id);
   }
-  function confirmWithheldRemoval(id: string, of: string) {
-    if (window.confirm(`Remove what you said of ${of}? Your books and reports are worked out again without it.`))
-      remove.mutate(id);
+  function confirmWithheldRemoval(id: string, of: string, recorded: boolean) {
+    const asked = recorded ? `Delete the dividend of ${of}?` : `Remove what you said of ${of}?`;
+    if (window.confirm(`${asked} Your books and reports are worked out again without it.`)) remove.mutate(id);
   }
   return (
     <div className="space-y-4">
@@ -142,7 +145,9 @@ export default function PortfolioPage() {
           ]
             .filter((of) => of !== null)
             .sort()}
-          disabled={save.isPending || remove.isPending}
+          accounts={accounts.data ?? []}
+          disabled={save.isPending || remove.isPending || record.isPending}
+          onRecord={(dividend, saved) => record.mutate(dividend, { onSuccess: saved })}
           onSave={(withheld) => save.mutate(withheld)}
           onDelete={confirmWithheldRemoval}
         />

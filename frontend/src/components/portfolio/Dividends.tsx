@@ -2,22 +2,27 @@
 // security paid where the statement does not say.
 
 import { grouped, ungrouped } from "@/lib/amount";
-import type { Dividend, Withheld } from "@/lib/api/queries";
+import type { Account, Dividend, RecordedDividend, Withheld } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
+
+import { DividendForm } from "./DividendForm";
 
 interface Props {
   items: Dividend[];
   securities: string[]; // that are held or were traded
+  accounts: Account[];
   disabled: boolean;
+  onRecord: (dividend: RecordedDividend, saved: () => void) => void;
   onSave: (withheld: Withheld) => void;
-  onDelete: (id: string, of: string) => void; // `of`: how the dividend is named
+  // `of`: how the dividend is named. `recorded`: the person recorded the payment, so its money goes too.
+  onDelete: (id: string, of: string, recorded: boolean) => void;
 }
 
-export function Dividends({ items, securities, disabled, onSave, onDelete }: Props) {
+export function Dividends({ items, securities, accounts, disabled, onRecord, onSave, onDelete }: Props) {
   return (
     <section aria-label="Dividends" className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">Dividends</h2>
-      {items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">No file lists a dividend yet.</p>}
+      {items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">There is no dividend yet.</p>}
       <ul className="divide-y">
         {items.map((of) => {
           const name = of.security || of.memo || "A dividend";
@@ -45,11 +50,15 @@ export function Dividends({ items, securities, disabled, onSave, onDelete }: Pro
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => onDelete(of.id!, `${name} of ${day(of.day)}`)}
-                    aria-label={`Remove what was said of ${name} of ${day(of.day)}`}
+                    onClick={() => onDelete(of.id!, `${name} of ${day(of.day)}`, of.recorded)}
+                    aria-label={
+                      of.recorded
+                        ? `Delete the dividend of ${name} of ${day(of.day)}`
+                        : `Remove what was said of ${name} of ${day(of.day)}`
+                    }
                     className="text-status-error hover:underline"
                   >
-                    Remove
+                    {of.recorded ? "Delete" : "Remove"}
                   </button>
                 </p>
               )}
@@ -99,6 +108,7 @@ export function Dividends({ items, securities, disabled, onSave, onDelete }: Pro
           );
         })}
       </ul>
+      <DividendForm securities={securities} accounts={accounts} disabled={disabled} onRecord={onRecord} />
     </section>
   );
 }

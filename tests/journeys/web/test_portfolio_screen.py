@@ -357,3 +357,22 @@ def test_a_person_reads_a_holdings_lots_as_of_a_day_and_what_is_disposed(page, w
     disposed.get_by_text("Lots of QZM").click()
     expect(disposed.get_by_role("list", name="Disposed lots of QZM")).to_contain_text("gain +SGD 500.00")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-34")
+def test_a_person_records_a_dividend_that_no_file_lists(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a dividend")
+    form.get_by_label("Security that paid").fill("qzx")
+    form.get_by_label("Paid on").fill("2026-02-10")
+    form.get_by_label("Currency of the dividend").fill("sgd")
+    form.get_by_label("Gross amount").fill("100")
+    form.get_by_label("Tax withheld").fill("30")
+    form.get_by_role("button", name="Record dividend").click()
+
+    dividends = page.get_by_role("region", name="Dividends")
+    recorded = dividends.get_by_role("listitem").filter(has_text="Dividend QZX")
+    expect(recorded).to_contain_text("SGD 70.00 arrived")
+    expect(recorded).to_contain_text("Gross SGD 100.00, tax withheld SGD 30.00")
+    assert_no_sideways_scroll(page)

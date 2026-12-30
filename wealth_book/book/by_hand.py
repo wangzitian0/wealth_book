@@ -205,6 +205,27 @@ async def type_trade(
     return entry_id
 
 
+async def type_dividend(
+    user_id: UUID, day: date, memo: str, cash_id: UUID | None, currency: str, amount: Decimal
+) -> UUID:
+    """Take in what arrived of a dividend that a person records, on the account that they say received it, else on
+    `Brokerage Cash` of the currency. Against it is as much dividend income."""
+    accounts, base = await _accounts(user_id, cash_id), await _base_of(user_id)
+    cash = accounts[cash_id] if cash_id else books.brokerage_account(user_id, base, currency)
+    if cash.type is not ledger.AccountType.ASSET or cash.currency != currency:
+        raise Invalid(f"The account that received it is not one of assets in {currency}")
+    income = books.dividends_account(user_id, base, currency)
+    rate = await _rate_of(user_id, base, currency, day)
+    lines = (
+        ledger.Line(cash.id, ledger.Direction.DEBIT, amount, currency, rate),
+        ledger.Line(income.id, ledger.Direction.CREDIT, amount, currency, rate),
+    )
+    entry_id = uuid4()
+    entry = ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)
+    await _keep(user_id, [entry], accounts | {cash.id: cash, income.id: income})
+    return entry_id
+
+
 async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
     """Take an entry that a person typed out of the books. It stays, with why. One that files say is not voided."""
     async with session() as db:

@@ -28,6 +28,15 @@ class Withheld(BaseModel):
     security: Text = Field(default="", max_length=200)  # that paid it; one of the two is said
 
 
+class RecordedDividend(BaseModel):
+    day: date  # that it was paid
+    currency: str
+    gross: Decimal = AMOUNT
+    tax: Decimal | None = Field(default=None, gt=0, max_digits=19, decimal_places=4)  # that was withheld
+    security: Name  # that paid it
+    account_id: UUID | None = None  # that received it; none: `Brokerage Cash` of the currency
+
+
 class DividendOut(BaseModel):
     id: UUID | None  # of what was said of it; None: nothing was
     day: date
@@ -36,7 +45,8 @@ class DividendOut(BaseModel):
     tax: Decimal
     gross: Decimal
     security: str
-    memo: str | None  # of the movement in the books; None: no file lists such a payment
+    memo: str | None  # of the movement in the books; None: the books have no such payment
+    recorded: bool  # True: the person recorded it, and deleting it takes its money out of the books
 
 
 class DividendList(BaseModel):
@@ -57,6 +67,7 @@ async def dividends(user_id: CurrentUser):
                 gross=of.gross,
                 security=of.security,
                 memo=None if of.entry is None else of.entry.memo,
+                recorded=of.recorded,
             )
             for of in sorted(found, key=lambda of: of.day, reverse=True)
         ]
@@ -66,6 +77,13 @@ async def dividends(user_id: CurrentUser):
 @router.put("/dividends", status_code=204)
 async def put_withheld(body: Withheld, user_id: CurrentUser) -> None:
     await portfolio.put_withheld(user_id, body.day, body.currency, body.net, body.tax, body.security.strip())
+
+
+@router.post("/dividends", status_code=204)
+async def record_dividend(body: RecordedDividend, user_id: CurrentUser) -> None:
+    await portfolio.record_dividend(
+        user_id, body.day, body.currency, body.gross, body.tax, body.security, body.account_id
+    )
 
 
 @router.delete("/dividends/{record_id}", status_code=204)

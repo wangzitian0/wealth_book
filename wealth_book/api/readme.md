@@ -47,7 +47,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /valuations/{id}` | take a typed value back |
 | `GET /dividends` | the dividends of the books, the newest first: what arrived, the tax that was said to be withheld, the gross |
 | `PUT /dividends` | the tax that was withheld from a dividend, named by the day, currency and amount of the payment |
-| `DELETE /dividends/{id}` | take that back |
+| `POST /dividends` | record a dividend, also one that no file lists: `day`, `currency`, `gross`, `tax` withheld, `security`, and `account_id` that received it (none: `Brokerage Cash`); recorded again it is the same one (`204`) |
+| `DELETE /dividends/{id}` | take that back, and with it the money of a dividend that was recorded |
 | `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, whether one is to confirm; and up to `as_of_date` (all) the open lots and what each sale took |
 | `POST /trades` | a purchase or a sale in units, which units a sale takes, and, where said, the broker account and the account that the money moved on |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |

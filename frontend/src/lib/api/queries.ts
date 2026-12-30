@@ -61,6 +61,7 @@ export type Valuations = components["schemas"]["ValuationList"];
 export type Valuation = components["schemas"]["ValuationOut"];
 export type Dividend = components["schemas"]["DividendOut"];
 export type Withheld = components["schemas"]["Withheld"];
+export type RecordedDividend = components["schemas"]["RecordedDividend"];
 export type Price = components["schemas"]["Price"];
 export type TradeList = components["schemas"]["TradeList"];
 export type NewTrade = components["schemas"]["TradeIn"];
@@ -547,6 +548,10 @@ export function useSaveWithheld() {
     mutationFn: (withheld: Withheld) => put("/dividends", withheld),
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
+}
+
+export function useRecordDividend() {
+  return useBooksChange((dividend: RecordedDividend) => post("/dividends", dividend));
 }
 
 export function useDeleteWithheld() {
