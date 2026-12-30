@@ -20,6 +20,7 @@ from test_files import PRINTED, locked_statement
 from test_receipts import a_model_of_the_photos, photo, receipt
 from test_reports import DOLLARS, HOME, a_model_of_both_accounts
 from test_statements import FILES, reader, reading_of
+from test_to_confirm import JANUARY, a_model_of_these_files
 
 from common.testing.household_ledger import CASH_FLOW, INCOME_STATEMENT, balance_sheet_key, expected_reports
 
@@ -515,3 +516,72 @@ def test_the_app_offers_to_be_installed_until_the_person_says_no(page):
     expect(screen.get_by_role("heading", level=1)).to_have_text("Files")
     expect(hint).to_have_count(0)
     phone.close()
+
+
+def test_a_person_adds_things_from_any_page(page, work, model, rates):
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    nav = page.get_by_role("navigation", name="Main")
+    add, sheet = nav.get_by_role("button", name="Add"), page.get_by_role("dialog")
+    nav.get_by_role("link", name="Payers").click()
+
+    # A file: the sheet takes it and leads to the files.
+    add.click()
+    sheet.get_by_role("button", name="Upload files").click()
+    with page.expect_file_chooser() as chooser:
+        sheet.get_by_text(AREA).click()
+    chooser.value.set_files(payloads({"january.csv": JANUARY, "notes.txt": b"not a statement"}))
+    # One that is refused stays with its reason; the others are sent.
+    expect(sheet.get_by_role("list", name="Files being sent")).to_contain_text("Upload a PDF, CSV, PNG or JPEG file")
+    sheet.get_by_role("button", name="See the sent files").click()
+    expect(sheet).to_have_count(0)
+    expect(page).to_have_url("/files")
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    # On a phone the button stands in the row of tabs, and the sheet stays on its page when something is saved.
+    page.set_viewport_size(PHONE)
+    nav.get_by_role("link", name="Chat").click()
+    assert_above_the_bar(page, page.get_by_role("button", name="Ask", exact=True))
+    add.click()
+    sheet.get_by_role("button", name="Journal entry").click()
+    form = sheet.get_by_role("form", name="New entry")
+    form.get_by_label("Date").fill("2026-02-03")
+    form.get_by_label("Memo").fill("Cash to a friend")
+    form.get_by_label("Account of line 1").select_option(label="Expense - To Confirm (SGD)")
+    form.get_by_label("Amount of line 1").fill("25")
+    form.get_by_label("Account of line 2").select_option(label="2333 (SGD)")
+    form.get_by_label("Amount of line 2").fill("25")
+    form.get_by_role("button", name="Book entry").click()
+    expect(sheet.get_by_role("status")).to_contain_text("Saved.")
+    expect(page).to_have_url("/chat")
+    assert_no_sideways_scroll(page)
+    page.keyboard.press("Escape")
+    expect(sheet).to_have_count(0)
+
+    add.click()
+    sheet.get_by_role("button", name="Typed value").click()
+    form = sheet.get_by_role("form", name="Add a value")
+    form.get_by_label("Name").fill("Harbour flat")
+    form.get_by_label("Worth on").fill("2026-01-15")
+    form.get_by_role("textbox", name="Value or amount owed").fill("500,000")
+    form.get_by_role("button", name="Save value").click()
+    sheet.get_by_role("link", name="See it on Values").click()
+    expect(sheet).to_have_count(0)
+    expect(page.get_by_role("list", name="Typed values")).to_contain_text("Harbour flat")
+
+    add.click()
+    sheet.get_by_role("button", name="Trade").click()
+    form = sheet.get_by_role("form", name="Record a trade")
+    form.get_by_label("Security").fill("qzx")
+    form.get_by_label("Day").fill("2026-01-05")
+    form.get_by_label("Units").fill("10")
+    form.get_by_label("Price of one").fill("100")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+    sheet.get_by_role("link", name="See it on Portfolio").click()
+    expect(page.get_by_role("list", name="Typed trades")).to_contain_text("Bought 10 QZX")
+
+    page.goto("/journal")
+    expect(page.get_by_role("listitem", name="Cash to a friend")).to_contain_text("SGD 25.00")

@@ -1,11 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { NAV } from "@/components/navigation";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useRefreshReportsWhenFilesFinish, useSignOut, useToConfirm, useUser } from "@/lib/api/queries";
+
+import { AddSheet } from "./AddSheet";
 
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -13,6 +16,7 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   const signOut = useSignOut();
   useRefreshReportsWhenFilesFinish();
   const open = useToConfirm(user.data !== undefined).data?.length;
+  const [adding, setAdding] = useState(false);
 
   if (!user.data) {
     return (
@@ -22,14 +26,18 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
     );
   }
   return (
-    <AppShell
-      nav={NAV.map((item) => (item.href === "/to-confirm" ? { ...item, count: open } : item))}
-      current={pathname}
-      email={user.data.email}
-      onSignOut={() => signOut.mutate()}
-      error={signOut.error?.message}
-    >
-      {children}
-    </AppShell>
+    <>
+      <AppShell
+        nav={NAV.map((item) => (item.href === "/to-confirm" ? { ...item, count: open } : item))}
+        current={pathname}
+        email={user.data.email}
+        onSignOut={() => signOut.mutate()}
+        onAdd={() => setAdding(true)}
+        error={signOut.error?.message}
+      >
+        {children}
+      </AppShell>
+      {adding && <AddSheet onClose={() => setAdding(false)} />}
+    </>
   );
 }

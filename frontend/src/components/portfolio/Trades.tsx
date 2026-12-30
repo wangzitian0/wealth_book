@@ -16,17 +16,125 @@ interface Props {
 
 const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
 
-export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) {
+interface FormProps {
+  /** The accounts that hold securities: a trade can say which one bought or sold. */
+  held: TradeList["accounts"];
+  /** All accounts: those that hold money can have paid for the trade, or received it. */
+  accounts: Account[];
+  disabled: boolean;
+  onSave: (trade: NewTrade, saved: () => void) => void;
+  className?: string;
+}
+
+/** A purchase or a sale, as a person types it. */
+export function TradeForm({ held, accounts, disabled, onSave, className = "" }: FormProps) {
   // What the form says so far: a sale of what several accounts hold has to say which one sold.
   const [typed, setTyped] = useState(NOTHING_TYPED);
   // A form of its own after each save: what a reset leaves behind would not be heard when it is typed again.
   const [saved, setSaved] = useState(0);
-  const listed = trades.accounts.filter((of) => of.symbols.includes(typed.symbol));
-  const holders = listed.length > 0 ? listed : trades.accounts;
+  const listed = held.filter((of) => of.symbols.includes(typed.symbol));
+  const holders = listed.length > 0 ? listed : held;
   // Money can have moved on an account that holds money, in the currency of the trade.
   const paying = accounts.filter(
     (of) => (of.nature === "bank" || of.nature === "card") && of.currency === typed.currency,
   );
+  return (
+    <form
+      key={saved}
+      aria-label="Record a trade"
+      className={`grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 ${className}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+        const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
+        const numbers = { units: ungrouped(said.units), price: ungrouped(said.price), fees: ungrouped(said.fees) || "0" };
+        const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
+        onSave({ ...trade, ...numbers, ...named }, () => {
+          setSaved((count) => count + 1);
+          setTyped(NOTHING_TYPED);
+        });
+      }}
+      onChange={(event) => {
+        const said = new FormData(event.currentTarget);
+        const upper = (name: string) => String(said.get(name) ?? "").toUpperCase();
+        setTyped({ sell: said.get("side") === "SELL", symbol: upper("symbol"), currency: upper("currency") });
+      }}
+    >
+      {/* `grid-cols-1` on a label: its column is as wide as its cell, not as wide as the control would like to be. */}
+      {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
+      <fieldset disabled={disabled} className="contents">
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Side</span>
+          <select name="side" className="input">
+            <option value="BUY">Buy</option>
+            <option value="SELL">Sell</option>
+          </select>
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Security</span>
+          <input name="symbol" required maxLength={200} className="input uppercase" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Day</span>
+          <input type="date" name="day" required className="input" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Units</span>
+          <input name="units" required inputMode="decimal" pattern={grouped(6)} className="input" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Price of one</span>
+          <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Currency</span>
+          <input name="currency" required maxLength={3} className="input uppercase" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">Fees</span>
+          <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
+        </label>
+        <label className="grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">A sale takes</span>
+          <select name="method" className="input">
+            <option value="FIFO">The oldest first (FIFO)</option>
+            <option value="LIFO">The newest first (LIFO)</option>
+            <option value="AvgCost">At the average cost</option>
+          </select>
+        </label>
+        {held.length > 0 && (
+          <label className="col-span-2 grid grid-cols-1 gap-1">
+            <span className="text-xs text-content-muted">{typed.sell ? "Sold from" : "Bought into"}</span>
+            <select name="account_id" required={listed.length > 1} className="input">
+              <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
+              {holders.map((of) => (
+                <option key={of.id} value={of.id}>
+                  {of.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="col-span-2 grid grid-cols-1 gap-1">
+          <span className="text-xs text-content-muted">{typed.sell ? "Money received in" : "Money paid from"}</span>
+          <select name="cash_account_id" className="input">
+            <option value="">As a statement says</option>
+            {paying.map((of) => (
+              <option key={of.id} value={of.id}>
+                {of.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="btn-primary col-span-full">
+          Save trade
+        </button>
+      </fieldset>
+    </form>
+  );
+}
+
+export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) {
   return (
     <section aria-label="Trades" className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">Trades and cost basis</h2>
@@ -94,98 +202,13 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete }: Props) 
           </li>
         ))}
       </ul>
-      <form
-        key={saved}
-        aria-label="Record a trade"
-        className="grid grid-cols-2 gap-2 border-t px-4 py-3 text-sm sm:grid-cols-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-          const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
-          const numbers = { units: ungrouped(said.units), price: ungrouped(said.price), fees: ungrouped(said.fees) || "0" };
-          const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
-          onSave({ ...trade, ...numbers, ...named }, () => {
-            setSaved((count) => count + 1);
-            setTyped(NOTHING_TYPED);
-          });
-        }}
-        onChange={(event) => {
-          const said = new FormData(event.currentTarget);
-          const upper = (name: string) => String(said.get(name) ?? "").toUpperCase();
-          setTyped({ sell: said.get("side") === "SELL", symbol: upper("symbol"), currency: upper("currency") });
-        }}
-      >
-        {/* `grid-cols-1` on a label: its column is as wide as its cell, not as wide as the control would like to be. */}
-        {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
-        <fieldset disabled={disabled} className="contents">
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Side</span>
-            <select name="side" className="input">
-              <option value="BUY">Buy</option>
-              <option value="SELL">Sell</option>
-            </select>
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Security</span>
-            <input name="symbol" required maxLength={200} className="input uppercase" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Day</span>
-            <input type="date" name="day" required className="input" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Units</span>
-            <input name="units" required inputMode="decimal" pattern={grouped(6)} className="input" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Price of one</span>
-            <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Currency</span>
-            <input name="currency" required maxLength={3} className="input uppercase" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">Fees</span>
-            <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
-          </label>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">A sale takes</span>
-            <select name="method" className="input">
-              <option value="FIFO">The oldest first (FIFO)</option>
-              <option value="LIFO">The newest first (LIFO)</option>
-              <option value="AvgCost">At the average cost</option>
-            </select>
-          </label>
-          {trades.accounts.length > 0 && (
-            <label className="col-span-2 grid grid-cols-1 gap-1">
-              <span className="text-xs text-content-muted">{typed.sell ? "Sold from" : "Bought into"}</span>
-              <select name="account_id" required={listed.length > 1} className="input">
-                <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
-                {holders.map((of) => (
-                  <option key={of.id} value={of.id}>
-                    {of.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="col-span-2 grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">{typed.sell ? "Money received in" : "Money paid from"}</span>
-            <select name="cash_account_id" className="input">
-              <option value="">As a statement says</option>
-              {paying.map((of) => (
-                <option key={of.id} value={of.id}>
-                  {of.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="btn-primary col-span-full">
-            Save trade
-          </button>
-        </fieldset>
-      </form>
+      <TradeForm
+        held={trades.accounts}
+        accounts={accounts}
+        disabled={disabled}
+        onSave={onSave}
+        className="border-t px-4 py-3"
+      />
     </section>
   );
 }
