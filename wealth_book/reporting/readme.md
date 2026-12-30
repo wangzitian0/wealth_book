@@ -103,7 +103,9 @@ changes nothing: every report is there whatever it says.
 
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
 the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
-names the files that it is from. Its investment performance section is the
+names the files that it is from, and the traceability appendix gives every line with its entries and, of each, the
+rows and files that it is from, or that a person typed it; a holding and a security name the lists that have them,
+and a security its typed trades too. In the CSV it is one row for each entry of each line. Its investment performance section is the
 performance of the period with the gain realized on what was sold in it and the unrealized one of what is held at its
 end, each security's value, cost, gains and dividends, and the holdings by sector and by country or region.
 Beside them it holds the annualized income schedule: the income of the 365 days up to

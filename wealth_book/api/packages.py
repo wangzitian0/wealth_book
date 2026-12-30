@@ -15,6 +15,7 @@ from wealth_book.api.reports import (
     BalanceSheet,
     CashFlow,
     CashFlowLine,
+    EntryBehind,
     Holding,
     Holdings,
     IncomeLine,
@@ -170,6 +171,38 @@ class AnnualizedIncome(BaseModel):
     notes: list[str]
 
 
+class TracedSource(BaseModel):
+    file_id: UUID
+    file_name: str
+    position: int | None  # of the row in the file; None: the file prints a balance, or lists what is held
+    text: str | None
+
+
+class TracedEntry(EntryBehind):
+    sources: list[TracedSource]
+
+
+class TracedLine(BaseModel):
+    """One line of a report with what it is made of, in `currency`. The entries of a line of a statement add up to its
+    `amount`; a security names the lists that hold it and the trades that were typed."""
+
+    statement: Literal[
+        "balance_sheet", "income_statement", "cash_flow", "holdings", "investment_performance", "annualized_income"
+    ]
+    section: str
+    line: str
+    currency: str
+    amount: Decimal | None
+    basis: Literal["files", "typed", "none"]  # none: there is no entry, or one that names no file and was not typed
+    entries: list[TracedEntry]
+
+
+class Traceability(BaseModel):
+    currency: str
+    lines: list[TracedLine]
+    fx_warnings: list[dict[str, str]]
+
+
 class Document(BaseModel):
     reporting_standard: str | None
     balance_sheet: FrozenBalanceSheet  # at the end of the period
@@ -182,6 +215,7 @@ class Document(BaseModel):
     readiness: Readiness | None = None
     open_points: list[OpenPoint] = []
     notes: Notes | None = None
+    traceability: Traceability | None = None  # a package of an earlier version has none
 
 
 class PackageSummary(BaseModel):

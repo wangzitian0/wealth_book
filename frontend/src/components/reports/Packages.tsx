@@ -16,6 +16,7 @@ import { IncomeStatement } from "./IncomeStatement";
 import { PackageNotes } from "./PackageNotes";
 import { PackagePerformance } from "./PackagePerformance";
 import { PackageStatus } from "./PackageStatus";
+import { PackageTraceability } from "./PackageTraceability";
 
 const EXPORTS = [
   ["csv", "CSV"],
@@ -27,7 +28,7 @@ const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_da
 
 function Frozen({ of }: { of: Package }) {
   const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, quality, readiness, open_points, notes } = of.document;
-  const performance = of.document.investment_performance;
+  const { investment_performance: performance, traceability } = of.document;
   return (
     <article aria-label="Frozen package" className="space-y-4">
       <div className="card space-y-2 p-4">
@@ -73,6 +74,12 @@ function Frozen({ of }: { of: Package }) {
         <>
           <h3 className="text-lg font-semibold">Notes and disclosures</h3>
           <PackageNotes notes={notes} />
+        </>
+      )}
+      {traceability && (
+        <>
+          <h3 className="text-lg font-semibold">Traceability appendix</h3>
+          <PackageTraceability appendix={traceability} />
         </>
       )}
     </article>

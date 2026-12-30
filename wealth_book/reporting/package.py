@@ -1,5 +1,6 @@
 """Report packages: the reports of one period, frozen. What a package holds is kept as it was made and never worked
-out again, so it stays the same while the books change. Each of its lines names the files that it is from.
+out again, so it stays the same while the books change. Each of its lines names the files that it is from, and the
+appendix names the entries and rows of each.
 """
 
 import csv
@@ -16,7 +17,6 @@ from sqlalchemy import DateTime, String, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book import extraction
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, owned, session
 from wealth_book.reporting.annualized_income import annualized_income
 from wealth_book.reporting.balance_sheet import balance_sheet
@@ -27,7 +27,7 @@ from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.performance import performance_section
 from wealth_book.reporting.quality import quality
-from wealth_book.reporting.trace import behind
+from wealth_book.reporting.traceability import appendix, name_files
 
 # The reports of a package that are tables, by the name that its document gives them.
 STATEMENTS = (
@@ -37,6 +37,7 @@ STATEMENTS = (
     "holdings",
     "investment_performance",
     "annualized_income",
+    "traceability",
 )
 _COLUMNS = (
     "statement",
@@ -50,6 +51,8 @@ _COLUMNS = (
     "price",
     "to_confirm",
     "files",
+    "day",  # of an entry of the appendix, and the rows that it is from
+    "source_row",
 )
 
 
@@ -63,24 +66,12 @@ class ReportPackage(IdMixin, OwnedMixin, Base):
     document: Mapped[dict] = mapped_column(JSONB)  # written once
 
 
-async def _name_files(user_id: UUID, lines: Sequence[dict]) -> None:
-    for line in lines:
-        items = await behind(user_id, line)
-        line["files"] = sorted({source.file_name for item in items for source in item["sources"]})
-
-
 async def current_reports(user_id: UUID, books: Books, start: date, end: date) -> dict:
     """What a package of a period holds if it is made now."""
     sheet = balance_sheet(books, end)
     income = income_statement(books, start, end)
     flow = cash_flow(books, start, end)
     held = holdings(books, end)
-    await _name_files(user_id, [*sheet["assets"], *sheet["liabilities"], *sheet["equity"]])
-    await _name_files(user_id, [*income["income"], *income["expenses"]])
-    await _name_files(user_id, [*flow["operating"], *flow["investing"], *flow["financing"]])
-    lists = await extraction.sources(user_id, {of["file_id"] for of in held["holdings"]})
-    for of in held["holdings"]:
-        of["files"] = [lists[of["file_id"]].file_name] if of["file_id"] in lists else []
     reports = {
         "reporting_standard": books.standard,
         "balance_sheet": sheet,
@@ -91,6 +82,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
         "annualized_income": annualized_income(books, end),
         "quality": await quality(user_id, books, end),
     }
+    reports["traceability"] = await appendix(user_id, books, reports)
     return reports | await disclosures(user_id, books, reports, start, end)
 
 
@@ -135,7 +127,10 @@ def _balance_sheet(of: Mapping) -> Iterator[dict]:
     for side in ("assets", "liabilities", "equity"):
         yield from (_line(side.capitalize(), line) for line in of[side])
     kept = of.get("include_restricted", True)
-    typed = ("Typed values, less what is typed as owed" if kept else "Typed values and what is left out", "valuation_adjustment")
+    typed = (
+        "Typed values, less what is typed as owed" if kept else "Typed values and what is left out",
+        "valuation_adjustment",
+    )
     yield from _totals(
         "Totals",
         of,
@@ -224,7 +219,9 @@ def _investment_performance(of: Mapping) -> Iterator[dict]:
             row = {"section": each["security"], "line": label, "amount": each[field]}
             yield row | ({"units": each["units"]} if field == "value" else {})
     for section, shares in (("By sector", of["by_sector"]), ("By country or region", of["by_geography"])):
-        yield from ({"section": section, "line": each["name"] or "Not said", "amount": each["amount"]} for each in shares)
+        yield from (
+            {"section": section, "line": each["name"] or "Not said", "amount": each["amount"]} for each in shares
+        )
     yield from ({"section": "Note", "line": note} for note in of["notes"])
 
 
@@ -249,10 +246,37 @@ def _annualized_income(of: Mapping) -> Iterator[dict]:
     yield from ({"section": "Note", "line": note} for note in of["notes"])
 
 
+def _traceability(of: Mapping) -> Iterator[dict]:
+    """One row for each entry of each line, so that the amounts of a line's rows add up to it."""
+    for line in of["lines"]:
+        where = f"{line['statement']} / {line['section']} / {line['line']}"
+        head = {"section": where, "native_currency": line["currency"]}
+        if not line["entries"]:
+            yield head | {"line": "No entry", "native_amount": line["amount"]}
+        for entry in line["entries"]:
+            sources = entry["sources"]
+            rows = [f"{each['position']}: {each['text']}" for each in sources if each["position"] is not None]
+            yield head | {
+                "line": entry["memo"],
+                "day": entry["day"],
+                "native_amount": entry["amount"],
+                "files": "; ".join(dict.fromkeys(each["file_name"] for each in sources)),
+                "source_row": "; ".join(rows) or ("typed by hand" if entry["typed"] and not sources else ""),
+            }
+
+
 _ROWS = dict(
     zip(
         STATEMENTS,
-        (_balance_sheet, _income_statement, _cash_flow, _holdings, _investment_performance, _annualized_income),
+        (
+            _balance_sheet,
+            _income_statement,
+            _cash_flow,
+            _holdings,
+            _investment_performance,
+            _annualized_income,
+            _traceability,
+        ),
         strict=True,
     )
 )
@@ -276,17 +300,9 @@ def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
     return out.getvalue()
 
 
-# The lists of lines of each statement that can be exported by itself.
-_LISTS = {
-    "balance_sheet": ("assets", "liabilities", "equity"),
-    "income_statement": ("income", "expenses"),
-    "cash_flow": ("operating", "investing", "financing"),
-}
-
-
 async def report_csv(user_id: UUID, statement: str, report: dict) -> str:
     """One report as it is now, as the table of a package: each line with the files that it is from."""
-    await _name_files(user_id, [line for name in _LISTS[statement] for line in report[name]])
+    await name_files(user_id, statement, report)
     return as_csv({statement: report}, [statement])
 
 

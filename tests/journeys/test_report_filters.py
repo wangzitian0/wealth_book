@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 from household_books import report
 from test_exports import exported
-from test_journal import account, type_entry
+from test_journal import type_entry
 from test_packages import JANUARY, a_month_of_books, amounts
 from test_valuations import typed
 
@@ -25,9 +25,7 @@ def shown(app, **asked: object) -> tuple[list[tuple], list[Decimal], list[list[D
 
 
 @pytest.mark.uc("UC-31")
-def test_the_income_statement_is_of_one_side_or_of_some_categories_where_asked(
-    start, sign_in, work, model, read_files
-):
+def test_the_income_statement_is_of_one_side_or_of_some_categories_where_asked(start, sign_in, work, model, read_files):
     app, _ = a_month_of_books(start, sign_in, work, model, read_files)
     interest, fees = ("Income - Interest", "USD"), [("Expense - Fees", "SGD"), ("Expense - Fees", "USD")]
     everything = ([*fees, interest], [Decimal("12.5"), Decimal("47.5"), -35])

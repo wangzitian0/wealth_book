@@ -54,9 +54,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
-| `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one |
+| `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it |
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
-| `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
+| `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today). `account_type` (`income`, `expense`) keeps one side and `tags`, once for each, the lines of those categories; so does its CSV |
 | `GET /reports/cash-flow` | the same period |
 | `GET /reports/net-worth` | total assets, total liabilities and net assets over `start_date` (1 January) to `end_date` (today): for each day, or for each month of a period longer than 92 days |
 | `GET /reports/performance` | how the investments did from `start_date` (1 January) to `end_date` (today): the money-weighted return (`xirr`), the return of the period, the dividend yield, the realized gain and dividend income of the year, what each figure is from, and why one is not there |

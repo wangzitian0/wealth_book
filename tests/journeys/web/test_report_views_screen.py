@@ -7,7 +7,14 @@ import pypdfium2
 import pytest
 from playwright.sync_api import expect
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, page, sign_up, total, web  # noqa: F401 (the journeys' fixtures)
+from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    assert_no_sideways_scroll,
+    drop,
+    page,
+    sign_up,
+    total,
+    web,
+)
 from test_values_screen import type_value
 
 EVERYDAY = (
@@ -108,6 +115,14 @@ def test_a_person_prints_a_package_or_saves_it_as_pdf(page, work, model):  # noq
     parts = ("Mar 1, 2026 to Mar 31, 2026", "Balance sheet", "Income statement", "SGD 3,000.00")
     for part in (*parts, "Investment performance", "Realized gain in the period"):
         assert part in words, part
+    # The sources of a line, shut on the screen, are open on paper.
+    appendix = package.get_by_role("region", name="Traceability appendix")
+    sources = appendix.get_by_role("list", name="Sources of Expense - Fees")
+    expect(sources.first).to_be_hidden()
+    assert "everyday.csv" in words and "SERVICE CHARGE" in words
+    appendix.get_by_role("button", name="Expense - Fees").first.click()
+    expect(sources.first).to_contain_text("everyday.csv")
+    expect(sources.first).to_contain_text("SERVICE CHARGE")
     # The paper holds the package alone: no menu, no choice of period, no button.
     for part in ("Sign out", "Custom", "Freeze Mar", "Download ZIP", "Print / Save as PDF", "owner@example.com"):
         assert part not in words, part

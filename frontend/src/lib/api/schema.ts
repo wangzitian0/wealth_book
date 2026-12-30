@@ -1789,6 +1789,7 @@ export interface components {
              */
             open_points: components["schemas"]["OpenPoint"][];
             notes?: components["schemas"]["Notes"] | null;
+            traceability?: components["schemas"]["Traceability"] | null;
         };
         /** EntryBehind */
         EntryBehind: {
@@ -3400,6 +3401,76 @@ export interface components {
              * @default bearer
              */
             token_type: string;
+        };
+        /** Traceability */
+        Traceability: {
+            /** Currency */
+            currency: string;
+            /** Lines */
+            lines: components["schemas"]["TracedLine"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** TracedEntry */
+        TracedEntry: {
+            /** Entry Id */
+            entry_id: string | null;
+            /** Typed */
+            typed: boolean;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+            /** Sources */
+            sources: components["schemas"]["TracedSource"][];
+        };
+        /**
+         * TracedLine
+         * @description One line of a report with what it is made of, in `currency`. The entries of a line of a statement add up to its
+         *     `amount`; a security names the lists that hold it and the trades that were typed.
+         */
+        TracedLine: {
+            /**
+             * Statement
+             * @enum {string}
+             */
+            statement: "balance_sheet" | "income_statement" | "cash_flow" | "holdings" | "investment_performance" | "annualized_income";
+            /** Section */
+            section: string;
+            /** Line */
+            line: string;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "files" | "typed" | "none";
+            /** Entries */
+            entries: components["schemas"]["TracedEntry"][];
+        };
+        /** TracedSource */
+        TracedSource: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            /** Position */
+            position: number | null;
+            /** Text */
+            text: string | null;
         };
         /** TradeId */
         TradeId: {

@@ -4,7 +4,7 @@ that a person typed as not yet theirs to sell."""
 from datetime import date, timedelta
 
 from wealth_book import book, ledger, pricing
-from wealth_book.reporting.books import ZERO, Books, average, closing, missing_rates, rated, sums, unrated
+from wealth_book.reporting.books import ZERO, Books, average, closing, line, missing_rates, rated, sums, unrated
 
 _STOCK = (pricing.Kind.ESOP, pricing.Kind.RSU, pricing.Kind.STOCK_OPTIONS)
 NOTES = (
@@ -29,12 +29,14 @@ def annualized_income(books: Books, day: date) -> dict:
     held = [entry for entry in books.entries if start <= entry.day <= day]
     missing = unrated(books, held)
     parts = dict.fromkeys(("salary", "bonus", "dividend", "total"), ZERO)
+    traced = []  # each account's part of the income, with its entries: for the appendix of a package
     for (account_id, currency), of in sums(books, held).items():
         account = books.accounts[account_id]
         if account.type is not ledger.AccountType.INCOME or currency in missing:
             continue
         amount = average(books, of.native, currency, start, day)[0]
         parts["total"] += amount
+        traced.append(line(account, currency, amount, of))
         if part := _part(account, of.category):
             parts[part] += amount
 
@@ -57,6 +59,7 @@ def annualized_income(books: Books, day: date) -> dict:
                 "amount": amount,
                 "basis": of.basis,
                 "note": of.note,
+                "typed": of,
             }
         )
     return {
@@ -66,6 +69,7 @@ def annualized_income(books: Books, day: date) -> dict:
         **parts,
         "restricted": restricted,
         "restricted_total": restricted_total,
+        "traced": traced,
         "fx_warnings": missing_rates(books, missing),
         "notes": list(NOTES),
     }
