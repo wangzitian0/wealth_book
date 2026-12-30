@@ -143,7 +143,12 @@ export interface paths {
         delete: operations["delete_file_files__file_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Say
+         * @description Answer what the file does not say, without reading it again: the books follow before the answer is back. A
+         *     `note` helps only the next reading.
+         */
+        patch: operations["say_files__file_id__patch"];
         trace?: never;
     };
     "/files/{file_id}/reading": {
@@ -1808,6 +1813,11 @@ export interface components {
              * @default false
              */
             booked: boolean;
+            /**
+             * Asks
+             * @default []
+             */
+            asks: components["schemas"]["Question-Output"][];
         };
         /** FileRef */
         FileRef: {
@@ -2545,7 +2555,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer" | "receipt" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
             /** Says */
             says: string;
             /** Amount */
@@ -2723,7 +2733,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "difference" | "payer" | "receipt" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
             /** Name */
             name: string;
             /** File Id */
@@ -2806,12 +2816,17 @@ export interface components {
             summary: string;
         };
         /** Question */
-        Question: {
+        "Question-Input": {
             /** Message */
             message: string;
             /** Session Id */
             session_id?: string | null;
         };
+        /**
+         * Question
+         * @enum {string}
+         */
+        "Question-Output": "currency" | "which_account";
         /** Rate */
         Rate: {
             /** Currency */
@@ -3634,6 +3649,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_files__file_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Said"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -5188,7 +5236,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Question"];
+                "application/json": components["schemas"]["Question-Input"];
             };
         };
         responses: {

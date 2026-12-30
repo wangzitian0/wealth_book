@@ -2,7 +2,7 @@
 it there."""
 
 from playwright.sync_api import expect
-from test_file_page import EVERYDAY, LAYOUT, SAVINGS, judges, sheets
+from test_file_page import EVERYDAY, FOREIGN, LAYOUT, LOOSE, SAVINGS, judges, sheets
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 
 
@@ -103,3 +103,32 @@ def test_a_person_names_the_bank_with_an_upload(page, work, model, rates):  # no
     files_in_the_books(page, {"everyday.csv": EVERYDAY})
     open_file(page, "everyday.csv")
     expect(page.get_by_role("region", name="Kite Credit Union · 2333")).to_contain_text("Kite Credit Union 2333")
+
+
+def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates):  # noqa: F811
+    model.says("Travel account", {key: value for key, value in LAYOUT.items() if key != "currency"})
+    unnamed = {key: value for key, value in LAYOUT.items() if key not in ("account_cell", "institution")}
+    model.says("Wallet export", unnamed)
+    rates.closes["JPYSGD"] = "0.009"
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    files_in_the_books(page, {"foreign.csv": FOREIGN, "loose.csv": LOOSE})
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="To confirm").click()
+    listed = page.get_by_role("list", name="To confirm").locator(":scope > li")
+
+    # What no file says stands before the money, and is answered there.
+    expect(listed.first).to_contain_text("It names no currency, so its amounts were taken as SGD.")
+    currency = page.get_by_role("form", name="Questions on foreign.csv")
+    currency.get_by_role("combobox").select_option("JPY")
+    currency.get_by_role("button", name="Confirm").click()
+    expect(currency).to_have_count(0)
+
+    # On the list of files, the question stands at its file.
+    nav.get_by_role("link", name="Files").click()
+    account = page.get_by_role("form", name="Questions on loose.csv")
+    account.get_by_label("Bank that loose.csv is from").fill("Kite Credit Union")
+    account.get_by_role("button", name="Confirm").click()
+    expect(account).to_have_count(0)
+    open_file(page, "loose.csv")
+    expect(page.get_by_role("region", name="Kite Credit Union")).to_be_visible()

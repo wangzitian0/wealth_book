@@ -173,7 +173,7 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "difference", "payer", "receipt", "account", "holding"]
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
     name: str
     file_id: UUID | None
     account_id: UUID | None

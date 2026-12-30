@@ -36,6 +36,7 @@ class FileOut(BaseModel):
     reason: str | None
     locked: bool  # True: it waits for its password
     booked: bool = False  # True: the books have taken this reading in
+    asks: list[book.Question] = []  # what it does not say and a person is asked
 
 
 class FileList(BaseModel):
@@ -75,7 +76,9 @@ async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, ob
     elif "account_id" in given:
         if not (files := (await book.files_of_accounts(user_id)).get(said.account_id)):
             raise NotFound("Account not found")
-        if file_id not in files:  # else it is there already
+        if file_id in files:  # it is there already: the person says that it is rightly so
+            kept["said_beside"] = file_id
+        else:
             kept["said_beside"] = files[0]
             of = next(account for account in await ledger.accounts(user_id) if account.id == said.account_id)
             kept.setdefault("said_currency", of.currency)  # for a file that names none
@@ -104,8 +107,13 @@ async def upload(
     return Added(id=file_id)
 
 
-def _out(state: extraction.FileState, booked: set[UUID]) -> FileOut:
-    return FileOut.model_validate(state).model_copy(update={"booked": state.id in booked})
+async def _out(user_id: UUID, states: list[extraction.FileState]) -> list[FileOut]:
+    booked = await book.booked_files(user_id)
+    asked = await book.questions(user_id)
+    return [
+        FileOut.model_validate(of).model_copy(update={"booked": of.id in booked, "asks": asked.get(of.id, [])})
+        for of in states
+    ]
 
 
 @router.get("", response_model=FileList)
@@ -114,14 +122,22 @@ async def list_files(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Offset = 0,
 ):
-    booked = await book.booked_files(user_id)
-    return {"items": [_out(of, booked) for of in await extraction.list_files(user_id, limit=limit, offset=offset)]}
+    return {"items": await _out(user_id, await extraction.list_files(user_id, limit=limit, offset=offset))}
 
 
 @router.get("/{file_id}", response_model=FileOut)
 async def get_file(file_id: UUID, user_id: CurrentUser):
-    state = await extraction.get_file(user_id, file_id)
-    return _out(state, await book.booked_files(user_id))
+    [found] = await _out(user_id, [await extraction.get_file(user_id, file_id)])
+    return found
+
+
+@router.patch("/{file_id}", status_code=204)
+async def say(file_id: UUID, body: Said, user_id: CurrentUser) -> None:
+    """Answer what the file does not say, without reading it again: the books follow before the answer is back. A
+    `note` helps only the next reading."""
+    await extraction.get_file(user_id, file_id)
+    await extraction.say_of(user_id, file_id, await _said(user_id, body, file_id))
+    await book.rebuild(user_id)
 
 
 async def _queue_again(user_id: UUID, file_id: UUID, said: dict[str, object]) -> None:

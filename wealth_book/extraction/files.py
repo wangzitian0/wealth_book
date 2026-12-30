@@ -154,6 +154,14 @@ async def unlock(user_id: UUID, file_id: UUID, password: str) -> None:
         (await _of_user(db, file_id, user_id)).stored_key = key
 
 
+async def say_of(user_id: UUID, file_id: UUID, said: Mapping[str, object]) -> None:
+    """Keep what a person says of a file, by the name of the column, without reading it again."""
+    async with session() as db:
+        row = await _of_user(db, file_id, user_id)
+        for column, value in said.items():
+            setattr(row, column, value)
+
+
 async def queue_again(user_id: UUID, file_id: UUID, said: Mapping[str, object]) -> dict[str, object]:
     """Have a file that was read, or could not be, wait to be read once more, with what is `said` of it now.
 

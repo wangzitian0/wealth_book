@@ -572,7 +572,7 @@ def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
             "account_id": key,
             "holder_id": _ledger_id(user_id, f"holder {account.holder}"),
             "currency": listing.currency,
-            "how": account.how,
+            "how": "unsure" if listing.file_id in account.guessed else account.how,
         }
         for key, account in books.own.items()
         for listing in account.listings

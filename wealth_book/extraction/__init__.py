@@ -17,6 +17,7 @@ from wealth_book.extraction.files import (
     pages,
     put_back,
     queue_again,
+    say_of,
     take_back,
     unlock,
 )
@@ -69,6 +70,7 @@ __all__ = [
     "queue_again",
     "read",
     "rows",
+    "say_of",
     "sources",
     "take_back",
     "unlock",

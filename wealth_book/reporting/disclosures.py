@@ -28,6 +28,12 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
     amount, currency = point.amount, point.currency
     if point.kind == "file":
         says = f"{point.name} could not be read: {point.reason}"
+    elif point.kind == "currency":
+        says = f"{point.name} names no currency: its amounts were taken as {currency}."
+        currency = None
+    elif point.kind == "which_account":
+        says = f"Nobody has said which account {point.name} is of."
+        currency = None
     elif point.kind == "difference":
         if point.day > until:
             return

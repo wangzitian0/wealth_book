@@ -144,3 +144,66 @@ def test_a_person_names_the_bank_of_a_file_also_one_that_no_file_names(start, si
     assert app.post(f"/files/{file_id}/reading", json={"institution": None}).status_code == 202
     booked(app)
     assert named() == (None, "2333")
+
+
+FOREIGN = b"Travel account,777-000-111\nDate,Details,Amount\n2026-02-10,HOTEL LUMO,-200.00\n"
+LOOSE = b"Wallet export,mine\nDate,Details,Amount\n2026-03-02,STALL 9,-4.00\n"
+JAR = b"Jar export,kitchen\nDate,Details,Amount\n2026-03-03,STALL 9,-5.00\n"
+
+
+def test_what_a_file_does_not_name_is_asked_and_the_answer_books_it(start, sign_in, work, model):
+    unnamed = {key: value for key, value in LAYOUT.items() if key not in ("account_cell", "institution")}
+    model.judges = judges
+    model.says("Travel account", {key: value for key, value in LAYOUT.items() if key != "currency"})
+    model.says("Wallet export", unnamed)
+    model.says("Jar export", unnamed | {"currency": "SGD"})
+    work(**model.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    foreign, loose, jar = (
+        upload(app, name, content)
+        for name, content in (("foreign.csv", FOREIGN), ("loose.csv", LOOSE), ("jar.csv", JAR))
+    )
+    booked(app)
+
+    def asks() -> dict[str, list[str]]:
+        return {of["name"]: of["asks"] for of in app.get("/files", params={"limit": 500}).json()["items"]}
+
+    def open_questions() -> list[tuple]:
+        found = app.get("/to-confirm").json()["items"]
+        return sorted(
+            (of["kind"], of["name"], of["currency"]) for of in found if of["kind"] in ("currency", "which_account")
+        )
+
+    def held(file_id: str) -> tuple[str, str]:
+        [header] = app.get("/file-headers", params={"file_id": file_id}).json()["items"]
+        [account] = [of for of in app.get("/accounts").json()["items"] if of["name"] == header["book_account"]]
+        return account["name"], account["currency"]
+
+    # The base currency was taken for the one that names none, and two name no account.
+    assert asks() == {"foreign.csv": ["currency"], "loose.csv": ["which_account"], "jar.csv": ["which_account"]}
+    assert open_questions() == [
+        ("currency", "foreign.csv", "SGD"),
+        ("which_account", "jar.csv", "SGD"),
+        ("which_account", "loose.csv", "SGD"),
+    ]
+    assert app.get(f"/files/{foreign}").json()["asks"] == ["currency"]
+    assert held(foreign) == ("Invented Bank 0111", "SGD")
+    read = len(model.prompts)
+
+    assert app.patch(f"/files/{foreign}", json={"currency": "XQQ"}).status_code == 422
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.patch(f"/files/{foreign}", json={"currency": "JPY"}).status_code == 404
+
+    answered = app.patch(f"/files/{foreign}", json={"currency": "JPY"})
+    assert answered.status_code == 204, answered.text
+    assert held(foreign) == ("Invented Bank 0111", "JPY")  # before the answer is back
+    assert asks()["foreign.csv"] == []
+
+    # A bank answers for one, and for the other that it is rightly where the books put it.
+    assert app.patch(f"/files/{loose}", json={"institution": "Kite Credit Union"}).status_code == 204
+    assert held(loose)[0] == "Kite Credit Union"
+    own = next(of["id"] for of in app.get("/accounts").json()["items"] if jar in of["file_ids"])
+    assert app.patch(f"/files/{jar}", json={"account_id": own}).status_code == 204
+    assert asks() == {"foreign.csv": [], "loose.csv": [], "jar.csv": []}
+    assert open_questions() == []
+    assert len(model.prompts) == read  # no file is read again

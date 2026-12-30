@@ -10,9 +10,10 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, whether the model judges payers, token budget of the look at pictures |
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency`, `institution` and `note` may say what it is of |
-| `GET /files` | the user's files, newest first, with stage, reason and whether they are in the books (`limit`, `offset`) |
+| `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/pages`, `GET /files/{id}/pages/{page}` | how many pages can be looked at (`shown`, `count`; a CSV export has none), and one of them as a picture |
+| `PATCH /files/{id}` | answer what a file does not say (`account_id`, `currency`, `institution`): nothing is read again, and the books follow before the answer is back (`204`) |
 | `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`) |
 | `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
@@ -34,7 +35,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
 | `POST /payers/judging` | have the model judge every payer that no person said, once more (`202`) |
 | `GET /payers/judging` | whether it runs, and how many payers the last one judged |
-| `GET /to-confirm` | the one list of what is open: files that could not be read, then money that no row explains and payers that nobody knows, most money first, then accounts of unknown kind and securities without a value |
+| `GET /to-confirm` | the one list of what is open: files that could not be read, what a file does not say of its currency or account, then money that no row explains and payers that nobody knows, most money first, then accounts of unknown kind and securities without a value |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |

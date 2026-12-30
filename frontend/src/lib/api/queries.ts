@@ -14,6 +14,7 @@ import {
   patch,
   post,
   put,
+  answerFile,
   readFileAgain,
   removeAccount,
   removeConversation,
@@ -212,6 +213,10 @@ export function useDeleteFile() {
 
 export function useReadFileAgain() {
   return useFileAction(({ file, said = {} }: { file: FileState; said?: Said }) => readFileAgain(file.id, said));
+}
+
+export function useAnswerFile() {
+  return useFileAction(({ fileId, said }: { fileId: string; said: Said }) => answerFile(fileId, said));
 }
 
 export function useUnlockFile() {

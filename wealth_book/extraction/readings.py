@@ -184,6 +184,7 @@ class FileHeader:
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
     receipt: bool = False
+    currency_unsaid: bool = False  # a movement, a balance or a holding of which neither the file nor a person says it
     # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
     # that of its list of holdings. None where it says no day at all.
     start: date | None = None
@@ -488,6 +489,9 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None) -> list[FileHea
                 uploaded_at=uploaded_at,
                 beside=beside,
                 receipt=account.receipt,
+                currency_unsaid=any(row.amount and row.currency is None for row in rows[account.id])
+                or any(balance.currency is None for balance in balances[account.id])
+                or any(holding.currency is None for holding in holdings[account.id]),
                 start=start,
                 end=end,
             )

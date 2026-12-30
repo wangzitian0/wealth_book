@@ -40,6 +40,12 @@ file ends with the balance that the next opens with, as no money moved in them; 
 which count once; the last day shown, and whether it is more than 45 days old. A statement may open on the day that the
 one before it ends: that is no overlap. A list of holdings of one day covers no stretch, and a receipt covers nothing.
 
+A file is asked about its account where the books put it somewhere for want of better: several accounts could be it,
+or the file names no number and no bank and there is no history to show which account it goes on with. It is asked
+about the currency where neither it nor a person names one. Both are asked once the file is in the books, the account
+once every file is. A person's answer names one of their accounts, the one it is in or another, or its bank; a
+receipt is not asked about its account.
+
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
@@ -143,7 +149,8 @@ The payers are listed with what each one is, the most money first: one entry for
 category, with its movements. A person's word on a payer is given by naming one of its rows. Many words can be given at
 once.
 
-One list says what a person can still look at: the files that could not be read, then by the money, most first, the
+One list says what a person can still look at: the files that could not be read, what the files do not say of their
+currency and account, then by the money, most first, the
 differences between printed balances and rows, the payers that nobody knows, each with its movements, and the receipts
 that no statement lists, of which a person says which account paid; after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
@@ -156,7 +163,8 @@ The pages and the chat read this list through `reporting.open_points`, which add
 Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `void_entry`, `voided`, `create_account`, `change_account`, `delete_account`, `made_accounts`,
-`set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`,
-`not_booked`, `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`. The steps
+`set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`, `to_confirm`, `questions`, `resolutions`,
+`rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `reading_anew`, `holders`, `named_accounts`,
+`Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The steps
 between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` runs them.

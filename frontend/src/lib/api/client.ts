@@ -72,6 +72,15 @@ export function readFileAgain(id: string, said: Said) {
   });
 }
 
+/** Say what a file is of, without reading it again. */
+export function answerFile(id: string, said: Said) {
+  return send<undefined>(`/files/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(said),
+  });
+}
+
 export function unlockFile(id: string, password: string) {
   return post(`/files/${id}/password` as "/files/{file_id}/password", { password });
 }

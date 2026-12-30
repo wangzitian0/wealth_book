@@ -1,8 +1,9 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
-That list holds the files that could not be read, the money between printed balances that no row explains, the
-payers that nobody knows, the receipts of which nobody has said which account paid, and the accounts of which nobody
-knows what kind they are. All of it is read from the records of the books: nothing is worked out here.
+That list holds the files that could not be read, what a file does not say of its currency or its account, the money
+between printed balances that no row explains, the payers that nobody knows, the receipts of which nobody has said which
+account paid, and the accounts of which nobody knows what kind they are. All of it is read from the records of the books:
+nothing is worked out here.
 """
 
 import sys
@@ -27,6 +28,7 @@ from wealth_book.book.books import (
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
+from wealth_book.book.questions import Question, questions
 from wealth_book.book.resolution import Event, Row, judge, payer_of, speaker, word_on
 from wealth_book.money import to_money
 from wealth_book.platform import users
@@ -54,7 +56,8 @@ class Point:
     """One thing to look at: the movements of one payer, or something else that is open."""
 
     # "holding": a security without a value, which `reporting.open_points` adds.
-    kind: Literal["file", "difference", "payer", "receipt", "account", "holding"]
+    # "currency" and "which_account": what a file does not say, a `Question`.
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
@@ -253,8 +256,8 @@ async def payer_list(user_id: UUID) -> list[Point]:
 
 
 async def to_confirm(user_id: UUID) -> list[Point]:
-    """What is open: the files that could not be read, then by the money, most first, then the accounts of unknown
-    kind."""
+    """What is open: the files that could not be read, what the others do not say, then by the money, most first, then
+    the accounts of unknown kind."""
     base, rates = await _rates(user_id)
     files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
     # Until every file is in the books, a payer that nobody has judged is still being sorted, and a statement to come
@@ -269,6 +272,13 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     failed = [
         Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
     ]
+    asked = await questions(user_id)
+    unsaid = [  # it decides how the money is counted, so it comes before the money
+        Point(question.value, of.name, file_id=of.id, currency=base)
+        for question in Question  # the currencies first
+        for of in files
+        if question in asked.get(of.id, [])
+    ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
     money = _most_money_first([*await _differences(user_id), *unknown, *receipts])
-    return [*failed, *money, *await _unsorted(user_id)]
+    return [*failed, *unsaid, *money, *await _unsorted(user_id)]
