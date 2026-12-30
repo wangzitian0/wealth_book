@@ -47,7 +47,8 @@ export function FileQuestions({ fileId, name, asks }: Props) {
           <span>It names no account. Which one is it?</span>
           <select
             name="account_id"
-            defaultValue={now?.id ?? ""}
+            // With another currency it can be another account, so nothing is chosen while that is asked too.
+            defaultValue={asks.includes("currency") ? "" : (now?.id ?? "")}
             aria-label={`Which account ${name} is of`}
             className="input max-w-full py-1 text-xs"
           >
