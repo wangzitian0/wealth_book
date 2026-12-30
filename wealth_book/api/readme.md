@@ -71,6 +71,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/packages/status` | the `readiness` and `open_points` of a package of the same days, if it were frozen now |
 | `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
 | `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |
+| `GET /reports/holdings/entries` | what one line of the holdings is from: `account_id`, `currency` and `security` (its symbol, or its name); the lists that hold it |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period; `stated` is the difference to the stated balances (`cash_bridge.opening_stock_adjustment`) |

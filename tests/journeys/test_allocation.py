@@ -82,6 +82,20 @@ def test_the_allocation_adds_what_is_held_and_owed_by_class_liquidity_and_curren
     assert [row for row in rows if row[0] != "cash"] == flat_and_loan
     assert [row[:4] for row in rows if row[0] == "cash"] == [("cash", "liquid", "SGD", 500)]
 
+    # Each thing of a row opens on what it is made of, which adds up to it, down to the file.
+    seen = set()
+    for row in report(app, "allocation", as_of_date="2026-03-31")["rows"]:
+        for of in row["lines"]:
+            query = {"account_id": of["account_id"], "currency": row["source_currency"], "as_of_date": "2026-03-31"}
+            found = app.get("/reports/balance-sheet/entries", params=query | {"holdings": of["holdings"]})
+            assert found.status_code == 200, (of, found.text)
+            total = Decimal(found.json()["total"])
+            assert sum(Decimal(each["amount"]) for each in found.json()["items"]) == total
+            # In the currency of the row: the dollars are worth twice as much in the books' own.
+            assert total * (2 if row["source_currency"] == "USD" else 1) == abs(Decimal(of["value"])), of
+            seen |= {source["file_name"] for each in found.json()["items"] for source in each["sources"]}
+    assert seen == {"home.csv", "paid.csv"}
+
     # Without what cannot be had, and what is owed on it: the flat with its loan, and the grant.
     assert left_out(app, "allocation") == []
     assert left_out(app, "allocation", include_restricted="false") == [

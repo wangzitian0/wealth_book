@@ -1,5 +1,6 @@
 """What net worth is made of on a day: the lines of the balance sheet by the class of the thing, whether it can be had,
-and the currency that it is in. A liability counts below zero, so the rows add up to net worth.
+and the currency that it is in. A liability counts below zero, so the rows add up to net worth. Each thing of a row is
+named as the line of the balance sheet that it is, so what is behind it can be asked for there.
 """
 
 from datetime import date
@@ -55,7 +56,9 @@ def allocation(books: Books, day: date, include_restricted: bool) -> dict:
         for of in lines:
             if of["amount"]:
                 key = (_class(of), _liquidity(of), of["source_currency"])
-                rows.setdefault(key, []).append({"name": of["name"], "value": side * of["amount"]})
+                thing = {"name": of["name"], "value": side * of["amount"]}
+                thing |= {"account_id": of["account_id"], "holdings": "holdings" in of}
+                rows.setdefault(key, []).append(thing)
     found = []
     for (asset_class, liquidity, currency), lines in sorted(rows.items()):
         value = sum((of["value"] for of in lines), ZERO)

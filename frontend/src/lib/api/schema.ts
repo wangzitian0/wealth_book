@@ -778,6 +778,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/holdings/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Holdings Entries
+         * @description What one line of the holdings is from: `security` is its symbol, or its name where it has none.
+         */
+        get: operations["holdings_entries_reports_holdings_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet/entries": {
         parameters: {
             query?: never;
@@ -1328,6 +1348,16 @@ export interface components {
             name: string;
             /** Value */
             value: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Holdings
+             * @default false
+             */
+            holdings: boolean;
         };
         /** AllocationRow */
         AllocationRow: {
@@ -5375,6 +5405,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Holdings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    holdings_entries_reports_holdings_entries_get: {
+        parameters: {
+            query: {
+                account_id: string;
+                currency: string;
+                security: string;
+                as_of_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Behind"];
                 };
             };
             /** @description Validation Error */

@@ -106,8 +106,22 @@ def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricte
     expect(allocation).to_contain_text("SGD 12,000.00")
     assert_no_sideways_scroll(page)
 
+    # What a row is made of opens on its entries.
+    grant.get_by_role("button", name="What makes up Orchard grant (restricted stock units)").click()
+    behind = page.get_by_role("dialog")
+    expect(behind).to_contain_text("1 entry, adding up to")
+    expect(behind.get_by_role("list", name="Entries behind the figure")).to_contain_text("Orchard grant, typed")
+    expect(behind).to_contain_text("SGD 9,000.00")
+    page.keyboard.press("Escape")
+    expect(behind).to_have_count(0)
+
     allocation.get_by_label("Include restricted and illiquid").uncheck()
-    expect(grant).to_have_count(0)
+    # No row of it any more, and what is left out is named with its amount.
+    expect(allocation.get_by_role("button", name="What makes up Orchard grant (restricted stock units)")).to_have_count(
+        0
+    )
+    left = allocation.get_by_role("note", name="Left out").get_by_role("listitem")
+    expect(left).to_have_text(["Restricted compensation SGD 9,000.00"])
     expect(allocation).to_contain_text("Liquid net worth")
     expect(allocation.get_by_role("listitem").filter(has_text="Coin collection")).to_contain_text("100.00%")
 

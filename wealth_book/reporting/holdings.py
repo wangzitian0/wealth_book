@@ -100,6 +100,21 @@ def valuation(books: Books, day: date) -> Valuation:
     return Valuation(lines, replaced, missing)
 
 
+def security_lines(books: Books, day: date, account_id: UUID, currency: str, security: str) -> list[dict]:
+    """The line of what an account holds in a currency, of one security alone: what is behind a line of the holdings
+    report. None where the account holds no such thing on the day.
+    """
+    found = []
+    for line in valuation(books, day).lines:
+        if (line["account_id"], line["source_currency"]) != (account_id, currency):
+            continue
+        of = [held for held in line["positions"] if (held.symbol or held.name).upper() == security.upper()]
+        if of:
+            value = sum((held.value or ZERO for held in of), ZERO)
+            found.append(line | {"positions": of, "native_amount": value})
+    return found
+
+
 def _percent(gain: Decimal, cost: Decimal) -> Decimal | None:
     return Ratio.fraction(gain, cost).to_percent() if cost else None
 

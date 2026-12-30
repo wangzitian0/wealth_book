@@ -172,6 +172,19 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
         (listing.filename, None)
     }
 
+    # A line of the holdings has one security behind it, not all that its account holds.
+    lines = books.report(app, "holdings", as_of_date=END)["holdings"]
+    assert len(lines) == len(listing.positions) > 1
+    for line in lines:
+        query = {"account_id": line["account_id"], "currency": line["currency"], "as_of_date": END}
+        found = app.get("/reports/holdings/entries", params=query | {"security": line["symbol"]}).json()
+        assert Decimal(found["total"]) == Decimal(line["value"]), line
+        (entry,) = found["items"]
+        assert entry["memo"].startswith(line["symbol"]) and Decimal(entry["amount"]) == Decimal(line["value"])
+        assert [source["file_name"] for source in entry["sources"]] == [listing.filename]
+    nothing = app.get("/reports/holdings/entries", params=query | {"security": "NO SUCH"})
+    assert (nothing.status_code, nothing.json()["error_id"]) == (404, "not_found")
+
     # A line of the cash flow: what went to the card, from the rows that the card's statements print for it.
     (to_card,) = flow["financing"]
     repaid = [row for row in LEDGER.rows if (row.account, row.category) == ("uob_card", "CARD_REPAYMENT")]
@@ -211,3 +224,11 @@ def test_every_line_beside_holdings_still_adds_up(start, sign_in, work, model, r
     (at_cost,) = [line for line in sheet["assets"] if line["name"] == "Investments"]
     (bought,) = behind(app, "balance-sheet", at_cost, {"as_of_date": "2026-04-30"})
     assert (bought["memo"], Decimal(bought["amount"])) == ("BUY A17U 100", 270)
+    # A security of one user is behind no line of another.
+    held = books.report(app, "holdings", as_of_date="2026-04-30")["holdings"][0]
+    query = {"account_id": held["account_id"], "currency": held["currency"], "security": held["symbol"]}
+    query["as_of_date"] = "2026-04-30"
+    assert app.get("/reports/holdings/entries", params=query).status_code == 200
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    refused = other.get("/reports/holdings/entries", params=query)
+    assert (refused.status_code, refused.json()["error_id"]) == (404, "not_found")

@@ -144,15 +144,18 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(card(page, "Balance sheet", "Net worth")).to_have_text(money(worth[LEDGER.end]))
     assert_no_sideways_scroll(page)
 
-    # A security of the holdings opens the line of the balance sheet that it is part of.
+    # A security of the holdings opens what is behind it alone, not all that its account holds.
     securities = LEDGER.holdings(LEDGER.end)
     page.goto("/?report=holdings&end=2026-03-31")
     listed_there = page.get_by_role("region", name="Moomoo 9021")
     listed_there.get_by_role("button").filter(has_text=securities[0].symbol).click()
-    drawer = page.get_by_role("dialog", name="Behind Moomoo 9021 holdings")
+    drawer = page.get_by_role("dialog", name=f"Behind {securities[0].symbol} in Moomoo 9021")
     entries = drawer.get_by_role("list", name="Entries behind the figure").locator(":scope > li")
-    expect(entries).to_have_count(len(securities))
-    expect(entries.first).to_contain_text("The holdings that this file lists")
+    assert len(securities) > 1
+    expect(entries).to_have_count(1)
+    expect(entries).to_contain_text(securities[0].symbol)
+    expect(entries).to_contain_text("The holdings that this file lists")
+    expect(drawer).to_contain_text(f"1 entry, adding up toUSD {securities[0].market_value:,.2f}")
     assert_no_sideways_scroll(page)
 
 

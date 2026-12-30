@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { Behind } from "@/app/(app)/Behind";
 import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { OpenLine } from "@/components/books/OpenLine";
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
@@ -13,7 +14,6 @@ import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
 import { IncomeFilter, type IncomeFilters } from "@/components/reports/IncomeFilter";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
-import { LineDrawer } from "@/components/reports/LineDrawer";
 import { NetWorth } from "@/components/reports/NetWorth";
 import type { Target } from "@/components/reports/lines";
 import { Overview } from "@/components/reports/Overview";
@@ -23,7 +23,6 @@ import { Quality } from "@/components/reports/Quality";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useBalanceSheet,
-  useBehind,
   useBrief,
   useCashFlow,
   useCategories,
@@ -44,7 +43,6 @@ import {
   useToConfirm,
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
-import { day, money } from "@/lib/format";
 import { readPeriod, today } from "@/lib/period";
 import { standardOf, type Standard } from "@/lib/standards";
 
@@ -224,13 +222,6 @@ const TABS = {
   packages: PackagesTab,
 };
 
-/** The question to the chat about one figure: its name and amount, and the days of the report that shows it. */
-function questionOfFigure({ name, query }: Target, amount: string) {
-  const days =
-    "as_of_date" in query ? `on ${day(query.as_of_date)}` : `from ${day(query.start_date)} to ${day(query.end_date)}`;
-  return `What makes up "${name}", ${amount} ${days}?`;
-}
-
 /** The address of one report as CSV, of the days and in the currency that are shown, filtered as it is shown. */
 function csvOf(report: string, { start, end }: { start: string; end: string }, params: URLSearchParams) {
   const days: Record<string, string> = ONE_DAY.includes(report) ? { as_of_date: end } : { start_date: start, end_date: end };
@@ -244,13 +235,6 @@ function csvOf(report: string, { start, end }: { start: string; end: string }, p
     for (const tag of tags) asked.append("tags", tag);
   }
   return `/api/reports/${report}/export?${asked}`;
-}
-
-function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
-  const { data, error } = useBehind(target);
-  const ask = useAskAbout();
-  const onAsk = () => ask(questionOfFigure(target, money(data!.total, data!.currency)));
-  return <LineDrawer name={target.name} data={data} error={error} onClose={onClose} onAsk={onAsk} />;
 }
 
 function Reports() {

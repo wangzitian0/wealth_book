@@ -4,7 +4,7 @@ from wealth_book.reporting.allocation import allocation
 from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
 from wealth_book.reporting.books import Books, load, period_of, sums
 from wealth_book.reporting.cash_flow import cash_flow
-from wealth_book.reporting.holdings import holdings
+from wealth_book.reporting.holdings import holdings, security_lines
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.net_worth import net_worth, points_of
 from wealth_book.reporting.open_points import open_points
@@ -50,6 +50,7 @@ __all__ = [
     "points_of",
     "quality",
     "report_csv",
+    "security_lines",
     "sums",
     "unbalanced",
     "view_currencies",

@@ -211,6 +211,8 @@ class Holdings(BaseModel):
 class AllocationLine(BaseModel):
     name: str
     value: Decimal  # below zero: owed
+    account_id: UUID  # with the currency of its row and `holdings`: the line of the balance sheet, to ask for entries
+    holdings: bool = False
 
 
 class AllocationRow(BaseModel):
@@ -417,6 +419,17 @@ async def holdings(
 ):
     day = as_of_date or date.today()
     return reporting.holdings(await reporting.books_for(user_id, day, view=view), day, include_disposed)
+
+
+@router.get("/holdings/entries", response_model=Behind)
+async def holdings_entries(
+    user_id: CurrentUser, account_id: UUID, currency: str, security: str, as_of_date: date | None = None
+):
+    """What one line of the holdings is from: `security` is its symbol, or its name where it has none."""
+    day = as_of_date or date.today()
+    books = await reporting.books_for(user_id, day)
+    lines = reporting.security_lines(books, day, account_id, currency, security)
+    return await _behind(user_id, lines, lambda line: True)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)

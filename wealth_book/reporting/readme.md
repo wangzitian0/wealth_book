@@ -46,7 +46,9 @@ withheld from a dividend (`portfolio`).
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
   share of net worth. An account is of the class of its kind: investments and funds are public equity, shares from an
-  employer restricted compensation, property of both kinds real estate, retirement savings their own class. What is owed is below zero. `include_restricted=false` leaves out what
+  employer restricted compensation, property of both kinds real estate, retirement savings their own class. What is owed is
+  below zero. Each thing of a row is a line of the balance sheet, so its entries and files are asked for there.
+  `include_restricted=false` leaves out what
   `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one
@@ -166,6 +168,6 @@ with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings
 
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
 `view_currencies`, `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
-`income_statement`, `cash_flow`, `holdings`, `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
+`income_statement`, `cash_flow`, `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
 `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
 `as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.
