@@ -216,6 +216,7 @@ class FileHeader:
     listed: HoldingList | None = None  # what the file says that the account holds
     uploaded_at: datetime | None = None
     beside: UUID | None = None  # a file that a person said is of the same account as this one
+    said_account: UUID | None = None  # an account that a person made and said that the file is of
     receipt: bool = False
     currency_unsaid: bool = False  # a movement, a balance or a holding of which neither the file nor a person says it
     # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
@@ -466,6 +467,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
             File.said_currency,
             File.said_beside,
             File.said_institution,
+            File.said_account,
             File.name,
         )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
@@ -479,7 +481,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
     async with session() as db:
         accounts = (await db.execute(query)).all()
         balances: dict[UUID, list[BalanceState]] = {account.id: [] for account, *_ in accounts}
-        said = {account.id: currency for account, _, _, currency, _, _, _ in accounts}
+        said = {account.id: currency for account, _, _, currency, *_ in accounts}
         rows: dict[UUID, list] = {key: [] for key in balances}
         currency = func.coalesce(SourceRow.currency, File.said_currency).label("currency")
         for row in await db.execute(
@@ -520,7 +522,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside, institution, name in accounts:
+    for account, of, uploaded_at, _, beside, institution, said_account, name in accounts:
         listed = None
         if account.lists_holdings:
             listed = HoldingList(account.holdings_on, holdings[account.id], account.holdings_total)
@@ -537,6 +539,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 listed=listed,
                 uploaded_at=uploaded_at,
                 beside=beside,
+                said_account=said_account,
                 receipt=account.receipt,
                 currency_unsaid=any(row.amount and row.currency is None for row in rows[account.id])
                 or any(balance.currency is None for balance in balances[account.id])

@@ -5,6 +5,7 @@ import type { Account, JournalEntry } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
 import { accountLabel } from "./accountLabel";
+import { cashFlowTypeName } from "./cashFlowTypes";
 
 interface Props {
   entries: JournalEntry[];
@@ -104,7 +105,14 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }:
             <tbody>
               {entry.lines.map((line, at) => (
                 <tr key={at}>
-                  <td className="break-words pr-2">{accountLabel(known.get(line.account_id))}</td>
+                  <td className="break-words pr-2">
+                    {accountLabel(known.get(line.account_id))}
+                    {line.cash_flow_type && (
+                      <span className="block text-xs text-content-muted">
+                        {cashFlowTypeName(known.get(line.account_id)?.type, line.cash_flow_type)}
+                      </span>
+                    )}
+                  </td>
                   <td className="w-32 text-right tabular-nums">
                     {line.direction === "debit" ? money(line.amount, line.currency) : ""}
                   </td>

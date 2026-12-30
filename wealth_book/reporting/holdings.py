@@ -14,12 +14,14 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import ledger, portfolio
-from wealth_book.ledger import AccountType, Nature
+from wealth_book.ledger import SECURITIES, AccountType, Nature
 from wealth_book.money import Ratio
 from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates, rated
 
 # The category of a row that bought or sold securities.
 _TRADE = "INVESTMENT_TRADE"
+# What stands on a broker's account of these, that no file shows money on, is what was paid for what it lists.
+_HELD = (*SECURITIES, Nature.RESTRICTED_COMPENSATION)
 
 
 def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, str], Sum]:
@@ -32,7 +34,7 @@ def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, s
             if entry.day > listed.on or not any(line.account_id in own for line in entry.lines):
                 continue
             for line in entry.lines:
-                unfiled = line.account_id in own and books.accounts[line.account_id].nature is Nature.INVESTMENT
+                unfiled = line.account_id in own and books.accounts[line.account_id].nature in _HELD
                 if line.category == _TRADE or unfiled:
                     of = found[line.account_id, line.currency]
                     side = ledger.sign(line, books.accounts[line.account_id].type)

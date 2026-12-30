@@ -29,16 +29,22 @@ withheld from a dividend (`portfolio`).
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
-  investing or financing by its other side: cards, loans and own accounts outside these books are financing,
-  investments and their income are investing, the rest is operating. Under `personal_hkfrs_like` interest earned is
-  investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
+  investing or financing by its other side. What a person said on a typed line holds first: an investment bought or
+  sold is investing (of an asset), loan principal and a card repayment are financing (of a liability), a settlement is
+  operating (of either). Else it goes by the kind of the account: cards, loans, home loans, other debts, the owner's
+  capital and own accounts outside these books are financing; investments, funds, shares from an employer, property,
+  retirement savings, money owed to the person and other assets are investing, and so are gains, losses and fees of
+  investments; the rest is operating, tax owed or to come back with it. Of an account of no kind: equity is financing,
+  investment income is investing, the rest is operating. Under `personal_hkfrs_like` interest earned and dividends of
+  such a kind are investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
   no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
   the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
   rates did: to the cash that was held, and between the two sides of an exchange.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its
-  share of net worth. What is owed is below zero. `include_restricted=false` leaves out what
+  share of net worth. An account is of the class of its kind: investments and funds are public equity, shares from an
+  employer restricted compensation, property of both kinds real estate, retirement savings their own class. What is owed is below zero. `include_restricted=false` leaves out what
   `net_assets_without_restricted` does.
 - **Holdings** of a day: each security of each account with units, price and its day, value, value in the base
   currency, cost and the day of the list. One without a value is listed and in no total. The unrealized `gain` of one

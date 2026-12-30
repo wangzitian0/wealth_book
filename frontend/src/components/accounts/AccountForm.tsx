@@ -13,14 +13,41 @@ const TYPES = [
 ] as const;
 
 /** What a person can say an account is, by its type. */
-const KINDS: Record<string, [string, string][]> = {
+const KINDS: Record<string, [Kind, string][]> = {
   asset: [
     ["bank", "Bank account or cash"],
-    ["investment", "Investments"],
+    ["investment", "Shares, ETFs or bonds"],
+    ["fund", "Investment fund"],
+    ["restricted_compensation", "Shares or options from your employer"],
+    ["property", "Property you use yourself"],
+    ["investment_property", "Property you rent out or hold to sell"],
+    ["retirement_and_insurance", "Retirement savings or insurance with cash value"],
+    ["receivable", "Money someone owes you"],
+    ["other_asset", "Something else you own"],
+    ["tax_receivable", "Tax refund due to you"],
   ],
   liability: [
     ["card", "Credit card"],
-    ["loan", "Loan or mortgage"],
+    ["loan", "Loan, not for a home"],
+    ["mortgage", "Home loan (mortgage)"],
+    ["tax_payable", "Tax you owe"],
+    ["other_liability", "Something else you owe"],
+  ],
+  equity: [["owner_equity", "Your own capital"]],
+  income: [
+    ["operating_income", "Salary and other everyday income"],
+    ["interest_income", "Interest earned"],
+    ["dividend_income", "Dividends"],
+    ["investment_gain", "Gains on investments"],
+    ["fx_gain", "Gains from currency exchange"],
+  ],
+  expense: [
+    ["operating_expense", "Everyday spending"],
+    ["interest_expense", "Interest paid"],
+    ["investment_fee", "Investment fees"],
+    ["withholding_tax", "Tax withheld from investment income"],
+    ["investment_loss", "Losses on investments"],
+    ["fx_loss", "Losses from currency exchange"],
   ],
 };
 

@@ -31,15 +31,57 @@ class AccountType(StrEnum):
 
 
 class Nature(StrEnum):
-    """What an account is, where its type does not say enough. An asset or a liability can be each but the last."""
+    """What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE` and `OPENING` are of the books
+    alone; a person can say each of the others of an account of its type."""
 
+    # Of an asset.
     BANK = "bank"
-    CARD = "card"
+    INVESTMENT = "investment"  # listed shares, ETFs and bonds
+    FUND = "fund"
+    RESTRICTED_COMPENSATION = "restricted_compensation"  # shares or options that an employer gave as pay
+    PROPERTY = "property"  # that the person uses
+    INVESTMENT_PROPERTY = "investment_property"
+    RETIREMENT_AND_INSURANCE = "retirement_and_insurance"
+    RECEIVABLE = "receivable"
+    OTHER_ASSET = "other_asset"
+    TAX_RECEIVABLE = "tax_receivable"
     IN_TRANSIT = "in_transit"  # left one own account and not yet seen on the other
     OUTSIDE = "outside"  # with own accounts that have no statements here
-    LOAN = "loan"
-    INVESTMENT = "investment"
+    # Of a liability.
+    CARD = "card"
+    LOAN = "loan"  # not secured on property
+    MORTGAGE = "mortgage"
+    TAX_PAYABLE = "tax_payable"
+    OTHER_LIABILITY = "other_liability"
+    # Of equity.
+    OWNER_EQUITY = "owner_equity"
     OPENING = "opening"  # of equity: the other side of a balance that is stated, not of money that moved
+    # Of income.
+    OPERATING_INCOME = "operating_income"
+    INTEREST_INCOME = "interest_income"
+    DIVIDEND_INCOME = "dividend_income"
+    INVESTMENT_GAIN = "investment_gain"
+    FX_GAIN = "fx_gain"
+    # Of an expense.
+    OPERATING_EXPENSE = "operating_expense"
+    INTEREST_EXPENSE = "interest_expense"
+    INVESTMENT_FEE = "investment_fee"
+    WITHHOLDING_TAX = "withholding_tax"
+    INVESTMENT_LOSS = "investment_loss"
+    FX_LOSS = "fx_loss"
+
+
+#: An account of one of these holds securities that trade or are sold back: what a trade or a broker's list is of.
+SECURITIES = (Nature.INVESTMENT, Nature.FUND)
+
+
+class CashFlowType(StrEnum):
+    """What a person says the cash was that moved against a typed line."""
+
+    INVESTMENT_TRADE = "INVESTMENT_TRADE"
+    LOAN_PRINCIPAL = "LOAN_PRINCIPAL"
+    CARD_REPAYMENT = "CARD_REPAYMENT"
+    SETTLEMENT = "SETTLEMENT"  # money owed to or by the person, collected or paid
 
 
 class Direction(StrEnum):
@@ -73,6 +115,7 @@ class Line:
     currency: str
     rate: Decimal | None = None  # to the base currency; None in the base currency, and where no rate is stored
     category: str | None = None
+    cash_flow_type: CashFlowType | None = None  # only a person says it, of a line that they type
 
 
 @dataclass(frozen=True)
@@ -139,6 +182,7 @@ class LineRow(IdMixin, Base):
     currency: Mapped[str] = mapped_column(String(3))
     rate: Mapped[Decimal | None] = mapped_column(Numeric(19, 6))
     category: Mapped[str | None]
+    cash_flow_type: Mapped[str | None]
 
 
 def sign(line: Line, kind: AccountType) -> int:
@@ -210,7 +254,8 @@ async def replace(db: AsyncSession, user_id: UUID, new_accounts: Sequence[Accoun
 
 
 def _line(row: LineRow) -> Line:
-    return Line(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, row.category)
+    said = None if row.cash_flow_type is None else CashFlowType(row.cash_flow_type)
+    return Line(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, row.category, said)
 
 
 def _account(row: AccountRow) -> Account:

@@ -9,7 +9,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | drop the cookie |
 | `GET /auth/me` | who is signed in |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, whether the model judges payers, token budget of the look at pictures |
-| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id`, `currency`, `institution` and `note` may say what it is of |
+| `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id` (of an account of files, or one that the person made of what is had or owed), `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/readings` | each attempt to read the file, the newest first: when, why it failed, what went with it, and what it found (rows, accounts, whether they add up) |
@@ -22,13 +22,13 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists, what of that list does not add up and its account of the books; with `file_id`, those of one file |
 | `GET /accounts` | the accounts of the books with their files and balances, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of; `code`, `description`, `active`: `false` after a person deactivated it; `kind_guessed`: only the model has said its kind |
 | `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, how old the latest one is on `as_of_date` (today) and the balance that it ends with |
-| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (bank, investment, card, loan; it has to fit the type), `parent_id`, `code` and `description` |
+| `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (it has to fit the type), `parent_id`, `code` and `description` |
 | `PATCH /accounts/{id}` | rename any account, give it a `code` or `description`, say what kind it is, put it under another, or deactivate it (`active`); `null` takes back what was said |
 | `POST /accounts/kind-suggestions` | ask the model what kind the accounts are that nobody knows the kind of (`asked`, `suggested`); its answers hold until a person says otherwise. `503` without a model |
 | `PUT /accounts/opening-balances` | what accounts held, or what was owed on them, at the start of `day` (`balances`: amount by account id; `memo` if wanted); each is a typed entry that replaces the one typed before for its account. All are kept, or none (`204`) |
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, `typed=true` lists only those and `account_id` only those of one account; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first; `status=draft`: those that wait to be posted |
-| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422`. `draft`: keep it, and book it only once it is posted |
+| `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount`, for another currency `rate`, and if wanted `cash_flow_type` (`INVESTMENT_TRADE`, `LOAN_PRINCIPAL`, `CARD_REPAYMENT`, `SETTLEMENT`); debits that differ from the credits are `422`. `draft`: keep it, and book it only once it is posted |
 | `POST /journal-entries/{id}/post` | take a draft into the books (`204`) |
 | `DELETE /journal-entries/{id}` | delete a draft (`204`); what is in the books is voided, not deleted (`404`) |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |

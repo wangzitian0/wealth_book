@@ -2,7 +2,8 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 
 import { FileQuestions } from "@/components/files/FileQuestions";
-import type { Account, Category, Point, Word } from "@/lib/api/queries";
+import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
+import { type Account, type Category, type Point, useCreateAccount, type Word } from "@/lib/api/queries";
 import { day, money } from "@/lib/format";
 
 const TAKE_BACK = "take back";
@@ -145,34 +146,58 @@ export function CategoryChoice(props: ChoiceProps) {
   );
 }
 
-/** The accounts that files are of, and the word that one of them paid a receipt. */
+/** The accounts that can have paid, and the word that one of them paid a receipt. */
 export interface PaidFrom {
   accounts: Account[];
   onPaid: (file_id: string, account_id: string) => void;
 }
 
 function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
+  const create = useCreateAccount();
+  const [adding, setAdding] = useState(false);
   // The account that holds the receipt itself is not one that paid it.
   const offered = paidFrom.accounts.filter(
     (of) => of.currency === point.currency && !of.file_ids.includes(point.file_id!),
   );
+  async function addAndPay(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const account = newAccountIn(event.currentTarget, point.currency!);
+    const made = await create.mutateAsync(account).catch(() => null); // the form says what was wrong
+    if (!made) return;
+    setAdding(false); // it is there now, and is offered
+    paidFrom.onPaid(point.file_id!, made.id);
+  }
   return (
-    <select
-      aria-label={`Which account paid ${point.name}`}
-      className="input max-w-full py-1 text-xs"
-      value=""
-      disabled={offered.length === 0}
-      onChange={(event) => paidFrom.onPaid(point.file_id!, event.target.value)}
-    >
-      <option value="" disabled>
-        Which account paid?
-      </option>
-      {offered.map((of) => (
-        <option key={of.id} value={of.id}>
-          {of.name}
+    <form onSubmit={addAndPay} className="flex flex-wrap items-center gap-2 text-xs">
+      <select
+        aria-label={`Which account paid ${point.name}`}
+        className="input max-w-full py-1 text-xs"
+        value={adding ? NEW_ACCOUNT : ""}
+        onChange={(event) => {
+          setAdding(event.target.value === NEW_ACCOUNT);
+          if (event.target.value !== NEW_ACCOUNT) paidFrom.onPaid(point.file_id!, event.target.value);
+        }}
+      >
+        <option value="" disabled>
+          Which account paid?
         </option>
-      ))}
-    </select>
+        {offered.map((of) => (
+          <option key={of.id} value={of.id}>
+            {of.name}
+          </option>
+        ))}
+        <option value={NEW_ACCOUNT}>Add a new account…</option>
+      </select>
+      {adding && (
+        <>
+          <NewAccountFields of={point.name} />
+          <button type="submit" disabled={create.isPending} className="btn-primary py-1 text-xs">
+            Confirm
+          </button>
+        </>
+      )}
+      {create.error && <p role="alert">{create.error.message}</p>}
+    </form>
   );
 }
 

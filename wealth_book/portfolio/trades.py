@@ -271,7 +271,7 @@ def _movements(
                     line
                     for line in entries[at].lines
                     if line.direction is way
-                    and accounts[line.account_id].nature is ledger.Nature.INVESTMENT
+                    and accounts[line.account_id].nature in ledger.SECURITIES
                     and (line.currency, line.amount) == (of.currency, of.amount)
                 ),
                 None,

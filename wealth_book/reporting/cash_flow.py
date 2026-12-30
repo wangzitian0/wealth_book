@@ -13,23 +13,74 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import ledger
-from wealth_book.ledger import AccountType, Nature
+from wealth_book.ledger import AccountType, CashFlowType, Nature
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
 _SECTIONS = ("Operating", "Investing", "Financing")
 _HKFRS = "personal_hkfrs_like"
 
+# What a person said the cash of a typed line was, and on which types of account it can be said of one.
+_SAID = {
+    CashFlowType.INVESTMENT_TRADE: ("Investing", (AccountType.ASSET,)),
+    CashFlowType.LOAN_PRINCIPAL: ("Financing", (AccountType.LIABILITY,)),
+    CashFlowType.CARD_REPAYMENT: ("Financing", (AccountType.LIABILITY,)),
+    CashFlowType.SETTLEMENT: ("Operating", (AccountType.ASSET, AccountType.LIABILITY)),
+}
+# The activity of the cash that moves against an account of each nature. Every other one is operating.
+_BY_NATURE = {
+    **dict.fromkeys(
+        (
+            Nature.INVESTMENT,
+            Nature.FUND,
+            Nature.RESTRICTED_COMPENSATION,
+            Nature.PROPERTY,
+            Nature.INVESTMENT_PROPERTY,
+            Nature.RETIREMENT_AND_INSURANCE,
+            Nature.RECEIVABLE,
+            Nature.OTHER_ASSET,
+            Nature.INVESTMENT_GAIN,
+            Nature.INVESTMENT_FEE,
+            Nature.INVESTMENT_LOSS,
+        ),
+        "Investing",
+    ),
+    **dict.fromkeys(
+        (
+            Nature.CARD,
+            Nature.LOAN,
+            Nature.MORTGAGE,
+            Nature.OTHER_LIABILITY,
+            Nature.OUTSIDE,
+            Nature.OWNER_EQUITY,
+            Nature.OPENING,
+        ),
+        "Financing",
+    ),
+}
+# The two standards differ in where interest and dividends go.
+_UNDER_HKFRS = {
+    Nature.INTEREST_INCOME: "Investing",
+    Nature.DIVIDEND_INCOME: "Investing",
+    Nature.INTEREST_EXPENSE: "Financing",
+}
 
-def _activity(account: ledger.Account, category: str | None, standard: str | None) -> str:
+
+def _activity(account: ledger.Account, each: ledger.Line, standard: str | None) -> str:
+    """Of the cash that moved against a line: what a person said on the line, else what the account is, else what the
+    category of the line says."""
+    if each.cash_flow_type and account.type in _SAID[each.cash_flow_type][1]:
+        return _SAID[each.cash_flow_type][0]
+    if account.nature is not None:
+        said = _UNDER_HKFRS.get(account.nature) if standard == _HKFRS else None
+        return said or _BY_NATURE.get(account.nature, "Operating")
     # Equity is on a line of its own only where a person typed it: what an owner put in or took out.
-    if account.nature in (Nature.CARD, Nature.LOAN, Nature.OUTSIDE) or account.type is AccountType.EQUITY:
+    if account.type is AccountType.EQUITY:
         return "Financing"
-    if account.nature is Nature.INVESTMENT or category == "INVESTMENT_INCOME":
+    if each.category == "INVESTMENT_INCOME":
         return "Investing"
-    # The two standards differ in where interest goes.
-    if standard == _HKFRS and category in ("INTEREST", "INTEREST_EXPENSE"):
-        return "Investing" if category == "INTEREST" else "Financing"
+    if standard == _HKFRS and each.category in ("INTEREST", "INTEREST_EXPENSE"):
+        return "Investing" if each.category == "INTEREST" else "Financing"
     return "Operating"
 
 
@@ -111,7 +162,7 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
             if in_transit and account.type in (AccountType.INCOME, AccountType.EXPENSE):
                 spread += value  # what two sides of an exchange differ by is an effect of the rates
                 continue
-            activity = _activity(account, other.category, books.standard)
+            activity = _activity(account, other, books.standard)
             direction = "Inflow" if native > 0 else "Outflow"
             row = moved.setdefault(
                 (activity, account.id, direction),

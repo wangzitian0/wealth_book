@@ -85,6 +85,7 @@ class LineOut(BaseModel):
     rate: Decimal | None
     base_amount: Decimal | None
     category: str | None
+    cash_flow_type: ledger.CashFlowType | None  # what a person said the cash against this typed line was
 
 
 class FileRef(BaseModel):
@@ -137,7 +138,7 @@ Description = Annotated[
 
 
 # What a person can say an account is.
-Kind = Literal[ledger.Nature.BANK, ledger.Nature.INVESTMENT, ledger.Nature.CARD, ledger.Nature.LOAN]
+Kind = Literal[tuple(book.KINDS)]
 
 
 class NewAccount(BaseModel):
@@ -210,6 +211,7 @@ class TypedLine(BaseModel):
     direction: ledger.Direction
     amount: Amount
     rate: RateOfOne | None = None  # of the account's currency; left out, it is looked up
+    cash_flow_type: ledger.CashFlowType | None = None  # what the cash that moved against this line was
 
 
 class TypedEntry(BaseModel):
@@ -362,6 +364,7 @@ def _entry_out(
                 rate=line.rate,
                 base_amount=ledger.base_amount(line, entry.base_currency),
                 category=line.category,
+                cash_flow_type=line.cash_flow_type,
             )
             for line in entry.lines
         ],
@@ -449,7 +452,7 @@ async def journal_entries(
 
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
-    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
+    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate, of.cash_flow_type) for of in body.lines]
     return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft)}
 
 

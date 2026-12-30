@@ -54,6 +54,7 @@ class Listing:
     holds: bool = False  # the file lists securities that the account holds
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of
     receipt: bool = False  # a photo of one payment, which names no account
+    said_account: UUID | None = None  # a person said: this file is of this account, which they made
 
 
 def _only_lists(listings: Iterable["Listing"]) -> bool:
@@ -69,6 +70,7 @@ class OwnAccount:
     how: str = "number"  # how its files are known to be of it: by the number, by history, or not for sure
     confirmed: bool = True
     guessed: set[UUID] = field(default_factory=set)  # files that name no bank and are here for want of another one
+    said: UUID | None = None  # the account that a person made, where they said that its files are of it
 
     @property
     def number(self) -> str | None:
@@ -92,8 +94,8 @@ class OwnAccount:
 
     @property
     def receipts(self) -> bool:
-        """Whether it holds nothing but receipts that no statement lists."""
-        return all(of.receipt for of in self.listings)
+        """Whether it holds nothing but receipts that no statement lists and of which nobody said which account paid."""
+        return self.said is None and all(of.receipt for of in self.listings)
 
 
 _Keys = Counter[tuple[date, Decimal]]
@@ -259,6 +261,16 @@ def _new(group: list[Listing], sure: bool) -> OwnAccount:
     return OwnAccount(key, key, group, how="history" if sure else "unsure", confirmed=sure and named)
 
 
+def _of_said(listings: Sequence[Listing]) -> list[OwnAccount]:
+    """The files that a person said are of an account that they made, whatever their numbers and balances say."""
+    found: dict[UUID, OwnAccount] = {}
+    for listing in listings:
+        key = f"said:{listing.said_account}"
+        found.setdefault(listing.said_account, OwnAccount(key, key, how="said", said=listing.said_account))
+        found[listing.said_account].listings.append(listing)
+    return list(found.values())
+
+
 def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:
     """Put each file where a person said it belongs, whatever its own number or balances say."""
     beside = {of.file_id: of.beside for account in accounts for of in account.listings if of.beside}
@@ -289,9 +301,13 @@ def _of_receipts(receipts: Sequence[Listing]) -> list[OwnAccount]:
 def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
     """Sort the files by account. The order in which they came does not matter."""
     listings = sorted(listings, key=_place_in_time)
+    said = _of_said([of for of in listings if of.said_account])
+    listings = [of for of in listings if not of.said_account]
     receipts = [of for of in listings if of.receipt]
     listings = [of for of in listings if not of.receipt]
-    accounts = _numbered([of for of in listings if of.number])
+    # A later file can go on where one of an account that a person named stops. Receipts alone name no file's account.
+    accounts = [of for of in said if not all(each.receipt for each in of.listings)]
+    accounts += _numbered([of for of in listings if of.number])
     kinds: dict[tuple[str, bool], list[Listing]] = defaultdict(list)
     for listing in listings:
         if not listing.number:
@@ -326,7 +342,9 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
             if not possible:  # an account that nothing says more of does not draw later files to itself
                 made.guessed |= unnamed
                 known.append(made)
-    accounts = _as_told([*accounts, *_of_receipts(receipts)])  # what a person said holds for a receipt too
+    of_receipts_alone = [of for of in said if of not in accounts]
+    # What a person said holds for a receipt too.
+    accounts = _as_told([*accounts, *of_receipts_alone, *_of_receipts(receipts)])
     for account in accounts:
         # A receipt that names no currency leaves no doubt about the account that lists its payment.
         account.confirmed |= any(of.beside for of in account.listings)  # a person said which account it is

@@ -1194,7 +1194,7 @@ export interface components {
             /** Name */
             name?: string | null;
             /** Kind */
-            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            kind?: ("bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss") | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Code */
@@ -1579,6 +1579,12 @@ export interface components {
             /** Ending Cash */
             ending_cash: string;
         };
+        /**
+         * CashFlowType
+         * @description What a person says the cash was that moved against a typed line.
+         * @enum {string}
+         */
+        CashFlowType: "INVESTMENT_TRADE" | "LOAN_PRINCIPAL" | "CARD_REPAYMENT" | "SETTLEMENT";
         /**
          * Category
          * @enum {string}
@@ -2648,6 +2654,7 @@ export interface components {
             base_amount: string | null;
             /** Category */
             category: string | null;
+            cash_flow_type: components["schemas"]["CashFlowType"] | null;
         };
         /**
          * Liquidity
@@ -2722,10 +2729,11 @@ export interface components {
         };
         /**
          * Nature
-         * @description What an account is, where its type does not say enough. An asset or a liability can be each but the last.
+         * @description What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE` and `OPENING` are of the books
+         *     alone; a person can say each of the others of an account of its type.
          * @enum {string}
          */
-        Nature: "bank" | "card" | "in_transit" | "outside" | "loan" | "investment" | "opening";
+        Nature: "bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "in_transit" | "outside" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "opening" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss";
         /** NetWorth */
         NetWorth: {
             /**
@@ -2771,7 +2779,7 @@ export interface components {
             /** Currency */
             currency: string;
             /** Kind */
-            kind?: ("bank" | "investment" | "card" | "loan") | null;
+            kind?: ("bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss") | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Code */
@@ -3635,6 +3643,7 @@ export interface components {
             amount: number | string;
             /** Rate */
             rate?: number | string | null;
+            cash_flow_type?: components["schemas"]["CashFlowType"] | null;
         };
         /** TypedValue */
         TypedValue: {

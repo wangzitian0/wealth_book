@@ -12,7 +12,16 @@ from wealth_book.reporting.books import ZERO, Books
 from wealth_book.reporting.typed_values import out_of_reach
 
 # The class of an asset account of each nature. Any other asset is "other".
-_CLASS_BY_NATURE = {Nature.BANK: "cash", Nature.IN_TRANSIT: "cash", Nature.INVESTMENT: "public_equity"}
+_CLASS_BY_NATURE = {
+    Nature.BANK: "cash",
+    Nature.IN_TRANSIT: "cash",
+    Nature.INVESTMENT: "public_equity",
+    Nature.FUND: "public_equity",
+    Nature.RESTRICTED_COMPENSATION: "restricted_comp",
+    Nature.PROPERTY: "real_estate",
+    Nature.INVESTMENT_PROPERTY: "real_estate",
+    Nature.RETIREMENT_AND_INSURANCE: "retirement_and_benefit_assets",
+}
 
 
 def _class(line: dict) -> str:

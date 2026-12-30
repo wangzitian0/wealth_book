@@ -7,7 +7,7 @@ import {
   useAnswerFile,
   useCategories,
   useFiles,
-  useOwnAccounts,
+  useFileTargets,
   useSay,
   useToConfirm,
 } from "@/lib/api/queries";
@@ -19,7 +19,7 @@ export default function ToConfirmPage() {
   const categories = useCategories();
   const say = useSay();
   const ask = useAskAbout();
-  const accounts = useOwnAccounts();
+  const accounts = useFileTargets();
   const answer = useAnswerFile();
   const error = points.error ?? categories.error ?? accounts.error ?? say.error ?? answer.error;
 

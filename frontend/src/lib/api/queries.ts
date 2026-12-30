@@ -290,11 +290,16 @@ export function useUploads() {
   };
 }
 
-/** The accounts in use that files are of: the ones that a person can say another file is of. */
-export function useOwnAccounts() {
+/** The accounts that a person can say a file is of: those in use that files are of, and those that they made, of
+ * what is had or owed. */
+export function useFileTargets() {
   return useQuery({
-    queryKey: ["reports", "accounts"],
-    queryFn: async () => (await get("/accounts")).items.filter((of) => of.active && of.file_ids.length > 0),
+    queryKey: ["reports", "all-accounts"],
+    queryFn: async () => (await get("/accounts")).items,
+    select: (items) =>
+      items.filter(
+        (of) => of.active && (of.type === "asset" || of.type === "liability") && (of.made || of.file_ids.length > 0),
+      ),
   });
 }
 
@@ -332,7 +337,7 @@ export function useAccountEntries(accountId: string) {
 }
 
 /** What a person types changes the books before the answer comes. */
-function useBooksChange<Given>(change: (given: Given) => Promise<unknown>) {
+function useBooksChange<Given, Answered = unknown>(change: (given: Given) => Promise<Answered>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,

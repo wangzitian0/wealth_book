@@ -184,6 +184,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     institution=header.institution,
                     card=header.card,
                     beside=header.beside,
+                    said_account=header.said_account,
                     rows=tuple((row.on, row.amount if row.money_in else -row.amount) for row in own),
                     printed=_printed(ends.get(currency, {}), own, _beside(own, beside, header.card)),
                     currency_said=header.account_id not in unsaid,
@@ -362,13 +363,14 @@ def _as_said(
 ) -> list[ledger.Account]:
     """The accounts with what a person said of them: their name, code and description, what they are and what they are
     part of, and whether they are still in use."""
-    for of in known:
+    # One that a person made comes last: of a file that was said to be of it, its name is the one that holds.
+    for of in sorted(known, key=lambda of: of.made):
         account = accounts.get(now[of.account_id])
         if account:
             parent = None if of.parent_id is None else now.get(of.parent_id, of.parent_id)
             accounts[account.id] = replace(
                 account,
-                name=of.name or account.name,
+                name=of.name or (of.known_as if of.made else account.name),
                 # A person's word over what the file or the category says, and the model's only where neither says one.
                 nature=Nature(of.kind) if of.kind else account.nature or _nature(of.suggested_kind),
                 parent_id=parent if parent in accounts else None,
@@ -400,7 +402,8 @@ def typed_entry(
     for line in of.lines:
         account_id = now.get(line.account_id, line.account_id)
         category = accounts[account_id].category if account_id in accounts else None
-        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category))
+        said = line.cash_flow_type
+        lines.append(ledger.Line(account_id, line.direction, line.amount, line.currency, rate(line), category, said))
     entry = ledger.Entry(of.id, of.day, of.memo, of.id, base, tuple(lines), typed=True)
     # It balanced when it was typed. What other rates no longer let balance is an exchange difference.
     for unit, difference in ledger.differences(entry).items():
@@ -503,6 +506,21 @@ def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) 
                 del own[key]
 
 
+def _told_of(listings: Sequence[Listing], made: Mapping[UUID, typed.Known]) -> list[Listing]:
+    """What a person said of a file, that it is of an account which they made, holds while that account is there, in
+    the currency of the file. The file is then a card's or not as that account is."""
+    told = []
+    for listing in listings:
+        if listing.said_account:
+            account = made.get(listing.said_account)
+            if account is None or account.currency != listing.currency:
+                listing = replace(listing, said_account=None)
+            else:
+                listing = replace(listing, card=account.type is AccountType.LIABILITY)
+        told.append(listing)
+    return told
+
+
 def books_of(
     user_id: UUID,
     base: str,
@@ -514,7 +532,11 @@ def books_of(
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
-    own = {_ledger_id(user_id, account.key): account for account in own_accounts(read.listings)}
+    made = {of.account_id: of for of in by_hand.known if of.made}
+    own = {
+        account.said or _ledger_id(user_id, account.key): account
+        for account in own_accounts(_told_of(read.listings, made))
+    }
     of_listing = {
         (listing.reading_account_id, listing.currency): key
         for key, account in own.items()

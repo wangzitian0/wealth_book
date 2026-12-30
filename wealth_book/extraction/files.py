@@ -55,6 +55,7 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     # What a person said of the file. It holds until they say otherwise, over every reading of it.
     said_currency: Mapped[str | None]  # of the amounts for which the file names no currency
     said_beside: Mapped[UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))  # of its account
+    said_account: Mapped[UUID | None]  # of the books: one that the person made, which the file is of
     said_note: Mapped[str | None]  # words for the model that reads it
     said_institution: Mapped[str | None]  # the bank, card issuer or broker, over what the file prints
     said_keywords: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))  # words that the file prints

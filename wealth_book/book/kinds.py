@@ -7,17 +7,29 @@ from uuid import UUID
 
 from wealth_book import ledger, llm
 
-PROMPT_VERSION = "book.account_kind.v1"
+PROMPT_VERSION = "book.account_kind.v2"
 AT_ONCE = 100  # the most accounts of one request
 
 _KINDS = {
     ledger.AccountType.ASSET: {
-        ledger.Nature.BANK: "money that can be spent or withdrawn on demand: a bank account, an e-wallet, cash in hand",
-        ledger.Nature.INVESTMENT: "shares, funds or bonds, or money that is put aside to buy them",
+        ledger.Nature.BANK: "money that can be spent or withdrawn on demand: a bank account, an e-wallet, cash in hand, "
+        "money at a broker that is not invested",
+        ledger.Nature.INVESTMENT: "shares, exchange-traded funds and bonds that trade on a market",
+        ledger.Nature.FUND: "units of a fund that the fund itself sells and buys back, as a unit trust or mutual fund",
+        ledger.Nature.RESTRICTED_COMPENSATION: "shares or options that an employer granted as pay",
+        ledger.Nature.PROPERTY: "property that the owner uses, as the home they live in",
+        ledger.Nature.INVESTMENT_PROPERTY: "property that is rented out or held to sell for a gain",
+        ledger.Nature.RETIREMENT_AND_INSURANCE: "retirement savings, and insurance that has a cash value",
+        ledger.Nature.RECEIVABLE: "money that someone else owes the owner, as money lent or a deposit to be returned",
+        ledger.Nature.OTHER_ASSET: "an asset that no other kind describes",
+        ledger.Nature.TAX_RECEIVABLE: "a tax refund that is due",
     },
     ledger.AccountType.LIABILITY: {
         ledger.Nature.CARD: "what is owed on a credit card or charge card",
-        ledger.Nature.LOAN: "money that was borrowed, as a mortgage or a personal, car or study loan",
+        ledger.Nature.LOAN: "money that was borrowed and is not secured on property, as a personal, car or study loan",
+        ledger.Nature.MORTGAGE: "a loan that is secured on property",
+        ledger.Nature.TAX_PAYABLE: "tax that is owed and not yet paid",
+        ledger.Nature.OTHER_LIABILITY: "a debt that no other kind describes",
     },
 }
 _QUESTION = """Say what each account of one owner holds, so that their financial statements can place it.

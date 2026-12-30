@@ -170,3 +170,14 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     assert asked() == [bakery]
     held = {of["name"]: of["amount"] for of in sheet_of(app)["assets"]}
     assert held == {"0111": "3427.0000", "Receipts": "-6.5000"}
+
+    # The other was paid with a card of which no file is here: the person adds it and says so.
+    card = {"name": "Pocket card", "type": "liability", "currency": "SGD", "kind": "card"}
+    made = app.post("/accounts", json=card)
+    assert made.status_code == 201, made.text
+    said = app.patch(f"/files/{files['photo-300.png']}", json={"account_id": made.json()["id"]})
+    assert said.status_code == 204, said.text
+    assert asked() == []
+    sheet = sheet_of(app)
+    assert {of["name"]: of["amount"] for of in sheet["assets"]} == {"0111": "3427.0000"}
+    assert {of["name"]: of["amount"] for of in sheet["liabilities"]} == {"Pocket card": "6.5000"}
