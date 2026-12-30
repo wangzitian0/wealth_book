@@ -1,0 +1,15 @@
+name: app-images setup
+description: >-
+  Install uv and export TESTKIT_COMPOSE for docker-compose.yml before the
+  infra2-sdk app-images-verify workflow builds and starts the stack.
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      shell: bash
+      run: pipx install "uv==0.9.18"
+    - name: Export TESTKIT_COMPOSE
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "TESTKIT_COMPOSE=$(uv run --locked python -m infra2_sdk.testkit compose-file)" >> "$GITHUB_ENV"

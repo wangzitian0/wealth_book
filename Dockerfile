@@ -6,6 +6,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --compile-bytecode
 COPY wealth_book wealth_book
 COPY migrations migrations
-ENV PATH=/app/.venv/bin:$PATH PREFECT_HOME=/tmp/prefect
+ARG GIT_COMMIT_SHA=unknown
+ENV PATH=/app/.venv/bin:$PATH PREFECT_HOME=/tmp/prefect GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
 USER nobody
 CMD ["python", "-m", "wealth_book.app", "worker"]

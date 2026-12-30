@@ -35,7 +35,10 @@ x-app: &app
 services:
   # Does the jobs that the server of `make run` queues, on the database and the bucket of that server.
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
     init: true
     restart: unless-stopped
     environment: *app
@@ -45,7 +48,10 @@ services:
       prefect: {condition: service_healthy}
 
   server:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
     init: true
     restart: unless-stopped
     command:

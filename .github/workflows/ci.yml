@@ -277,9 +277,71 @@ jobs:
             --profile openpanel --profile llm --profile prefect \
             down --volumes --remove-orphans
 
+  images:
+    name: Images
+    permissions:
+      contents: read
+      packages: write # required by the cache job in app-images-verify.yml; journeys gets packages: read
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-verify.yml@v4.19.2
+    with:
+      images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
+      compose_file: docker-compose.yml
+      start_command: docker compose --profile prefect up -d --wait --no-build postgres s3 prefect server web
+      journey_command: |
+        python3 - <<'PY'
+        import json, os, sys, urllib.request, xml.etree.ElementTree as ET
+
+        expected_sha = os.environ["GIT_COMMIT_SHA"]
+        if not expected_sha or expected_sha == "unknown":
+            raise SystemExit(f"expected concrete GIT_COMMIT_SHA, got {expected_sha!r}")
+
+        def check_health(raw: bytes) -> None:
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise AssertionError(f"unexpected body: {data!r}")
+            if data.get("status") != "healthy":
+                raise AssertionError(f"unhealthy status: {data!r}")
+            if data.get("git_sha") != expected_sha or data.get("version") != expected_sha:
+                raise AssertionError(
+                    f"expected git_sha/version {expected_sha!r}, got {data.get('git_sha')!r}/{data.get('version')!r}"
+                )
+            print(f"/api/health ok: version={data['version']} git_sha={data['git_sha']}")
+
+        def check_page(raw: bytes) -> None:
+            if not raw:
+                raise AssertionError("empty response body")
+
+        checks = [
+            ("/api/health", check_health),
+            ("/login", check_page),
+        ]
+        suite = ET.Element("testsuite", name="wealth-book-images", tests=str(len(checks)))
+        failed = 0
+        for path, predicate in checks:
+            case = ET.SubElement(suite, "testcase", name=f"GET {path}")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:3000{path}", timeout=10) as resp:
+                    if resp.status != 200:
+                        raise AssertionError(f"HTTP {resp.status}")
+                    predicate(resp.read())
+            except Exception as exc:
+                failed += 1
+                ET.SubElement(case, "failure", message=str(exc)).text = str(exc)
+        suite.set("failures", str(failed))
+        root = ET.Element("testsuites")
+        root.append(suite)
+        ET.ElementTree(root).write(
+            os.environ["JOURNEY_JUNIT"], encoding="utf-8", xml_declaration=True
+        )
+        sys.exit(1 if failed else 0)
+        PY
+      publish: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # The cache job does not run .github/actions/app-images-setup, which exports TESTKIT_COMPOSE.
+      write_cache: false
+
   finish:
     name: finish
-    needs: [lint, stack, web, cases, devcontainer, devcontainer-web]
+    needs: [lint, stack, web, cases, devcontainer, devcontainer-web, images]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -293,3 +355,16 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+
+  publish:
+    name: Publish
+    needs: [images, finish]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-publish.yml@v4.19.2
+    with:
+      images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
+      verdict: ${{ needs.finish.result }}
+      verified: ${{ needs.images.outputs.verified }}
