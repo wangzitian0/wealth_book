@@ -1,15 +1,12 @@
 """Stored file bytes under a key. A key is written once; there is no delete and no sweep."""
 
-import asyncio
 import logging
-from collections.abc import Callable
 from functools import lru_cache
 
-from botocore.exceptions import BotoCoreError, ClientError
 from infra2_sdk.service import ProbeResult
-from infra2_sdk.storage import S3
+from infra2_sdk.storage import S3, S3NotFoundError, S3UnavailableError
 
-from wealth_book.platform.errors import Unavailable
+from wealth_book.platform.errors import NotFound, Unavailable
 
 logger = logging.getLogger(__name__)
 
@@ -19,22 +16,22 @@ def _s3() -> S3:
     return S3.from_env()
 
 
-async def _call[Result](work: Callable[[], Result]) -> Result:
+async def put(key: str, data: bytes, content_type: str) -> None:
     try:
-        return await asyncio.to_thread(work)
-    except (BotoCoreError, ClientError) as error:
+        await _s3().aput_bytes(key, data, content_type=content_type)
+    except S3UnavailableError as error:
         logger.warning("file store failed: %s", error)
         raise Unavailable("The file store is not available") from error
 
 
-async def put(key: str, data: bytes, content_type: str) -> None:
-    s3 = _s3()
-    await _call(lambda: s3.client().put_object(Bucket=s3.bucket, Key=key, Body=data, ContentType=content_type))
-
-
 async def get(key: str) -> bytes:
-    s3 = _s3()
-    return await _call(lambda: s3.client().get_object(Bucket=s3.bucket, Key=key)["Body"].read())
+    try:
+        return await _s3().aget_bytes(key)
+    except S3NotFoundError as error:
+        raise NotFound("File not found") from error
+    except S3UnavailableError as error:
+        logger.warning("file store failed: %s", error)
+        raise Unavailable("The file store is not available") from error
 
 
 def probe() -> ProbeResult:
