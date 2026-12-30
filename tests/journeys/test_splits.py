@@ -91,6 +91,12 @@ def test_a_loan_instalment_is_split_into_principal_and_interest(start, sign_in, 
     assert split("2026-06-03", "1203.20", "796.80").status_code == 201
 
     assert [of["typed"] for of in journal(app) if of["day"] in ("2026-05-03", "2026-06-03")] == [True, True]
+    # Each instalment moved own money into the loan, and its interest is spending: what left the bank is what moved.
+    listed = app.get("/transactions", params={"start": "2026-05-03", "end": "2026-06-03"}).json()["items"]
+    assert [(of["transfer"], [Decimal(each["amount"]) for each in of["moved"]]) for of in listed] == [
+        (False, [-2000]),
+        (False, [-2000]),
+    ]
     sheet = report(app, "balance-sheet", as_of_date="2026-06-30")
     assert (sheet["is_balanced"], amounts(sheet["liabilities"])) == (True, {"Loans Payable": Decimal("297596.80")})
     assert amounts(sheet["assets"]) == {"2333": 1000}

@@ -102,7 +102,8 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="待确认").click()
+    nav.get_by_role("link", name="更多").click()  # a phone has the screens beside its tabs here
+    page.get_by_role("main").get_by_role("link", name="待确认").click()
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.

@@ -140,7 +140,10 @@ function One({ of, accounts, categories }: { of: Transaction; accounts: Map<stri
   const shown = movement(of, accounts);
   const rows = of.evidence.filter((each) => each.row_id);
   const own = new Set([...of.paid_from, ...of.paid_to]);
-  const shares = of.lines.filter((line) => !own.has(line.account_id));
+  // What the money was for: the lines that have a category, and those on no own account.
+  const shares = of.lines.filter((line) => line.category || !own.has(line.account_id));
+  // Rows on both sides: two files list it, one the money that left and one the money that arrived.
+  const twoSides = new Set(rows.map((each) => each.money_in)).size === 2;
   const moneyIn = rows.length ? rows[0].money_in : of.moved.some((each) => !each.amount.startsWith("-"));
   const canSay = rows.length > 0 && of.lines.length > 0;
 
@@ -166,10 +169,11 @@ function One({ of, accounts, categories }: { of: Transaction; accounts: Map<stri
       {failed && <ErrorAlert message={failed.message} />}
 
       <section aria-label="科目" className="card space-y-2 p-3">
-        {of.lines.length === 0 && <p className="text-sm text-content-muted">这笔的明细都废弃了，不计入任何报表。</p>}
-        {of.transfer ? (
-          <p className="text-sm">账户间转账，不算收入也不算支出。</p>
-        ) : (
+        {of.lines.length === 0 && !of.successor_id && (
+          <p className="text-sm text-content-muted">这笔的明细都废弃了，不计入任何报表。</p>
+        )}
+        {of.transfer && <p className="text-sm">账户间转账，不算收入也不算支出。</p>}
+        {shares.length > 0 && (
           <ul className="space-y-1">
             {shares.map((line, at) => (
               <li key={at} className="flex justify-between gap-3 text-sm">
@@ -194,7 +198,7 @@ function One({ of, accounts, categories }: { of: Transaction; accounts: Map<stri
         )}
         {canSay && open !== "category" && open !== "split" && (
           <div className="flex gap-2">
-            {of.transfer ? (
+            {of.transfer && twoSides ? (
               <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "alone" })}>
                 不是互转
               </button>

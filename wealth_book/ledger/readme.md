@@ -3,7 +3,8 @@
 Accounts, the transactions of the books and their lines. It owns three decisions: whether a transaction balances, which
 stored transaction each entry that was just worked out is, and what the balance of an account is.
 `moved` says what one transaction did to a person's own accounts (what they have and owe, not money on its way), and
-whether it was between them.
+whether it was only between them: money that reached another own account with nothing of it income, spending or
+capital. Else its amount is what the bank and card accounts gained or lost.
 
 - A transaction is one real event. A transfer between own accounts has two sides, each with its own day, memo and
   source. Each side balances: an entry is refused when the debits and credits of one side differ by more than 0.01, in

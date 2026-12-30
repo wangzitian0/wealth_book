@@ -16,7 +16,6 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="手工记账").click()
-    expect(page.get_by_role("listitem", name="PAY ACME")).to_have_count(0)  # what files say is under 审计
     form = page.get_by_role("form", name="New entry")
     form.get_by_label("Date").fill("2026-02-03")
     form.get_by_label("Memo").fill("Cash to a friend")
@@ -34,6 +33,7 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
 
     entry = page.get_by_role("listitem", name="Cash to a friend")
     expect(entry).to_contain_text("Typed")
+    expect(page.get_by_role("listitem", name="PAY ACME")).to_have_count(0)  # what files say is under 审计
     expect(entry).to_contain_text("SGD 1,025.00")
     expect(entry).to_contain_text("Money owed to you, collected or paid out")
     expect(form.get_by_label("Memo")).to_have_value("")
