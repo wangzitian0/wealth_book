@@ -138,8 +138,8 @@ A package also says about itself, as of when it was made:
 - `notes`: what it is prepared as, its period and currency, where its values are from, what restricted or illiquid
   holdings the sheet leaves out, each with its amount (or, in a package that includes them, what of the sheet they are)
   and how money got its categories, with a statement that it is no filing and no advice.
-- `open_points`: the list of what is open, up to its last day, each in a sentence: a file that could not be read,
-  money between two printed balances that no row holds, a payer whose purpose nobody knows, a receipt of which nobody
+- `open_points`: the list of what is open, up to its last day, each in a sentence: a file that could not be read or has
+  rows that could not be, money between two printed balances that no row holds, a payer whose purpose nobody knows, a receipt of which nobody
   has said which account paid, an account of which nobody has said the kind, and a holding without a value on that day.
 - `readiness`: `blocked` where the sheet does not balance, the cash flow does not explain the cash, or a currency has
   no rate and so is in no total, each with its reason; else `ready`, or `draft` where there is nothing to report on.
