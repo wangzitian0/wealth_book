@@ -57,6 +57,11 @@ def period_of(start_date: date | None, end_date: date | None) -> tuple[date, dat
     return start_date or date(end.year, 1, 1), end
 
 
+def in_words(day: date) -> str:
+    """A day, as the pages write it: `Mar 31, 2026`."""
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def unrated(books: Books, entries: Iterable[ledger.Entry]) -> set[str]:
     """The currencies of which no rate was there to book. Their amounts are in no total."""
     return {line.currency for entry in entries for line in entry.lines if ledger.base_amount(line, books.base) is None}

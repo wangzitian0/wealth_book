@@ -129,7 +129,8 @@ function IncomeStatementTab({ start, end, currency, address, onOpen }: TabProps)
   const known = useCategories().data;
   const categories = [...new Set([...(data?.categories ?? []), ...chosen.tags])].map((code) => ({
     code,
-    label: known?.find((of) => of.code === code)?.label ?? code,
+    // No person can choose "to confirm", so the list of categories does not name it.
+    label: known?.find((of) => of.code === code)?.label ?? (code === "TO_CONFIRM" ? "To confirm" : code),
   }));
   const choose = (to: IncomeFilters) =>
     router.push(address({ account_type: to.account_type, tags: to.tags.join(",") }));
@@ -168,9 +169,10 @@ function HoldingsTab({ end, currency, onOpen }: TabProps) {
 
 function QualityTab({ end, address }: TabProps) {
   const { data, error, isPlaceholderData } = useQuality(end);
+  const open = useToConfirm().data?.length ?? 0;
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <Quality report={data} sheet={address({ report: "balance-sheet" })} />}
+      {data && <Quality report={data} sheet={address({ report: "balance-sheet" })} open={open} />}
     </Frame>
   );
 }

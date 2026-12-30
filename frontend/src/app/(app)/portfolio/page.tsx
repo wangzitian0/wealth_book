@@ -17,6 +17,7 @@ import {
   useDeleteTrade,
   useDeleteWithheld,
   useDividends,
+  useFetchPrices,
   useHoldings,
   usePerformance,
   useRecordDividend,
@@ -41,6 +42,7 @@ export default function PortfolioPage() {
   const holdings = useHoldings(asOf, undefined, showDisposed);
   const performance = usePerformance(asOf);
   const price = useSavePrice();
+  const fetching = useFetchPrices();
   const trades = useTrades(asOf);
   const accounts = useAccounts();
   const addTrade = useSaveTrade();
@@ -57,6 +59,7 @@ export default function PortfolioPage() {
     trades.error ??
     dividends.error ??
     price.error ??
+    fetching.error ??
     addTrade.error ??
     removeTrade.error ??
     method.error ??
@@ -92,7 +95,19 @@ export default function PortfolioPage() {
             <input type="checkbox" checked={showDisposed} onChange={(event) => setShowDisposed(event.target.checked)} />
             Show disposed
           </label>
+          {!!holdings.data?.holdings.length && (
+            <button type="button" className="btn-secondary py-1" disabled={fetching.isPending} onClick={() => fetching.mutate()}>
+              {fetching.isPending ? "Asking the market…" : "Refresh market prices"}
+            </button>
+          )}
         </div>
+        {fetching.data && (
+          <p role="status" className="text-sm text-content-muted">
+            Prices fetched: {fetching.data.items.length}.
+            {fetching.data.not_found.length > 0 &&
+              ` The market gave none for ${fetching.data.not_found.join(", ")}: state one under Unrealized gain.`}
+          </p>
+        )}
         {allocation.data ? (
           <Allocation report={allocation.data} include={include} onInclude={setInclude} onOpen={setTarget} />
         ) : (

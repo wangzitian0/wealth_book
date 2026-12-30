@@ -147,6 +147,7 @@ class CashFlow(BaseModel):
     unconverted_cash: list[UnconvertedCash]
     proof_state: str
     proof_reasons: list[str]
+    late_accounts: list[str] = []  # their first balance is inside the period; a package of an earlier version has none
     fx_warnings: list[dict[str, str]]
 
 

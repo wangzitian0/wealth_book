@@ -74,7 +74,7 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
     trade(app, "QZK", "BUY", "2025-01-01", "10", "100")
     figures, notes = performance(app)
     assert figures == [None, None, Decimal("1.25")]
-    assert notes == ["On 2026-01-01 the holdings lists and the typed trades do not have the same units of QZK."]
+    assert notes == ["On Jan 1, 2026 the holdings lists and the typed trades do not have the same units of QZK."]
 
     second = trade(app, "QZK", "BUY", "2025-10-01", "10", "110")
     figures, notes = performance(app)
@@ -91,7 +91,7 @@ def test_the_trades_the_dividends_and_the_holdings_say_how_an_investment_did(sta
     # A period that begins before anything is listed has no return of its own; the yearly rate of all still holds.
     figures, notes = performance(app, start="2024-12-31")
     assert figures == [Decimal("26.53"), None, Decimal("1.25")]
-    assert notes == ["The return of the period needs holdings on 2024-12-31."]
+    assert notes == ["The return of the period needs holdings on Dec 31, 2024."]
 
     upload(app, "other.csv", OTHER_INCOME)
     read_files(app)
@@ -158,7 +158,7 @@ def test_the_return_of_a_period_is_that_of_the_money_that_was_in_at_each_time(st
     booked(app)
     figures, notes = performance(app)
     assert figures[1] is None
-    assert notes == ["The return of the period needs the price of QZL on 2025-10-01, when money went in or out."]
+    assert notes == ["The return of the period needs the price of QZL on Oct 1, 2025, when money went in or out."]
 
     # A person states it, and the figure is there again.
     state = {"symbol": "QZL", "day": "2025-10-01", "currency": "SGD", "price": "55"}

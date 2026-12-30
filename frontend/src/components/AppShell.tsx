@@ -27,18 +27,22 @@ interface Props {
   onSignOut: () => void;
   onAdd: () => void;
   error?: string;
+  /** The files by their id, to name the tab of the page of each. */
+  files?: { id: string; name: string }[];
   children: React.ReactNode;
 }
 
-/** How a page is named on its tab. A page under Files is that of one file. */
-function tabName(nav: NavItem[], href: string) {
+/** How a page is named on its tab. A page under Files is that of one file, and takes its name. */
+function tabName(nav: NavItem[], files: Props["files"], href: string) {
   const screen = [...nav, MORE].find((of) => of.href === href);
-  return screen?.label ?? (href.startsWith("/files/") ? "File" : href);
+  if (screen) return screen.label;
+  if (!href.startsWith("/files/")) return href;
+  return files?.find((of) => href === `/files/${of.id}`)?.name ?? "File";
 }
 
 /** The frame of every screen: on a wide screen a sidebar that folds to its icons, and tabs of the opened pages above
  * the page; on a phone one row of tabs at the bottom. */
-export function AppShell({ nav, current, email, onSignOut, onAdd, error, children }: Props) {
+export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, children }: Props) {
   const beforeAdd = nav.filter((item) => item.tab)[1]?.href;
   const [folded, setFolded] = useState(false);
   // What only a wide screen folds away: the words stay for one who hears the page.
@@ -119,7 +123,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, childre
       </header>
       {/* Paper holds the report alone: no tabs and no offer to install. */}
       <div className="print:hidden">
-        <OpenTabs current={current} name={(href) => tabName(nav, href)} />
+        <OpenTabs current={current} name={(href) => tabName(nav, files, href)} />
       </div>
       {/* The page of a file shows its pages beside its rows, so it is wider. */}
       <main

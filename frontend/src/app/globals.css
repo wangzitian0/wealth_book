@@ -114,6 +114,9 @@ body {
   :root[data-theme="dark"] {
     color-scheme: light;
     --background: #ffffff;
+    /* The bars and the legend of a chart are backgrounds, which a browser leaves off paper unless told. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   li,

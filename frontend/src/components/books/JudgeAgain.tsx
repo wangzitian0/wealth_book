@@ -17,7 +17,8 @@ export function JudgeAgain({
       <button type="button" className="btn-secondary" disabled={asking || judging.running} onClick={onAsk}>
         Judge the payers again
       </button>
-      <p role="status" className="min-w-0 flex-1 text-sm text-content-muted">
+      {/* Under the button where there is no room for a readable line beside it. */}
+      <p role="status" className="min-w-0 grow basis-60 text-sm text-content-muted">
         {judging.running
           ? "The model is judging the payers. This takes a few minutes."
           : asked && judging.judged === 0

@@ -30,6 +30,7 @@ withheld from a dividend (`portfolio`).
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
+  What rounding leaves of an exchange, under half a cent, is in the totals and has no line.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is operating,
   investing or financing by its other side. What a person said on a typed line holds first: an investment bought or
   sold is investing (of an asset), loan principal and a card repayment are financing (of a liability), a settlement is
@@ -41,7 +42,8 @@ withheld from a dividend (`portfolio`).
   such a kind are investing and interest paid is financing. A balance that a file states or that a person types as an opening balance is
   no movement; other equity that a person typed against cash is financing. What such balances change the cash by inside
   the period, the difference to the stated balances, is a line that opens like the others. `fx_effect` is what the
-  rates did: to the cash that was held, and between the two sides of an exchange.
+  rates did: to the cash that was held, and between the two sides of an exchange. `late_accounts` names the accounts
+  whose first balance is inside the period, so that the cash before it is not known.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its

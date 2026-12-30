@@ -17,10 +17,17 @@ function stage({ stage, booked }: FileState) {
 /** A file can be read again once a worker is done with it. */
 const settled = (file: FileState) => file.stage === "read" || file.stage === "failed";
 
-function PasswordForm({ file, onUnlock }: { file: FileState; onUnlock: (password: string) => void }) {
+interface PasswordProps {
+  file: FileState;
+  /** Why the password that was given did not do. */
+  refused?: string;
+  onUnlock: (password: string) => void;
+}
+
+function PasswordForm({ file, refused, onUnlock }: PasswordProps) {
   return (
     <form
-      className="mt-2 flex gap-2"
+      className="mt-2 flex flex-wrap gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         onUnlock(String(new FormData(event.currentTarget).get("password")));
@@ -37,6 +44,11 @@ function PasswordForm({ file, onUnlock }: { file: FileState; onUnlock: (password
       <button type="submit" className="btn-secondary py-1 text-xs">
         Open
       </button>
+      {refused && (
+        <p role="alert" className="basis-full text-xs text-status-error">
+          {refused}
+        </p>
+      )}
     </form>
   );
 }
@@ -126,11 +138,13 @@ interface Props {
   headers?: FileHeader[];
   base?: string;
   onUnlock: (given: { file: FileState; password: string }) => void;
+  /** The last password that did not open its file, and why. */
+  refused?: { id: string; reason: string };
   onReadAgain: (given: { file: FileState; said?: Said }) => void;
   onDelete: (file: FileState) => void;
 }
 
-export function FileList({ files, headers, base, onUnlock, onReadAgain, onDelete }: Props) {
+export function FileList({ files, headers, base, onUnlock, refused, onReadAgain, onDelete }: Props) {
   if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">No files yet.</p>;
   return (
     <ul aria-label="Files" className="card divide-y">
@@ -148,7 +162,13 @@ export function FileList({ files, headers, base, onUnlock, onReadAgain, onDelete
               <Balances headers={headers?.filter((of) => of.file_id === file.id) ?? []} base={base} />
             )}
             {file.reason && <p className="mt-1 break-words text-xs text-status-error">{file.reason}</p>}
-            {file.locked && <PasswordForm file={file} onUnlock={(password) => onUnlock({ file, password })} />}
+            {file.locked && (
+              <PasswordForm
+                file={file}
+                refused={refused?.id === file.id ? refused.reason : undefined}
+                onUnlock={(password) => onUnlock({ file, password })}
+              />
+            )}
             {file.asks && file.asks.length > 0 && <FileQuestions fileId={file.id} name={file.name} asks={file.asks} />}
             {settled(file) && <HintForm file={file} onRead={(said) => onReadAgain({ file, said })} />}
           </div>

@@ -16,6 +16,7 @@ from wealth_book.book.books import (
     rebuild,
     refresh_rates,
     resolutions,
+    row_accounts,
     rows_of_events,
     say,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "rebuild",
     "refresh_rates",
     "resolutions",
+    "row_accounts",
     "rows_of_events",
     "say",
     "set_opening_balances",

@@ -1,4 +1,4 @@
-// The Markdown of an answer of the assistant: headings, tables, lists, quotes, bold, italic and code. What the model
+// The Markdown of an answer of the assistant: headings, tables, lists, quotes, bold, italic, code and blocks of code. What the model
 // writes reaches the page as text of React elements only, so HTML in it is shown as words and never run.
 
 /** **bold**, *italic* and `code` within one line. */
@@ -76,6 +76,15 @@ export function MarkdownMessage({ content }: { content: string }) {
     const heading = /^#{1,3} /.exec(line);
     if (!line) {
       at++;
+    } else if (line.startsWith("```")) {
+      // As it stands, up to the closing fence; one that is still being written has none yet.
+      const from = ++at;
+      while (at < lines.length && !lines[at].trim().startsWith("```")) at++;
+      blocks.push(
+        <pre key={key} className="overflow-x-auto rounded-md border bg-surface p-3 font-mono text-xs">
+          <code>{lines.slice(from, at++).join("\n")}</code>
+        </pre>,
+      );
     } else if (line.startsWith("|") || (line.includes("|") && lines[at + 1]?.includes("---"))) {
       const rows = take((each) => each.includes("|"));
       const rule = rows.findIndex((each) => RULE.test(each));

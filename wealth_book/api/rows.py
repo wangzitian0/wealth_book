@@ -113,12 +113,13 @@ async def source_rows(
 
 @router.get("/file-headers", response_model=FileHeaderList)
 async def file_headers(user_id: CurrentUser, file_id: UUID | None = None):
-    holders = await book.holders(user_id)
+    on = await book.row_accounts(user_id)
+    lines = await extraction.rows(user_id, limit=None, offset=0, file_id=file_id)
+    names = {line.account_id: on[line.id] for line in lines if line.id in on}
+    names |= {key: holder.name for key, holder in (await book.holders(user_id)).items()}
     return {
         "items": [
-            FileHeaderOut.model_validate(of).model_copy(
-                update={"book_account": holders[of.account_id].name if of.account_id in holders else None}
-            )
+            FileHeaderOut.model_validate(of).model_copy(update={"book_account": names.get(of.account_id)})
             for of in await extraction.headers(user_id, file_id=file_id)
         ]
     }

@@ -25,7 +25,7 @@ export default function FilesPage() {
   const deletion = useDeleteFile();
   const reading = useReadFileAgain();
   const unlocking = useUnlockFile();
-  const failed = deletion.error ?? reading.error ?? unlocking.error ?? headers.error;
+  const failed = deletion.error ?? reading.error ?? headers.error;
 
   function confirmDelete(file: FileState) {
     if (window.confirm(`Delete ${file.name}? What it brought leaves your books and reports.`)) deletion.mutate(file);
@@ -43,6 +43,7 @@ export default function FilesPage() {
           headers={headers.data}
           base={base}
           onUnlock={unlocking.mutate}
+          refused={unlocking.error ? { id: unlocking.variables.file.id, reason: unlocking.error.message } : undefined}
           onReadAgain={reading.mutate}
           onDelete={confirmDelete}
         />

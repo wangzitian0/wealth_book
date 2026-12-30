@@ -901,6 +901,15 @@ async def holders(user_id: UUID) -> dict[UUID, Holder]:
     return holders_of(found, await ledger.accounts(user_id))
 
 
+async def row_accounts(user_id: UUID) -> dict[UUID, str]:
+    """The name of the own account that each row in the books is on. A receipt that a statement lists has no account
+    of its own: its row is on the account that paid."""
+    names = {of.id: of.name for of in await ledger.accounts(user_id)}
+    query = select(ResolutionRow.row_id, ResolutionRow.account_id).where(ResolutionRow.user_id == user_id)
+    async with session() as db:
+        return {row_id: names[account_id] for row_id, account_id in await db.execute(query) if account_id in names}
+
+
 async def booked_files(user_id: UUID) -> set[UUID]:
     async with session() as db:
         return set(await db.scalars(select(BookedFile.file_id).where(BookedFile.user_id == user_id)))

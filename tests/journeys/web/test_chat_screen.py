@@ -12,7 +12,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     model.turns = [
         [("search_transactions", {"direction": "out"}), ("get_balance_sheet", {"as_of_date": "2026-03-31"})],
         "Nothing is in your books yet.",
-        "**Upload** a statement first.\n\n| What | How |\n| --- | --- |\n| Bank | CSV |\n\n- one\n- two\n\n<img src=x>",
+        "**Upload** a statement first.\n\n| What | How |\n| --- | --- |\n| Bank | CSV |\n\n- one\n- two\n\n```text\nSGD 1.00 | ---\n**as written**\n```\n\n<img src=x>",
     ]
     page.set_viewport_size(PHONE)
     sign_up(page)
@@ -67,6 +67,9 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(second.get_by_role("columnheader")).to_have_text(["What", "How"])
     expect(second.get_by_role("cell")).to_have_text(["Bank", "CSV"])
     expect(second.locator("ul > li")).to_have_text(["one", "two"])
+    # A block of code stands as it was written, without its fences.
+    expect(second.locator("pre")).to_have_text("SGD 1.00 | ---\n**as written**", use_inner_text=True)
+    expect(second).not_to_contain_text("`")
     expect(second).to_contain_text("<img src=x>")
     expect(second.locator("img")).to_have_count(0)
     assert [of["role"] for of in model.chats[-1]["messages"]] == ["system", "user", "assistant", "user"]

@@ -264,7 +264,8 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     expect(page.get_by_role("heading", level=1)).to_have_text("Files")  # the file's own page has the same field
     password.fill("not it")
     listed.get_by_role("button", name="Open").click()
-    expect(page.get_by_role("alert").filter(has_text="That password does not open this file.")).to_be_visible()
+    refused = listed.get_by_role("listitem").filter(has_text="locked.pdf").get_by_role("alert")  # by its field
+    expect(refused).to_have_text("That password does not open this file.")
     password.fill("s3same open")
     listed.get_by_role("button", name="Open").click()
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)

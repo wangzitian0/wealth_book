@@ -10,6 +10,18 @@ const SECTIONS = [
   ["financing", "Financing activities", "financing_activities"],
 ] as const;
 
+/** Why the cash of the period is not proven, and what to do about it. */
+function unproven(reason: string, late: string[]) {
+  if (reason === "missing_fx_rate") return "Not proven: an exchange rate is missing.";
+  if (late.length === 0) {
+    return "Not proven: a balance does not follow from the one before it. See the difference to stated balances below.";
+  }
+  return (
+    `Not proven: the first balance of ${late.join(", ")} is after the start of this period, so the cash before it ` +
+    "is not known. Add an earlier statement, or start the period later."
+  );
+}
+
 export function CashFlow({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, summary, cash_bridge: bridge } = report;
   const rows = (lines: Report["operating"]): Row[] =>
@@ -27,7 +39,7 @@ export function CashFlow({ report, onOpen }: { report: Report; onOpen?: (target:
     }));
   const warnings = [
     ...report.fx_warnings.map((each) => each.message),
-    ...report.proof_reasons.map((reason) => `Not proven: ${reason.replaceAll("_", " ")}.`),
+    ...report.proof_reasons.map((reason) => unproven(reason, report.late_accounts ?? [])),
     ...report.unconverted_cash.map(
       (each) =>
         `Cash in ${each.currency} is in no total: ${money(each.beginning_cash, each.currency)} at the start, ` +

@@ -34,7 +34,7 @@ export function OpenTabs({ current, name }: Props) {
               href === current ? "bg-accent-muted text-accent" : "text-content-muted hover:bg-surface-muted"
             }`}
           >
-            <Link href={href} aria-current={href === current ? "page" : undefined} className="py-2 pl-3 pr-1">
+            <Link href={href} aria-current={href === current ? "page" : undefined} title={name(href)} className="max-w-48 truncate py-2 pl-3 pr-1">
               {name(href)}
             </Link>
             <button type="button" aria-label={`Close ${name(href)} tab`} className="p-2" onClick={() => close(href)}>

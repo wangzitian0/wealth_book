@@ -102,6 +102,8 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
         *[("", "")] * 4,
         ("0111", ""),
     ]
+    # The receipt that the statement lists is of the account that paid; the others stay in `Receipts`.
+    assert sorted(of["book_account"] for of in headers) == ["0111", "0111", "Receipts", "Receipts", "Receipts"]
 
     # A person says which account paid a later receipt that no statement lists yet.
     bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "0111")

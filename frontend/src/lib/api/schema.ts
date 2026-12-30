@@ -1612,6 +1612,11 @@ export interface components {
             proof_state: string;
             /** Proof Reasons */
             proof_reasons: string[];
+            /**
+             * Late Accounts
+             * @default []
+             */
+            late_accounts: string[];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -2173,6 +2178,11 @@ export interface components {
             proof_state: string;
             /** Proof Reasons */
             proof_reasons: string[];
+            /**
+             * Late Accounts
+             * @default []
+             */
+            late_accounts: string[];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;

@@ -525,6 +525,15 @@ export function useSavePrice() {
   });
 }
 
+/** Ask the market for the price of what is held. */
+export function useFetchPrices() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => post("/prices/fetch"),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 // --- trades
 
 /** The typed trades, with the lots as they were at the end of `asOf`. */

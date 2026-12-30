@@ -24,8 +24,7 @@ _ORDER = (*_REPORTS, *_PAGES)  # of the links under an answer: tools that run si
 
 
 def _day(text: str) -> str:
-    day = date.fromisoformat(text)
-    return f"{day:%b} {day.day}, {day.year}"
+    return reporting.in_words(date.fromisoformat(text))
 
 
 def _report(tool: str, gave: str) -> tuple[str, str]:

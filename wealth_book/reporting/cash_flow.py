@@ -114,6 +114,7 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
     moved: dict[tuple, list] = {}  # by activity, other account and direction: the line of the report
     gaps, reasons = set[str](), set[str]()
+    late = set[str]()  # the accounts of which the first balance is inside the period
     first_day: dict[UUID, date] = {}  # of each cash account
     for entry in held:
         cash, others = [], []
@@ -146,6 +147,8 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
                         opened_unconverted[each.currency] += _delta(each, each.amount)
                 continue
             adjustment += value
+            if opening:
+                late.update(books.accounts[each.account_id].name for each in cash)
             if value:
                 stated.append((entry, value))
             months = _months_between(entry.gap_from, entry.gap_to)
@@ -199,15 +202,15 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         effect += at_end - at_start - booked[key]
 
     sections = {
-        section: told_apart(
-            sorted(
-                (row for row in moved.values() if row["category"] == section),
-                key=lambda row: (-abs(row["amount"]), row["line_id"]),
-            ),
-            "description",
+        section: sorted(
+            (row for row in moved.values() if row["category"] == section),
+            key=lambda row: (-abs(row["amount"]), row["line_id"]),
         )
         for section in _SECTIONS
     }
+    # A list shows the description of a line and the chart its account: each says the currency where two share it.
+    for name in ("description", "subcategory"):
+        sections = {section: told_apart(rows, name) for section, rows in sections.items()}
     totals = {section: sum((row["amount"] for row in rows), ZERO) for section, rows in sections.items()}
     classified = sum(totals.values(), ZERO)
     effect += spread
@@ -244,5 +247,6 @@ def cash_flow(books: Books, start: date, end: date) -> dict:
         ],
         "proof_state": "unproven" if reasons else "proven",
         "proof_reasons": sorted(reasons),
+        "late_accounts": sorted(late),
         "fx_warnings": missing_rates(books, missing),
     }

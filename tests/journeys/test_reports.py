@@ -109,6 +109,10 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert income["fx_warnings"] == sheet["fx_warnings"]
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
+    assert [of["subcategory"] for of in flow["operating"] if "Fees" in of["subcategory"]] == [
+        "Expense - Fees (SGD)",
+        "Expense - Fees (USD)",
+    ]
     assert lines_of(flow["operating"], "description") == [
         ("Inflow - Income - Interest", "USD", 0, 10),
         ("Outflow - Expense - Fees (SGD)", "SGD", -10, -10),
@@ -164,6 +168,24 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert app.put("/exchange-rates", json=stated).status_code == 204
     sheet = sheet_of(app)
     assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]
+
+
+@pytest.mark.uc("UC-42")
+def test_what_rounding_leaves_of_an_exchange_has_no_line(start, sign_in, work, model, read_files, rates):
+    a_model_of_both_accounts(model)
+    rates.closes["USDSGD"] = "1.530001"  # the 100 dollars that arrive make 153.0001 of the 153.00 that left
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
+    upload(app, "home-february.csv", HOME_IN_FEBRUARY)
+    read_files(app)
+    booked(app)
+    february = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
+    income = report(app, "income-statement", **february)
+    # It would read 0.00. The total still has it, and the sheet adds up.
+    assert (income["income"], income["expenses"]) == ([], [])
+    assert figures(income, "total_income", "total_expenses") == [Decimal("0.0001"), 0]
+    assert report(app, "balance-sheet", as_of_date="2026-02-28")["is_balanced"]
 
 
 def a_model_of_both_accounts(model) -> None:

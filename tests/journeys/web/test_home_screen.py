@@ -195,6 +195,15 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     nav.get_by_role("link", name="Reports").click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
 
+    # The card leads to the button that asks the market for the rest.
+    rates.closes["QZY"], rates.currencies["QZY"] = "26", "SGD"
+    stale.get_by_role("link", name="Open").click()
+    expect(page).to_have_url("/portfolio")
+    page.get_by_role("button", name="Refresh market prices").click()
+    fetched = page.get_by_role("status").filter(has_text="Prices fetched: 1.")
+    expect(fetched).to_contain_text("The market gave none for QZW, QZX")
+    nav.get_by_role("link", name="Reports").click()
+    expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
 
 def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work, model):  # noqa: F811
     a_model_of_these_files(model)

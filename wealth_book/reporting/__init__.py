@@ -2,7 +2,7 @@
 
 from wealth_book.reporting.allocation import allocation
 from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
-from wealth_book.reporting.books import Books, load, period_of, sums
+from wealth_book.reporting.books import Books, in_words, load, period_of, sums
 from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.holdings import holdings, security_lines
 from wealth_book.reporting.income_statement import income_statement
@@ -37,6 +37,7 @@ __all__ = [
     "current_reports",
     "first_day",
     "holdings",
+    "in_words",
     "income_statement",
     "keep",
     "load",
