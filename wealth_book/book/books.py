@@ -27,6 +27,8 @@ from wealth_book.book.resolution import (
     pair_transfers,
     payer,
     payer_of,
+    read_wrong,
+    signed,
     stood_for,
     word_on,
 )
@@ -440,7 +442,9 @@ def _derived(
     ]
 
 
-def _reason(event: Event) -> str:
+def _reason(event: Event, wrong: bool) -> str:
+    if wrong:
+        return "read wrong: the entry that a person typed moves what the printed balances of the file show"
     if event.other is not None:
         return "exchange between own accounts" if event.exchanged else "transfer between own accounts"
     files = len({row.file_id for row in event.rows})
@@ -483,6 +487,7 @@ class Books:
     accounts: list[ledger.Account]
     entries: list[ledger.Entry]
     stood_for: dict[UUID, UUID]  # the events that a typed entry stands for
+    read_wrong: frozenset[UUID]  # those of them whose rows were read with another amount than the person typed
 
 
 def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
@@ -558,20 +563,25 @@ def books_of(
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
     # An opening balance is what was there, not money that moved: no row of a file is it.
-    typed_rows = stood_for(events, [of for of in moves if not of.opening])
-    stands = {event.id: move.entry_id for event, move in typed_rows}
+    of_money = [of for of in moves if not of.opening]
+    typed_rows = stood_for(events, of_money)
     used = {id(move) for _, move in typed_rows}
+    printed = {key: account.listings for key, account in own.items()}
+    unused = [move for move in of_money if id(move) not in used]
+    wrong = read_wrong(events, unused, printed, {event.id for event, _ in typed_rows})
+    used |= {id(move) for _, move in wrong}
+    stands = {event.id: move.entry_id for event, move in typed_rows + wrong}
+    amounts = {event.id: signed(move) for event, move in wrong}
     apart = [move for move in moves if id(move) not in used]
     pair_transfers([event for event in events if event.id not in stands], book.value)
-    printed = {key: account.listings for key, account in own.items()}
     accounts = dict(of_ledger)
-    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart))
+    entries = _derived(user_id, base, accounts, book.entries(events, printed, stands, apart, amounts))
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
             accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
     entries += [typed_entry(user_id, base, of, rates, accounts, now) for of in by_hand.entries]
-    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands)
+    return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands, frozenset(amounts))
 
 
 def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
@@ -676,7 +686,7 @@ async def rebuild(user_id: UUID) -> None:
                         "account_id": row.account_id,
                         "event_id": event.id,
                         "other_event_id": event.other.id if event.other else None,
-                        "reason": _reason(event),
+                        "reason": _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
                     }
                     for event in books.events

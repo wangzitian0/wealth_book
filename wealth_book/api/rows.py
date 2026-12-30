@@ -69,6 +69,15 @@ class HoldingListOut(BaseModel):
 
     on: date | None
     holdings: list[HoldingOut]
+    total: Decimal | None  # as the file prints it
+
+
+class HoldingCheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    currency: str | None
+    difference: Decimal
+    says: str
 
 
 class FileHeaderOut(BaseModel):
@@ -82,6 +91,7 @@ class FileHeaderOut(BaseModel):
     balances: list[BalanceOut]
     checks: list[CheckOut]
     listed: HoldingListOut | None
+    holding_checks: list[HoldingCheckOut]  # what of the list does not add up
     start: date | None  # the first and the last day that the file shows of the account
     end: date | None
     book_account: str | None = None  # the name of the account of the books; None while the file is not in them

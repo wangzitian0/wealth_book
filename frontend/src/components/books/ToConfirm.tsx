@@ -9,7 +9,8 @@ const TAKE_BACK = "take back";
 
 /** What is said about one thing, in words. */
 export function says(point: Point) {
-  if (point.kind === "file") return point.reason;
+  // A file that could not be read, or a list of holdings that does not add up, says why itself.
+  if (point.reason) return point.reason;
   if (point.kind === "account") return "Say what kind of account it is.";
   if (point.kind === "holding") return "It has no price, so it is not in the totals.";
   if (point.kind === "currency") return `It names no currency, so its amounts were taken as ${point.currency}.`;
@@ -253,7 +254,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
       <ul aria-label={label} className="card divide-y">
         {points.map((point) => (
           <li
-            key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account].join(" ")}
+            key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason].join(" ")}
             className="space-y-1 px-4 py-3 text-sm"
           >
             <div className="flex items-start justify-between gap-3">

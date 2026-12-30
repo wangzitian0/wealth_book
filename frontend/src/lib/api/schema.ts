@@ -1917,6 +1917,8 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["CheckOut"][];
             listed: components["schemas"]["HoldingListOut"] | null;
+            /** Holding Checks */
+            holding_checks: components["schemas"]["HoldingCheckOut"][];
             /** Start */
             start: string | null;
             /** End */
@@ -2404,12 +2406,23 @@ export interface components {
             /** Geography */
             geography?: string | null;
         };
+        /** HoldingCheckOut */
+        HoldingCheckOut: {
+            /** Currency */
+            currency: string | null;
+            /** Difference */
+            difference: string;
+            /** Says */
+            says: string;
+        };
         /** HoldingListOut */
         HoldingListOut: {
             /** On */
             on: string | null;
             /** Holdings */
             holdings: components["schemas"]["HoldingOut"][];
+            /** Total */
+            total: string | null;
         };
         /** HoldingOut */
         HoldingOut: {

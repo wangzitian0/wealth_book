@@ -39,11 +39,22 @@ function Reaches({ header, base }: { header: FileHeader; base: string }) {
   });
 }
 
-function Listed({ listed, base }: { listed: NonNullable<FileHeader["listed"]>; base: string }) {
+interface ListedProps {
+  listed: NonNullable<FileHeader["listed"]>;
+  checks: FileHeader["holding_checks"];
+  base: string;
+}
+
+function Listed({ listed, checks, base }: ListedProps) {
   return (
     <div>
       <h3 className="font-medium">Holdings{listed.on ? ` on ${day(listed.on)}` : ""}</h3>
       {listed.holdings.length === 0 && <p className="text-content-muted">Nothing is held.</p>}
+      {checks.map((check) => (
+        <p key={check.says} className="break-words text-status-warning">
+          {check.says}
+        </p>
+      ))}
       <ul aria-label="Holdings listed" className="divide-y">
         {listed.holdings.map((of) => (
           <li key={of.position} className="flex items-start justify-between gap-3 py-2">
@@ -96,7 +107,7 @@ export function Reading({ headers, rows, books, base, stage, ...actions }: Props
           ))}
         </dl>
         <Reaches header={header} base={base} />
-        {header.listed && <Listed listed={header.listed} base={base} />}
+        {header.listed && <Listed listed={header.listed} checks={header.holding_checks} base={base} />}
         <BookRows
           rows={rows.filter((row) => row.account_id === header.account_id)}
           books={books}

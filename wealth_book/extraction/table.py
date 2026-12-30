@@ -58,6 +58,7 @@ class Holding:
     currency: str | None
     sector: str | None = None  # of the security, where the list says it
     geography: str | None = None  # its country or region, where the list says it
+    bond: bool = False  # its price is per 100 of face value
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class HoldingList:
 
     on: date | None
     holdings: list[Holding]
+    total: Decimal | None = None  # of the values of its lines, where the file prints one
 
 
 @dataclass(frozen=True)

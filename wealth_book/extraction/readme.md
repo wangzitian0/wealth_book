@@ -61,7 +61,8 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - The model copies each account number as the page prints it, and the code cuts it to its last four: a model that
   is asked to cut it takes the wrong digits.
 - Of a broker it also writes down the securities that a page lists as held: symbol, name, units, price, value,
-  cost, currency and the day of the list. A list that says nothing is held is a list too.
+  cost, currency, whether it is a bond, the printed total of the list and the day of the list. A list that says
+  nothing is held is a list too.
 - Its printed balances are kept as printed, also a total of the account: which of them is money, `book` says.
 - A file may hold several accounts, each in one currency or several. The pages of one account that different calls
   read are put together by the number, or by the running balance when a call misread it. The rows of a
@@ -88,6 +89,14 @@ the period, an amount and a direction.
   to close a sum: what still does not add up is kept as it was read, and shows as the difference.
 - A second look that gives no usable answer, or takes more than what is left of the time of the read, is given up: the
   file is read with what was read before it.
+
+## Whether a list of holdings adds up
+
+Of each list: the units of a line times its price are its value (a bond is priced per 100), and, where all lines are of
+one currency, the values add up to the total that the file prints for them. A price is printed rounded, so a line may
+differ by 0.01 for each unit or by 0.5% of its value, and the total by 0.05 or by 0.5% of it. What differs by more is
+said on the header of the file (`holding_checks`); the list is kept and counted as printed. The model is not asked
+again about a list.
 
 ## Pictures in a PDF
 

@@ -105,6 +105,11 @@ line: the typed entry stands for the row, the money is counted once and the row 
 stands for one row, the closest first. Without the entry the row is booked again. An opening balance is no movement
 and stands for none.
 
+A row may be read wrong, and a person who typed what moved is trusted over it. Where the rows of a file do not reach
+its printed closing balance, a typed line of the same account and currency, at most 3 days from a row of that file, that
+differs from the row by exactly what is left open stands for it: the money is counted once, as typed, and the file no
+longer falls short. The resolution of the row says why. The row stays as it was read.
+
 An opening balance that a person types is an entry of the account against the opening balances, at the start of its day.
 Those of many accounts can be typed at once. Typing one of an account again replaces it. Where it is of a day up to the first balance that a file prints, the printed one has it
 already: the books make up the difference, so both are as said.
@@ -151,8 +156,9 @@ once.
 
 One list says what a person can still look at: the files that could not be read, what the files do not say of their
 currency and account, then by the money, most first, the
-differences between printed balances and rows, the payers that nobody knows, each with its movements, and the receipts
-that no statement lists, of which a person says which account paid; after them
+differences between printed balances and rows and the lists of holdings that do not add up, the payers that nobody
+knows, each with its movements, and the receipts that no statement lists, of which a person says which account paid;
+after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
 made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,
 and no receipt is.

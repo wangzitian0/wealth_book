@@ -4,7 +4,7 @@ pictures in it say of rows. Added, never edited."""
 import asyncio
 import logging
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction import csv_table, reread, statement
+from wealth_book.extraction.checks import HoldingCheck, holding_checks
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
 from wealth_book.extraction.table import Account, Holding, HoldingList, hinted, moved
@@ -92,6 +93,7 @@ class ReadingAccount(IdMixin, Base):
     card: Mapped[bool]
     lists_holdings: Mapped[bool] = mapped_column(default=False)
     holdings_on: Mapped[date | None]  # the day that the list is of
+    holdings_total: Mapped[Decimal | None] = mapped_column(_AMOUNT)  # as the file prints it under the list
     receipt: Mapped[bool] = mapped_column(server_default=false())
 
 
@@ -139,6 +141,7 @@ class SourceHolding(IdMixin, Base):
     currency: Mapped[str | None] = mapped_column(String(3))
     sector: Mapped[str | None]
     geography: Mapped[str | None]
+    bond: Mapped[bool] = mapped_column(server_default=false())  # its price is per 100 of face value
 
 
 class PrintedBalance(IdMixin, Base):
@@ -219,6 +222,7 @@ class FileHeader:
     # that of its list of holdings. None where it says no day at all.
     start: date | None = None
     end: date | None = None
+    holding_checks: list[HoldingCheck] = field(default_factory=list)  # what of the list of holdings does not add up
 
 
 async def accounts_in(
@@ -254,6 +258,7 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
                 card=account.card,
                 lists_holdings=account.listed is not None,
                 holdings_on=account.listed.on if account.listed else None,
+                holdings_total=account.listed.total if account.listed else None,
                 receipt=account.receipt,
             )
         )
@@ -510,11 +515,14 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                     currency,
                     of.sector,
                     of.geography,
+                    of.bond,
                 )
             )
     found = []
     for account, of, uploaded_at, _, beside, institution in accounts:
-        listed = HoldingList(account.holdings_on, holdings[account.id]) if account.lists_holdings else None
+        listed = None
+        if account.lists_holdings:
+            listed = HoldingList(account.holdings_on, holdings[account.id], account.holdings_total)
         start, end = _days(balances[account.id], rows[account.id], listed, uploaded_at)
         found.append(
             FileHeader(
@@ -534,6 +542,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 or any(holding.currency is None for holding in holdings[account.id]),
                 start=start,
                 end=end,
+                holding_checks=holding_checks(listed) if listed else [],
             )
         )
     return found

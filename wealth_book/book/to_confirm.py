@@ -1,9 +1,9 @@
 """What a person looks at, most money first: the payers with what each one is, and the one list of what is open.
 
 That list holds the files that could not be read, what a file does not say of its currency or its account, the money
-between printed balances that no row explains, the payers that nobody knows, the receipts of which nobody has said which
-account paid, and the accounts of which nobody knows what kind they are. All of it is read from the records of the books:
-nothing is worked out here.
+between printed balances that no row explains, the lists of holdings that do not add up, the payers that nobody knows,
+the receipts of which nobody has said which account paid, and the accounts of which nobody knows what kind they are. All
+of it is read from the records of the books: nothing is worked out here.
 """
 
 import sys
@@ -25,6 +25,7 @@ from wealth_book.book.books import (
     _read,
     _row_words,
     booked_files,
+    holders,
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
@@ -61,7 +62,7 @@ class Point:
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
-    reason: str | None = None  # why a file could not be read
+    reason: str | None = None  # why a file could not be read, or what of its list of holdings does not add up
     money_in: bool | None = None
     currency: str | None = None
     amount: Decimal | None = None
@@ -162,11 +163,31 @@ def _most_money_first(points: list[Point]) -> list[Point]:
     )
 
 
-async def _differences(user_id: UUID) -> list[Point]:
-    """What the books hold between printed balances that no row explains."""
+async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """What the books hold between printed balances that no row explains, and what a list of holdings of a file in the
+    books does not add up to."""
     accounts, entries = await ledger.journal(user_id, until=date.max)
-    files = {header.account_id: header.file_id for header in await extraction.headers(user_id)}
+    headers = await extraction.headers(user_id)
+    files = {header.account_id: header.file_id for header in headers}
+    held_by = await holders(user_id)
     found = []
+    for header in headers:
+        if holder := held_by.get(header.account_id):
+            day = (header.listed and header.listed.on) or header.uploaded_at.date()
+            for check in header.holding_checks:
+                currency, amount = check.currency or base, abs(check.difference)
+                found.append(
+                    Point(
+                        "difference",
+                        holder.name,
+                        file_id=header.file_id,
+                        reason=check.says,
+                        currency=currency,
+                        amount=amount,
+                        base_amount=_worth(amount, currency, day, base, rates),
+                        day=day,
+                    )
+                )
     for entry in entries:
         own, other = entry.lines[0], entry.lines[-1]
         if entry.typed or other.account_id not in {
@@ -280,5 +301,5 @@ async def to_confirm(user_id: UUID) -> list[Point]:
         if question in asked.get(of.id, [])
     ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
-    money = _most_money_first([*await _differences(user_id), *unknown, *receipts])
+    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts])
     return [*failed, *unsaid, *money, *await _unsorted(user_id)]

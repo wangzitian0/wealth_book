@@ -29,7 +29,7 @@ from wealth_book.extraction.table import (
 )
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v6"
+PROMPT_VERSION = "extraction.statement.v7"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
@@ -62,8 +62,11 @@ Return ONLY one JSON object, no other text (null where the pages print nothing o
       "holdings": the list of the securities that the account holds, null where the pages print no such list and []
           where the list says that nothing is held:
           [{"symbol": "as printed", "name": "as printed", "units": "10", "price": "52.40", "value": "524.00",
-            "cost": "500.00", "currency": "USD", "sector": "as printed", "geography": "as printed"}],
-      "holdings_date": "YYYY-MM-DD", the day that the list of holdings is of
+            "cost": "500.00", "currency": "USD", "sector": "as printed", "geography": "as printed", "bond": true for a
+            bond whose price is per 100 of its face value}],
+      "holdings_date": "YYYY-MM-DD", the day that the list of holdings is of,
+      "holdings_total": "524.00", the total market value that the pages print for all lines of that list, null where
+          they print none, only totals of parts of it, or only a total that holds cash too
     }
   ]
 }
@@ -152,6 +155,7 @@ class _Holding(BaseModel):
     currency: str | None = None
     sector: str | None = None
     geography: str | None = None
+    bond: bool | None = None
 
 
 class _Entry(BaseModel):
@@ -166,6 +170,7 @@ class _Entry(BaseModel):
     transactions: list[_Line] = []
     holdings: list[_Holding] | None = None  # None: these pages print no list of securities
     holdings_date: str | None = None
+    holdings_total: Said = None
 
 
 class Reply(BaseModel):
@@ -459,10 +464,13 @@ def _listed(entries: list[_Entry], currency: str | None, period_end: date | None
                     currency=currency_of(line.currency) or currency,
                     sector=(line.sector or "").strip() or None,
                     geography=(line.geography or "").strip() or None,
+                    bond=bool(line.bond),
                 )
             )
     on = next(filter(None, (date_of(entry.holdings_date or "") for entry in said)), None)
-    return HoldingList(on or period_end, holdings)
+    # A total stands under the last line of a list: that of the last pages that print one.
+    totals = [total for entry in said if (total := _amount(entry.holdings_total)) is not None]
+    return HoldingList(on or period_end, holdings, totals[-1] if totals else None)
 
 
 def _account(

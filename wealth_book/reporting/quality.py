@@ -51,7 +51,7 @@ def _balances(differences: list[book.Point], empty: bool) -> dict:
         points, summary = BALANCES, "The balances of the files follow from their rows and from each other."
     else:
         points = 15 if len(months) == 1 else max(0, BALANCES - 10 * len(months))
-        summary = f"Money that no row explains, in {', '.join(months)}."
+        summary = f"Figures of the files do not add up, in {', '.join(months)}."
     return _part("balances", points, BALANCES, len(months), summary)
 
 

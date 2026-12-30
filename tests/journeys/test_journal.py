@@ -1,10 +1,13 @@
 """Entries that a person types: they are listed, voided, and count once where a file lists the same money. Every name
 and number is invented."""
 
+import io
 from decimal import Decimal
 
 import pytest
-from household_books import report
+from household_books import booked, report
+from PIL import Image
+from test_csv import upload
 from test_to_confirm import JANUARY, a_model_of_these_files, export, open_points, upload_all
 
 # The bank shows the cash that was taken on the fourth a day later.
@@ -124,6 +127,87 @@ def test_a_typed_entry_stands_for_the_row_that_lists_the_same_money(start, sign_
     assert of_february() == [("2026-02-05", False)]
     assert (money_in_bank(app, "2026-02-28"), spent(app, "2026-02-01", "2026-02-28")) == (1845, 25)
     assert [of["name"] for of in open_points(app) if of["name"] == "ATM 0042"]
+
+
+# The page prints a purchase of 100.00 between 1000.00 and 1400.00, and every reading of the model says 1100.00.
+MISREAD = {
+    "institution": "Invented Bank",
+    "period_start": "2026-03-01",
+    "period_end": "2026-03-31",
+    "accounts": [
+        {
+            "account_number": "111-222-333",
+            "currency": "SGD",
+            "opening_balance": "1000.00",
+            "closing_balance": "1400.00",
+            "transactions": [
+                {"date": "2026-03-05", "description": "PAY ACME", "amount": "500.00", "direction": "IN"},
+                {"date": "2026-03-09", "description": "GROCER", "amount": "1100.00", "direction": "OUT"},
+            ],
+        }
+    ],
+}
+
+
+@pytest.mark.uc("UC-26")
+def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work, model):
+    a_model_of_these_files(model)
+    model.sees = lambda pictures: MISREAD
+    app = sign_in(start())
+    work(**model.settings)
+    page = io.BytesIO()
+    Image.new("RGB", (600, 800), "white").save(page, "PNG")
+    upload(app, "march.png", page.getvalue())
+    booked(app)
+    bank = bank_account(app)["id"]
+    groceries = app.post("/accounts", json={"name": "Typed groceries", "type": "expense", "currency": "SGD"})
+    groceries = groceries.json()["id"]
+
+    def books() -> tuple:
+        """Money held, spent, the differences that are open, and the rows that a typed entry stands for."""
+        rows = {of["id"]: of for of in app.get("/source-rows").json()["items"]}
+        assert sorted(Decimal(of["amount"]) for of in rows.values()) == [500, 1100]  # what was read stays
+        stood = [
+            (rows[of["row_id"]]["text"], of["typed_id"], of["reason"])
+            for of in app.get("/resolutions").json()["items"]
+            if of["typed_id"]
+        ]
+        differences = [Decimal(of["amount"]) for of in open_points(app) if of["kind"] == "difference"]
+        return money_in_bank(app, "2026-03-31"), spent(app, "2026-03-01", "2026-03-31"), differences, stood
+
+    def paid(amount: str) -> str:
+        entry = type_entry(app, "2026-03-09", "Shop", (groceries, "debit", amount), (bank, "credit", amount))
+        assert entry.status_code == 201, entry.text
+        return entry.json()["id"]
+
+    def void(entry: str) -> None:
+        assert app.post(f"/journal-entries/{entry}/void", json={"reason": "Wrong"}).status_code == 204
+
+    def spending() -> dict[str, Decimal]:
+        statement = report(app, "income-statement", start_date="2026-03-01", end_date="2026-03-31")
+        return {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
+
+    # The row is booked as read, and 1000.00 of what the balances show is in no row.
+    as_read = (1400, 100, [1000], [])
+    assert books() == as_read
+    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
+
+    # Another amount is not what the file leaves open: it is money of its own, beside the row.
+    other = paid("60")
+    assert books() == (1400, 100, [1060], [])
+    assert spending() == {"Expense - To Confirm": 1100, "Typed groceries": 60, "Unexplained on statements": -1060}
+    void(other)
+
+    right = paid("100")
+    held, total, differences, stood = books()
+    assert (held, total, differences) == (1400, 100, [])
+    assert spending() == {"Typed groceries": 100}
+    [(text, entry, why)] = stood
+    assert (text, entry) == ("GROCER", right) and why.startswith("read wrong")
+
+    void(right)
+    assert books() == as_read
+    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
 
 
 @pytest.mark.uc("UC-26")
