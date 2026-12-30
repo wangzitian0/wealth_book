@@ -138,7 +138,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
-    drawer.get_by_role("button", name="Close").click()
+    drawer.get_by_role("button", name="关闭").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.goto("/?period=1M&end=2026-03-31")
     expect(card(page, "Balance sheet", "Net worth")).to_have_text(money(worth[LEDGER.end]))

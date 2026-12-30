@@ -60,6 +60,23 @@ from wealth_book.book.on_transaction import (
 )
 from wealth_book.book.questions import Question, questions
 from wealth_book.book.resolution import NEAR, payer
+from wealth_book.book.tags import (
+    Filed,
+    Tag,
+    Tagging,
+    Tree,
+    add_tag,
+    ask_model_about_tag,
+    asked_about,
+    file_under,
+    filed_counts,
+    remove_tag,
+    rename_tag,
+    tag_asked,
+    tag_not_queued,
+    tag_tree,
+    tagging,
+)
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 from wealth_book.book.words import Aspect
 
@@ -72,6 +89,10 @@ __all__ = [
     "Aspect",
     "Category",
     "Coverage",
+    "Filed",
+    "Tag",
+    "Tagging",
+    "Tree",
     "Holder",
     "Judging",
     "NEAR",
@@ -83,6 +104,9 @@ __all__ = [
     "Share",
     "State",
     "acts",
+    "add_tag",
+    "ask_model_about_tag",
+    "asked_about",
     "booked_files",
     "categorize",
     "correct",
@@ -93,6 +117,8 @@ __all__ = [
     "delete_draft",
     "drafts",
     "file_rows",
+    "file_under",
+    "filed_counts",
     "file_was_read",
     "files_of_accounts",
     "guessed_kinds",
@@ -114,6 +140,8 @@ __all__ = [
     "reading_anew",
     "rebuild",
     "refresh_rates",
+    "remove_tag",
+    "rename_tag",
     "resolutions",
     "row_accounts",
     "rows_of_transactions",
@@ -124,6 +152,10 @@ __all__ = [
     "strike",
     "struck",
     "suggest_kinds",
+    "tag_asked",
+    "tag_not_queued",
+    "tag_tree",
+    "tagging",
     "to_confirm",
     "type_dividend",
     "type_entry",

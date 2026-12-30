@@ -805,6 +805,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tags */
+        get: operations["tags_tags_get"];
+        put?: never;
+        /**
+         * Add
+         * @description A label of the person's own. A job then asks the model which payers have it.
+         */
+        post: operations["add_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description Take a label of the person's own away, with what is under it.
+         */
+        delete: operations["remove_tags__tag_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename */
+        patch: operations["rename_tags__tag_id__patch"];
+        trace?: never;
+    };
     "/reports/coverage": {
         parameters: {
             query?: never;
@@ -1700,7 +1742,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed";
+        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed" | "tag" | "tag_node";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2515,6 +2557,21 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** FiledOut */
+        FiledOut: {
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Tag Ids */
+            tag_ids: string[];
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "person" | "model" | "category" | "";
+        };
         /**
          * FoundAccount
          * @description One account that an attempt read. `difference`: the first that its printed balances leave unexplained.
@@ -3215,6 +3272,29 @@ export interface components {
          * @enum {string}
          */
         Liquidity: "liquid" | "restricted" | "illiquid" | "liability";
+        /** ListedTag */
+        ListedTag: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Name */
+            name: string;
+            /** Built In */
+            built_in: boolean;
+            /** Filed */
+            filed: number;
+            /** Asking */
+            asking: boolean;
+        };
         /** ListingAccount */
         ListingAccount: {
             /**
@@ -3354,6 +3434,13 @@ export interface components {
             old_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** NewTag */
+        NewTag: {
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /** Note */
         Note: {
@@ -3751,6 +3838,11 @@ export interface components {
             /** Account Id */
             account_id?: string | null;
         };
+        /** Renamed */
+        Renamed: {
+            /** Name */
+            name: string;
+        };
         /** ReportLine */
         ReportLine: {
             /**
@@ -4037,6 +4129,50 @@ export interface components {
             /** Open Points */
             open_points: components["schemas"]["OpenPoint"][];
         };
+        /** TagChange */
+        TagChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "tag";
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Tag Id */
+            tag_id?: string | null;
+            /**
+             * Reset
+             * @default false
+             */
+            reset: boolean;
+        };
+        /** TagList */
+        TagList: {
+            /** Items */
+            items: components["schemas"]["ListedTag"][];
+        };
+        /** TagOut */
+        TagOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Name */
+            name: string;
+            /** Built In */
+            built_in: boolean;
+        };
         /** Traceability */
         Traceability: {
             /** Currency */
@@ -4268,6 +4404,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Tags */
+            tags: components["schemas"]["FiledOut"][];
             /** Evidence */
             evidence: components["schemas"]["EvidenceOut"][];
             /** History */
@@ -4312,6 +4450,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Tags */
+            tags: components["schemas"]["FiledOut"][];
             /** Rows */
             rows: number;
         };
@@ -6199,7 +6339,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {
@@ -6242,6 +6382,123 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tags_tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagList"];
+                };
+            };
+        };
+    };
+    add_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_tags__tag_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_tags__tag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Renamed"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"];
+                };
             };
             /** @description Validation Error */
             422: {

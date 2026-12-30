@@ -34,6 +34,7 @@ class CallSite(StrEnum):
     CSV_COLUMN_MAPPING = "extraction.csv_mapping"
     ACCOUNT_NATURE = "book.account_nature"
     BOOK_PAYERS = "book.payers"
+    BOOK_TAGS = "book.tags"
 
 
 class ModelFailureKind(StrEnum):

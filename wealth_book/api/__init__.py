@@ -10,6 +10,7 @@ from wealth_book.api import (
     reports,
     rows,
     settings,
+    tags,
     transactions,
     valuations,
 )
@@ -20,6 +21,7 @@ routers = [
     rows.router,
     books.router,
     transactions.router,
+    tags.router,
     reports.router,
     exports.router,
     packages.router,

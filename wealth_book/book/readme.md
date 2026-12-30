@@ -105,6 +105,15 @@ Words are added and never changed: what was said, when and by whom is kept, and 
 brings back what held before. A look holds for the state of the transaction that was seen: one that changes afterwards
 wants a look again.
 
+## Labels
+
+A person keeps a tree of labels whose tops are groups; a transaction has at most one label of a group. The group of
+the use of money is there from the start and its labels take the books' categories, so a transaction has a label as
+soon as its category is known; a second group is empty, for labels of the person's own. A person's label of a
+transaction holds when its files are read again. When a person adds a label, a job asks the model which payers it
+fits, and a file that is read later is asked about the payers that the model has not answered. What a person said
+wins over the model, and the model over the category. A label that the product brings can be renamed, not removed.
+
 ## Accounts that a person names
 
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
@@ -194,12 +203,14 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 ## Tables and interface
 
-Tables: `resolutions`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
 `strike`, `struck`, `keep_apart`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
-`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`. The
+`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
+`rename_tag`, `remove_tag`, `file_under`, `tagging`, `filed_counts`, `ask_model_about_tag`, `asked_about`, `tag_asked`,
+`tag_not_queued`, `Tag`, `Tree`, `Tagging`, `Filed`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` and `tests/replies` run them.

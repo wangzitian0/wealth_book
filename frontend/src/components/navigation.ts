@@ -8,6 +8,7 @@ import {
   MessageSquare,
   ScanSearch,
   SlidersHorizontal,
+  Tags,
   Users,
   Wallet,
 } from "lucide-react";
@@ -22,6 +23,7 @@ export const NAV: NavItem[] = [
   { href: "/chat", label: "聊天", icon: MessageSquare, tab: true },
   { href: "/files", label: "文件", icon: FileText },
   { href: "/to-confirm", label: "待确认", icon: ListChecks },
+  { href: "/tags", label: "标签", icon: Tags },
   { href: "/payers", label: "收款方", icon: Users },
   { href: "/journal", label: "手工记账", icon: BookOpen },
   { href: "/accounts", label: "账户", icon: Landmark },

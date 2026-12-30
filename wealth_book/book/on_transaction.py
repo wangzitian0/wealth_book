@@ -63,7 +63,7 @@ async def states(user_id: UUID) -> dict[UUID, State]:
         transaction_of[row_id]
         for row_id, subject in read.subjects.items()
         if subject in of_rows and row_id in transaction_of
-    }
+    } | {of.transaction_id for of in holding if of.by_person and of.aspect is Aspect.TAG and of.transaction_id}
     seen = {UUID(of.subject.removeprefix("transaction ")): of.value for of in holding if of.aspect is Aspect.REVIEWED}
     order = ("typed", "person", "payer", "transfer", "model", "")
     return {

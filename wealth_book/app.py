@@ -19,7 +19,7 @@ from infra2_sdk.telemetry import Telemetry
 from sqlalchemy.exc import SQLAlchemyError
 
 from wealth_book import book, extraction, llm, portfolio
-from wealth_book.api import books, deps, errors, files, routers
+from wealth_book.api import books, deps, errors, files, routers, tags
 from wealth_book.platform import database, users
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
@@ -104,6 +104,14 @@ async def _judge_again(payload: dict[str, str]) -> None:
         await asyncio.to_thread(telemetry.force_flush)
 
 
+async def _ask_about_tag(payload: dict[str, str]) -> None:
+    telemetry = _worker_telemetry()
+    try:
+        await book.ask_model_about_tag(UUID(payload["user_id"]), UUID(payload["tag_id"]))
+    finally:
+        await asyncio.to_thread(telemetry.force_flush)
+
+
 async def _take_up_what_was_left() -> None:
     """Queue each file that a stopped or killed worker left unread, or read and not in the books.
 
@@ -150,7 +158,12 @@ def run_worker() -> None:
         await _take_up_what_was_left()
         tasks.append(asyncio.create_task(_price_each_day()))
 
-    handlers = {files.READ_JOB: _read_file, BOOK_JOB: _book_file, books.JUDGE_JOB: _judge_again}
+    handlers = {
+        files.READ_JOB: _read_file,
+        BOOK_JOB: _book_file,
+        books.JUDGE_JOB: _judge_again,
+        tags.TAG_JOB: _ask_about_tag,
+    }
     Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url).run(
         handlers,
         at_start=_at_start,

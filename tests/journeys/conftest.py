@@ -255,6 +255,8 @@ class _StandIn:
         self.sees = lambda pictures: "I cannot tell."
         self.questions: list[str] = []  # the questions what payers are
         self.judges = lambda payers: "I cannot tell."
+        self.label_questions: list[str] = []  # the questions which label each payer has
+        self.labels = lambda labels, payers: "I cannot tell."
         self.chats: list[dict] = []
         self.turns: list[str | tuple | list | Breaks] = []
         self._stand_in = LlmStandIn(api_key="stand-in-key", environ={"ENVIRONMENT": "local_test"})
@@ -296,6 +298,11 @@ class _StandIn:
             self.questions.append(prompt)
             listed = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
             return self._to_reply(self.judges(listed))
+        if prompt.startswith("The owner keeps labels"):
+            self.label_questions.append(prompt)
+            labels = [line.split(". ", 1)[1] for line in prompt.splitlines() if line.split(". ", 1)[0].isdigit()]
+            payers = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
+            return self._to_reply(self.labels(labels, payers))
         self.prompts.append(prompt)
         if self.holds:
             self.holds -= 1

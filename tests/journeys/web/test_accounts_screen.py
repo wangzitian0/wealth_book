@@ -23,7 +23,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     assets.get_by_role("button", name="Open 2333").click()
     recent = page.get_by_role("dialog", name="2333").get_by_role("list", name="Recent transactions")
     expect(recent.get_by_role("listitem").filter(has_text="PAY ACME")).to_contain_text("+SGD 1,000.00")
-    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    page.get_by_role("dialog").get_by_role("button", name="关闭").click()
     form = page.get_by_role("form", name="New account")
     form.get_by_label("Name").fill("Savings")
     form.get_by_role("button", name="Add account").click()

@@ -27,6 +27,8 @@ class Aspect(StrEnum):
     AMOUNT = "amount"  # "12.50": what the row moved in truth
     DAY = "day"  # "2026-01-12": the day it moved in truth
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
+    TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
+    TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}
 
 
 # The words that change what is booked of a row.
