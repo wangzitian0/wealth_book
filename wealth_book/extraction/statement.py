@@ -29,7 +29,7 @@ from wealth_book.extraction.table import (
 )
 from wealth_book.platform.errors import Invalid
 
-PROMPT_VERSION = "extraction.statement.v7"
+PROMPT_VERSION = "extraction.statement.v8"
 _PAGES_PER_CALL = 3
 _DIRECTIONS = {
     **dict.fromkeys(("IN", "CREDIT", "CR", "DEPOSIT", "INFLOW"), "in"),
