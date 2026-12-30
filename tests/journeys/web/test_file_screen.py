@@ -1,6 +1,8 @@
 """The page of one file in a browser: a person sees its pages beside its rows, sees what each row is, and corrects
 it there."""
 
+import time
+
 from playwright.sync_api import expect
 from test_file_page import EVERYDAY, FOREIGN, LAYOUT, LOOSE, SAVINGS, judges, sheets
 from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
@@ -88,6 +90,16 @@ def test_the_pages_of_a_file_stand_beside_its_rows(page, work, model, rates):  #
     page.set_viewport_size({"width": 390, "height": 844})
     assert pages.bounding_box()["y"] < rows.bounding_box()["y"]
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    # Read again with words that it prints and a page to look at closely.
+    page.get_by_text("Read with a hint").click()
+    page.get_by_label("Keywords in statement.pdf").fill("BOOK SHOP, fee")
+    page.get_by_label("Pages of statement.pdf to look at closely").fill("2")
+    page.get_by_role("button", name="Read with this hint").click()
+    deadline = time.monotonic() + 120
+    while 'Keywords: ["BOOK SHOP", "fee"] Target pages: [2]' not in model.prompts[-1]:
+        assert time.monotonic() < deadline, model.prompts[-1][-300:]
+        page.wait_for_timeout(200)
 
 
 def test_a_person_names_the_bank_with_an_upload(page, work, model, rates):  # noqa: F811

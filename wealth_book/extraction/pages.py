@@ -32,7 +32,7 @@ _PARTS = "parts"  # parts of pages, drawn
 # A picture of a cheque covers some percent of a page; logos and rules cover less than this.
 _PICTURE_SHARE = 0.01
 CLOSER = "application/pdf;closer"  # the content type that asks for the pages of a PDF drawn larger, to look again
-_CLOSER_BY = 1.5
+_CLOSER_BY = 1.5  # how much larger such a page is drawn, and one that a person pointed at
 _COUNT = "count"  # how many pages a PDF has
 _SOME = "some"  # the pages of a PDF that are named, not all of them
 LOCKED = "This PDF is locked with a password."
@@ -179,16 +179,20 @@ def _unpacked(drawn: bytes) -> list[tuple[str, bytes]]:
     return pictures
 
 
-def _for_model(drawn: bytes) -> list:
+def _for_model(pictures: list[tuple[str, bytes]]) -> list:
     """What the other process drew, as parts of a call to a model."""
     from wealth_book import llm
 
-    return [llm.image_part(data, kind) for kind, data in _unpacked(drawn)]
+    return [llm.image_part(data, kind) for kind, data in pictures]
 
 
-async def pictures_of(content: bytes, content_type: str) -> list:
-    """One picture for each page, as parts of a call to a model."""
-    return _for_model(await _apart(content_type, content))
+async def pictures_of(content: bytes, content_type: str, closer: Sequence[int] = ()) -> list:
+    """One picture for each page, as parts of a call to a model. `closer`: the pages of a PDF to draw larger."""
+    drawn = _unpacked(await _apart(content_type, content))
+    if content_type == "application/pdf" and (numbers := sorted({of for of in closer if of <= len(drawn)})):
+        for number, picture in zip(numbers, await page_pictures(content, numbers, _CLOSER_BY), strict=True):
+            drawn[number - 1] = picture
+    return _for_model(drawn)
 
 
 async def pages_with_a_picture(content: bytes) -> list[int]:
@@ -198,7 +202,7 @@ async def pages_with_a_picture(content: bytes) -> list[int]:
 
 async def parts_of(content: bytes, scale: float, parts: list[tuple[int, tuple[int, int, int, int]]]) -> list:
     """Each (page, box) of a PDF, drawn at this many pixels for one point, as parts of a call to a model."""
-    return _for_model(await _apart(_PARTS, json.dumps([scale, parts]).encode() + b"\n" + content))
+    return _for_model(_unpacked(await _apart(_PARTS, json.dumps([scale, parts]).encode() + b"\n" + content)))
 
 
 async def page_count(content: bytes) -> int:

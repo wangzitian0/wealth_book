@@ -2945,6 +2945,10 @@ export interface components {
             institution?: string | null;
             /** Note */
             note?: string | null;
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Pages */
+            pages?: number[] | null;
         };
         /** Settings */
         Settings: {

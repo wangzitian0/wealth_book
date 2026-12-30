@@ -14,6 +14,14 @@ export function saidIn(form: HTMLFormElement): Said {
     const value = String(data.get(name) ?? "").trim();
     if (value) said[name] = value === AS_THE_FILE_SAYS ? null : value;
   }
+  const listed = (name: string) =>
+    String(data.get(name) ?? "")
+      .split(",")
+      .map((each) => each.trim())
+      .filter(Boolean);
+  if (listed("keywords").length) said.keywords = listed("keywords");
+  // What is no number goes as it is, and the server says what is wrong with it.
+  if (listed("pages").length) said.pages = listed("pages").map(Number);
   return said;
 }
 
@@ -53,6 +61,23 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
           <option key={bank} value={bank} />
         ))}
       </datalist>
+      {again && (
+        <>
+          <input
+            name="keywords"
+            aria-label={`Keywords in ${of}`}
+            placeholder="Words that it prints, separated by commas"
+            className="input py-1 text-sm"
+          />
+          <input
+            name="pages"
+            inputMode="numeric"
+            aria-label={`Pages of ${of} to look at closely`}
+            placeholder="Pages to look at closely, e.g. 2, 3"
+            className="input py-1 text-sm"
+          />
+        </>
+      )}
       <input
         name="note"
         maxLength={500}

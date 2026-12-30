@@ -9,7 +9,7 @@ from pathlib import PurePath
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Index, String, delete, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -57,6 +57,8 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     said_beside: Mapped[UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))  # of its account
     said_note: Mapped[str | None]  # words for the model that reads it
     said_institution: Mapped[str | None]  # the bank, card issuer or broker, over what the file prints
+    said_keywords: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))  # words that the file prints
+    said_pages: Mapped[list[int] | None] = mapped_column(JSONB(none_as_null=True))  # to look at closely, from 1
 
 
 LIVE = File.deleted_at.is_(None)  # every question about the files of a user asks only for these

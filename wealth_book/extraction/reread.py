@@ -162,10 +162,13 @@ async def _look_again(kept: _Kept, content: bytes, content_type: str, pictures: 
             await _read_again(kept, calls, every_page, wrong)
 
 
-async def read_statement(content: bytes, content_type: str, note: str | None) -> list[Account]:
-    """The accounts of a PDF or a picture, each with a row for each transaction. What could not be read is `None`."""
+async def read_statement(
+    content: bytes, content_type: str, note: str | None, closer: Sequence[int] = ()
+) -> list[Account]:
+    """The accounts of a PDF or a picture, each with a row for each transaction. What could not be read is `None`.
+    `closer`: the pages of a PDF that a person asked to have looked at closely, drawn larger from the first read on."""
     started = asyncio.get_running_loop().time()
-    pictures = await pictures_of(content, content_type)
+    pictures = await pictures_of(content, content_type, closer)
     calls = statement.prompts(pictures, note, picture=content_type.startswith("image/"))
     kept = _Kept([await statement.ask(call) for call in calls])
     if not (checks.unproven(kept.accounts) or checks.findings(kept.accounts)):

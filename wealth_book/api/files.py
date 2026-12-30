@@ -9,7 +9,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from wealth_book import book, extraction, ledger
 from wealth_book.api.deps import CurrentUser, Name, Offset
@@ -52,6 +52,9 @@ class Password(BaseModel):
     password: SecretStr  # in no log and no error
 
 
+Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
 class Said(BaseModel):
     """What a person says a file is of."""
 
@@ -59,6 +62,8 @@ class Said(BaseModel):
     currency: str | None = None  # of the amounts for which the file names none
     institution: Name | None = None  # the bank, card issuer or broker, over what the file prints
     note: str | None = Field(None, max_length=extraction.NOTE_LENGTH)  # what helps to read it
+    keywords: list[Keyword] | None = Field(None, max_length=20)  # words that the file prints
+    pages: list[Annotated[int, Field(ge=1, le=500)]] | None = Field(None, max_length=25)  # to look at closely
 
 
 async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, object]:
@@ -67,6 +72,10 @@ async def _said(user_id: UUID, said: Said, file_id: UUID | None) -> dict[str, ob
     kept: dict[str, object] = {}
     if "institution" in given:
         kept["said_institution"] = said.institution
+    if "keywords" in given:
+        kept["said_keywords"] = said.keywords or None
+    if "pages" in given:
+        kept["said_pages"] = sorted(set(said.pages or [])) or None
     if "note" in given:
         kept["said_note"] = (said.note or "").strip() or None
     if "currency" in given:

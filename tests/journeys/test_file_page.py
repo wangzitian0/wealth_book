@@ -207,3 +207,36 @@ def test_what_a_file_does_not_name_is_asked_and_the_answer_books_it(start, sign_
     assert asks() == {"foreign.csv": [], "loose.csv": [], "jar.csv": []}
     assert open_questions() == []
     assert len(model.prompts) == read  # no file is read again
+
+
+def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, work, model, read_files):
+    paid = {"date": "2026-02-03", "description": "BOOK SHOP", "amount": "12.00", "direction": "OUT"}
+    account = {"account_number": "777-888-999", "currency": "SGD", "transactions": [paid]}
+    model.sees = lambda pictures: {"institution": "Invented Bank", "accounts": [account]}
+    work(**model.settings)
+    app = sign_in(start())
+    statement = upload(app, "statement.pdf", sheets("Page one", "Page two"))
+    booked(app)
+
+    def read_with(said: dict | None) -> tuple[str, list[int]]:
+        """Read again: what the model was asked, and how wide each page was that it saw."""
+        sent = app.post(f"/files/{statement}/reading", json=said)
+        assert sent.status_code == 202, sent.text
+        read_files(app)
+        booked(app)
+        return model.prompts[-1], [Image.open(io.BytesIO(page)).width for page in model.pictures[-1]]
+
+    plain = [Image.open(io.BytesIO(page)).width for page in model.pictures[-1]]
+    assert "Keywords:" not in model.prompts[-1] and plain[0] == plain[1]
+
+    hints = {"keywords": ["INTEREST", "annual fee"], "pages": [2], "note": "Page 2 is faint"}
+    asked, widths = read_with(hints)
+    assert 'Page 2 is faint Keywords: ["INTEREST", "annual fee"] Target pages: [2]' in asked
+    assert widths[0] == plain[0] and widths[1] > plain[1] * 1.3  # the page that was named is drawn larger
+    # It holds over every reading, until it is taken back.
+    assert read_with(None) == (asked, widths)
+    again, widths = read_with({"keywords": [], "pages": None, "note": None})
+    assert "Keywords:" not in again and "Page 2" not in again and widths == plain
+
+    for refused in ({"keywords": ["x" * 65]}, {"keywords": ["a"] * 21}, {"pages": [0]}, {"pages": list(range(1, 27))}):
+        assert app.post(f"/files/{statement}/reading", json=refused).status_code == 422, refused

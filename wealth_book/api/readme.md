@@ -14,7 +14,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/pages`, `GET /files/{id}/pages/{page}` | how many pages can be looked at (`shown`, `count`; a CSV export has none), and one of them as a picture |
 | `PATCH /files/{id}` | answer what a file does not say (`account_id`, `currency`, `institution`): nothing is read again, and the books follow before the answer is back (`204`) |
-| `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`) |
+| `POST /files/{id}/reading` | read the file again, after a failure or because it was read wrongly (`202`). What helps to read it can go with it: `note`, `keywords` that it prints (20 of 64 characters) and `pages` to look at closely (25 of 1-500) |
 | `POST /files/{id}/password` | the password of a locked PDF (`locked`); it is then read (`202`, a wrong one `422`) |
 | `DELETE /files/{id}` | take the file away; what it brought leaves the books and the reports |
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file; `picture`: what a picture in the file says of the row |

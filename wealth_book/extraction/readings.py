@@ -3,6 +3,7 @@ pictures in it say of rows. Added, never edited."""
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book.extraction import csv_table, reread, statement
 from wealth_book.extraction.files import LIVE, File, Stage, claim, content_type_of, is_deleted, set_stage
 from wealth_book.extraction.pictures import PicturedRow, match, read_pictures, said_by_picture
-from wealth_book.extraction.table import Account, Holding, HoldingList, moved
+from wealth_book.extraction.table import Account, Holding, HoldingList, hinted, moved
 from wealth_book.llm import ModelCallFailed, ModelFailureKind
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config
@@ -191,11 +192,14 @@ class FileHeader:
     end: date | None = None
 
 
-async def accounts_in(content: bytes, content_type: str, note: str | None = None) -> tuple[list[Account], str, str]:
-    """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it."""
+async def accounts_in(
+    content: bytes, content_type: str, note: str | None = None, closer: Sequence[int] = ()
+) -> tuple[list[Account], str, str]:
+    """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it.
+    `closer`: the pages that they asked to have looked at closely."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
-    accounts = await reread.read_statement(content, content_type, note)
+    accounts = await reread.read_statement(content, content_type, note, closer)
     return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
@@ -253,7 +257,10 @@ async def read(file_id: UUID) -> bool:
     try:
         async with asyncio.timeout(config().read_time_limit_seconds):
             accounts, model, prompt_version = await accounts_in(
-                await store.get(file.stored_key), content_type_of(file.name), file.said_note
+                await store.get(file.stored_key),
+                content_type_of(file.name),
+                hinted(file.said_note, file.said_keywords, file.said_pages),
+                file.said_pages or (),
             )
             async with session() as db:
                 await _save(db, file, accounts, model, prompt_version)

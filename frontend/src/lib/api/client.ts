@@ -161,6 +161,6 @@ export async function ask(message: string, session_id: string | null, onText: (t
 export function upload(path: "/files", file: File, said: Said) {
   const form = new FormData();
   form.append("file", file);
-  for (const [name, value] of Object.entries(said)) if (value) form.append(name, value);
+  for (const [name, value] of Object.entries(said)) if (value) form.append(name, String(value));
   return send<Answer<paths[typeof path]["post"]>>(path, { method: "POST", body: form });
 }
