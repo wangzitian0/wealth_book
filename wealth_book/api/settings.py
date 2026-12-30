@@ -38,5 +38,6 @@ async def change(body: SettingsChanges, user_id: CurrentUser):
     async with session() as db:
         changed = await users.update_settings(db, user_id, body.model_dump(exclude_unset=True, exclude_none=True))
     if body.base_currency is not None:
-        await book.rebuild(user_id)  # every entry is worth something else in another base currency
+        # Every entry is worth something else in another base currency.
+        await book.rebuild(user_id, "base currency")
     return changed

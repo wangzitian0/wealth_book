@@ -73,7 +73,7 @@ async def look_at_pictures(user_id: UUID) -> None:
                 async with asyncio.timeout(config().read_time_limit_seconds):
                     if await extraction.look(reading_id):
                         await judge_payers(user_id)
-                        await rebuild(user_id)
+                        await rebuild(user_id, "pictures")
             except (llm.ModelCallFailed, TimeoutError) as error:
                 logger.warning("pictures not looked at: reading_id=%s error=%s", reading_id, type(error).__name__)
             finally:
@@ -86,7 +86,7 @@ async def file_was_read(user_id: UUID, file_id: UUID) -> None:
     """Take a file into the books: the reports are there before its pictures are looked at."""
     if not await extraction.is_reading(user_id):
         await judge_payers(user_id)
-    await rebuild(user_id)
+    await rebuild(user_id, "file read")
     try:
         await look_at_pictures(user_id)
     finally:

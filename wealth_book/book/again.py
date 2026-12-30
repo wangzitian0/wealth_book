@@ -58,6 +58,6 @@ async def judging_not_queued(user_id: UUID) -> None:
 async def judge_again(user_id: UUID) -> None:
     """Judge every payer that no person said. One that the model gives no answer for stays as it was."""
     judged = await judge_payers(user_id, again=True)
-    await rebuild(user_id)
+    await rebuild(user_id, "payers judged")
     async with session() as db:
         await db.execute(update(JudgeRun).where(JudgeRun.user_id == user_id).values(judged=judged))

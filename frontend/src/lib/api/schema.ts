@@ -561,6 +561,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transactions/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transaction
+         * @description One transaction: its lines, what it rests on, and each state that it had.
+         */
+        get: operations["transaction_transactions__transaction_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resolutions": {
         parameters: {
             query?: never;
@@ -2183,6 +2203,31 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** EvidenceOut */
+        EvidenceOut: {
+            /** Kind */
+            kind: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Row Id */
+            row_id: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Money In */
+            money_in: boolean;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Counted */
+            counted: boolean;
+        };
         /**
          * ExcludedHolding
          * @description What one class of things that is left out is worth; a debt counts in the class of what it paid for.
@@ -3604,6 +3649,11 @@ export interface components {
             reason: string;
             /** Typed Id */
             typed_id: string | null;
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
         };
         /** RestrictedHolding */
         RestrictedHolding: {
@@ -3963,6 +4013,47 @@ export interface components {
             /** To Confirm */
             to_confirm: boolean;
         };
+        /** TransactionLineOut */
+        TransactionLineOut: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            direction: components["schemas"]["Direction"];
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Rate */
+            rate: string | null;
+            /** Base Amount */
+            base_amount: string | null;
+            /** Category */
+            category: string | null;
+            cash_flow_type: components["schemas"]["CashFlowType"] | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** TransactionOut */
+        TransactionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lines */
+            lines: components["schemas"]["TransactionLineOut"][];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
+            /** History */
+            history: components["schemas"]["VersionOut"][];
+            /** Successor Id */
+            successor_id: string | null;
+        };
         /** Trend */
         Trend: {
             /**
@@ -4095,6 +4186,20 @@ export interface components {
             source: string | null;
             /** Evidence Sha256 */
             evidence_sha256: string | null;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Number */
+            number: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Cause */
+            cause: string;
+            /** Gone */
+            gone: boolean;
         };
         /** Voiding */
         Voiding: {
@@ -5466,6 +5571,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transaction_transactions__transaction_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -147,7 +147,7 @@ async def _keep(
                         cash_flow_type=line.cash_flow_type,
                     )
                 )
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "typed")
 
 
 async def set_opening_balances(user_id: UUID, day: date, amounts: Mapping[UUID, Decimal], memo: str) -> None:
@@ -211,14 +211,14 @@ async def post_entry(user_id: UUID, entry_id: UUID) -> None:
     """Take a draft into the books."""
     async with session() as db:
         (await _draft_of(db, user_id, entry_id)).draft = False
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "typed")
 
 
 async def delete_draft(user_id: UUID, entry_id: UUID) -> None:
     """Take a draft away. What is in the books is voided instead, and stays."""
     async with session() as db:
         await db.delete(await _draft_of(db, user_id, entry_id))
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "typed")
 
 
 async def type_trade(
@@ -272,7 +272,7 @@ async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
             raise NotFound("There is no entry of yours with this id that you typed")
         if entry.void_reason is None:
             entry.void_reason = reason
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "voided")
 
 
 def _as_entry(of: typed.Hand) -> ledger.Entry:
@@ -356,7 +356,7 @@ async def create_account(
                 description=description,
             )
         )
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "account")
     return account_id
 
 
@@ -378,7 +378,7 @@ async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None
         word = await _speak_of(db, user_id, account, files.get(account_id, ()))
         for name, value in changes.items():
             setattr(word, name, value)
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "account")
 
 
 async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
@@ -398,7 +398,7 @@ async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
             if account.id in said:
                 word = await _speak_of(db, user_id, account, files.get(account.id, ()))
                 word.suggested_kind = said[account.id].value
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "account kinds")
     return len(asked), len(said)
 
 
@@ -423,4 +423,4 @@ async def delete_account(user_id: UUID, account_id: UUID) -> None:
             update(typed.AccountWord).where(of_user, typed.AccountWord.parent_id == account_id).values(parent_id=above)
         )
         await db.execute(delete(typed.AccountWord).where(of_user, typed.AccountWord.account_id == account_id))
-    await books.rebuild(user_id)
+    await books.rebuild(user_id, "account")

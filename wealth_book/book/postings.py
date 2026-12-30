@@ -1,10 +1,10 @@
-"""The entries of the books: one for each event, and those for the balances that the files print and the rows do not
-explain. The same rows give the same entries with the same ids.
+"""The entries of the books: one for each event, one for the two sides of a transfer, and those for the balances that
+the files print and the rows do not explain. Each says what it rests on, by which `ledger` knows it again.
 """
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -13,7 +13,7 @@ from uuid import UUID, uuid5
 from wealth_book.book.accounts import Listing, names
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.resolution import EARLIEST, LATEST, NAMESPACE, Event, TypedMove, left_open, signed
-from wealth_book.ledger import Direction
+from wealth_book.ledger import Direction, Evidence
 from wealth_book.money import to_money
 
 # What money is that went to a broker or came back from it.
@@ -56,6 +56,10 @@ class Line:
     amount: Decimal
     currency: str
     rate: Decimal | None = None
+    # Of the second side of a transfer, where the lines of its own day are not those of the entry.
+    on: date | None = None
+    memo: str | None = None
+    source: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,26 @@ class Entry:
     source: UUID  # the row that it is of, or the account of the reading that prints the balance
     # The days that no file covers, where money that no row explains moved in them.
     gap: tuple[date, date] | None = None
+    evidence: tuple[Evidence, ...] = ()
+
+
+def evidence_of(events: Iterable[Event], *, counted: bool = True) -> tuple[Evidence, ...]:
+    """The rows of these events as what a transaction rests on. Of the rows of one event, one is counted."""
+    return tuple(
+        Evidence(
+            "row",
+            row.file_id,
+            row.on,
+            row.money_in,
+            row.amount,
+            row.currency,
+            row.id,
+            row.position,
+            counted and at == 0,
+        )
+        for event in events
+        for at, row in enumerate(event.rows)
+    )
 
 
 Rates = Callable[[str, date], Decimal | None]
@@ -133,29 +157,38 @@ class Book:
         return Named(event.category, event.account) if event.account else event.category
 
     def _entry(self, event: Event, read_until: Mapping[UUID, date]) -> Entry:
-        row, other = event.first, event.other
-        if other is None:
-            side = self._other_side(event, read_until)
-            # Money in transit is kept in the base currency, at the rate of the day that it left.
-            value = self.value(event) if side is Side.IN_TRANSIT else None
-            amount, currency = (row.amount, row.currency) if value is None else (value, self.base)
-            lines = (
-                self._line(row.account_id, row.money_in, row.amount, row.currency, row.on),
-                self._line(side, not row.money_in, amount, currency, row.on),
-            )
-            return Entry(event.id, row.on, row.text, lines, row.id)
-        # Both sides go through the money in transit, at the rate of the day that the money left.
-        out = other if row.money_in else event
+        row = event.first
+        if event.other is not None:
+            return self._transfer(event, event.other)
+        side = self._other_side(event, read_until)
+        # Money in transit is kept in the base currency, at the rate of the day that it left.
+        value = self.value(event) if side is Side.IN_TRANSIT else None
+        amount, currency = (row.amount, row.currency) if value is None else (value, self.base)
+        lines = (
+            self._line(row.account_id, row.money_in, row.amount, row.currency, row.on),
+            self._line(side, not row.money_in, amount, currency, row.on),
+        )
+        return Entry(event.id, row.on, row.text, lines, row.id, evidence=evidence_of([event]))
+
+    def _transfer(self, out: Event, into: Event) -> Entry:
+        """One entry for the money that left one own account and arrived at another. Each side goes through the money in
+        transit on its own day, at the rate of the day that the money left."""
+        sent, got = out.first, into.first
         left = self.value(out)
-        amount, currency = (out.first.amount, out.first.currency) if left is None else (left, self.base)
-        own = self._line(row.account_id, row.money_in, row.amount, row.currency, out.first.on)
-        lines = [own, self._line(Side.IN_TRANSIT, not row.money_in, amount, currency, out.first.on)]
-        if event is not out and event.exchanged:
-            difference = to_money(row.amount * (own.rate or 1)) - left
+        amount, currency = (sent.amount, sent.currency) if left is None else (left, self.base)
+        lines = [
+            self._line(sent.account_id, False, sent.amount, sent.currency, sent.on),
+            self._line(Side.IN_TRANSIT, True, amount, currency, sent.on),
+        ]
+        own = self._line(got.account_id, True, got.amount, got.currency, sent.on)
+        arrived = [own, self._line(Side.IN_TRANSIT, False, amount, currency, sent.on)]
+        if into.exchanged:
+            difference = to_money(got.amount * (own.rate or 1)) - left
             if difference:
                 side = Side.FX_GAIN if difference > 0 else Side.FX_LOSS
-                lines.append(self._line(side, difference < 0, abs(difference), self.base, row.on))
-        return Entry(event.id, row.on, row.text, tuple(lines), row.id)
+                arrived.append(self._line(side, difference < 0, abs(difference), self.base, got.on))
+        lines += [replace(line, on=got.on, memo=got.text, source=got.id) for line in arrived]
+        return Entry(out.id, sent.on, sent.text, tuple(lines), sent.id, evidence=evidence_of([out, into]))
 
     def _balances(
         self,
@@ -212,7 +245,8 @@ class Book:
                     self._line(account, amount > 0, abs(amount), currency, on),
                     self._line(side, amount < 0, abs(amount), currency, on),
                 )
-                yield Entry(entry_id, on, _MEMOS[side], lines, of.reading_account_id, gap)
+                printed_in = (Evidence(side.value, of.file_id, on, amount > 0, abs(amount), currency),)
+                yield Entry(entry_id, on, _MEMOS[side], lines, of.reading_account_id, gap, printed_in)
 
     def entries(
         self,
@@ -230,7 +264,12 @@ class Book:
             for account, listings in accounts.items()
             if any(of.printed for of in listings)
         }
-        entries = [self._entry(event, read_until) for event in events if event.id not in stood_for]
+        entries = [
+            self._entry(event, read_until)
+            for event in events
+            # Of a transfer, the side that the money left makes the one entry.
+            if event.id not in stood_for and not (event.other is not None and event.first.money_in)
+        ]
         for account, listings in accounts.items():
             if account in read_until:
                 on_it = [of for of in typed if of.account_id == account]

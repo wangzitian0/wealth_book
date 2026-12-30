@@ -179,7 +179,7 @@ async def say(file_id: UUID, body: Said, user_id: CurrentUser) -> None:
     `note` helps only the next reading."""
     await extraction.get_file(user_id, file_id)
     await extraction.say_of(user_id, file_id, await _said(user_id, body, file_id))
-    await book.rebuild(user_id)
+    await book.rebuild(user_id, "file")
 
 
 async def _queue_again(user_id: UUID, file_id: UUID, said: dict[str, object]) -> None:
@@ -207,7 +207,7 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 @router.delete("/{file_id}", status_code=204)
 async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
     await extraction.delete_file(user_id, file_id)
-    await book.rebuild(user_id)  # what the file brought leaves the books before the answer
+    await book.rebuild(user_id, "file deleted")  # what the file brought leaves the books before the answer
 
 
 def _found(header: extraction.FileHeader) -> FoundAccount:

@@ -50,3 +50,4 @@
 - {id: UC-48, area: reports, title: "Trace a report figure to its source document"}
 - {id: UC-49, area: book, title: "Flag recurring payments and unusual ones"}
 - {id: UC-50, area: assistant, title: "Ask questions of the books in plain language"}
+- {id: UC-51, area: book, title: "Keep a transaction and its history while files come and go"}

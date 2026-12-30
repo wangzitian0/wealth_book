@@ -18,10 +18,12 @@ Work that does not serve this waits.
 |---|---|---|
 | 1. Reading | one file | **Source rows**: every line of the file, with its own ID, and the balances and holdings that the file prints |
 | 2. Resolution | the rows of all files | **Resolutions**: which account a file is of, which rows are one event, which two events are one transfer between own accounts |
-| 3. Accounts | the events | **Judgements**: what each payer is, said by the model or by a person; and one balanced entry for each event |
-| 4. Reports | the entries, prices and rates | Nothing. They add up |
+| 3. Accounts | the events | **Judgements**: what each payer is, said by the model or by a person; and one balanced **transaction** for each event, one for the two sides of a transfer |
+| 4. Reports | the transactions, prices and rates | Nothing. They add up |
 
 A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload.
+
+What is worked out is then matched to the transactions that are stored, by the rows that both rest on. So a transaction keeps its identity and its history while files are added, read again or taken away, and what a person says of it stays on it. Nothing stored of a transaction is rewritten: a change adds a state to it, with what made it.
 
 What no row says is booked and marked `to confirm`. It never stops a report.
 
@@ -36,7 +38,7 @@ A package exists because it owns a decision. A second place that takes the same 
 | What is this payer? Which account does it go to? | `book` (one list of categories) |
 | What did a person say? | `book` (a judgement by a person wins) |
 | What should a person look at next? | `book` (one list, most money first) |
-| Does an entry balance? What is the balance of an account? | `ledger` |
+| Does a transaction balance? Which one is it? What is the balance of an account? | `ledger` |
 | What is held, in units? | `portfolio` |
 | What is a unit worth? What is the rate of a day? | `pricing` |
 | How is it laid out? | `reporting` |

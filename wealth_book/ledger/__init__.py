@@ -1,5 +1,7 @@
-"""Accounts, journal entries and journal lines: the one balance check and the one sign of a balance."""
+"""Accounts, the transactions of the books and their lines: the one balance check, the one sign of a balance and the
+identity of a transaction."""
 
+from wealth_book.ledger.matching import Evidence
 from wealth_book.ledger.store import (
     SECURITIES,
     Account,
@@ -9,14 +11,17 @@ from wealth_book.ledger.store import (
     Entry,
     Line,
     Nature,
+    Transaction,
+    Version,
     accounts,
     balanced,
     base_amount,
     differences,
     entries,
     journal,
-    replace,
+    record,
     sign,
+    transaction,
 )
 
 __all__ = [
@@ -26,14 +31,18 @@ __all__ = [
     "CashFlowType",
     "Direction",
     "Entry",
+    "Evidence",
     "Line",
     "Nature",
+    "Transaction",
+    "Version",
     "accounts",
     "balanced",
     "base_amount",
     "differences",
     "entries",
     "journal",
-    "replace",
+    "record",
     "sign",
+    "transaction",
 ]

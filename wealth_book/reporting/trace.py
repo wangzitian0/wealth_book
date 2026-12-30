@@ -33,7 +33,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     held: dict[UUID, tuple[ledger.Entry, Decimal]] = {}
     for entry, amount in line["entries"]:
         held[entry.id] = entry, amount + held.get(entry.id, (entry, Decimal(0)))[1]
-    listed = await book.rows_of_events(user_id, list(held))
+    listed = await book.rows_of_transactions(user_id, list(held))
     of_entry = {
         key: [entry.source_id, *(row for row in listed.get(key, []) if row != entry.source_id)]
         for key, (entry, _) in held.items()

@@ -260,7 +260,7 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
     as the row of the account that paid reads: money out, as what it was. An opening balance moves nothing."""
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     entries = [of for of in await _typed_entries(user_id) if not _is_opening(of, accounts)]
-    stands = await book.rows_of_events(user_id, [of.id for of in entries])
+    stands = await book.rows_of_transactions(user_id, [of.id for of in entries])
     texts = {row.id: row.text for row in await extraction.rows(user_id, limit=None, offset=0)}
     found = []
     for number, entry in enumerate(entries, start=1):
