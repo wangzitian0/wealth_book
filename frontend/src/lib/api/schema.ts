@@ -379,6 +379,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/book-rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Book Rows
+         * @description What the books say of each row of a file. A row that they have not taken in is not in the list.
+         */
+        get: operations["book_rows_book_rows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -1307,6 +1327,29 @@ export interface components {
             currency?: string | null;
             /** Note */
             note?: string | null;
+        };
+        /** BookRowList */
+        BookRowList: {
+            /** Items */
+            items: components["schemas"]["BookRowOut"][];
+        };
+        /** BookRowOut */
+        BookRowOut: {
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            category: components["schemas"]["Category"];
+            /** Account */
+            account: string | null;
+            /** By Person */
+            by_person: boolean;
+            /** Single */
+            single: boolean;
+            transfer: components["schemas"]["OtherSideOut"] | null;
+            /** Typed */
+            typed: boolean;
         };
         /** CashBridge */
         CashBridge: {
@@ -2487,6 +2530,21 @@ export interface components {
              * @default Opening balance
              */
             memo: string;
+        };
+        /** OtherSideOut */
+        OtherSideOut: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Account */
+            account: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
         };
         /** Overview */
         Overview: {
@@ -4038,6 +4096,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResolutionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    book_rows_book_rows_get: {
+        parameters: {
+            query: {
+                file_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookRowList"];
                 };
             };
             /** @description Validation Error */

@@ -45,6 +45,7 @@ export type PackageSummary = components["schemas"]["PackageSummary"];
 export type PackageReadiness = components["schemas"]["Status"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
+export type BookRow = components["schemas"]["BookRowOut"];
 export type Account = components["schemas"]["AccountOut"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
@@ -128,6 +129,16 @@ export function useFileReading(file: FileState | undefined) {
       ]);
       return { headers: headers.items, rows: rows.items };
     },
+    enabled: file !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What the books say of each row of a file. Its key is under "reports": an answer makes it old. */
+export function useBookRows(file: FileState | undefined) {
+  return useQuery({
+    queryKey: ["reports", "book-rows", file?.id, file?.stage_at, file?.booked],
+    queryFn: async () => (await get("/book-rows", { file_id: file!.id })).items,
     enabled: file !== undefined,
     placeholderData: keepPreviousData,
   });

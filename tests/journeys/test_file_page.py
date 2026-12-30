@@ -1,0 +1,75 @@
+"""What the page of an uploaded file asks of the server: what the books say of each row, the pages beside them, what the
+file does not name, a reading again with hints, and the history of the readings. The files are invented."""
+
+from household_books import booked
+from test_csv import upload
+
+LAYOUT = {
+    "header_line": 1,
+    "date": 0,
+    "description": [1],
+    "amount": 2,
+    "positive_is": "in",
+    "currency": "SGD",
+    "account_cell": [0, 1],
+    "institution": "Invented Bank",
+}
+EVERYDAY = (
+    b"Everyday account,111-222-333\nDate,Details,Amount\n2026-02-02,PAY ACME,3000.00\n"
+    b"2026-02-05,KOPI CORNER,-6.00\n2026-02-06,TRANSFER TO SAVINGS,-500.00\n2026-02-09,KOPI CORNER,-7.00\n"
+)
+SAVINGS = b"Savings account,444-555-666\nDate,Details,Amount\n2026-02-06,TRANSFER FROM EVERYDAY,500.00\n"
+SAID = {"PAY ACME": "SALARY", "TRANSFER TO SAVINGS": "TRANSFER", "TRANSFER FROM EVERYDAY": "TRANSFER"}
+
+
+def judges(payers: list[dict]) -> list[dict]:
+    return [{"index": of["index"], "category": SAID.get(of["text"], "TO_CONFIRM"), "why": "printed"} for of in payers]
+
+
+def book_rows(app, file_id: str) -> list[dict]:
+    found = app.get("/book-rows", params={"file_id": file_id})
+    assert found.status_code == 200, found.text
+    return found.json()["items"]
+
+
+def test_each_row_of_a_file_says_what_the_books_make_of_it(start, sign_in, work, model):
+    model.judges = judges
+    model.says("Everyday account", LAYOUT)
+    model.says("Savings account", LAYOUT)
+    work(**model.settings)
+    app = sign_in(start(REGISTRATION_OPEN="true"))
+    everyday = upload(app, "everyday.csv", EVERYDAY)
+    savings = upload(app, "savings.csv", SAVINGS)
+    booked(app)
+
+    ids = [row["id"] for row in app.get("/source-rows", params={"file_id": everyday}).json()["items"]]
+    rows = book_rows(app, everyday)
+    assert [row["row_id"] for row in rows] == ids  # in the order of the file
+    said = [(row["category"], row["by_person"], row["single"], row["typed"]) for row in rows]
+    assert said == [
+        ("SALARY", False, False, False),
+        ("TO_CONFIRM", False, False, False),
+        ("TRANSFER", False, False, False),
+        ("TO_CONFIRM", False, False, False),
+    ]
+    [_, kopi, moved, _] = rows
+    assert moved["transfer"] == {"file_id": savings, "account": "Invented Bank 5666", "day": "2026-02-06"}
+    assert [row["transfer"] for row in rows if row is not moved] == [None, None, None]
+    assert book_rows(app, savings)[0]["transfer"] == {
+        "file_id": everyday,
+        "account": "Invented Bank 2333",
+        "day": "2026-02-06",
+    }
+
+    def say(category: str | None, for_payer: bool) -> list[tuple]:
+        word = {"row_id": kopi["row_id"], "category": category, "for_payer": for_payer}
+        assert app.put("/judgements", json={"items": [word]}).status_code == 204
+        return [(row["category"], row["by_person"], row["single"]) for row in book_rows(app, everyday)[1::2]]
+
+    assert say("DINING", True) == [("DINING", True, False), ("DINING", True, False)]
+    assert say("GROCERIES", False) == [("GROCERIES", True, True), ("DINING", True, False)]
+    assert say(None, False) == [("DINING", True, False), ("DINING", True, False)]
+    assert say(None, True) == [("TO_CONFIRM", False, False), ("TO_CONFIRM", False, False)]
+
+    other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
+    assert other.get("/book-rows", params={"file_id": everyday}).status_code == 404

@@ -1,5 +1,5 @@
-"""`/accounts`, `/journal-entries`, `/resolutions`, `/categories`, `/payers`, `/to-confirm`, and what a person says
-back to the books and to the prices."""
+"""`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
+person says back to the books and to the prices."""
 
 from datetime import date
 from decimal import Decimal
@@ -259,6 +259,30 @@ class Words(BaseModel):
     items: list[Word]
 
 
+class OtherSideOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    file_id: UUID
+    account: str
+    day: date
+
+
+class BookRowOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    row_id: UUID
+    category: book.Category
+    account: str | None  # the account of the category that a person named
+    by_person: bool
+    single: bool  # True: a person said it of this movement alone
+    transfer: OtherSideOut | None  # where the same money is on another own account
+    typed: bool  # True: an entry that a person typed stands for it
+
+
+class BookRowList(BaseModel):
+    items: list[BookRowOut]
+
+
 class Rate(BaseModel):
     currency: str
     day: date
@@ -420,6 +444,13 @@ async def resolutions(
 
 
 _SIDES = {ledger.AccountType.INCOME: "in", ledger.AccountType.EXPENSE: "out"}
+
+
+@router.get("/book-rows", response_model=BookRowList)
+async def book_rows(user_id: CurrentUser, file_id: UUID):
+    """What the books say of each row of a file. A row that they have not taken in is not in the list."""
+    await extraction.get_file(user_id, file_id)
+    return {"items": await book.file_rows(user_id, file_id)}
 
 
 @router.get("/categories", response_model=CategoryList)

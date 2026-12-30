@@ -69,11 +69,16 @@ interface ChoiceProps {
   disabled: boolean;
   onChoose: (category: string | null) => void;
   onName: (account: string) => void;
+  /** The name of the account is written: where each answer is given at once, it is given now. */
+  onNamed?: () => void;
+  /** What stands where nothing is said. */
+  unsaid?: string;
 }
 
 /** What the money was: the categories that fit the way it went, and if wanted an account of one's own under it. */
-function CategoryChoice(props: ChoiceProps) {
+export function CategoryChoice(props: ChoiceProps) {
   const { label, about, moneyIn, value, account, byPerson, categories, disabled, onChoose, onName } = props;
+  const { onNamed, unsaid = "To confirm" } = props;
   const side = moneyIn ? "in" : "out";
   const [naming, setNaming] = useState(false);
   const known = useId();
@@ -95,7 +100,7 @@ function CategoryChoice(props: ChoiceProps) {
       onChange={(event) => onChoose(event.target.value === TAKE_BACK ? null : event.target.value)}
     >
       <option value="TO_CONFIRM" disabled>
-        To confirm
+        {unsaid}
       </option>
       {fitting.map(option)}
       {givenBack.length > 0 && <optgroup label="Money back for spending">{givenBack.map(option)}</optgroup>}
@@ -116,6 +121,8 @@ function CategoryChoice(props: ChoiceProps) {
               value={account}
               disabled={disabled}
               onChange={(event) => onName(event.target.value)}
+              onBlur={onNamed}
+              onKeyDown={(event) => event.key === "Enter" && onNamed?.()}
             />
             <datalist id={known}>
               {chosen.accounts.map((name) => (

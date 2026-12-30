@@ -34,6 +34,7 @@ from wealth_book.book.by_hand import (
 )
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
+from wealth_book.book.file_rows import RowSaid, file_rows
 from wealth_book.book.resolution import NEAR, payer
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 
@@ -49,11 +50,13 @@ __all__ = [
     "NewLine",
     "Point",
     "Resolution",
+    "RowSaid",
     "booked_files",
     "change_account",
     "coverage",
     "create_account",
     "delete_account",
+    "file_rows",
     "file_was_read",
     "files_of_accounts",
     "holders",

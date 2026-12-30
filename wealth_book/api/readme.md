@@ -28,6 +28,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount` and, for another currency, `rate`; debits that differ from the credits are `422` |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
+| `GET /book-rows` | for each row of the file `file_id` that is in the books: its category, a named account, the other side of a transfer, and whether a person said it, of the row or of its payer |
 | `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
 | `POST /payers/judging` | have the model judge every payer that no person said, once more (`202`) |
