@@ -1,36 +1,38 @@
 """Users, and the settings a user chose."""
 
-import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-import bcrypt
-from sqlalchemy import String, func, select
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from infra2_sdk.auth import Auth
+from sqlalchemy import Column, DateTime, DefaultClause, String, func, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.money import Currency
-from wealth_book.platform.config import config
-from wealth_book.platform.database import Base, IdMixin, TimeMixin
-from wealth_book.platform.errors import Conflict, NotFound
+from wealth_book.platform.database import Base, now
+from wealth_book.platform.errors import NotFound
 
 DEFAULT_BASE_CURRENCY = "SGD"
-# The model tokens that one upload may spend on a second look, unless the user says otherwise.
 DEFAULT_LOOK_BUDGET_TOKENS = 150_000
 
+_users = Auth.metadata.tables["users"].to_metadata(Base.metadata)
+_users.c.id.server_default = DefaultClause(text("gen_random_uuid()"))
+for _col in (
+    Column("created_at", DateTime(timezone=True), nullable=False, default=now, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, default=now, onupdate=now, server_default=func.now()),
+    Column("name", String, nullable=True),
+    Column("base_currency", String(3), nullable=False, default=DEFAULT_BASE_CURRENCY, server_default=text("'SGD'")),
+    Column("reporting_standard", String, nullable=True),
+    Column("settings", JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")),
+):
+    _users.append_column(_col)
+Auth.metadata.tables["api_keys"].to_metadata(Base.metadata)
 
-class User(IdMixin, TimeMixin, Base):
-    __tablename__ = "users"
 
-    email: Mapped[str] = mapped_column(unique=True)  # case-folded
-    password_hash: Mapped[str]
-    name: Mapped[str | None]
-    base_currency: Mapped[str] = mapped_column(String(3), default=DEFAULT_BASE_CURRENCY)
-    reporting_standard: Mapped[str | None]
-    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+class User(Base):
+    __table__ = _users
 
 
 @dataclass(frozen=True)
@@ -38,62 +40,35 @@ class UserSettings:
     base_currency: str
     reporting_standard: str | None
     look_budget_tokens: int
-    ai_classification: bool  # False: the model says of no payer what it is; the person does
-
-
-def normalize_email(email: str) -> str:
-    return email.strip().casefold()
-
-
-async def register(db: AsyncSession, email: str, password: str, name: str | None) -> User:
-    """The first account only, unless the operator enables more: one household is one login."""
-    if not config().registration_open:
-        # One at a time: registrations that arrive together would each find the table empty.
-        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("register", 0))))
-        if await db.scalar(select(User.id).limit(1)):
-            raise Conflict("Registration is closed")
-    password_hash = await asyncio.to_thread(bcrypt.hashpw, password.encode(), bcrypt.gensalt())
-    user = await db.scalar(
-        insert(User)
-        .values(email=normalize_email(email), password_hash=password_hash.decode(), name=name)
-        .on_conflict_do_nothing(index_elements=[User.email])
-        .returning(User)
-    )
-    if user is None:
-        raise Conflict("Email already registered")
-    return user
+    ai_classification: bool
 
 
 async def get_user(db: AsyncSession, user_id: UUID) -> User:
-    user = await db.get(User, user_id)
-    if user is None:
+    if (user := await db.get(User, user_id)) is None:
         raise NotFound("User not found")
     return user
 
 
 async def every_id(db: AsyncSession) -> list[UUID]:
-    """Who the app has: for what it does for each of them without being asked."""
     return list(await db.scalars(select(User.id)))
 
 
 async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
     user = await get_user(db, user_id)
     return UserSettings(
-        base_currency=user.base_currency,
-        reporting_standard=user.reporting_standard,
-        look_budget_tokens=user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
-        ai_classification=user.settings.get("ai_classification", True),
+        user.base_currency,
+        user.reporting_standard,
+        user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
+        user.settings.get("ai_classification", True),
     )
 
 
 async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str, Any]) -> UserSettings:
-    """Change the settings that `changes` names; the others stay."""
     user = await get_user(db, user_id)
     if "base_currency" in changes:
         user.base_currency = Currency(changes["base_currency"]).code
     if "reporting_standard" in changes:
         user.reporting_standard = changes["reporting_standard"]
-    kept = {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}
-    if kept:
+    if kept := {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}:
         user.settings = {**user.settings, **kept}
     return await settings_of(db, user_id)

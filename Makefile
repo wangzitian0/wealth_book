@@ -5,14 +5,15 @@ RUNTIME ?= docker
 COMPOSE = TESTKIT_COMPOSE="$$(uv run --locked python -m infra2_sdk.testkit compose-file)" $(RUNTIME) compose --profile prefect
 # The settings of the app on that stack, for local runs only.
 STACK_ENV = ENVIRONMENT=local_dev DATABASE_URL=postgresql://testkit:testkit-postgres@127.0.0.1:25432/testkit \
+	REDIS_URL=redis://:testkit-redis@127.0.0.1:26379/0 \
 	S3_ENDPOINT=http://127.0.0.1:29000 S3_BUCKET=wealth-book S3_ACCESS_KEY=testkit-s3 S3_SECRET_KEY=testkit-s3-secret \
-	SECRET_KEY=local-runs-only-local-runs-only-local-runs-only PREFECT_API_URL=http://127.0.0.1:24200/api
+	PREFECT_API_URL=http://127.0.0.1:24200/api
 
 up:  ## The app on http://localhost:3000: the stack, the server and the web pages, built from this tree
-	$(COMPOSE) up --detach --build --wait postgres s3 prefect worker server web
+	$(COMPOSE) up --detach --build --wait postgres redis s3 prefect worker server web
 
-stack:  ## Start PostgreSQL, the object store, the Prefect server and a worker built from this tree
-	$(COMPOSE) up --detach --build --wait postgres s3 prefect worker
+stack:  ## Start PostgreSQL, Redis, the object store, the Prefect server and a worker built from this tree
+	$(COMPOSE) up --detach --build --wait postgres redis s3 prefect worker
 
 down:  ## Remove the stack and its data
 	$(COMPOSE) down --volumes --remove-orphans

@@ -9,12 +9,10 @@ def test_validation_errors_do_not_echo_the_request(start, sign_in):
     app = sign_in(start())
     json_type = {"Content-Type": "application/json"}
     refused = [
-        app.post("/auth/register", json={"email": SENT, "password": PASSWORD}),
-        app.post("/auth/register", json={"email": "owner@example.com", "password": SENT[:7]}),
-        app.post("/auth/register", json={"email": "owner@example.com", "password": SENT * 5}),  # over 72 bytes
-        app.post("/auth/register", json={"email": "owner@example.com", "password": PASSWORD, "name": [SENT]}),
-        app.post("/auth/login", json={"email": "owner@example.com", "password": SENT * 5}),
-        app.post("/auth/login", content=f'{{"email": {SENT}', headers=json_type),
+        app.post("/auth/register", json={"email": SENT, "password": PASSWORD, "display_name": "Home"}),
+        app.post("/auth/register", json={"email": "owner@example.com", "password": PASSWORD, "display_name": [SENT]}),
+        app.post("/auth/login", data={"username": SENT}),
+        app.post("/auth/login", content=f'{{"username": {SENT}', headers=json_type),
         app.patch("/settings", json={"look_budget_tokens": SENT}),
         app.post("/files", data={"file": SENT}),
         app.get("/files", params={"limit": SENT}),

@@ -11,8 +11,8 @@ from conftest import PASSWORD
 from PIL import Image
 from test_csv import upload
 
-OWNER = {"email": "owner@example.com", "password": PASSWORD}
-WRONG = {**OWNER, "password": "not the password"}
+OWNER = {"email": "owner@example.com", "password": PASSWORD, "display_name": "Owner"}
+WRONG = {"username": OWNER["email"], "password": "not the password"}
 LAYOUT = {
     "header_line": 0,
     "date": 0,
@@ -48,24 +48,24 @@ def test_only_one_of_many_registrations_at_once_opens_an_empty_app(start):
         return httpx.post(f"{app.base_url}/auth/register", json=body, trust_env=False, timeout=30).status_code
 
     with ThreadPoolExecutor(8) as together:
-        assert sorted(together.map(register, range(8))) == [201] + [409] * 7
+        assert sorted(together.map(register, range(8))) == [201] + [403] * 7
 
 
 def test_a_stranger_cannot_lock_the_owner_out_and_no_header_starts_the_count_again(start):
     app = start()
     assert app.post("/auth/register", json=OWNER).status_code == 201
     # Behind the web server a stranger and the owner have one address.
-    stranger = {**WRONG, "email": "stranger@example.com"}
-    assert [app.post("/auth/login", json=stranger).status_code for _ in range(6)] == [401] * 5 + [429]
-    assert app.post("/auth/login", json=OWNER).status_code == 200
+    stranger = {"username": "stranger@example.com", "password": "not the password"}
+    assert [app.post("/auth/login", data=stranger).status_code for _ in range(6)] == [400] * 5 + [429]
+    assert app.post("/auth/login", data={"username": OWNER["email"], "password": PASSWORD}).status_code == 204
 
     def forwarded(number: int) -> dict[str, str]:
         return {"X-Forwarded-For": f"203.0.113.{number}", "CF-Connecting-IP": f"198.51.100.{number}"}
 
-    codes = [app.post("/auth/login", json=WRONG, headers=forwarded(n)).status_code for n in range(5)]
-    assert codes == [401] * 4 + [429]  # the owner's own login above was the first of the five
-    again = {**WRONG, "email": " OWNER@Example.com "}
-    assert app.post("/auth/login", json=again, headers=forwarded(9)).status_code == 429
+    codes = [app.post("/auth/login", data=WRONG, headers=forwarded(n)).status_code for n in range(6)]
+    assert codes == [400] * 5 + [429]
+    again = {"username": "OWNER@Example.com", "password": "not the password"}
+    assert app.post("/auth/login", data=again, headers=forwarded(9)).status_code == 429
 
 
 def test_the_eleventh_registration_of_ten_minutes_waits(start):
@@ -78,7 +78,7 @@ def test_the_eleventh_registration_of_ten_minutes_waits(start):
         )
         for number in range(11)
     ]
-    assert [answer.status_code for answer in answers] == [201] + [409] * 9 + [429]
+    assert [answer.status_code for answer in answers] == [201] + [403] * 9 + [429]
     assert 590 < int(answers[-1].headers["retry-after"]) <= 600
 
 
@@ -165,27 +165,42 @@ def test_long_cells_and_many_numbers_hold_nothing_up(start, sign_in, work, model
 
 
 def test_a_write_by_cookie_from_another_site_is_refused(start):
+    from http.cookies import SimpleCookie
+
     app = start()
     assert app.post("/auth/register", json=OWNER).status_code == 201
-    token = app.post("/auth/login", json=OWNER).json()["access_token"]  # the client now holds the cookie
+    cookie_login = app.post("/auth/login", data={"username": OWNER["email"], "password": PASSWORD})
+    assert cookie_login.status_code == 204
+    parsed = SimpleCookie()
+    parsed.load(cookie_login.headers["set-cookie"])
+    cookie = {"wealth_book_token": parsed["wealth_book_token"].value}
+    token = app.post("/auth/bearer/login", data={"username": OWNER["email"], "password": PASSWORD}).json()[
+        "access_token"
+    ]
     file = {"file": ("statement.csv", b"date,amount\n")}
-    for origin in ("https://evil.example.com", "null"):
+    for headers in (
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Origin": "https://evil.example.com"},
+        {"Origin": "null"},
+        {"Origin": "https://books.example.com", "X-Forwarded-Host": "books.example.com"},
+    ):
         for method, path, body in (
             ("POST", "/files", {"files": file}),
             ("PATCH", "/settings", {"json": {"base_currency": "EUR"}}),
             ("PUT", "/exchange-rates", {"json": {"currency": "USD", "day": "2026-01-01", "rate": "2"}}),
             ("PUT", "/prices", {"json": {"symbol": "QZX", "currency": "USD", "day": "2026-01-01", "price": "2"}}),
         ):
-            refused = app.request(method, path, headers={"Origin": origin}, **body)
-            assert (refused.status_code, refused.json()["error_id"]) == (403, "forbidden"), (origin, path)
-    assert app.get("/files", headers={"Origin": "https://evil.example.com"}).json() == {"items": []}
-    assert app.get("/settings").json()["base_currency"] == "SGD"
+            refused = app.request(method, path, headers=headers, cookies=cookie, **body)
+            assert (refused.status_code, refused.json()["error_id"]) == (403, "forbidden"), (headers, path)
+    assert app.get("/files", headers={"Origin": "https://evil.example.com"}, cookies=cookie).json() == {"items": []}
+    assert app.get("/settings", cookies=cookie).json()["base_currency"] == "SGD"
 
-    # Its own pages: straight to the server, and through the web server, which names the host that the browser asked.
+    # Its own pages: straight to the server (Origin matches Host), and through the web proxy (Sec-Fetch-Site: same-origin).
     own = {"Origin": str(app.base_url).rstrip("/")}
-    assert app.post("/files", headers=own, files=file).status_code == 201
-    proxied = {"Origin": "https://books.example.com", "X-Forwarded-Host": "books.example.com"}
-    assert app.patch("/settings", headers=proxied, json={"base_currency": "USD"}).status_code == 200
+    assert app.post("/files", headers=own, cookies=cookie, files=file).status_code == 201
+    proxied = {"Sec-Fetch-Site": "same-origin", "Origin": "https://books.example.com"}
+    assert app.patch("/settings", headers=proxied, cookies=cookie, json={"base_currency": "USD"}).status_code == 200
     # A token that a program sends itself is no cookie: no page of another site can send it.
     program = {"Origin": "https://evil.example.com", "Authorization": f"Bearer {token}"}
     assert app.patch("/settings", headers=program, json={"base_currency": "SGD"}).status_code == 200
@@ -271,11 +286,11 @@ def test_a_file_that_takes_too_long_or_has_too_many_lines_fails_and_says_why(sta
 def test_a_zero_byte_and_a_huge_offset_are_refused_and_not_logged(start, sign_in):
     app = sign_in(start(REGISTRATION_OPEN="true"))
     for path, body in (
-        ("/auth/login", {"email": "a\0@example.com", "password": PASSWORD}),
-        ("/auth/register", {"email": "a\0@example.com", "password": PASSWORD}),
-        ("/auth/register", {"email": "b@example.com", "password": PASSWORD, "name": "a\0b"}),
+        ("/auth/register", {"email": "a\0@example.com", "password": PASSWORD, "display_name": "Zero"}),
+        ("/auth/register", {"email": "b@example.com", "password": PASSWORD, "display_name": "a\0b"}),
     ):
         assert app.post(path, json=body).status_code == 422, (path, body)
+    assert app.post("/auth/login", data={"username": "a\0@example.com", "password": PASSWORD}).status_code == 400
     assert app.patch("/settings", json={"reporting_standard": "a\0b"}).status_code == 422
     for path in ("/files", "/source-rows", "/journal-entries", "/resolutions"):
         assert app.get(path, params={"offset": 10**21}).status_code == 422, path

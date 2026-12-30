@@ -286,7 +286,7 @@ jobs:
     with:
       images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
       compose_file: docker-compose.yml
-      start_command: docker compose --profile prefect up -d --wait --no-build postgres s3 prefect server web
+      start_command: docker compose --profile prefect up -d --wait --no-build postgres redis s3 prefect server web
       journey_command: |
         python3 - <<'PY'
         import json, os, sys, urllib.request, xml.etree.ElementTree as ET

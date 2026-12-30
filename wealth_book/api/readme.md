@@ -4,10 +4,11 @@ How the outside speaks to the app. A route checks its input, calls one function 
 
 | Route | What it does |
 |---|---|
-| `POST /auth/register` | create the account |
-| `POST /auth/login` | answer a token and set it as an HttpOnly cookie |
-| `POST /auth/logout` | drop the cookie |
-| `GET /auth/me` | who is signed in |
+| `POST /auth/register` | create the account (`email`, `password`, `display_name`) via `infra2_sdk.auth` |
+| `POST /auth/login` | sign in with form `username`/`password` and set an HttpOnly cookie (`204`) |
+| `POST /auth/logout` | end the session of this cookie (`204`) |
+| `POST /auth/bearer/login`, `POST /auth/bearer/logout` | issue or revoke a Redis-backed bearer token |
+| `POST /auth/logout-all`, `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `DELETE /auth/me`, `/auth/api-keys` | SDK account management routes |
 | `GET /settings`, `PATCH /settings` | base currency, reporting standard, whether the model judges payers, token budget of the look at pictures |
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id` (of an account of files, or one that the person made of what is had or owed), `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |

@@ -361,8 +361,9 @@ def test_the_worker_of_the_stack_takes_the_jobs_of_a_server_on_it(stack, start, 
     S3.from_env(env).ensure_bucket()
     app = start(DATABASE_URL=env["DATABASE_URL"], S3_BUCKET="wealth-book", JOBS_QUEUE="", REGISTRATION_OPEN="true")
     email = f"{uuid.uuid4().hex}@example.com"
-    assert app.post("/auth/register", json={"email": email, "password": PASSWORD}).status_code == 201
-    token = app.post("/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
+    reg = app.post("/auth/register", json={"email": email, "password": PASSWORD, "display_name": "Worker Test"})
+    assert reg.status_code == 201, reg.text
+    token = app.post("/auth/bearer/login", data={"username": email, "password": PASSWORD}).json()["access_token"]
     app.headers["Authorization"] = f"Bearer {token}"
     upload(app, "bank.csv", BANK)
 

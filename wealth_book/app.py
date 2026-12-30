@@ -13,18 +13,28 @@ from uuid import UUID
 
 from fastapi import FastAPI
 from infra2_sdk.jobs import Jobs
-from infra2_sdk.service import init_service, serve
+from infra2_sdk.service import ProbeResult, init_service, serve
+from infra2_sdk.storage import Redis
 from infra2_sdk.telemetry import Telemetry
 from sqlalchemy.exc import SQLAlchemyError
 
 from wealth_book import book, extraction, llm, portfolio
-from wealth_book.api import books, errors, files, routers
+from wealth_book.api import books, deps, errors, files, routers
 from wealth_book.platform import database, users
 from wealth_book.platform import files as store
 from wealth_book.platform.config import config, manifest
 
 BOOK_JOB = "book.take"  # takes a file that was read into the books
 logger = logging.getLogger(__name__)
+
+
+def _redis_probe() -> ProbeResult:
+    """For `/health`: check Redis on an unpooled connection with bounded timeouts."""
+    client = Redis(url=config().redis_url.get_secret_value(), connect_timeout=1.0, socket_timeout=1.0)
+    try:
+        return client.probe(name="redis", pooled=False)
+    finally:
+        client.close()
 
 
 def create_app() -> FastAPI:
@@ -36,14 +46,27 @@ def create_app() -> FastAPI:
     init_service(
         app,
         "wealth-book",
-        checks={"database": database.probe, "s3": store.probe},
+        checks={"database": database.probe, "redis": _redis_probe, "s3": store.probe},
         manifest=manifest(),
         log_level=logging.INFO,
     )
     llm.load_model_client()  # here, so that no request waits for the import of the provider client
     errors.install(app)
+    app.include_router(deps.auth.router, prefix="/auth", tags=["auth"])
     for router in routers:
         app.include_router(router)
+
+    def _openapi() -> dict:
+        if app.openapi_schema is None:
+            schema = FastAPI.openapi(app)
+            bearer = schema.get("paths", {}).get("/auth/bearer/login", {}).get("post", {})
+            content = bearer.get("responses", {}).get("200", {}).get("content", {}).get("application/json", {})
+            if isinstance(example := content.get("example"), dict) and "access_token" in example:
+                example["access_token"] = "<session-token>"
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = _openapi
     return app
 
 

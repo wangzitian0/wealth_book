@@ -17,11 +17,12 @@ class Config(BaseSettings):
 
     environment: str
     database_url: SecretStr
+    redis_url: SecretStr
+    redis_key_prefix: str = "wealth_book:auth:"
     s3_endpoint: str
     s3_bucket: str
     s3_access_key: SecretStr
     s3_secret_key: SecretStr
-    secret_key: SecretStr = Field(min_length=32)  # it signs the HS256 tokens
     prefect_api_url: str  # the Prefect server that holds the jobs; Prefect reads the same variable
     jobs_queue: str = "wealth-book"  # a worker takes the jobs of its own queue only
     registration_open: bool = False  # True lets more accounts register after the first.

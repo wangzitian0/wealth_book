@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 from chat_client import answered, ask
+from conftest import PASSWORD
 from household_books import booked, report
 from test_csv import upload
 from test_file_page import sheets
@@ -27,6 +28,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     withheld_id = owner.get("/dividends").json()["items"][0]["id"]
     trade = {"day": "2026-01-05", "side": "BUY", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     trade_id = owner.post("/trades", json=trade).json()["id"]
+    api_key_id = owner.post("/auth/api-keys", json={"name": "Owner key", "password": PASSWORD}).json()["id"]
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
@@ -35,6 +37,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/chat/sessions").json() == {"items": []}
     assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
     assert other.get("/trades").json() == {"items": [], "open": [], "lots": [], "sold": [], "accounts": []}
+    assert other.get("/auth/api-keys").json() == []
     assert other.get("/reports/balance-sheet", params={"as_of_date": "2026-01-31"}).json()["assets"] == []
 
     # Every route that takes an id. A new one fails here until it is checked too.
@@ -48,6 +51,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     of_chat = {"/chat/sessions/{session_id}"}
     taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
     taken_back["/trades/{trade_id}"] = trade_id
+    taken_back["/auth/api-keys/{key_id}"] = api_key_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
     of_every |= of_page | of_reading
     assert by_id == of_every | taken_back.keys()
@@ -57,6 +61,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
     assert len(owner.get("/trades").json()["items"]) == 1
+    assert len(owner.get("/auth/api-keys").json()) == 1
     # Another user's security is nobody's: the method of their trades stays.
     assert other.put("/trades/method", json={"symbol": "QZX", "method": "LIFO"}).status_code == 404
     assert owner.get("/trades").json()["items"][0]["method"] == "FIFO"
