@@ -57,7 +57,8 @@ receipt is not asked about its account.
   for one movement at most, which counts once. A record that stands for none is a movement of its own, so a second
   receipt of one day and amount is a second payment.
 - A transfer joins what left one own account with what reached another, 3 days before to 7 days after. One side says
-  that it is one, or neither says anything else. Across currencies the two values differ by at most 3%.
+  that it is one, or neither says anything else. Across currencies the two values differ by at most 3%. The two sides
+  are one transaction, and each goes through the money in transit on its own day.
 - A side that is not read yet waits in transit for up to 45 days. Else the other side is an own account outside these
   books: neither income nor spending. The bill of a card whose statements were not uploaded is spending, until they
   are: then the card's own rows are in its place.
@@ -185,7 +186,7 @@ Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
-`to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
+`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
 `common.testing.measure_books` and `tests/replies` run them.

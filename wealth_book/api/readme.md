@@ -33,7 +33,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /journal-entries/{id}/post` | take a draft into the books (`204`) |
 | `DELETE /journal-entries/{id}` | delete a draft (`204`); what is in the books is voided, not deleted (`404`) |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
-| `GET /resolutions` | for each row in the books: its own account, its event, and the other side of a transfer (`limit`, `offset`) |
+| `GET /resolutions` | for each row in the books: its own account, its event, the other side of a transfer and the transaction that it is booked in (`limit`, `offset`) |
+| `GET /transactions/{id}` | one transaction: its lines with their days, the `evidence` that it rests on, its `history` and, when the books have it no more, the one that took its rows (`successor_id`) |
 | `GET /book-rows` | for each row of the file `file_id` that is in the books: its category, a named account, the other side of a transfer, and whether a person said it, of the row or of its payer |
 | `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |

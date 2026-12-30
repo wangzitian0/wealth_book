@@ -15,7 +15,7 @@ from wealth_book import extraction, ledger, pricing
 from wealth_book.book import payers, typed
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side
+from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, evidence_of
 from wealth_book.book.resolution import (
     NAMESPACE,
     Event,
@@ -49,6 +49,7 @@ class ResolutionRow(OwnedMixin, Base):
     other_event_id: Mapped[UUID | None]  # the other side of a transfer, on another own account
     reason: Mapped[str]
     typed_id: Mapped[UUID | None]  # the entry that a person typed and that stands for this event
+    transaction_id: Mapped[UUID]  # the transaction of the ledger that the event is booked in
 
 
 class FileAccountRow(IdMixin, OwnedMixin, Base):
@@ -93,6 +94,7 @@ class Resolution:
     other_event_id: UUID | None
     reason: str
     typed_id: UUID | None
+    transaction_id: UUID
 
 
 @dataclass(frozen=True)
@@ -453,7 +455,9 @@ def _derived(
         else:
             account = _other_account(user_id, base, of.of, of.currency)
             accounts[account.id] = account
-        return ledger.Line(account.id, of.direction, of.amount, of.currency, of.rate, _category(of.of))
+        return ledger.Line(
+            account.id, of.direction, of.amount, of.currency, of.rate, _category(of.of), None, of.on, of.memo, of.source
+        )
 
     return [
         ledger.Entry(
@@ -464,6 +468,7 @@ def _derived(
             base,
             tuple(line(of) for of in entry.lines),
             *(entry.gap or (None, None)),
+            evidence=entry.evidence,
         )
         for entry in entries
     ]
@@ -626,7 +631,10 @@ def books_of(
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
             accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
-    entries += [typed_entry(user_id, base, of, rates, accounts, now) for of in by_hand.entries]
+    for of in by_hand.entries:
+        stood = [event for event in events if stands.get(event.id) == of.id]
+        entry = typed_entry(user_id, base, of, rates, accounts, now)
+        entries.append(replace(entry, evidence=evidence_of(stood, counted=False)))
     return Books(own, events, _as_said(accounts, by_hand.known, now), entries, stands, frozenset(amounts))
 
 
@@ -706,11 +714,12 @@ async def refresh_rates(
 ) -> None:
     """Before a report of the days ``on``: fetch what is lacking, and book anew when that brought a rate."""
     if await _fetch_rates(user_id, *on, also=also, view=view):
-        await rebuild(user_id)
+        await rebuild(user_id, "rates")
 
 
-async def rebuild(user_id: UUID) -> None:
-    """Make the accounts and entries of the user follow from all rows of all files. Calls no model."""
+async def rebuild(user_id: UUID, cause: str) -> None:
+    """Make the accounts and transactions of the user follow from all rows of all files. Calls no model. `cause`: what
+    brought this about, as the history of a transaction that changes says it."""
     await _fetch_rates(user_id)  # before the transaction: the provider can take its time
     async with session() as db:
         # Many files of one upload finish at once: one rebuild of a user at a time, and each reads what is there then.
@@ -722,7 +731,7 @@ async def rebuild(user_id: UUID) -> None:
         words, said = _payer_words(judged), _row_words(judged, read.rows)
         books = books_of(user_id, base, read, words, said, rates, await typed.load(db, user_id))
 
-        await ledger.replace(db, user_id, books.accounts, books.entries)
+        ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
         await db.execute(delete(FileAccountRow).where(FileAccountRow.user_id == user_id))
         if books.events:
@@ -737,6 +746,7 @@ async def rebuild(user_id: UUID) -> None:
                         "other_event_id": event.other.id if event.other else None,
                         "reason": _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
+                        "transaction_id": ids[_entry_of(event, books.stood_for)],
                     }
                     for event in books.events
                     for row in event.rows
@@ -745,6 +755,14 @@ async def rebuild(user_id: UUID) -> None:
         file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
+
+
+def _entry_of(event: Event, stood_for: Mapping[UUID, UUID]) -> UUID:
+    """The id that the entry of an event was booked with: that of the typed one that stands for it, or of the side of a
+    transfer that the money left."""
+    if typed_id := stood_for.get(event.id):
+        return typed_id
+    return event.other.id if event.other is not None and event.first.money_in else event.id
 
 
 def _subjects(rows: Sequence[Row]) -> dict[UUID, str]:
@@ -863,7 +881,7 @@ async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
                     .values(id=uuid4(), user_id=user_id, subject=subject, **word)
                     .on_conflict_do_update(index_elements=["user_id", "subject"], set_=word)
                 )
-    await rebuild(user_id)
+    await rebuild(user_id, "answer")
 
 
 async def named_accounts(user_id: UUID) -> dict[Category, list[str]]:
@@ -879,20 +897,22 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
     query = select(ResolutionRow).where(ResolutionRow.user_id == user_id)
     async with session() as db:
         return [
-            Resolution(of.row_id, of.account_id, of.event_id, of.other_event_id, of.reason, of.typed_id)
+            Resolution(
+                of.row_id, of.account_id, of.event_id, of.other_event_id, of.reason, of.typed_id, of.transaction_id
+            )
             for of in await db.scalars(query.order_by(ResolutionRow.row_id).limit(limit).offset(offset))
         ]
 
 
-async def rows_of_events(user_id: UUID, entry_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
-    """The source rows of the movement of each of these entries: two files that both list it each have a row of it,
-    and a typed entry has the rows that it stands for."""
-    entry = func.coalesce(ResolutionRow.typed_id, ResolutionRow.event_id)
-    query = select(entry, ResolutionRow.row_id).where(ResolutionRow.user_id == user_id, entry.in_(entry_ids))
+async def rows_of_transactions(user_id: UUID, transaction_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+    """The source rows of each of these transactions: two files that both list the movement each have a row of it, a
+    transfer has those of both sides, and a typed entry has the rows that it stands for."""
+    key = ResolutionRow.transaction_id
+    query = select(key, ResolutionRow.row_id).where(ResolutionRow.user_id == user_id, key.in_(transaction_ids))
     found: defaultdict[UUID, list[UUID]] = defaultdict(list)
     async with session() as db:
-        for entry_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
-            found[entry_id].append(row_id)
+        for transaction_id, row_id in await db.execute(query.order_by(ResolutionRow.row_id)):
+            found[transaction_id].append(row_id)
     return found
 
 

@@ -1,25 +1,30 @@
-"""The three tables of the ledger, how they are written and how they are added up.
+"""The tables of the ledger, how they are written and how they are added up.
 
-The entries of a user are derived, so they are replaced as a whole and never repaired.
+A transaction is one real event and keeps its id while the books are worked out again. Nothing stored of it is rewritten:
+a change appends a version, and a record says what made it.
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
-from datetime import date
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, Numeric, String, delete, insert, select
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, UniqueConstraint, and_, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from wealth_book.ledger.matching import Candidate, Evidence, match
 from wealth_book.money import to_money
-from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
-from wealth_book.platform.errors import Invalid
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, session
+from wealth_book.platform.errors import Invalid, NotFound
 
 _TOLERANCE = Decimal("0.01")
+_AMOUNT = Numeric(19, 4)
+_RATE = Numeric(19, 6)
 
 
 class AccountType(StrEnum):
@@ -116,10 +121,17 @@ class Line:
     rate: Decimal | None = None  # to the base currency; None in the base currency, and where no rate is stored
     category: str | None = None
     cash_flow_type: CashFlowType | None = None  # only a person says it, of a line that they type
+    # None: that of the transaction. Only the second side of a transfer between own accounts has others.
+    day: date | None = None
+    memo: str | None = None
+    source_id: UUID | None = None
 
 
 @dataclass(frozen=True)
 class Entry:
+    """A transaction as it is booked, or what of it is of one day: every line that is read back is of the day of its
+    entry."""
+
     id: UUID
     day: date
     memo: str
@@ -130,9 +142,33 @@ class Entry:
     gap_from: date | None = None
     gap_to: date | None = None
     typed: bool = False  # True: a person typed it, and `id` is that of their record
+    evidence: tuple[Evidence, ...] = ()  # given when the entry is booked, not read back with it
+
+
+@dataclass(frozen=True)
+class Version:
+    """One state that a transaction had."""
+
+    number: int
+    at: datetime
+    cause: str
+    gone: bool  # the books had it no more from then on
+
+
+@dataclass(frozen=True)
+class Transaction:
+    """A transaction as it is now, with what it rests on and what made each of its states."""
+
+    id: UUID
+    parts: Sequence[Entry]  # one for each day; none when the books have it no more
+    evidence: Sequence[Evidence]
+    history: Sequence[Version]
+    successor_id: UUID | None  # the transaction that what it rested on went to
 
 
 class AccountRow(OwnedMixin, Base):
+    """An account of the books. One that nothing gives rise to now stays for the lines of earlier versions."""
+
     __tablename__ = "accounts"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -146,12 +182,33 @@ class AccountRow(OwnedMixin, Base):
     code: Mapped[str | None]
     description: Mapped[str | None]
     active: Mapped[bool]
+    listed: Mapped[bool]  # False: the books have it no more
 
 
-class EntryRow(OwnedMixin, Base):
-    __tablename__ = "journal_entries"
+class AuditRow(IdMixin, OwnedMixin, Base):
+    """What made the versions of one booking."""
+
+    __tablename__ = "audits"
+
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cause: Mapped[str]
+
+
+class TransactionRow(OwnedMixin, Base):
+    __tablename__ = "transactions"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class VersionRow(IdMixin, OwnedMixin, Base):
+    __tablename__ = "transaction_versions"
+    __table_args__ = (UniqueConstraint("transaction_id", "number"),)
+
+    transaction_id: Mapped[UUID] = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]
+    audit_id: Mapped[UUID] = mapped_column(ForeignKey("audits.id", ondelete="CASCADE"))
+    derived_id: Mapped[UUID]  # the id that the content of this version gave, by which it is found again
     day: Mapped[date]
     memo: Mapped[str]
     source_id: Mapped[UUID]
@@ -159,20 +216,40 @@ class EntryRow(OwnedMixin, Base):
     gap_from: Mapped[date | None]
     gap_to: Mapped[date | None]
     typed: Mapped[bool]
+    gone: Mapped[bool]
+    successor_id: Mapped[UUID | None]
 
 
 class LineRow(IdMixin, Base):
     __tablename__ = "journal_lines"
 
-    entry_id: Mapped[UUID] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("transaction_versions.id", ondelete="CASCADE"), index=True)
     position: Mapped[int]
+    day: Mapped[date]
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
     direction: Mapped[str]
-    amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    amount: Mapped[Decimal] = mapped_column(_AMOUNT)
     currency: Mapped[str] = mapped_column(String(3))
-    rate: Mapped[Decimal | None] = mapped_column(Numeric(19, 6))
+    rate: Mapped[Decimal | None] = mapped_column(_RATE)
     category: Mapped[str | None]
     cash_flow_type: Mapped[str | None]
+    memo: Mapped[str | None]
+    source_id: Mapped[UUID | None]
+
+
+class EvidenceRow(IdMixin, Base):
+    __tablename__ = "transaction_evidence"
+
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("transaction_versions.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str]
+    file_id: Mapped[UUID]
+    day: Mapped[date]
+    money_in: Mapped[bool]
+    amount: Mapped[Decimal] = mapped_column(_AMOUNT)
+    currency: Mapped[str] = mapped_column(String(3))
+    row_id: Mapped[UUID | None]
+    position: Mapped[int | None]
+    counted: Mapped[bool]
 
 
 def sign(line: Line, kind: AccountType) -> int:
@@ -201,51 +278,63 @@ def balanced(entry: Entry) -> bool:
     return all(abs(difference) <= _TOLERANCE for difference in differences(entry).values())
 
 
+def _by_day(entry: Entry) -> list[tuple[date, list[Line]]]:
+    days: dict[date, list[Line]] = {}
+    for line in entry.lines:
+        days.setdefault(line.day or entry.day, []).append(line)
+    return list(days.items())
+
+
 def _check(entry: Entry) -> None:
-    if not balanced(entry):
-        raise Invalid(f"The debits and credits of the entry of {entry.day} differ")
+    for day, lines in _by_day(entry):
+        if not balanced(replace(entry, lines=tuple(lines))):
+            raise Invalid(f"The debits and credits of the entry of {day} differ")
 
 
-async def replace(db: AsyncSession, user_id: UUID, new_accounts: Sequence[Account], new: Sequence[Entry]) -> None:
-    """Make these the accounts and entries of the user. An entry that does not balance is refused, and nothing changes."""
-    for entry in new:
-        _check(entry)
-    await db.execute(delete(EntryRow).where(EntryRow.user_id == user_id))
-    await db.execute(delete(AccountRow).where(AccountRow.user_id == user_id))
-    if new_accounts:
-        await db.execute(insert(AccountRow), [{**asdict(account), "user_id": user_id} for account in new_accounts])
-    if not new:
-        return
-    await db.execute(
-        insert(EntryRow),
-        [
-            {
-                "id": entry.id,
-                "user_id": user_id,
-                "day": entry.day,
-                "memo": entry.memo,
-                "source_id": entry.source_id,
-                "base_currency": entry.base_currency,
-                "gap_from": entry.gap_from,
-                "gap_to": entry.gap_to,
-                "typed": entry.typed,
-            }
-            for entry in new
-        ],
+def _as_stored(entry: Entry) -> Entry:
+    """The entry as the columns keep it, so that what is read back compares equal to it."""
+
+    def rounded(value: Decimal | None, column: Numeric) -> Decimal | None:
+        return None if value is None else value.quantize(Decimal(1).scaleb(-column.scale))
+
+    lines = tuple(
+        replace(
+            line,
+            amount=rounded(line.amount, _AMOUNT),
+            rate=rounded(line.rate, _RATE),
+            day=line.day or entry.day,
+        )
+        for line in entry.lines
     )
-    await db.execute(
-        insert(LineRow),
-        [
-            {**asdict(line), "entry_id": entry.id, "position": position}
-            for entry in new
-            for position, line in enumerate(entry.lines, start=1)
-        ],
-    )
+    evidence = tuple(replace(of, amount=rounded(of.amount, _AMOUNT)) for of in entry.evidence)
+    return replace(entry, lines=lines, evidence=evidence)
+
+
+def _content(entry: Entry) -> tuple:
+    """What a version says. A new one is appended when this differs."""
+    head = (entry.day, entry.memo, entry.source_id, entry.base_currency, entry.gap_from, entry.gap_to, entry.typed)
+    return (*head, entry.lines, frozenset(entry.evidence))
 
 
 def _line(row: LineRow) -> Line:
     said = None if row.cash_flow_type is None else CashFlowType(row.cash_flow_type)
-    return Line(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate, row.category, said)
+    return Line(
+        row.account_id,
+        Direction(row.direction),
+        row.amount,
+        row.currency,
+        row.rate,
+        row.category,
+        said,
+        row.day,
+        row.memo,
+        row.source_id,
+    )
+
+
+def _evidence(row: EvidenceRow) -> Evidence:
+    of = (row.kind, row.file_id, row.day, row.money_in, row.amount, row.currency)
+    return Evidence(*of, row.row_id, row.position, row.counted)
 
 
 def _account(row: AccountRow) -> Account:
@@ -265,19 +354,170 @@ def _account(row: AccountRow) -> Account:
     )
 
 
-def _entry(row: EntryRow, lines: Sequence[Line]) -> Entry:
+def _part(transaction_id: UUID, head: VersionRow, day: date, lines: Sequence[Line]) -> Entry:
+    """The entry of the lines of one day. The first line that says a memo or a source of its own says it for them."""
+    memo = next((line.memo for line in lines if line.memo), head.memo)
+    source = next((line.source_id for line in lines if line.source_id), head.source_id)
     return Entry(
-        row.id, row.day, row.memo, row.source_id, row.base_currency, tuple(lines), row.gap_from, row.gap_to, row.typed
+        transaction_id, day, memo, source, head.base_currency, tuple(lines), head.gap_from, head.gap_to, head.typed
     )
 
 
+def _latest(user_id: UUID):
+    """The number of the latest version of each transaction of a user."""
+    query = select(VersionRow.transaction_id, func.max(VersionRow.number).label("number"))
+    return query.where(VersionRow.user_id == user_id).group_by(VersionRow.transaction_id).subquery()
+
+
+def _is_latest(latest):
+    return and_(VersionRow.transaction_id == latest.c.transaction_id, VersionRow.number == latest.c.number)
+
+
+async def _stored(db: AsyncSession, user_id: UUID) -> dict[UUID, tuple[VersionRow, Entry]]:
+    """The latest version of every transaction of a user and what it says, the oldest transaction first."""
+    latest = _latest(user_id)
+    query = (
+        select(VersionRow)
+        .join(latest, _is_latest(latest))
+        .join(TransactionRow, TransactionRow.id == VersionRow.transaction_id)
+        .order_by(TransactionRow.created_at, TransactionRow.id)
+    )
+    heads = list(await db.scalars(query))
+
+    def of_latest(table):  # joined, not listed: a user can have more transactions than a statement takes parameters
+        rows = select(table).join(VersionRow, VersionRow.id == table.version_id).join(latest, _is_latest(latest))
+        return rows.where(VersionRow.user_id == user_id)
+
+    lines: defaultdict[UUID, list[Line]] = defaultdict(list)
+    for row in await db.scalars(of_latest(LineRow).order_by(LineRow.position)):
+        lines[row.version_id].append(_line(row))
+    evidence: defaultdict[UUID, list[Evidence]] = defaultdict(list)
+    for row in await db.scalars(of_latest(EvidenceRow)):
+        evidence[row.version_id].append(_evidence(row))
+    return {
+        head.transaction_id: (
+            head,
+            Entry(
+                head.transaction_id,
+                head.day,
+                head.memo,
+                head.source_id,
+                head.base_currency,
+                tuple(lines[head.id]),
+                head.gap_from,
+                head.gap_to,
+                head.typed,
+                tuple(evidence[head.id]),
+            ),
+        )
+        for head in heads
+    }
+
+
+async def _keep_accounts(db: AsyncSession, user_id: UUID, accounts: Sequence[Account]) -> None:
+    await db.execute(update(AccountRow).where(AccountRow.user_id == user_id).values(listed=False))
+    if not accounts:
+        return
+    rows = [{**asdict(account), "user_id": user_id, "listed": True} for account in accounts]
+    added = upsert(AccountRow)
+    changed = {name: added.excluded[name] for name in rows[0] if name not in ("id", "user_id")}
+    await db.execute(added.on_conflict_do_update(index_elements=[AccountRow.id], set_=changed), rows)
+
+
+async def record(
+    db: AsyncSession, user_id: UUID, accounts: Sequence[Account], new: Sequence[Entry], *, cause: str
+) -> dict[UUID, UUID]:
+    """Make these the accounts and the transactions of the user, and say which transaction each entry is, by its id.
+
+    An entry that does not balance on each of its days is refused, and nothing changes. A transaction that no entry is
+    is in no report from then on, and stays with its history.
+    """
+    new = [_as_stored(entry) for entry in new]
+    for entry in new:
+        _check(entry)
+    await _keep_accounts(db, user_id, accounts)
+    stored = await _stored(db, user_id)
+    found = match(
+        [Candidate(entry.id, entry.id, entry.evidence) for entry in new],
+        [Candidate(key, head.derived_id, entry.evidence, not head.gone) for key, (head, entry) in stored.items()],
+    )
+    ids = {entry.id: found.get(entry.id) or (uuid4() if entry.id in stored else entry.id) for entry in new}
+
+    made: list[tuple[UUID, int, UUID, Entry | None, UUID | None]] = []  # transaction, number, derived id, content
+    for entry in new:
+        key = ids[entry.id]
+        head, before = stored.get(key, (None, None))
+        if head is None or head.gone or head.derived_id != entry.id or _content(before) != _content(entry):
+            made.append((key, head.number + 1 if head else 1, entry.id, entry, None))
+    now_of_row = {of.row_id: ids[entry.id] for entry in new for of in entry.evidence if of.row_id}
+    for key, (head, before) in stored.items():
+        if not head.gone and key not in ids.values():
+            successor = next((now_of_row[of.row_id] for of in before.evidence if of.row_id in now_of_row), None)
+            made.append((key, head.number + 1, head.derived_id, None, successor))
+    if made:
+        await _append(db, user_id, cause, stored, made)
+    return ids
+
+
+async def _append(db: AsyncSession, user_id: UUID, cause: str, stored: dict, made: list) -> None:
+    audit_id, at = uuid4(), now()
+    await db.execute(insert(AuditRow), [{"id": audit_id, "user_id": user_id, "at": at, "cause": cause}])
+    if first := [key for key, number, _, _, _ in made if number == 1]:
+        await db.execute(insert(TransactionRow), [{"id": key, "user_id": user_id, "created_at": at} for key in first])
+    versions, lines, evidence = [], [], []
+    for key, number, derived_id, entry, successor in made:
+        version_id = uuid4()
+        head = entry or stored[key][1]
+        versions.append(
+            {
+                "id": version_id,
+                "user_id": user_id,
+                "transaction_id": key,
+                "number": number,
+                "audit_id": audit_id,
+                "derived_id": derived_id,
+                "day": head.day,
+                "memo": head.memo,
+                "source_id": head.source_id,
+                "base_currency": head.base_currency,
+                "gap_from": head.gap_from,
+                "gap_to": head.gap_to,
+                "typed": head.typed,
+                "gone": entry is None,
+                "successor_id": successor,
+            }
+        )
+        if entry:
+            lines += [
+                {**asdict(line), "version_id": version_id, "position": position}
+                for position, line in enumerate(entry.lines, start=1)
+            ]
+            evidence += [{**asdict(of), "version_id": version_id} for of in entry.evidence]
+    await db.execute(insert(VersionRow), versions)
+    if lines:
+        await db.execute(insert(LineRow), lines)
+    if evidence:
+        await db.execute(insert(EvidenceRow), evidence)
+
+
 async def accounts(user_id: UUID) -> list[Account]:
-    query = select(AccountRow).where(AccountRow.user_id == user_id)
+    query = select(AccountRow).where(AccountRow.user_id == user_id, AccountRow.listed)
     async with session() as db:
         return [
             _account(row)
             for row in await db.scalars(query.order_by(AccountRow.type, AccountRow.name, AccountRow.currency))
         ]
+
+
+def _current(user_id: UUID):
+    """Each line of the transactions that the books have now, with its version."""
+    latest = _latest(user_id)
+    return (
+        select(VersionRow, LineRow)
+        .join(latest, _is_latest(latest))
+        .join(LineRow, LineRow.version_id == VersionRow.id)
+        .where(VersionRow.gone.is_(False))
+    )
 
 
 async def entries(
@@ -291,42 +531,70 @@ async def entries(
 ) -> list[Entry]:
     """The entries of a user, day by day: all of them, or only those that are `typed` or are not, and with `account_id`
     only those that have a line on that account."""
-    order = (EntryRow.day.desc(), EntryRow.id.desc()) if newest_first else (EntryRow.day, EntryRow.id)
-    query = select(EntryRow).where(EntryRow.user_id == user_id).order_by(*order)
+    day, key = LineRow.day, VersionRow.transaction_id
+    query = _current(user_id).with_only_columns(key, day).group_by(key, day)
+    query = query.order_by(*((day.desc(), key.desc()) if newest_first else (day, key)))
     if typed is not None:
-        query = query.where(EntryRow.typed.is_(typed))
+        query = query.where(VersionRow.typed.is_(typed))
     if account_id is not None:
-        query = query.where(EntryRow.id.in_(select(LineRow.entry_id).where(LineRow.account_id == account_id)))
+        query = query.having(func.bool_or(LineRow.account_id == account_id))
     async with session() as db:
-        found = list(await db.scalars(query.limit(limit).offset(offset)))
-        lines: defaultdict[UUID, list[Line]] = defaultdict(list)
-        of_these = select(LineRow).where(LineRow.entry_id.in_([entry.id for entry in found]))
-        for row in await db.scalars(of_these.order_by(LineRow.position)):
-            lines[row.entry_id].append(_line(row))
-    return [_entry(row, lines[row.id]) for row in found]
+        wanted = list((await db.execute(query.limit(limit).offset(offset))).all())
+        of_these = _current(user_id).where(VersionRow.transaction_id.in_([key for key, _ in wanted]))
+        heads: dict[UUID, VersionRow] = {}
+        lines: defaultdict[tuple[UUID, date], list[Line]] = defaultdict(list)
+        for head, line in await db.execute(of_these.order_by(LineRow.position)):
+            heads[head.transaction_id] = head
+            lines[head.transaction_id, line.day].append(_line(line))
+    return [_part(key, heads[key], day, lines[key, day]) for key, day in wanted]
 
 
 async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], list[Entry]]:
     """Every entry of that day or earlier, day by day, and the accounts of the user.
 
-    One statement reads the entries with the accounts of their lines, so books that are replaced meanwhile are not seen
+    One statement reads the entries with the accounts of their lines, so books that are booked meanwhile are not seen
     in halves. An account that no line of these days is on is listed too: it can hold securities or other accounts.
     """
     query = (
-        select(EntryRow, LineRow, AccountRow)
-        .join(LineRow, LineRow.entry_id == EntryRow.id)
+        _current(user_id)
+        .add_columns(AccountRow)
         .join(AccountRow, AccountRow.id == LineRow.account_id)
-        .where(EntryRow.user_id == user_id, EntryRow.day <= until)
-        .order_by(EntryRow.day, EntryRow.id, LineRow.position)
+        .where(LineRow.day <= until)
+        .order_by(LineRow.day, VersionRow.transaction_id, LineRow.position)
     )
     found: dict[UUID, Account] = {}
-    heads: dict[UUID, EntryRow] = {}
-    lines: defaultdict[UUID, list[Line]] = defaultdict(list)
+    heads: dict[UUID, VersionRow] = {}
+    lines: dict[tuple[UUID, date], list[Line]] = {}
     async with session() as db:
         for head, line, account in await db.execute(query):
-            heads[head.id] = head
-            lines[head.id].append(_line(line))
+            heads[head.transaction_id] = head
+            lines.setdefault((head.transaction_id, line.day), []).append(_line(line))
             found[account.id] = _account(account)
-        for row in await db.scalars(select(AccountRow).where(AccountRow.user_id == user_id)):
+        of_user = select(AccountRow).where(AccountRow.user_id == user_id, AccountRow.listed)
+        for row in await db.scalars(of_user):
             found.setdefault(row.id, _account(row))
-    return found, [_entry(head, lines[head.id]) for head in heads.values()]
+    return found, [_part(key, heads[key], day, of) for (key, day), of in lines.items()]
+
+
+async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
+    """One transaction, with its history. Another user's is not found."""
+    async with session() as db:
+        of_it = select(VersionRow, AuditRow).join(AuditRow, AuditRow.id == VersionRow.audit_id)
+        of_it = of_it.where(VersionRow.transaction_id == transaction_id, VersionRow.user_id == user_id)
+        versions = list((await db.execute(of_it.order_by(VersionRow.number))).all())
+        if not versions:
+            raise NotFound("There is no such transaction of yours")
+        head = versions[-1][0]
+        of_head = select(LineRow).where(LineRow.version_id == head.id).order_by(LineRow.position)
+        lines: dict[date, list[Line]] = {}
+        for row in await db.scalars(of_head):
+            lines.setdefault(row.day, []).append(_line(row))
+        evidence = select(EvidenceRow).where(EvidenceRow.version_id == head.id)
+        rests_on = [_evidence(row) for row in await db.scalars(evidence.order_by(EvidenceRow.day, EvidenceRow.id))]
+    return Transaction(
+        transaction_id,
+        [_part(transaction_id, head, day, of) for day, of in sorted(lines.items())],
+        rests_on,
+        [Version(version.number, audit.at, audit.cause, version.gone) for version, audit in versions],
+        head.successor_id,
+    )

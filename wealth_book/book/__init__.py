@@ -18,7 +18,7 @@ from wealth_book.book.books import (
     refresh_rates,
     resolutions,
     row_accounts,
-    rows_of_events,
+    rows_of_transactions,
     say,
 )
 from wealth_book.book.by_hand import (
@@ -91,7 +91,7 @@ __all__ = [
     "refresh_rates",
     "resolutions",
     "row_accounts",
-    "rows_of_events",
+    "rows_of_transactions",
     "say",
     "set_opening_balances",
     "suggest_kinds",
