@@ -25,6 +25,8 @@ export function FileQuestions({ fileId, name, asks }: Props) {
   const known = useId();
   const now = accounts.data?.find((of) => of.file_ids.includes(fileId));
   if (!base || !accounts.data) return null;
+  // What its amounts are booked in: the base currency at its upload, which the person may have changed since.
+  const taken = now?.currency ?? base;
 
   // With another currency it can be another account, so nothing is chosen while that is asked too.
   const chosen = picked ?? (asks.includes("currency") ? "" : (now?.id ?? ""));
@@ -46,9 +48,9 @@ export function FileQuestions({ fileId, name, asks }: Props) {
     <form aria-label={`Questions on ${name}`} onSubmit={submit} className="alert-warning mt-2 space-y-2 text-xs">
       {asks.includes("currency") && (
         <label className="flex flex-wrap items-center gap-2">
-          It names no currency. Its amounts were taken as {base}:
-          <select name="currency" defaultValue={base} className="input py-1 text-xs">
-            {[...new Set([base, ...CURRENCIES])].map((code) => (
+          It names no currency. Its amounts were taken as {taken}:
+          <select name="currency" defaultValue={taken} className="input py-1 text-xs">
+            {[...new Set([taken, base, ...CURRENCIES])].map((code) => (
               <option key={code} value={code}>
                 {code}
               </option>
