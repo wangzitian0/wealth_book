@@ -140,6 +140,13 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     kiosk = ("receipt", "CORNER KIOSK", False, "SGD", "10.0000", files["photo-340.png"])
     bakery = ("receipt", "HILL BAKERY", False, "SGD", "6.5000", files["photo-300.png"])
     assert asked() == [kiosk, bakery]  # the most money first
+    month = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    status = app.get("/reports/packages/status", params=month)
+    assert status.status_code == 200, status.text
+    assert [of["says"] for of in status.json()["open_points"] if of["kind"] == "receipt"] == [
+        "Nobody has said which account paid the SGD 10.00 receipt of CORNER KIOSK.",
+        "Nobody has said which account paid the SGD 6.50 receipt of HILL BAKERY.",
+    ]
 
     # A package says the same of them, up to its last day, and is made all the same.
     def open_receipts(end: str) -> list[str]:
