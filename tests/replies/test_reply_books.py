@@ -1,5 +1,6 @@
 """A right reply, and a row that the code cannot read: the books of the first, and what is listed of the second."""
 
+import pytest
 from through_the_books import BANK, RENT, SALARY, Model, account, book, holds, line, statement
 
 from wealth_book.book.to_confirm import unread
@@ -16,8 +17,9 @@ def test_a_right_reply_makes_the_books_that_the_pages_print(model: Model) -> Non
     assert model.asked == ["first"]
 
 
-def test_a_row_that_cannot_be_read_is_listed_as_open(model: Model) -> None:
-    unreadable = line("2026-03-09", "BLUE DOOR RENTALS", "one thousand", "OUT")
+@pytest.mark.parametrize("balance_after", [None, "4000.00"], ids=["no balance beside it", "a balance beside it"])
+def test_a_row_that_cannot_be_read_is_listed_as_open(model: Model, balance_after: str | None) -> None:
+    unreadable = line("2026-03-09", "BLUE DOOR RENTALS", "one thousand", "OUT", balance_after)
     read = model.read(statement(account([SALARY, unreadable])))
 
     booked = book(read)
