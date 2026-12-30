@@ -25,11 +25,19 @@ from wealth_book.reporting.cash_flow import cash_flow
 from wealth_book.reporting.disclosures import disclosures
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
+from wealth_book.reporting.performance import performance_section
 from wealth_book.reporting.quality import quality
 from wealth_book.reporting.trace import behind
 
 # The reports of a package that are tables, by the name that its document gives them.
-STATEMENTS = ("balance_sheet", "income_statement", "cash_flow", "holdings", "annualized_income")
+STATEMENTS = (
+    "balance_sheet",
+    "income_statement",
+    "cash_flow",
+    "holdings",
+    "investment_performance",
+    "annualized_income",
+)
 _COLUMNS = (
     "statement",
     "section",
@@ -79,6 +87,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
         "income_statement": income,
         "cash_flow": flow,
         "holdings": held,
+        "investment_performance": await performance_section(user_id, books, held, start, end),
         "annualized_income": annualized_income(books, end),
         "quality": await quality(user_id, books, end),
     }
@@ -192,6 +201,33 @@ def _holdings(of: Mapping) -> Iterator[dict]:
     yield from _totals("Totals", of, ("Total value", "total"))
 
 
+def _investment_performance(of: Mapping) -> Iterator[dict]:
+    yield from _totals(
+        "Returns",
+        of,
+        ("Money-weighted return a year (XIRR), %", "xirr"),
+        ("Time-weighted return of the period, %", "time_weighted_return"),
+        ("Dividend yield of 12 months, %", "dividend_yield"),
+    )
+    yield from _totals(
+        "Gains and income",
+        of,
+        ("Market value", "value"),
+        ("Realized gain", "realized_gain"),
+        ("Unrealized gain", "unrealized_gain"),
+        ("Dividends", "dividends"),
+    )
+    for each in of["securities"]:
+        fields = (("Market value", "value"), ("Cost", "cost"), ("Unrealized gain", "unrealized_gain"))
+        fields += (("Realized gain", "realized_gain"), ("Dividends", "dividends"))
+        for label, field in fields:
+            row = {"section": each["security"], "line": label, "amount": each[field]}
+            yield row | ({"units": each["units"]} if field == "value" else {})
+    for section, shares in (("By sector", of["by_sector"]), ("By country or region", of["by_geography"])):
+        yield from ({"section": section, "line": each["name"] or "Not said", "amount": each["amount"]} for each in shares)
+    yield from ({"section": "Note", "line": note} for note in of["notes"])
+
+
 def _annualized_income(of: Mapping) -> Iterator[dict]:
     yield from _totals(
         "Income of 365 days",
@@ -214,7 +250,11 @@ def _annualized_income(of: Mapping) -> Iterator[dict]:
 
 
 _ROWS = dict(
-    zip(STATEMENTS, (_balance_sheet, _income_statement, _cash_flow, _holdings, _annualized_income), strict=True)
+    zip(
+        STATEMENTS,
+        (_balance_sheet, _income_statement, _cash_flow, _holdings, _investment_performance, _annualized_income),
+        strict=True,
+    )
 )
 
 

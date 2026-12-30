@@ -14,6 +14,7 @@ import { CashFlow } from "./CashFlow";
 import { Holdings } from "./Holdings";
 import { IncomeStatement } from "./IncomeStatement";
 import { PackageNotes } from "./PackageNotes";
+import { PackagePerformance } from "./PackagePerformance";
 import { PackageStatus } from "./PackageStatus";
 
 const EXPORTS = [
@@ -26,6 +27,7 @@ const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_da
 
 function Frozen({ of }: { of: Package }) {
   const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, quality, readiness, open_points, notes } = of.document;
+  const performance = of.document.investment_performance;
   return (
     <article aria-label="Frozen package" className="space-y-4">
       <div className="card space-y-2 p-4">
@@ -55,6 +57,12 @@ function Frozen({ of }: { of: Package }) {
       <CashFlow report={cash_flow} />
       <h3 className="text-lg font-semibold">Holdings</h3>
       <Holdings report={holdings} />
+      {performance && (
+        <>
+          <h3 className="text-lg font-semibold">Investment performance</h3>
+          <PackagePerformance report={performance} />
+        </>
+      )}
       {annualized_income && (
         <>
           <h3 className="text-lg font-semibold">Annualized income schedule</h3>

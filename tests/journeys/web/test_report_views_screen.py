@@ -105,7 +105,8 @@ def test_a_person_prints_a_package_or_saves_it_as_pdf(page, work, model):  # noq
     assert page.evaluate("window.asked")
 
     words = printed(page)
-    for part in ("Mar 1, 2026 to Mar 31, 2026", "Balance sheet", "Income statement", "SGD 3,000.00"):
+    parts = ("Mar 1, 2026 to Mar 31, 2026", "Balance sheet", "Income statement", "SGD 3,000.00")
+    for part in (*parts, "Investment performance", "Realized gain in the period"):
         assert part in words, part
     # The paper holds the package alone: no menu, no choice of period, no button.
     for part in ("Sign out", "Custom", "Freeze Mar", "Download ZIP", "Print / Save as PDF", "owner@example.com"):

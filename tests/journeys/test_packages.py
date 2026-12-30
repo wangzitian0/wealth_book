@@ -153,7 +153,8 @@ def test_the_package_of_a_year_is_an_archive_with_a_manifest_that_holds_each_fil
     found = export(app, package["id"], "zip", year["end_date"])
     assert found.headers["content-type"] == "application/zip"
     archive = zipfile.ZipFile(io.BytesIO(found.content))
-    reports = ["balance_sheet.csv", "income_statement.csv", "cash_flow.csv", "holdings.csv", "annualized_income.csv"]
+    reports = ["balance_sheet.csv", "income_statement.csv", "cash_flow.csv", "holdings.csv"]
+    reports += ["investment_performance.csv", "annualized_income.csv"]
     assert sorted(archive.namelist()) == sorted([*reports, "manifest.json"]) and archive.testzip() is None
 
     manifest = json.loads(archive.read("manifest.json"))

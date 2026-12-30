@@ -11,7 +11,7 @@ from uuid import UUID
 
 from wealth_book import ledger, portfolio
 from wealth_book.money import Ratio, to_money
-from wealth_book.reporting.books import ZERO, Books, closing, rated
+from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, rated
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.sources import of_performance
 
@@ -146,12 +146,27 @@ def _of(dividend: portfolio.Dividend, securities: set[str]) -> bool:
     return dividend.security.upper() in securities or any(named)
 
 
+async def _paid_dividends(user_id: UUID, until: date) -> list[portfolio.Dividend]:
+    """The dividends that the books hold up to a day."""
+    accounts, entries = await ledger.journal(user_id, until=until)
+    return [of for of in await portfolio.dividends(user_id, accounts, entries) if of.entry]
+
+
+def _first_bought(books: Books) -> dict[str, date]:
+    """The day of the first purchase of each security that was bought, by each way that it is said."""
+    bought: dict[str, date] = {}
+    for trade in sorted(books.holdings.trades, key=lambda of: of.day):
+        if trade.side is portfolio.Side.BUY:
+            for said in _aliases(books, {trade.symbol}):
+                bought.setdefault(said, trade.day)
+    return bought
+
+
 async def performance(user_id: UUID, books: Books, start: date, end: date) -> dict:
     """The return of all that was invested up to `end`, the return from `start` to `end`, what the dividends of
     the 365 days up to `end` are of what is held then, and what was gained by sales and paid as dividends from
     1 January to `end`. A figure that cannot be told is None, and a note says why."""
-    accounts, entries = await ledger.journal(user_id, until=end)
-    paid = [of for of in await portfolio.dividends(user_id, accounts, entries) if of.entry]
+    paid = await _paid_dividends(user_id, end)
     # What went into the investments is below zero, what came out of them above.
     traded = [
         (of.day, -of.amount if of.side is portfolio.Side.BUY else of.amount, of.currency)
@@ -160,11 +175,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
     ]
     # A return is of the dividends of what was bought, and the yield of those of what is held: income of the books
     # that no security of them paid, such as a coupon of a note, is in neither.
-    bought: dict[str, date] = {}
-    for trade in sorted(books.holdings.trades, key=lambda of: of.day):
-        if trade.side is portfolio.Side.BUY:
-            for said in _aliases(books, {trade.symbol}):
-                bought.setdefault(said, trade.day)
+    bought = _first_bought(books)
     positions = portfolio.positions(books.holdings, end, books.base)
     held = _aliases(books, {(of.symbol or of.name).upper() for of in positions})
     left_out = sum(1 for of in paid if not _of(of, held | set(bought)))
@@ -239,4 +250,75 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
         "sources": await of_performance(
             user_id, books, (start, end), [of for of in returned if of.day > start], of_year, sales
         ),
+    }
+
+
+def _sum(amounts: Sequence[Decimal | None]) -> Decimal | None:
+    """Their sum; None where one of them is not known."""
+    return None if None in amounts else sum(amounts, ZERO)
+
+
+async def performance_section(user_id: UUID, books: Books, held: dict, start: date, end: date) -> dict:
+    """How the investments did, as a package says it: the returns of `performance`, what was gained on what was sold in
+    the period and is not yet on what is `held` at its end, and each security with its part of these."""
+    found = await performance(user_id, books, start, end)
+    bought = _first_bought(books)
+    sales = [of for of in portfolio.lots_of(books.holdings.trades, end).sales if start <= of.trade.day <= end]
+    positions: defaultdict[str, list[dict]] = defaultdict(list)
+    for of in held["holdings"]:
+        positions[(of["symbol"] or of["name"]).upper()].append(of)
+    unrated = {of.trade.currency for of in sales if not rated(books, of.trade.currency, of.trade.day)}
+    gains: defaultdict[str, list[Decimal | None]] = defaultdict(list)
+    uncosted = set()
+    for of in sales:
+        known = of.gain is not None and of.trade.currency not in unrated
+        gains[of.trade.symbol].append(closing(books, of.gain, of.trade.currency, of.trade.day) if known else None)
+        if of.gain is None:
+            uncosted.add(of.trade.symbol)
+
+    # The same dividends as in `performance`: after the first day, of what was bought by their day.
+    paid: defaultdict[str, list[Decimal]] = defaultdict(list)
+    securities = sorted({*positions, *gains, *(trade.symbol for trade in books.holdings.trades if trade.day <= end)})
+    for of in await _paid_dividends(user_id, end):
+        if of.day <= start or not rated(books, of.currency, of.day):
+            continue
+        so_far = {said for said, day in bought.items() if day <= of.day}
+        for security in securities:
+            if _of(of, _aliases(books, {security}) & so_far):
+                paid[security].append(closing(books, of.gross, of.currency, of.day))
+                break
+
+    rows = []
+    for security in securities:
+        of_it = positions.get(security, [])
+        if not (of_it or security in gains or security in paid):
+            continue
+        units = [of["units"] for of in of_it]
+        rows.append(
+            {
+                "security": security,
+                "units": _sum(units),
+                "value": _sum([of["amount"] for of in of_it]),
+                "cost": _sum([of["cost_amount"] for of in of_it]),
+                "unrealized_gain": _sum([of["gain"] for of in of_it]),
+                "realized_gain": _sum(gains.get(security, [])),
+                "dividends": None if found["dividends"] is None else sum(paid.get(security, []), ZERO),
+            }
+        )
+
+    notes = list(found["notes"])
+    notes += [
+        f"No purchase is recorded for {security}: its cost and unrealized gain are not known."
+        for security, of_it in sorted(positions.items())
+        if any(of["cost_amount"] is None and of["value"] is not None for of in of_it)
+    ]
+    notes += [f"No purchase is recorded for what was sold of {of}: its gain is not known." for of in sorted(uncosted)]
+    return found | {
+        "notes": notes,
+        "realized_gain": _sum([gain for of in gains.values() for gain in of]),
+        "unrealized_gain": held["total_gain"],
+        "securities": rows,
+        "by_sector": held["by_sector"],
+        "by_geography": held["by_geography"],
+        "fx_warnings": missing_rates(books, unrated),
     }

@@ -19,8 +19,10 @@ from wealth_book.api.reports import (
     Holdings,
     IncomeLine,
     IncomeStatement,
+    Performance,
     Quality,
     ReportLine,
+    Share,
 )
 
 router = APIRouter(prefix="/reports/packages", tags=["reports"])
@@ -118,6 +120,29 @@ class Status(BaseModel):
     open_points: list[OpenPoint]  # up to the last day of the period
 
 
+class SecurityPerformance(BaseModel):
+    """One security, in the base currency. None: not known, and a note of the section says why."""
+
+    security: str
+    units: Decimal | None
+    value: Decimal | None  # at the end of the period
+    cost: Decimal | None  # of what is held then
+    unrealized_gain: Decimal | None
+    realized_gain: Decimal | None  # on what was sold in the period
+    dividends: Decimal | None  # gross, in the period
+
+
+class InvestmentPerformance(Performance):
+    """The returns of `GET /reports/performance`, with the gains and each security's part."""
+
+    realized_gain: Decimal | None
+    unrealized_gain: Decimal | None
+    securities: list[SecurityPerformance]
+    by_sector: list[Share]
+    by_geography: list[Share]
+    fx_warnings: list[dict[str, str]]
+
+
 class RestrictedHolding(BaseModel):
     name: str
     kind: pricing.Kind
@@ -151,6 +176,7 @@ class Document(BaseModel):
     income_statement: FrozenIncomeStatement
     cash_flow: FrozenCashFlow
     holdings: FrozenHoldings
+    investment_performance: InvestmentPerformance | None = None  # a package of an earlier version has none
     annualized_income: AnnualizedIncome | None = None  # a package of an earlier version has none
     quality: Quality  # of the day that the period ends, when the package was made
     readiness: Readiness | None = None

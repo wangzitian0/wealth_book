@@ -103,7 +103,10 @@ changes nothing: every report is there whatever it says.
 
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
 the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
-names the files that it is from. Beside them it holds the annualized income schedule: the income of the 365 days up to
+names the files that it is from. Its investment performance section is the
+performance of the period with the gain realized on what was sold in it and the unrealized one of what is held at its
+end, each security's value, cost, gains and dividends, and the holdings by sector and by country or region.
+Beside them it holds the annualized income schedule: the income of the 365 days up to
 its last day, each currency at its mean rate of them, with what of it is salary, bonus and dividends by the name of the
 account or, else, as a payment of an investment; and the ESOP, restricted stock and options of typed values, with their
 total. It is exported as CSV, one table with the lines and totals of the reports and the schedule and their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report

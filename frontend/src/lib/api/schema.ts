@@ -1779,6 +1779,7 @@ export interface components {
             income_statement: components["schemas"]["FrozenIncomeStatement"];
             cash_flow: components["schemas"]["FrozenCashFlow"];
             holdings: components["schemas"]["FrozenHoldings"];
+            investment_performance?: components["schemas"]["InvestmentPerformance"] | null;
             annualized_income?: components["schemas"]["AnnualizedIncome"] | null;
             quality: components["schemas"]["Quality"];
             readiness?: components["schemas"]["Readiness"] | null;
@@ -2531,6 +2532,56 @@ export interface components {
              */
             categories: string[];
         };
+        /**
+         * InvestmentPerformance
+         * @description The returns of `GET /reports/performance`, with the gains and each security's part.
+         */
+        InvestmentPerformance: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Value At Start */
+            value_at_start: string | null;
+            /** Value */
+            value: string | null;
+            /** Bought */
+            bought: string | null;
+            /** Sold */
+            sold: string | null;
+            /** Dividends */
+            dividends: string | null;
+            /** Xirr */
+            xirr: string | null;
+            /** Time Weighted Return */
+            time_weighted_return: string | null;
+            /** Dividend Yield */
+            dividend_yield: string | null;
+            /** Notes */
+            notes: string[];
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Unrealized Gain */
+            unrealized_gain: string | null;
+            /** Securities */
+            securities: components["schemas"]["SecurityPerformance"][];
+            /** By Sector */
+            by_sector: components["schemas"]["Share"][];
+            /** By Geography */
+            by_geography: components["schemas"]["Share"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
         /** JudgingOut */
         JudgingOut: {
             /** Running */
@@ -3178,6 +3229,26 @@ export interface components {
             keywords?: string[] | null;
             /** Pages */
             pages?: number[] | null;
+        };
+        /**
+         * SecurityPerformance
+         * @description One security, in the base currency. None: not known, and a note of the section says why.
+         */
+        SecurityPerformance: {
+            /** Security */
+            security: string;
+            /** Units */
+            units: string | null;
+            /** Value */
+            value: string | null;
+            /** Cost */
+            cost: string | null;
+            /** Unrealized Gain */
+            unrealized_gain: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividends */
+            dividends: string | null;
         };
         /** Settings */
         Settings: {
