@@ -23,6 +23,7 @@ import {
   useUploads,
   useValuations,
 } from "@/lib/api/queries";
+import { today } from "@/lib/period";
 
 const KINDS = {
   upload: ["Upload files", "Statements and receipts: PDF, CSV or pictures"],
@@ -84,7 +85,7 @@ function Upload({ onClose }: { onClose: () => void }) {
 }
 
 function Trade({ onClose }: { onClose: () => void }) {
-  const trades = useTrades();
+  const trades = useTrades(today());
   const accounts = useAccounts(); // those that can have paid for it
   const save = useSaveTrade();
   const error = trades.error ?? accounts.error ?? save.error;
