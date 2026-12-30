@@ -31,7 +31,7 @@ make run         # migrate the database of the stack and serve the API on port 8
 make web         # serve the web pages on port 3000 as they are edited, with the API of `make run`
 make statements  # render the invented household's statements to tmp/statements
 make journeys    # the HTTP journeys, against the stack; JOURNEYS_AREA=books for those of one CI job
-make check       # lint, format check, the tests that need no stack
+make check       # lint, the tests that need no stack, secret scan, workflow lint; needs gitleaks and actionlint
 make web-check   # the web pages: types against the API, lint, type check, build
 make web-journey # the browser journey, after `make web-check` and `uv run --group web playwright install chromium`
 make down        # remove the stack and its data
