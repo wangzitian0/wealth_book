@@ -16,6 +16,9 @@ import {
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 import { today } from "@/lib/period";
 
+// Kept in the browser once the person has read what the chat sends out.
+const NOTICE_READ = "chat-notice";
+
 // Ways in for an empty conversation.
 const SUGGESTIONS = [
   "What are my expenses this month?",
@@ -31,6 +34,7 @@ export default function ChatPage() {
   // A question that another page wrote waits here. This page is built in the browser only, after the sign-in.
   const [draft, setDraft] = useState(waitingQuestion);
   useEffect(forgetQuestion, []);
+  const [noticed, setNoticed] = useState(() => localStorage.getItem(NOTICE_READ) !== null);
   const conversations = useConversations();
   const brief = useBrief(today());
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
@@ -111,6 +115,24 @@ export default function ChatPage() {
       {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={setDraft} />}
       {error && <ErrorAlert message={error.message} />}
       <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
+      {!noticed && (
+        <section aria-label="Disclaimer" className="card flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+          <p className="min-w-0 flex-1 basis-60 text-content-muted">
+            What you ask, and what the assistant reads of your books to answer, is sent to the AI model provider. An
+            answer can be wrong, and it is not professional financial advice.
+          </p>
+          <button
+            type="button"
+            className="btn-primary py-1 text-xs"
+            onClick={() => {
+              localStorage.setItem(NOTICE_READ, "read");
+              setNoticed(true);
+            }}
+          >
+            I understand
+          </button>
+        </section>
+      )}
     </div>
   );
 }

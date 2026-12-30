@@ -80,6 +80,7 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
                         {!account.active && <span className="badge-muted ml-2">Inactive</span>}
                         {!account.confirmed && <span className="badge-warning ml-2">To confirm</span>}
+                        {account.kind_guessed && <span className="badge-muted ml-2">Kind guessed by AI</span>}
                         {account.description && (
                           <span className="block text-xs text-content-muted">{account.description}</span>
                         )}

@@ -1,7 +1,8 @@
-// Which months of each account the files hold, the days that they lack or show twice, and how old the latest one is.
+// Which months of each account the files hold, the days that they lack or show twice, how old the latest one is and
+// the balance that it ends with.
 
 import type { Coverage as Report } from "@/lib/api/queries";
-import { day, month } from "@/lib/format";
+import { day, money, month } from "@/lib/format";
 
 function age(days: number) {
   if (days <= 0) return "";
@@ -29,7 +30,7 @@ export function Coverage({ report }: { report: Report }) {
               </div>
               <p className="text-xs text-content-muted">
                 The latest file reaches {day(of.latest)}
-                {age(of.days_old)}.
+                {age(of.days_old)}.{of.balance !== null && ` Balance ${money(of.balance, of.currency)}.`}
               </p>
               <ul aria-label={`Months of ${of.name}`} className="flex flex-wrap gap-1">
                 {[...of.months, ...of.missing].sort().map((each) => (

@@ -1,6 +1,7 @@
 """What the files cover of each account. The exports are invented."""
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from household_books import booked
@@ -58,6 +59,7 @@ def test_many_months_uploaded_at_once_show_which_are_held_and_where_the_gaps_are
     assert (of["currency"], of["months"], of["missing"]) == ("SGD", ["2026-01", "2026-03"], ["2026-02"])
     assert (spans(of, "gaps"), spans(of, "overlaps")) == ([("2026-02-01", "2026-02-28")], [])
     assert (of["latest"], of["days_old"], of["stale"]) == ("2026-03-31", 45, False)
+    assert Decimal(of["balance"]) == 2485  # what the latest file prints, not what its rows reach
     of = covered(app, "2026-05-16")["2333"]
     assert (of["days_old"], of["stale"]) == (46, True)
 
@@ -73,6 +75,7 @@ def test_many_months_uploaded_at_once_show_which_are_held_and_where_the_gaps_are
     assert spans(of, "gaps") == []
     assert spans(of, "overlaps") == [("2026-02-10", "2026-02-20")]
     assert (of["latest"], of["days_old"], of["stale"]) == ("2026-05-31", 1, False)
+    assert Decimal(of["balance"]) == 25
 
     # Each account by itself, and nothing of another user's.
     dollars = month(

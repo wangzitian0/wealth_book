@@ -151,6 +151,9 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     unknown.get_by_role("button", name="Suggest with AI").click()
     expect(unknown).to_contain_text("The AI made 1 suggestion.")
     expect(unknown).to_contain_text("1 account is of no known kind.")
+    # What the model said is marked as its guess, and nothing else is.
+    expect(assets.get_by_role("listitem", name="Holiday fund")).to_contain_text("Kind guessed by AI")
+    expect(assets.get_by_text("Kind guessed by AI")).to_have_count(1)
     assets.get_by_role("button", name="Edit Holiday fund").click()
     expect(page.get_by_role("form", name="Edit Holiday fund").get_by_label("What is this account?")).to_have_value(
         "bank"

@@ -30,6 +30,7 @@ class AccountOut(BaseModel):
     id: UUID
     type: ledger.AccountType
     nature: ledger.Nature | None
+    kind_guessed: bool  # True: only the model has said what kind of account it is
     name: str
     currency: str
     confirmed: bool
@@ -67,6 +68,7 @@ class CoverageOut(BaseModel):
     latest: date
     days_old: int
     stale: bool
+    balance: Decimal | None  # what the latest file says the account ends with
 
 
 class CoverageList(BaseModel):
@@ -302,6 +304,7 @@ class Price(BaseModel):
 async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
     made = await book.made_accounts(user_id)
+    guessed = await book.guessed_kinds(user_id)
     balances: dict[UUID, list] = {}
     for balance in await ledger.balances(user_id, as_of=as_of):
         balances.setdefault(balance.account_id, []).append(BalanceOut.model_validate(balance))
@@ -311,6 +314,7 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 id=account.id,
                 type=account.type,
                 nature=account.nature,
+                kind_guessed=account.id in guessed,
                 name=account.name,
                 currency=account.currency,
                 confirmed=account.confirmed,
