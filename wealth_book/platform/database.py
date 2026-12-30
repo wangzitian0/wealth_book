@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import lru_cache
 from uuid import UUID, uuid4
 
 from infra2_sdk.service import ProbeResult
@@ -36,6 +37,7 @@ class TimeMixin:
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
+@lru_cache
 def postgres() -> Postgres:
     return Postgres(url=config().database_url.get_secret_value())
 
@@ -59,4 +61,4 @@ async def owned[Row: OwnedMixin](
 
 def probe() -> ProbeResult:
     """For `/health`, on a connection of its own: a full request pool does not report the database as down."""
-    return postgres().probe()
+    return Postgres(url=config().database_url.get_secret_value(), connect_timeout=1.0, statement_timeout=1.0).probe()
