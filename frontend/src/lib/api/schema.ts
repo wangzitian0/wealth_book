@@ -1253,7 +1253,10 @@ export interface components {
             /** Accounts */
             accounts: string[];
         };
-        /** CheckDetail */
+        /**
+         * CheckDetail
+         * @description One check verdict inside a ``/health`` response body.
+         */
         CheckDetail: {
             /** Ok */
             ok: boolean;
@@ -1261,6 +1264,11 @@ export interface components {
             detail: string;
             /** Duration Ms */
             duration_ms: number;
+            /**
+             * Critical
+             * @default false
+             */
+            critical: boolean;
         };
         /** CheckOut */
         CheckOut: {
@@ -1839,7 +1847,10 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HealthResponse */
+        /**
+         * HealthResponse
+         * @description Response body of ``/health`` and ``/api/health``.
+         */
         HealthResponse: {
             /** Status */
             status: string;
@@ -1855,8 +1866,27 @@ export interface components {
             checks: {
                 [key: string]: components["schemas"]["CheckDetail"];
             };
+            /** Verdicts */
+            verdicts?: components["schemas"]["HealthVerdict"][];
             /** Reasons */
             reasons: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * HealthVerdict
+         * @description One non-probe verdict inside a ``/health`` response body.
+         */
+        HealthVerdict: {
+            /** Name */
+            name: string;
+            /** Ok */
+            ok?: boolean | null;
+            /**
+             * Critical
+             * @default false
+             */
+            critical: boolean;
         } & {
             [key: string]: unknown;
         };
