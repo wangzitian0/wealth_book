@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book import book, ledger
 from wealth_book.money import Currency, Money, for_display, to_money
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
-from wealth_book.platform.errors import Invalid
+from wealth_book.platform.errors import Invalid, NotFound
 
 
 class Side(StrEnum):
@@ -229,6 +229,19 @@ async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
         await db.delete(row)
     if entry_id:
         await book.void_entry(user_id, entry_id, "The trade was deleted")
+
+
+async def set_method(user_id: UUID, symbol: str, method: Method) -> None:
+    """Which units the sales of a holding take, said afterwards: of every trade of the security. Lots and gains are
+    worked out from the trades when they are read, so they follow; no entry and no frozen package is changed.
+    """
+    query = select(TradeRow).where(TradeRow.user_id == user_id, TradeRow.symbol == symbol.upper())
+    async with session() as db:
+        rows = list(await db.scalars(query))
+        if not rows:
+            raise NotFound("No trade of yours is of this security")
+        for row in rows:
+            row.method = method
 
 
 def movements(

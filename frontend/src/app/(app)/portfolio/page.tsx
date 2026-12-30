@@ -21,6 +21,7 @@ import {
   useSavePrice,
   useSaveTrade,
   useSaveWithheld,
+  useSetMethod,
   useTrades,
 } from "@/lib/api/queries";
 import { day } from "@/lib/format";
@@ -40,6 +41,7 @@ export default function PortfolioPage() {
   const accounts = useAccounts();
   const addTrade = useSaveTrade();
   const removeTrade = useDeleteTrade();
+  const method = useSetMethod();
   const dividends = useDividends();
   const save = useSaveWithheld();
   const remove = useDeleteWithheld();
@@ -53,6 +55,7 @@ export default function PortfolioPage() {
     price.error ??
     addTrade.error ??
     removeTrade.error ??
+    method.error ??
     save.error ??
     remove.error ??
     record.error;
@@ -127,9 +130,10 @@ export default function PortfolioPage() {
         <Trades
           trades={trades.data}
           accounts={accounts.data ?? []}
-          disabled={addTrade.isPending || removeTrade.isPending}
+          disabled={addTrade.isPending || removeTrade.isPending || method.isPending}
           onSave={(trade, saved) => addTrade.mutate(trade, { onSuccess: saved })}
           onDelete={confirmTradeDelete}
+          onMethod={(symbol, chosen) => method.mutate({ symbol, method: chosen })}
         />
       ) : (
         !error && <Loading label="Loading the trades" />

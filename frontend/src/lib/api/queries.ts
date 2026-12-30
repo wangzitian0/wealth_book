@@ -533,6 +533,15 @@ export function useSaveTrade() {
   });
 }
 
+/** Which units the sales of a holding take, said afterwards. */
+export function useSetMethod() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (said: { symbol: string; method: NewTrade["method"] & string }) => put("/trades/method", said),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 export function useDeleteTrade() {
   const client = useQueryClient();
   return useMutation({

@@ -143,6 +143,14 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     lots = trades.get_by_role("list", name="Open lots")
     expect(lots).to_contain_text("QZX · 10 units held since Jan 5, 2026")
     expect(lots).to_contain_text("Cost SGD 1,000.00")
+    # The method of the holding can be changed afterwards: the gain of the sale and the lots that are left follow.
+    method = trades.get_by_label("Cost basis of QZX")
+    expect(method).to_have_value("LIFO")
+    method.select_option(value="FIFO")
+    expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,000.00, gain +SGD 500.00")
+    expect(lots).to_contain_text("QZX · 10 units held since Feb 5, 2026")
+    expect(lots).to_contain_text("Cost SGD 1,300.00")
+    expect(method).to_have_value("FIFO")
     assert_no_sideways_scroll(page)
     # The fields of the form of a trade stand apart, on a wide screen and on a phone, which does not scroll sideways.
     wide = page.viewport_size

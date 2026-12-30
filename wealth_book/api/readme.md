@@ -51,6 +51,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /dividends/{id}` | take that back, and with it the money of a dividend that was recorded |
 | `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, whether one is to confirm; and up to `as_of_date` (all) the open lots and what each sale took |
 | `POST /trades` | a purchase or a sale in units, which units a sale takes, and, where said, the broker account and the account that the money moved on |
+| `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |

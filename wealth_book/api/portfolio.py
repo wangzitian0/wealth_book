@@ -227,6 +227,16 @@ async def add_trade(body: TradeIn, user_id: CurrentUser):
     return {"id": await portfolio.add_trade(user_id, **body.model_dump(), into_id=into)}
 
 
+class HoldingMethod(BaseModel):
+    symbol: Name
+    method: portfolio.Method
+
+
+@router.put("/trades/method", status_code=204)
+async def set_method(body: HoldingMethod, user_id: CurrentUser) -> None:
+    await portfolio.set_method(user_id, body.symbol, body.method)
+
+
 @router.delete("/trades/{trade_id}", status_code=204)
 async def delete_trade(trade_id: UUID, user_id: CurrentUser) -> None:
     await portfolio.delete_trade(user_id, trade_id)

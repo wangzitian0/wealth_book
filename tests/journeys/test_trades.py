@@ -107,6 +107,24 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     # The bank lists the sale of QZA: the investments keep the cost of the 8 that are left, and the rest is income.
     assert books(app) == ({"0111": 4484, "Investments": 1040}, [("Income - Realized Capital Gains", "SGD", 524, 524)])
 
+    # The method of a holding can be said otherwise afterwards: its lots, the gain of its sale and the books follow.
+    # What was frozen keeps what it said.
+    kept = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-03-31"}).json()
+
+    def take(symbol: str, method: str) -> None:
+        sent = app.put("/trades/method", json={"symbol": symbol, "method": method})
+        assert sent.status_code == 204, sent.text
+
+    take("qza", "LIFO")
+    assert sales(app)["QZA", "2026-03-05"] == (1502, 292, True)
+    assert sales(app)["QZB", "2026-03-10"] == (1502, 292, False)
+    assert open_lots(app)["QZA"] == (8, 808, "2026-01-05")
+    assert books(app) == ({"0111": 4484, "Investments": 808}, [("Income - Realized Capital Gains", "SGD", 292, 292)])
+    assert app.get(f"/reports/packages/{kept['id']}").json() == kept
+    take("QZA", "FIFO")
+    assert app.put("/trades/method", json={"symbol": "QZY", "method": "FIFO"}).status_code == 404
+    assert app.put("/trades/method", json={"symbol": "QZA", "method": "HIFO"}).status_code == 422
+
     # A holding costs what its open lots cost, its share of them where fewer units are held; where the lots do not
     # cover it, what the list says.
     upload(app, "held.csv", HELD)

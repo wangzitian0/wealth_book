@@ -18,6 +18,8 @@ It stores what a person says of a dividend, the tax withheld and the security th
   names: FIFO, LIFO, or the average cost, after which every unit left has cost that average. It gains what it brought,
   less its fees, over that cost. The purchases of a day come before its sales. A sale of more units than are recorded
   as bought is kept, and its cost and gain are not known.
+- The method of a holding can be changed afterwards (`PUT /trades/method`): every trade of the security takes it, so
+  its lots and the gain of each of its sales are worked out again. A frozen package keeps what it said.
 - A holding of a list costs what the lots that the list shows and that are still open cost, where they cover the units
   held in all accounts, and its share where they are more; else what the list says.
 - A sale that a movement of the books is, of a row or typed (currency and amount, within three days), is split in the
@@ -57,5 +59,5 @@ Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, 
 `fetch_prices`, `broker_account`, `unfound`, `movements`,
 `Holdings`, `Listed`, `Position`, `Booked`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `record_dividend`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
-`load_trades`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
+`load_trades`, `set_method`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

@@ -1148,6 +1148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trades/method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Method */
+        put: operations["set_method_trades_method_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trades/{trade_id}": {
         parameters: {
             query?: never;
@@ -2463,6 +2480,12 @@ export interface components {
             holdings: components["schemas"]["HoldingOut"][];
             /** Total */
             total: string | null;
+        };
+        /** HoldingMethod */
+        HoldingMethod: {
+            /** Symbol */
+            symbol: string;
+            method: components["schemas"]["Method"];
         };
         /** HoldingOut */
         HoldingOut: {
@@ -6180,6 +6203,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TradeId"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_method_trades_method_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldingMethod"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

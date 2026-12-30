@@ -40,6 +40,7 @@ from wealth_book.portfolio.trades import (
     load_trades,
     lots_of,
     movements,
+    set_method,
     trade_days,
     with_realized_gains,
 )
@@ -77,6 +78,7 @@ __all__ = [
     "price_source",
     "put_withheld",
     "record_dividend",
+    "set_method",
     "sold_since",
     "trade_days",
     "unfound",
