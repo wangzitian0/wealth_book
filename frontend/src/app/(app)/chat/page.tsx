@@ -62,6 +62,10 @@ export default function ChatPage() {
     setDraft("");
   }
 
+  function confirmDelete(session: string) {
+    if (window.confirm("Delete this conversation? Its questions and answers are gone.")) remove.mutate(session);
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader title="Chat" description="Ask about your money. The assistant reads your books and changes nothing." />
@@ -86,7 +90,7 @@ export default function ChatPage() {
               type="button"
               className="btn-secondary text-sm"
               disabled={asking.isPending || remove.isPending}
-              onClick={() => remove.mutate(open)}
+              onClick={() => confirmDelete(open)}
             >
               Delete
             </button>

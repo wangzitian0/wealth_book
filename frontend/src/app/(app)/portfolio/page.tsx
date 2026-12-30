@@ -56,6 +56,10 @@ export default function PortfolioPage() {
     if (window.confirm(`Delete the trade of ${of}? The lots and the gains are worked out again without it.`))
       removeTrade.mutate(trade.id);
   }
+  function confirmWithheldRemoval(id: string, of: string) {
+    if (window.confirm(`Remove what you said of ${of}? Your books and reports are worked out again without it.`))
+      remove.mutate(id);
+  }
   return (
     <div className="space-y-4">
       <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
@@ -119,7 +123,7 @@ export default function PortfolioPage() {
             .sort()}
           disabled={save.isPending || remove.isPending}
           onSave={(withheld) => save.mutate(withheld)}
-          onDelete={(id) => remove.mutate(id)}
+          onDelete={confirmWithheldRemoval}
         />
       ) : (
         !error && <Loading label="Loading the dividends" />

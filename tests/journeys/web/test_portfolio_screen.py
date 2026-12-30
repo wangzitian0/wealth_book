@@ -39,6 +39,22 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
     expect(dividends.get_by_text("Gross USD 1,100.00, tax withheld USD 1,030.00")).to_be_visible()
     assert_no_sideways_scroll(page)
 
+    # What was said of it is removed only when the person confirms it.
+    remove = dividends.get_by_role("button", name="Remove what was said of DIVIDEND QZX FUND of Jan 20, 2026")
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    remove.click()
+    assert asked == [
+        "Remove what you said of DIVIDEND QZX FUND of Jan 20, 2026? Your books and reports are worked out again without it."
+    ]
+    expect(remove).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    remove.click()
+    expect(remove).to_have_count(0)
+    dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("30")
+    dividends.get_by_role("button", name="Save tax").click()
+    expect(dividends.get_by_text("Gross USD 100.00, tax withheld USD 30.00")).to_be_visible()
+
     page.goto("/?report=income-statement&start=2026-01-01&end=2026-01-31")
     expect(page.get_by_role("region", name="Expenses")).to_contain_text("Expense - Dividend Withholding Tax")
 

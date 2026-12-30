@@ -69,6 +69,13 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(messages).to_have_count(0)
     page.get_by_label("Conversation").select_option(label="What did I spend?")
     expect(answer).to_have_count(2)
+    # A conversation is deleted only when the person confirms it.
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
+    page.get_by_role("button", name="Delete").click()
+    assert asked == ["Delete this conversation? Its questions and answers are gone."]
+    expect(answer).to_have_count(2)
+    page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Delete").click()
     expect(page.get_by_label("Conversation")).to_have_count(0)
     expect(messages).to_have_count(0)

@@ -10,7 +10,7 @@ interface Props {
   securities: string[]; // that are held or were traded
   disabled: boolean;
   onSave: (withheld: Withheld) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, of: string) => void; // `of`: how the dividend is named
 }
 
 export function Dividends({ items, securities, disabled, onSave, onDelete }: Props) {
@@ -45,7 +45,7 @@ export function Dividends({ items, securities, disabled, onSave, onDelete }: Pro
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => onDelete(of.id!)}
+                    onClick={() => onDelete(of.id!, `${name} of ${day(of.day)}`)}
                     aria-label={`Remove what was said of ${name} of ${day(of.day)}`}
                     className="text-status-error hover:underline"
                   >
