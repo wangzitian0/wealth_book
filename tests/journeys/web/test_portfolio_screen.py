@@ -10,6 +10,7 @@ from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_reports import LAYOUT
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_trades import JANUARY_BANK, TEN, of_account
 from test_values_screen import type_value
 
 
@@ -217,4 +218,41 @@ def test_a_person_says_which_account_sold_what_two_accounts_hold(page, work, mod
 
     typed = page.get_by_role("list", name="Typed trades")
     expect(typed.get_by_role("listitem")).to_contain_text("1111")
+    assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-33")
+def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page, work, model):  # noqa: F811
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE", "why": "as printed"} for of in payers
+    ]
+    model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
+    model.says("Holdings of", HOLDINGS)
+    work(**model.settings)
+    sign_up(page)
+    bank = b"Everyday account of,555-000-333\n" + JANUARY_BANK
+    drop(page, {"bank.csv": bank, "list.csv": of_account("1111", "2026-01-31", TEN)})
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a trade")
+    typed = page.get_by_role("list", name="Typed trades").get_by_role("listitem")
+
+    def buy(day: str, paid_from: bool, count: int) -> None:
+        form.get_by_label("Security").fill("qzm")
+        form.get_by_label("Day").fill(day)
+        form.get_by_label("Units").fill("10")
+        form.get_by_label("Price of one").fill("160")
+        form.get_by_label("Currency").fill("sgd")
+        if paid_from:
+            form.get_by_label("Money paid from").select_option(index=1)
+        form.get_by_role("button", name="Save trade").click()
+        expect(typed).to_have_count(count)
+
+    buy("2026-02-10", paid_from=False, count=1)
+    expect(typed.first).to_contain_text("To confirm")
+    buy("2026-02-12", paid_from=True, count=2)
+    expect(typed.filter(has_text="Feb 12, 2026")).to_contain_text("paid from")
+    expect(typed.filter(has_text="Feb 12, 2026")).not_to_contain_text("To confirm")
     assert_no_sideways_scroll(page)

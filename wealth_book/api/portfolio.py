@@ -83,6 +83,7 @@ class TradeIn(BaseModel):
     fees: Decimal = Field(default=Decimal(0), ge=0, max_digits=19, decimal_places=4)
     method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
     account_id: UUID | None = None  # the account that bought or sold, where the person says
+    cash_account_id: UUID | None = None  # that paid it or received its money, where no statement is to say it
 
 
 class TradeId(BaseModel):
@@ -96,6 +97,7 @@ class TradeOut(TradeIn):
     cost: Decimal | None  # of the units that a sale took; None for a purchase, and where too few are recorded
     gain: Decimal | None
     in_reports: bool  # a sale that a movement of the books is: the reports have its gain
+    to_confirm: bool  # its money is found nowhere and no list covers its day: it changes no holding and no money
 
 
 class OpenLots(BaseModel):
@@ -125,11 +127,13 @@ async def trades(user_id: CurrentUser):
     sales = {sale.trade.id: sale for sale in lots.sales}
     accounts, entries = await ledger.journal(user_id, until=date.max)
     listed = portfolio.listed_sales(accounts, entries, lots.sales)
+    nowhere = await portfolio.unfound(user_id, portfolio.movements(accounts, entries, typed))
     items = []
     for of in sorted(typed, key=lambda of: of.day, reverse=True):
         sale = sales.get(of.id)
         cost, gain = (sale.cost, sale.gain) if sale else (None, None)
         said = {**asdict(of), "amount": of.amount, "cost": cost, "gain": gain, "in_reports": of.id in listed}
+        said["to_confirm"] = of.id in nowhere
         items.append(said)
     found = []
     for (symbol, currency), of in sorted(lots.open.items()):
@@ -144,7 +148,12 @@ async def trades(user_id: CurrentUser):
 
 @router.post("/trades", response_model=TradeId, status_code=201)
 async def add_trade(body: TradeIn, user_id: CurrentUser):
-    return {"id": await portfolio.add_trade(user_id, **body.model_dump())}
+    into = None
+    if body.cash_account_id:
+        into = await portfolio.broker_account(
+            user_id, body.symbol, body.currency, body.account_id, body.cash_account_id
+        )
+    return {"id": await portfolio.add_trade(user_id, **body.model_dump(), into_id=into)}
 
 
 @router.delete("/trades/{trade_id}", status_code=204)

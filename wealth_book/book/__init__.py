@@ -27,6 +27,7 @@ from wealth_book.book.by_hand import (
     set_opening_balances,
     suggest_kinds,
     type_entry,
+    type_trade,
     void_entry,
     voided,
 )
@@ -69,6 +70,7 @@ __all__ = [
     "suggest_kinds",
     "to_confirm",
     "type_entry",
+    "type_trade",
     "void_entry",
     "voided",
 ]

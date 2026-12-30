@@ -566,3 +566,43 @@ def test_a_gain_on_money_that_was_changed_back_is_no_longer_unrealized(start, si
     assert sheet["is_balanced"]
     # Nothing is held in dollars: the 10 that was made is no longer on the line of what is unrealized.
     assert figures(sheet, *names) == [510, 500, 0, 0, 10]
+
+
+CHARGED_IN_FEBRUARY = (
+    b"Home account of,444-555-666\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,500.00,Closing,347.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-10,SERVICE CHARGE,-153.00\n"
+)
+
+
+@pytest.mark.uc("UC-40")
+def test_net_worth_over_a_period_is_the_balance_sheet_of_each_of_its_days_or_months(
+    start, sign_in, work, model, read_files
+):
+    model.judges = judges
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    assert report(app, "net-worth", start_date="2026-01-01", end_date="2026-02-28")["points"] == []
+    work(**model.settings)
+    upload(app, "january.csv", HOME)
+    upload(app, "february.csv", CHARGED_IN_FEBRUARY)
+    read_files(app)
+    booked(app)
+
+    def points(start_date: str, end_date: str) -> dict[str, Decimal]:
+        found = report(app, "net-worth", start_date=start_date, end_date=end_date)["points"]
+        return {of["as_of_date"]: Decimal(of["net_assets"]) for of in found}
+
+    # A short period: a point for each day, from the day the books begin.
+    daily = points("2025-12-01", "2026-02-15")
+    assert min(daily) == "2026-01-01" and max(daily) == "2026-02-15" and len(daily) == 46
+    assert [daily[of] for of in ("2026-01-19", "2026-01-20", "2026-02-09", "2026-02-10")] == [510, 500, 500, 347]
+    # A longer one: a point at the end of each month, and at the end of the period where its month still runs.
+    assert points("2025-01-01", "2026-03-15") == {"2026-01-31": 500, "2026-02-28": 347, "2026-03-15": 347}
+    found = report(app, "net-worth", start_date="2025-01-01", end_date="2026-02-28")["points"]
+    for point in found:
+        sheet = report(app, "balance-sheet", as_of_date=point["as_of_date"])
+        assert {name: point[name] for name in point if name != "as_of_date"} == {
+            name: sheet[name] for name in point if name != "as_of_date"
+        }

@@ -82,6 +82,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     # Nor can a trade be said to be of it.
     theirs = {"day": "2026-01-05", "side": "SELL", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
+    assert other.post("/trades", json=theirs | {"cash_account_id": first}).status_code == 422
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
     assert (
         other.put("/accounts/opening-balances", json={"day": "2026-01-01", "balances": {first: "5"}}).status_code == 404

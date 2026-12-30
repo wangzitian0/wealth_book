@@ -1,11 +1,13 @@
 import type { IncomeStatement as Report } from "@/lib/api/queries";
 import { day, figure, money, month } from "@/lib/format";
 
+import { Chart } from "./Chart";
 import { incomeLine, type Target } from "./lines";
 import { accountRow, Section, Warnings } from "./Section";
 
 export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
+  const latest = report.trends.slice(-12); // what the chart has room for; the table below has every month
   const rows = (lines: Report["income"]) =>
     lines.map((line) => ({
       ...accountRow(line, currency, fx_warnings),
@@ -33,6 +35,21 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
         <span>Net income</span>
         <span className="tabular-nums">{money(report.net_income, currency)}</span>
       </p>
+      {latest.length > 1 && (
+        <section aria-label="Monthly comparison" className="card p-4">
+          <h2 className="mb-3 text-sm font-semibold">Monthly comparison</h2>
+          <Chart
+            kind="bars"
+            currency={currency}
+            labels={latest.map((each) => month(each.period_start))}
+            series={[
+              { name: "Income", values: latest.map((each) => each.total_income) },
+              { name: "Expenses", values: latest.map((each) => each.total_expenses) },
+            ]}
+            also={{ name: "Net", values: latest.map((each) => each.net_income) }}
+          />
+        </section>
+      )}
       {report.trends.length > 0 && (
         <section aria-label="Month by month" className="card overflow-x-auto">
           <h2 className="border-b px-4 py-2 text-sm font-semibold">Month by month</h2>

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, owned, session
+from wealth_book.reporting.annualized_income import annualized_income
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import Books
 from wealth_book.reporting.cash_flow import cash_flow
@@ -28,7 +29,7 @@ from wealth_book.reporting.quality import quality
 from wealth_book.reporting.trace import behind
 
 # The reports of a package that are tables, by the name that its document gives them.
-STATEMENTS = ("balance_sheet", "income_statement", "cash_flow", "holdings")
+STATEMENTS = ("balance_sheet", "income_statement", "cash_flow", "holdings", "annualized_income")
 _COLUMNS = (
     "statement",
     "section",
@@ -78,6 +79,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
         "income_statement": income,
         "cash_flow": flow,
         "holdings": held,
+        "annualized_income": annualized_income(books, end),
         "quality": await quality(user_id, books, end),
     }
     return reports | await disclosures(user_id, books, reports, start, end)
@@ -189,7 +191,35 @@ def _holdings(of: Mapping) -> Iterator[dict]:
     yield from _totals("Totals", of, ("Total value", "total"))
 
 
-_ROWS = dict(zip(STATEMENTS, (_balance_sheet, _income_statement, _cash_flow, _holdings), strict=True))
+def _annualized_income(of: Mapping) -> Iterator[dict]:
+    yield from _totals(
+        "Income of 365 days",
+        of,
+        ("Salary", "salary"),
+        ("Bonus", "bonus"),
+        ("Dividends and coupons", "dividend"),
+        ("All income", "total"),
+    )
+    for each in of["restricted"]:
+        yield {
+            "section": "Restricted holdings",
+            "line": each["name"],
+            "amount": each["amount"],
+            "native_amount": each["value"],
+            "native_currency": each["currency"],
+        }
+    yield from _totals("Restricted holdings", of, ("Total restricted", "restricted_total"))
+    yield from ({"section": "Note", "line": note} for note in of["notes"])
+
+
+_ROWS = dict(
+    zip(STATEMENTS, (_balance_sheet, _income_statement, _cash_flow, _holdings, _annualized_income), strict=True)
+)
+
+
+def _of_the_document(document: Mapping, statements: Sequence[str] = STATEMENTS) -> list[str]:
+    """Those of the reports that a document holds: a package of an earlier version has not all of them."""
+    return [name for name in statements if document.get(name) is not None]
 
 
 def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
@@ -197,7 +227,7 @@ def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
     out = StringIO()
     writer = csv.DictWriter(out, _COLUMNS)
     writer.writeheader()
-    for statement in statements:
+    for statement in _of_the_document(document, statements):
         of = document[statement]
         warnings = [{"section": "Warning", "line": each["message"]} for each in of["fx_warnings"]]
         for row in (*_ROWS[statement](of), *warnings):
@@ -224,7 +254,7 @@ def as_zip(kept: ReportPackage) -> bytes:
 
     Its files are dated when the package was made, so the archive of a package is the same bytes each time.
     """
-    contents = {f"{name}.csv": as_csv(kept.document, [name]).encode() for name in STATEMENTS}
+    contents = {f"{name}.csv": as_csv(kept.document, [name]).encode() for name in _of_the_document(kept.document)}
     quality_then = kept.document["quality"]
     manifest = {
         "package_id": str(kept.id),

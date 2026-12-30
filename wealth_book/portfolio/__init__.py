@@ -5,6 +5,8 @@ from wealth_book.portfolio.holdings import (
     Holdings,
     Listed,
     Position,
+    bought_since,
+    broker_account,
     fetch_prices,
     latest,
     listing_accounts,
@@ -12,6 +14,7 @@ from wealth_book.portfolio.holdings import (
     load,
     positions,
     sold_since,
+    unfound,
 )
 from wealth_book.portfolio.trades import (
     Booked,
@@ -26,6 +29,7 @@ from wealth_book.portfolio.trades import (
     listed_sales,
     load_trades,
     lots_of,
+    movements,
     trade_days,
     with_realized_gains,
 )
@@ -43,6 +47,8 @@ __all__ = [
     "Side",
     "Trade",
     "add_trade",
+    "bought_since",
+    "broker_account",
     "delete_trade",
     "delete_withheld",
     "dividends",
@@ -54,10 +60,12 @@ __all__ = [
     "load",
     "load_trades",
     "lots_of",
+    "movements",
     "positions",
     "put_withheld",
     "sold_since",
     "trade_days",
+    "unfound",
     "with_realized_gains",
     "with_withheld_tax",
 ]

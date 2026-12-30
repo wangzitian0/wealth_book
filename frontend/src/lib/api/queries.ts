@@ -34,6 +34,7 @@ export type BalanceSheet = components["schemas"]["BalanceSheet"];
 export type IncomeStatement = components["schemas"]["IncomeStatement"];
 export type CashFlow = components["schemas"]["CashFlow"];
 export type Overview = components["schemas"]["Overview"];
+export type NetWorth = components["schemas"]["NetWorth"];
 export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
@@ -460,6 +461,14 @@ export function useOverview(start: string, end: string, currency?: string) {
   return useQuery({
     queryKey: ["reports", "overview", start, end, currency],
     queryFn: () => get("/reports/overview", { start_date: start, end_date: end, currency }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useNetWorth(start: string, end: string, currency?: string) {
+  return useQuery({
+    queryKey: ["reports", "net-worth", start, end, currency],
+    queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency }),
     placeholderData: keepPreviousData,
   });
 }

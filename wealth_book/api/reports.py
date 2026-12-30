@@ -202,6 +202,22 @@ class Allocation(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class NetWorthPoint(BaseModel):
+    as_of_date: date
+    total_assets: Decimal
+    total_liabilities: Decimal
+    net_assets: Decimal
+    net_assets_without_restricted: Decimal
+
+
+class NetWorth(BaseModel):
+    start_date: date
+    end_date: date
+    currency: str
+    points: list[NetWorthPoint]
+    fx_warnings: list[dict[str, str]]
+
+
 class Performance(BaseModel):
     start_date: date
     end_date: date
@@ -306,6 +322,15 @@ async def overview(
 ):
     start, end = reporting.period_of(start_date, end_date)
     return reporting.overview(await reporting.books_for(user_id, end, start, view=view), start, end)
+
+
+@router.get("/net-worth", response_model=NetWorth)
+async def net_worth(
+    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+):
+    start, end = reporting.period_of(start_date, end_date)
+    books = await reporting.books_for(user_id, end, *reporting.points_of(start, end), view=view)
+    return reporting.net_worth(books, start, end)
 
 
 @router.get("/quality", response_model=Quality)

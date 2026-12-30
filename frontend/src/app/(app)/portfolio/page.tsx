@@ -10,6 +10,7 @@ import { Shares } from "@/components/portfolio/Shares";
 import { Trades } from "@/components/portfolio/Trades";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
+  useAccounts,
   useAllocation,
   useDeleteTrade,
   useDeleteWithheld,
@@ -31,6 +32,7 @@ export default function PortfolioPage() {
   const performance = usePerformance(today);
   const price = useSavePrice();
   const trades = useTrades();
+  const accounts = useAccounts();
   const addTrade = useSaveTrade();
   const removeTrade = useDeleteTrade();
   const dividends = useDividends();
@@ -89,6 +91,7 @@ export default function PortfolioPage() {
       {trades.data ? (
         <Trades
           trades={trades.data}
+          accounts={accounts.data ?? []}
           disabled={addTrade.isPending || removeTrade.isPending}
           onSave={(trade, saved) => addTrade.mutate(trade, { onSuccess: saved })}
           onDelete={(id) => removeTrade.mutate(id)}

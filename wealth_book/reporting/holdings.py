@@ -83,6 +83,11 @@ def valuation(books: Books, day: date) -> Valuation:
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.
     replaced = _paid(books, portfolio.latest(books.holdings, day))
+    for of in portfolio.bought_since(books.holdings, day, books.kept):
+        into = replaced[of.line.account_id, of.line.currency]
+        into.native += of.line.amount  # it puts money into the investments: a debit of an asset
+        into.booked += ledger.base_amount(of.line, books.base) or ZERO
+        into.entries.append((of.entry, of.line.amount))
     for of in portfolio.sold_since(books.holdings, day, books.kept):
         line, entry = of.booked.line, of.booked.entry
         if of.replaced:

@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from wealth_book import reporting
+from wealth_book import pricing, reporting
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.api.reports import (
     BalanceSheet,
@@ -119,12 +119,40 @@ class Status(BaseModel):
     open_points: list[OpenPoint]  # up to the last day of the period
 
 
+class RestrictedHolding(BaseModel):
+    name: str
+    kind: pricing.Kind
+    label: str
+    currency: str
+    value: Decimal
+    amount: Decimal | None  # in the base currency; None: there is no rate
+    basis: pricing.Basis | None
+    note: str | None  # what the person wrote of it: how it vests
+
+
+class AnnualizedIncome(BaseModel):
+    """The income of the 365 days up to the end of the period, in the base currency."""
+
+    start_date: date
+    end_date: date
+    currency: str
+    salary: Decimal
+    bonus: Decimal
+    dividend: Decimal
+    total: Decimal  # all income, also what is none of the three
+    restricted: list[RestrictedHolding]
+    restricted_total: Decimal
+    fx_warnings: list[dict[str, str]]
+    notes: list[str]
+
+
 class Document(BaseModel):
     reporting_standard: str | None
     balance_sheet: FrozenBalanceSheet  # at the end of the period
     income_statement: FrozenIncomeStatement
     cash_flow: FrozenCashFlow
     holdings: FrozenHoldings
+    annualized_income: AnnualizedIncome | None = None  # a package of an earlier version has none
     quality: Quality  # of the day that the period ends, when the package was made
     readiness: Readiness | None = None
     open_points: list[OpenPoint] = []

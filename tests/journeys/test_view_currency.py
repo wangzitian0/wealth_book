@@ -72,6 +72,9 @@ def test_a_report_is_read_in_a_currency_that_is_chosen_for_it(start, sign_in, wo
     overview = report(app, "overview", currency="USD", **JANUARY)
     assert overview["balance_sheet"]["total_assets"] == sheet["total_assets"]
     assert overview["income_statement"]["total_expenses"] == income["total_expenses"]
+    # What was held over the period is in the currency of the view too.
+    worth = report(app, "net-worth", currency="USD", **JANUARY)
+    assert worth["currency"] == "USD" and worth["points"][-1]["net_assets"] == sheet["net_assets"]
     # A line leads to the same entries, in its own currency.
     line = next(of for of in sheet["assets"] if of["source_currency"] == "SGD")
     behind = report(app, "balance-sheet/entries", account_id=line["account_id"], currency="SGD", **END)
