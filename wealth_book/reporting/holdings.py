@@ -52,7 +52,7 @@ class Valuation:
 
 
 def valuation(books: Books, day: date) -> Valuation:
-    held = portfolio.positions(books.holdings, day, books.base)
+    held = portfolio.positions(books.holdings, day, books.kept)
     of_account: defaultdict[tuple[UUID, str], list[portfolio.Position]] = defaultdict(list)
     for position in held:
         of_account[position.holder.id, position.currency].append(position)
@@ -83,7 +83,7 @@ def valuation(books: Books, day: date) -> Valuation:
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.
     replaced = _paid(books, portfolio.latest(books.holdings, day))
-    for of in portfolio.sold_since(books.holdings, day, books.base):
+    for of in portfolio.sold_since(books.holdings, day, books.kept):
         line, entry = of.booked.line, of.booked.entry
         if of.replaced:
             into = replaced[line.account_id, line.currency]
@@ -125,7 +125,7 @@ def holdings(books: Books, day: date) -> dict:
     rate of its day: of the list, or of the purchases whose lots are open. Without a recorded cost there is none, and
     then there is none of the total either.
     """
-    held = portfolio.positions(books.holdings, day, books.base)
+    held = portfolio.positions(books.holdings, day, books.kept)
     items, missing, total = [], set(), ZERO
     for of in held:
         amount = cost = gain = percent = None

@@ -1,0 +1,88 @@
+"""The books seen in another currency than the one that they are kept in. Nothing is stored: a report that is asked
+for in another currency is worked out over this view, so it follows the same rules as in the base currency.
+
+A rate into the viewed currency is the rate into the base currency over that of the viewed currency on the same day.
+"""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from wealth_book import book, ledger, portfolio, pricing
+from wealth_book.money import Currency, InvalidCurrencyError, to_money
+from wealth_book.platform.errors import Invalid
+from wealth_book.reporting.books import ZERO, Books, load
+
+
+def _rates(books: Books, view: str) -> dict[str, dict[date, Decimal]]:
+    """The rates of each currency into the viewed one. None at all where the books know no rate of that one."""
+    of_view = books.rates.get(view)
+    if not of_view:
+        return {}
+    found = {books.base: {day: 1 / rate for day, rate in of_view.items()}}
+    for currency, days in books.rates.items():
+        if currency not in (view, books.base):
+            found[currency] = {
+                day: pricing.rate_of(days, day) / pricing.rate_of(of_view, day) for day in {*days, *of_view}
+            }
+    return found
+
+
+def _line(books: Books, view: str, each: ledger.Line, day: date) -> ledger.Line:
+    """The line with its rate into the viewed currency on the day that it was booked."""
+    of_view = pricing.rate_of(books.rates.get(view), day)
+    to_base = 1 if each.currency == books.base else each.rate
+    if each.currency == view or of_view is None or to_base is None:
+        return replace(each, rate=None)
+    return replace(each, rate=to_base / of_view)
+
+
+def _entry(books: Books, view: str, entry: ledger.Entry) -> ledger.Entry:
+    """An entry that balances in the base currency balances in the view too: where rounding, or a rate of another day,
+    leaves a difference, the last line that is not in the viewed currency takes it."""
+    lines = [_line(books, view, each, entry.day) for each in entry.lines]
+    values = [ledger.base_amount(each, view) for each in lines]
+    if ledger.balanced(entry) and None not in values:
+        signed = [
+            ledger.sign(each, ledger.AccountType.ASSET) * value for each, value in zip(lines, values, strict=True)
+        ]
+        over = sum(signed, ZERO)
+        at = next((at for at in reversed(range(len(lines))) if lines[at].currency != view and lines[at].amount), None)
+        if over and at is not None:
+            value = values[at] - over * ledger.sign(lines[at], ledger.AccountType.ASSET)
+            lines[at] = replace(lines[at], rate=to_money(value) / lines[at].amount)
+    return replace(entry, base_currency=view, lines=tuple(lines))
+
+
+def in_currency(books: Books, view: str) -> Books:
+    if view == books.base:
+        return books
+    entries = [_entry(books, view, entry) for entry in books.entries]
+    seen = {entry.id: entry for entry in entries}
+    booked = {
+        trade: portfolio.Booked(seen[of.entry.id], _line(books, view, of.line, of.entry.day))
+        for trade, of in books.holdings.booked.items()
+    }
+    return replace(
+        books, base=view, rates=_rates(books, view), entries=entries, holdings=replace(books.holdings, booked=booked)
+    )
+
+
+async def books_for(user_id: UUID, until: date, *days: date, view: str | None = None) -> Books:
+    """The books of a report up to `until`, with the exchange rates of its days fetched first. `view`: the currency
+    that the report adds up in, where it is not the base currency."""
+    if view is not None:
+        try:
+            view = Currency(view).code
+        except InvalidCurrencyError as error:
+            raise Invalid("currency is not an ISO 4217 currency code") from error
+    await book.refresh_rates(user_id, until, *days, also=await portfolio.trade_days(user_id), view=view)
+    books = await load(user_id, until)
+    return books if view is None else in_currency(books, view)
+
+
+async def view_currencies(user_id: UUID) -> list[str]:
+    """What a report can be read in without asking for a rate: the base currency and each with a stored rate."""
+    books = await load(user_id, date.max)
+    return sorted({books.base, *books.rates})

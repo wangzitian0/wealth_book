@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
+import type { Standard } from "@/lib/standards";
 
 import {
   ask,
@@ -39,6 +40,7 @@ export type Holdings = components["schemas"]["Holdings"];
 export type Quality = components["schemas"]["Quality"];
 export type Package = components["schemas"]["Package"];
 export type PackageSummary = components["schemas"]["PackageSummary"];
+export type PackageReadiness = components["schemas"]["Status"];
 export type Category = components["schemas"]["CategoryOut"];
 export type Word = components["schemas"]["Word"];
 export type Account = components["schemas"]["AccountOut"];
@@ -349,6 +351,18 @@ export function useSaveBaseCurrency() {
   });
 }
 
+/** Where the reports put interest follows the standard. */
+export function useSaveReportingStandard() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (reporting_standard: Standard) => patch("/settings", { reporting_standard }),
+    onSuccess: (saved) => {
+      client.setQueryData(["settings"], saved);
+      return client.invalidateQueries({ queryKey: ["reports"] });
+    },
+  });
+}
+
 // --- typed values
 
 export function useValuations() {
@@ -436,42 +450,48 @@ export function useFirstDay(asOf: string, enabled: boolean) {
   });
 }
 
-export function useOverview(start: string, end: string) {
+/** The currencies that a report can be read in. */
+export function useCurrencies() {
+  return useQuery({ queryKey: ["reports", "currencies"], queryFn: async () => (await get("/reports/currencies")).items });
+}
+
+/** `currency`: that the report adds up in; none is the base currency. */
+export function useOverview(start: string, end: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "overview", start, end],
-    queryFn: () => get("/reports/overview", { start_date: start, end_date: end }),
+    queryKey: ["reports", "overview", start, end, currency],
+    queryFn: () => get("/reports/overview", { start_date: start, end_date: end, currency }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useBalanceSheet(asOf: string) {
+export function useBalanceSheet(asOf: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "balance-sheet", asOf],
-    queryFn: () => get("/reports/balance-sheet", { as_of_date: asOf }),
+    queryKey: ["reports", "balance-sheet", asOf, currency],
+    queryFn: () => get("/reports/balance-sheet", { as_of_date: asOf, currency }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useIncomeStatement(start: string, end: string) {
+export function useIncomeStatement(start: string, end: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "income-statement", start, end],
-    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end }),
+    queryKey: ["reports", "income-statement", start, end, currency],
+    queryFn: () => get("/reports/income-statement", { start_date: start, end_date: end, currency }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useCashFlow(start: string, end: string) {
+export function useCashFlow(start: string, end: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "cash-flow", start, end],
-    queryFn: () => get("/reports/cash-flow", { start_date: start, end_date: end }),
+    queryKey: ["reports", "cash-flow", start, end, currency],
+    queryFn: () => get("/reports/cash-flow", { start_date: start, end_date: end, currency }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useHoldings(asOf: string) {
+export function useHoldings(asOf: string, currency?: string) {
   return useQuery({
-    queryKey: ["reports", "holdings", asOf],
-    queryFn: () => get("/reports/holdings", { as_of_date: asOf }),
+    queryKey: ["reports", "holdings", asOf, currency],
+    queryFn: () => get("/reports/holdings", { as_of_date: asOf, currency }),
     placeholderData: keepPreviousData,
   });
 }
@@ -513,10 +533,20 @@ export function usePackage(id: string | null) {
   });
 }
 
+/** Whether a package of these days would be ready, and what is open. The books change it, so its key is theirs. */
+export function usePackageStatus(start: string, end: string, currency?: string, standard?: Standard) {
+  return useQuery({
+    queryKey: ["reports", "package-status", start, end, currency, standard],
+    queryFn: () =>
+      get("/reports/packages/status", { start_date: start, end_date: end, currency, reporting_standard: standard }),
+  });
+}
+
 export function useFreeze(onFrozen: (id: string) => void) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (period: { start_date: string; end_date: string }) => post("/reports/packages", period),
+    mutationFn: (period: { start_date: string; end_date: string; currency?: string; reporting_standard?: Standard }) =>
+      post("/reports/packages", period),
     onSuccess: (made) => {
       client.setQueryData(["packages", made.id], made);
       void client.invalidateQueries({ queryKey: ["packages"], exact: true });

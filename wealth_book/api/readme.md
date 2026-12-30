@@ -43,8 +43,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /trades` | the trades that the person typed, the newest day first, with the cost and gain of each sale, and the open lots |
 | `POST /trades` | a purchase or a sale in units, and which units a sale takes |
 | `DELETE /trades/{id}` | take a typed trade back |
+| `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
-| `GET /reports/balance-sheet` | at the end of `as_of_date` (today) |
+| `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one |
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
 | `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today) |
 | `GET /reports/cash-flow` | the same period |
@@ -52,8 +53,10 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today) |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
+| `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
-| `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`) |
+| `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`); `reporting_standard` names another standard than that of the settings |
+| `GET /reports/packages/status` | the `readiness` and `open_points` of a package of the same days, if it were frozen now |
 | `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
 | `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |

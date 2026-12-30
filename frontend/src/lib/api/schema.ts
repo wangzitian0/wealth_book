@@ -501,6 +501,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/currencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Currencies */
+        get: operations["currencies_reports_currencies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/overview": {
         parameters: {
             query?: never;
@@ -708,6 +725,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/balance-sheet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balance Sheet */
+        get: operations["balance_sheet_reports_balance_sheet_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/income-statement/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Income Statement */
+        get: operations["income_statement_reports_income_statement_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/cash-flow/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Flow */
+        get: operations["cash_flow_reports_cash_flow_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/packages": {
         parameters: {
             query?: never;
@@ -720,6 +788,26 @@ export interface paths {
         put?: never;
         /** Freeze */
         post: operations["freeze_reports_packages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/packages/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Whether a package of a period would be ready, and what is open, before it is frozen.
+         */
+        get: operations["status_reports_packages_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1123,6 +1211,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["EntryBehind"][];
         };
+        /** Blocker */
+        Blocker: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string;
+        };
         /** Body_upload_files_post */
         Body_upload_files_post: {
             /**
@@ -1358,6 +1455,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Currencies */
+        Currencies: {
+            /** Items */
+            items: string[];
+        };
         /**
          * Direction
          * @enum {string}
@@ -1399,6 +1501,13 @@ export interface components {
             cash_flow: components["schemas"]["FrozenCashFlow"];
             holdings: components["schemas"]["FrozenHoldings"];
             quality: components["schemas"]["Quality"];
+            readiness?: components["schemas"]["Readiness"] | null;
+            /**
+             * Open Points
+             * @default []
+             */
+            open_points: components["schemas"]["OpenPoint"][];
+            notes?: components["schemas"]["Notes"] | null;
         };
         /** EntryBehind */
         EntryBehind: {
@@ -2195,6 +2304,22 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** Note */
+        Note: {
+            /** Note Id */
+            note_id: string;
+            /** Label */
+            label: string;
+            /** Disclosure */
+            disclosure: string;
+        };
+        /** Notes */
+        Notes: {
+            /** Non Compliance Statement */
+            non_compliance_statement: string;
+            /** Items */
+            items: components["schemas"]["Note"][];
+        };
         /** OpenLots */
         OpenLots: {
             /** Symbol */
@@ -2210,6 +2335,20 @@ export interface components {
              * Format: date
              */
             since: string;
+        };
+        /** OpenPoint */
+        OpenPoint: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "file" | "difference" | "payer" | "account" | "holding";
+            /** Says */
+            says: string;
+            /** Amount */
+            amount: string | null;
+            /** Currency */
+            currency: string | null;
         };
         /** OpeningBalances */
         OpeningBalances: {
@@ -2343,6 +2482,10 @@ export interface components {
             start_date?: string | null;
             /** End Date */
             end_date?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Reporting Standard */
+            reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
         };
         /** PointList */
         PointList: {
@@ -2455,6 +2598,16 @@ export interface components {
             day: string;
             /** Rate */
             rate: number | string;
+        };
+        /** Readiness */
+        Readiness: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "draft" | "blocked";
+            /** Blockers */
+            blockers: components["schemas"]["Blocker"][];
         };
         /** Registration */
         Registration: {
@@ -2636,6 +2789,12 @@ export interface components {
          * @enum {string}
          */
         Stage: "uploaded" | "reading" | "read" | "failed";
+        /** Status */
+        Status: {
+            readiness: components["schemas"]["Readiness"];
+            /** Open Points */
+            open_points: components["schemas"]["OpenPoint"][];
+        };
         /** Token */
         Token: {
             /** Access Token */
@@ -3926,11 +4085,32 @@ export interface operations {
             };
         };
     };
+    currencies_reports_currencies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Currencies"];
+                };
+            };
+        };
+    };
     overview_reports_overview_get: {
         parameters: {
             query?: {
                 start_date?: string | null;
                 end_date?: string | null;
+                currency?: string | null;
             };
             header?: never;
             path?: never;
@@ -3993,6 +4173,7 @@ export interface operations {
         parameters: {
             query?: {
                 as_of_date?: string | null;
+                currency?: string | null;
             };
             header?: never;
             path?: never;
@@ -4088,6 +4269,7 @@ export interface operations {
         parameters: {
             query?: {
                 as_of_date?: string | null;
+                currency?: string | null;
             };
             header?: never;
             path?: never;
@@ -4185,6 +4367,7 @@ export interface operations {
             query?: {
                 start_date?: string | null;
                 end_date?: string | null;
+                currency?: string | null;
             };
             header?: never;
             path?: never;
@@ -4251,6 +4434,7 @@ export interface operations {
             query?: {
                 start_date?: string | null;
                 end_date?: string | null;
+                currency?: string | null;
             };
             header?: never;
             path?: never;
@@ -4298,6 +4482,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    balance_sheet_reports_balance_sheet_export_get: {
+        parameters: {
+            query?: {
+                as_of_date?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    income_statement_reports_income_statement_export_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cash_flow_reports_cash_flow_export_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4363,6 +4645,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Package"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_reports_packages_status_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+                reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
                 };
             };
             /** @description Validation Error */
