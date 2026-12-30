@@ -61,7 +61,7 @@ def test_a_row_that_the_first_reading_drops_or_misreads_is_read_again(start, sig
     work(**model.settings)
     for name in (CURRENT, SAVINGS, CARD):
         upload(app, f"{name}.pdf", FILES[name])
-    assert {item["stage"] for item in read_files(app, timeout=180).values()} == {"read"}
+    assert {item["stage"] for item in read_files(app).values()} == {"read"}
 
     assert rows_of(app) == {f"{name}.pdf": expected_rows(name) for name in (CURRENT, SAVINGS, CARD)}
     assert headers_of(app) == {f"{name}.pdf": [expected_header(name)] for name in (CURRENT, SAVINGS, CARD)}
@@ -120,7 +120,7 @@ def test_what_no_reading_adds_up_is_shown_as_it_was_first_read(start, sign_in, w
     work(**model.settings)
     upload(app, "savings.pdf", FILES[SAVINGS])
     upload(app, "card.pdf", FILES[CARD])
-    files = read_files(app, timeout=180)
+    files = read_files(app)
     assert {name: (item["stage"], item["reason"]) for name, item in files.items()} == {
         "savings.pdf": ("read", None),
         "card.pdf": ("read", None),

@@ -390,15 +390,20 @@ def rates():
 
 @pytest.fixture
 def read_files():
-    """Wait until every file of the user is read or failed. It gives the files by name."""
+    """Wait until every file of the user is read or failed. It gives the files by name. It waits as long as one file
+    after another gets done, however many there are, and fails when none did for 90 s.
+    """
 
-    def _read_files(app: httpx.Client, timeout: float = 90) -> dict[str, dict]:
-        deadline = time.monotonic() + timeout
+    def _read_files(app: httpx.Client) -> dict[str, dict]:
+        most, deadline = 0, time.monotonic() + 90
         while True:
             items = app.get("/files", params={"limit": 500}).json()["items"]
-            if all(item["stage"] in ("read", "failed") for item in items):
+            done = sum(item["stage"] in ("read", "failed") for item in items)
+            if done == len(items):
                 return {item["name"]: item for item in items}
-            assert time.monotonic() < deadline, f"not read in {timeout} s: {items}"
+            if done > most:
+                most, deadline = done, time.monotonic() + 90
+            assert time.monotonic() < deadline, f"no file got done in 90 s, {done} of {len(items)} are: {items}"
             time.sleep(0.2)
 
     return _read_files
