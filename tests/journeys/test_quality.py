@@ -37,7 +37,7 @@ def causes(app) -> tuple[Decimal, list[tuple]]:
 def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in, work, model, read_files, sql):
     a_model_of_both_accounts(model)
     app = sign_in(start())
-    work(**model.settings)
+    worker = work(**model.settings)
     file_id = upload(app, "home.csv", HOME)
     upload(app, "dollars.csv", DOLLARS)  # no rate: in no total, and no cause of anything
     read_files(app)
@@ -45,6 +45,8 @@ def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in
     assert report(app, "balance-sheet", as_of_date=DAY)["is_balanced"]
     assert causes(app) == (0, [])
 
+    # A job that is still queued books anew, and would mend what is damaged below.
+    work.stop(worker)
     # No request can leave the books like this: a damaged store does. One line of each of two entries changes by
     # hand, and one of the dollars, which count on neither side.
     for memo, currency, more in (
@@ -65,6 +67,7 @@ def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in
     assert Decimal(report(app, "balance-sheet/causes", as_of_date="2026-01-15")["total"]) == 2
 
     # Reading the file again works the books out anew.
+    work(**model.settings)
     assert app.post(f"/files/{file_id}/reading").status_code == 202
     read_files(app)
     booked(app)
@@ -76,7 +79,7 @@ def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in
 def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign_in, work, model, read_files, sql):
     a_model_of_these_files(model)
     app = sign_in(start())
-    work(**model.settings)
+    worker = work(**model.settings)
     empty = {"equation": (40, 0), "balances": (15, 0), "categories": (10, 0), "files": (5, 0)}
     assert quality(app) == (70, "C", empty)
     assert status(app, QUARTER) == ("draft", [], [])
@@ -118,7 +121,9 @@ def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign
     assert quality(app) == (100, "A", clean)
     assert status(app, QUARTER) == ("ready", [], [])
 
-    # Damaged books lose the points of the equation.
+    # Damaged books lose the points of the equation. The worker is stopped first: a job that it queued again when it
+    # started, of a file that is deleted by now, would book anew and mend the damage.
+    work.stop(worker)
     sql(
         "UPDATE journal_lines SET amount = amount + 1 WHERE position = 1 "
         "AND entry_id IN (SELECT id FROM journal_entries WHERE memo = 'QR 7F3K')"
