@@ -201,3 +201,22 @@ def test_a_debt_stays_in_the_net_worth_without_the_restricted_unless_it_names_wh
     typed(app, kind="other_liability", name="Sample SRS loan", day="2026-11-01", currency="SGD", value="2000")
     sheet = sheet_of(app, "2026-11-30")
     assert figures(sheet, "net_assets", "net_assets_without_restricted") == [5600, -1400]
+
+
+@pytest.mark.uc("UC-36")
+def test_a_typed_value_keeps_the_evidence_that_it_is_from(start, sign_in, rates):
+    app = sign_in(start(**rates.settings))
+    evidence = {"source": "Harbour Bank letter (page 2)", "evidence_sha256": "AB12" * 16}
+    for wrong in ({"evidence_sha256": "ab12"}, {"evidence_sha256": "xy" * 32}, {"source": "x" * 121}):
+        said = app.put("/valuations", json={**FLAT, "day": "2026-01-15", "value": "500000", **wrong})
+        assert said.status_code == 422, wrong
+    typed(app, **FLAT, **evidence, day="2026-01-15", value="500000")
+
+    (kept,) = app.get("/valuations").json()["items"]
+    assert (kept["source"], kept["evidence_sha256"]) == ("Harbour Bank letter (page 2)", "ab12" * 16)
+    (line,) = sheet_of(app, "2026-01-31")["assets"]
+    query = {"as_of_date": "2026-01-31", "account_id": line["account_id"], "currency": "SGD"}
+    behind = app.get("/reports/balance-sheet/entries", params=query).json()
+    assert [of["memo"] for of in behind["items"]] == [
+        "Harbour flat, typed, market appraisal, from Harbour Bank letter (page 2), document " + "ab12" * 16
+    ]

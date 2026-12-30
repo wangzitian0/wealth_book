@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, RecordedDividend } from "@/lib/api/queries";
 
 interface Props {
@@ -29,8 +30,8 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
           {
             security: text("security").toUpperCase(),
             day: text("day"),
-            gross: text("gross"),
-            tax: Number(text("tax")) > 0 ? text("tax") : null,
+            gross: ungrouped(text("gross")),
+            tax: Number(ungrouped(text("tax"))) > 0 ? ungrouped(text("tax")) : null,
             currency: text("currency").toUpperCase(),
             account_id: text("account") || null,
           },
@@ -69,11 +70,11 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
         </label>
         <label className="grid gap-1">
           <span className="text-xs text-content-muted">Gross amount</span>
-          <input name="gross" required inputMode="decimal" pattern="\d+(\.\d{1,4})?" className="input" />
+          <input name="gross" required inputMode="decimal" pattern={grouped(4)} className="input" />
         </label>
         <label className="grid gap-1">
           <span className="text-xs text-content-muted">Tax withheld</span>
-          <input name="tax" inputMode="decimal" pattern="\d+(\.\d{1,4})?" placeholder="0" className="input" />
+          <input name="tax" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
         </label>
         <label className="grid gap-1">
           <span className="text-xs text-content-muted">Received on</span>

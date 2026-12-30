@@ -7,6 +7,8 @@ prices of securities, and what a person types that other things are worth.
 
 - What no statement says - property, a loan, a pension, restricted stock - a person types (`PUT /valuations`): a kind,
   a name, a day and a value, and if wanted what it was worked out from.
+  It can keep the evidence too: `source`, what says the value and where in it, and `evidence_sha256`, the SHA-256 of
+  that document. The document is not sent; both are shown with the value and in the entry behind a report line.
 - A thing is its kind and its name, in capitals or not. Its newest value up to the day of a report counts, so it holds from its day until
   a newer one. Typed again for the same day it is corrected; a value of zero says the thing is gone.
 - The kind says whether it is a thing of the person or owed, and whether it can be had: liquid, restricted or

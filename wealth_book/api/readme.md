@@ -43,7 +43,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
 | `GET /valuations` | the values that the person typed, the newest day first, and the kinds that one can be typed of |
-| `PUT /valuations` | what a thing is worth on a day; the same thing and day typed again is corrected |
+| `PUT /valuations` | what a thing is worth on a day, and the evidence of it: `source` (what says it, and where) and the `evidence_sha256` of that document; the same thing and day typed again is corrected |
 | `DELETE /valuations/{id}` | take a typed value back |
 | `GET /dividends` | the dividends of the books, the newest first: what arrived, the tax that was said to be withheld, the gross |
 | `PUT /dividends` | the tax that was withheld from a dividend, named by the day, currency and amount of the payment |

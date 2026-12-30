@@ -3468,6 +3468,10 @@ export interface components {
             basis?: components["schemas"]["Basis"] | null;
             /** Note */
             note?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Evidence Sha256 */
+            evidence_sha256?: string | null;
         };
         /** UnconvertedCash */
         UnconvertedCash: {
@@ -3537,6 +3541,10 @@ export interface components {
             basis: components["schemas"]["Basis"] | null;
             /** Note */
             note: string | null;
+            /** Source */
+            source: string | null;
+            /** Evidence Sha256 */
+            evidence_sha256: string | null;
         };
         /** Voiding */
         Voiding: {

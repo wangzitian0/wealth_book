@@ -1,5 +1,7 @@
 """Typed values in a browser: a person says what a flat, a loan and a grant are worth, and reads the balance sheet."""
 
+import hashlib
+
 import pytest
 from playwright.sync_api import Page, expect
 from test_screens import (  # noqa: F401 (the fixtures of the journeys)
@@ -69,3 +71,20 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     page.once("dialog", lambda dialog: dialog.accept())
     delete.click()
     expect(listed).to_have_count(3)
+
+
+@pytest.mark.uc("UC-36")
+def test_a_person_gives_the_evidence_of_a_value(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    form = page.get_by_role("form", name="Add a value")
+    form.get_by_label("Source", exact=True).fill("Harbour Valuers")
+    document = {"name": "appraisal.pdf", "mimeType": "application/pdf", "buffer": b"invented appraisal"}
+    form.get_by_label("Document (only").set_input_files(document)
+    digest = hashlib.sha256(b"invented appraisal").hexdigest()
+    expect(form).to_contain_text(f"SHA-256: {digest}")
+    type_value(page, "Property", "Harbour flat", "2026-01-15", "500000")
+    listed = page.get_by_role("list", name="Typed values").get_by_role("listitem")
+    expect(listed).to_contain_text("from Harbour Valuers (appraisal.pdf)")
+    expect(listed).to_contain_text(digest)
+    assert_no_sideways_scroll(page)
