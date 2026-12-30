@@ -119,6 +119,24 @@ async def _read(user_id: UUID) -> Read:
     return read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
 
 
+def _can_be_booked(of: extraction.RowState) -> bool:
+    return of.date is not None and of.direction is not None and bool(of.amount)
+
+
+def unbooked(found: Sequence[extraction.RowState]) -> list[extraction.RowState]:
+    """The rows that may be money and make no entry, for a person to look at: one lacks its day, its amount or its
+    direction. A row of nothing moves nothing. A line that only states a balance is no movement, and neither is a line
+    of an export without a day: that is its total, its limit or a note."""
+    return [
+        of
+        for of in found
+        if not _can_be_booked(of)
+        and of.amount != 0
+        and not (of.amount is None and of.balance_after is not None)
+        and not (of.cells and of.date is None)
+    ]
+
+
 def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState]) -> Read:
     """Every row that says a day, a direction and an amount; a currency that a file leaves out is the one that was
     taken at its upload."""
@@ -128,7 +146,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
     beside = {of.id: of.balance_after for of in found}
     rows, unsaid = [], set[UUID]()
     for of in found:
-        if of.account_id not in listed or of.date is None or of.direction is None or not of.amount:
+        if of.account_id not in listed or not _can_be_booked(of):
             continue
         if of.currency is None:
             unsaid.add(of.account_id)

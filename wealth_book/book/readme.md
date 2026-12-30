@@ -158,7 +158,8 @@ what it was for - no party and no purpose, or only a person; money between two p
 on a statement or on days that no file covers; a
 currency that a file does not name, which is taken to be the base currency of the upload (`extraction`).
 
-A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
+A row without a date, a direction or an amount makes no entry, and the list of what is open says of its file how many
+there are (a line of an export without a date, and a line that only states a balance, are none of these). A currency without a stored rate is booked in itself,
 and is in no total of the base currency.
 
 ## Payers and what is open
@@ -167,8 +168,8 @@ The payers are listed with what each one is, the most money first: one entry for
 category, with its movements. A person's word on a payer is given by naming one of its rows. Many words can be given at
 once.
 
-One list says what a person can still look at: the files that could not be read, what the files do not say of their
-currency and account, then by the money, most first, the
+One list says what a person can still look at: the files that could not be read, those with rows that could not be,
+what the files do not say of their currency and account, then by the money, most first, the
 differences between printed balances and rows and the lists of holdings that do not add up, the payers that nobody
 knows, each with its movements, and the receipts that no statement lists, of which a person says which account paid;
 after them
@@ -186,4 +187,4 @@ Tables: `resolutions`, `file_accounts`, `judgements`, `booked_files`, `looks`, `
 `to_confirm`, `questions`, `resolutions`, `rows_of_events`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;
-`common.testing.measure_books` runs them.
+`common.testing.measure_books` and `tests/replies` run them.

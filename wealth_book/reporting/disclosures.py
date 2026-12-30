@@ -29,7 +29,8 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
     """One open point in a sentence, with the money that it is about, up to the day."""
     amount, currency = point.amount, point.currency
     if point.kind == "file":
-        says = f"{point.name} could not be read: {point.reason}"
+        read = "" if point.unread else " could not be read"
+        says = f"{point.name}{read}: {point.reason}"
     elif point.kind == "currency":
         says = f"{point.name} names no currency: its amounts were taken as {currency}."
         currency = None
