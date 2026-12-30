@@ -7,17 +7,15 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
 
-from infra2_sdk.llm import DecodingSpec, LlmSettings, create_llm_agent
+from infra2_sdk.llm import DecodingSpec, LlmSettings, create_llm_agent, stream_text
 from pydantic_ai import BinaryContent, Tool
+from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import ModelRateLimitError, UserError
 from pydantic_ai.messages import (
     FunctionToolResultEvent,
     ModelRequest,
     ModelResponse,
-    PartDeltaEvent,
-    PartStartEvent,
     TextPart,
-    TextPartDelta,
     ToolReturnPart,
     UserPromptPart,
 )
@@ -147,25 +145,24 @@ async def stream(
     paragraph of its own. `on_tool` gets the name of each tool that gave something back, and what it gave. A person is
     watching, so a busy provider is not waited for.
     """
-    agent = _agent(call_site, role, decoding, instructions=system, tools=tools)
+    hooks = Hooks()
+
+    @hooks.on.event(FunctionToolResultEvent)
+    def _on_tool_result(_ctx: Any, event: FunctionToolResultEvent) -> None:
+        if isinstance(event.part, ToolReturnPart):
+            on_tool(event.part.tool_name, event.part.content)
+
+    agent = _agent(call_site, role, decoding, instructions=system, tools=tools, capabilities=[hooks])
     earlier = [_TURNS[turn["role"]](turn["content"]) for turn in history]
     try:
-        # Not `run_stream`: it takes the first words of a reply for its end, and a tool that follows them never runs.
-        async with agent, agent.run_stream_events(content, message_history=earlier or None, deps=deps) as events:
-            said = apart = False
-            async for event in events:
-                match event:
-                    case PartStartEvent(part=TextPart(content=piece)):
-                        apart = said
-                    case PartDeltaEvent(delta=TextPartDelta(content_delta=piece)):
-                        pass
-                    case FunctionToolResultEvent(part=ToolReturnPart(tool_name=name, content=content)):
-                        on_tool(name, content)
-                        continue
-                    case _:
-                        continue
-                if piece:
-                    yield f"\n\n{piece}" if apart else piece
-                    said, apart = True, False
+        async with agent:
+            async for piece in stream_text(
+                agent,
+                content,
+                message_history=earlier or None,
+                deps=deps,
+                part_separator="\n\n",
+            ):
+                yield piece
     except Exception as error:
         raise call_failed(call_site, error) from error
