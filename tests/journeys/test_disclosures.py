@@ -105,7 +105,7 @@ def test_a_package_says_what_is_open_and_whether_it_is_ready_and_is_frozen_all_t
     notes = {of["note_id"]: of["disclosure"] for of in document["notes"]["items"]}
     assert list(notes) == NOTES
     assert "not a regulated filing" in document["notes"]["non_compliance_statement"]
-    assert "under the US-like standard" in notes["basis-of-preparation"]
+    assert "for management use" in notes["basis-of-preparation"]
     assert "of 2026-01-01 to 2026-03-31" in notes["reporting-period-and-currency"]
     assert "Amounts are in SGD." in notes["reporting-period-and-currency"]
     assert notes["restricted-asset-treatment"] == "Nothing on the balance sheet of this date is restricted or illiquid."

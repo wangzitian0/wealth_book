@@ -71,9 +71,7 @@ class FrozenIncomeStatement(IncomeStatement):
 
 
 class FrozenCashFlow(CashFlow):
-    operating: list[FrozenCashLine]
-    investing: list[FrozenCashLine]
-    financing: list[FrozenCashLine]
+    lines: list[FrozenCashLine]
 
 
 class FrozenHoldings(Holdings):

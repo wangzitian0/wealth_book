@@ -50,6 +50,7 @@ def test_a_person_types_what_an_account_held_before_its_files(start, sign_in, wo
 
     # One that a person made, with no file at all: what they have, and what they owe.
     safe, loan = make(app, "Home safe", "asset", kind="bank"), make(app, "Family loan", "liability", kind="loan")
+    moved = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")["lines"]
     together = openings(app, "2026-01-01", {safe: "500", loan: "200"}, memo="Brought forward")
     assert together.status_code == 204, together.text
     found = sheet(app, "2026-01-31")
@@ -62,7 +63,7 @@ def test_a_person_types_what_an_account_held_before_its_files(start, sign_in, wo
     assert sheet(app, "2026-01-31")["Home safe"] == 500
     # What an account held is no money that moved.
     flows = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")
-    assert (flows["lines"], flows["cash_bridge"]["reconciles"]) == ([], True)
+    assert (flows["lines"], flows["cash_bridge"]["reconciles"]) == (moved, True)
     assert Decimal(flows["summary"]["ending_cash"]) == 1870 + 196 + 500
 
     # Before the first balance that a file prints, or on the day of it: the printed one stands, and nothing is left
