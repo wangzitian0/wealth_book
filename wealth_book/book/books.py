@@ -132,7 +132,7 @@ def unbooked(found: Sequence[extraction.RowState]) -> list[extraction.RowState]:
         for of in found
         if not _can_be_booked(of)
         and of.amount != 0
-        and not (of.amount is None and of.balance_after is not None)
+        and not (of.amount is None and of.direction is None and of.balance_after is not None)
         and not (of.cells and of.date is None)
     ]
 
