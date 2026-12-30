@@ -1,3 +1,4 @@
+import { grouped, ungrouped } from "@/lib/amount";
 import type { AiSettings } from "@/lib/api/queries";
 
 interface Props {
@@ -15,7 +16,7 @@ export function AiForm({ current, saving, onSave }: Props) {
       onSubmit={(event) => {
         event.preventDefault();
         const given = new FormData(event.currentTarget);
-        onSave({ ai_classification: given.has("classify"), look_budget_tokens: Number(given.get("budget")) });
+        onSave({ ai_classification: given.has("classify"), look_budget_tokens: Number(ungrouped(String(given.get("budget")))) });
       }}
     >
       <label className="flex items-center gap-2 font-medium">
@@ -29,10 +30,9 @@ export function AiForm({ current, saving, onSave }: Props) {
         Tokens for the pictures of one upload
         <input
           name="budget"
-          type="number"
           required
-          min={0}
-          step={1}
+          inputMode="numeric"
+          pattern={grouped(0)}
           defaultValue={current.look_budget_tokens}
           className="input mt-2 block w-40"
         />

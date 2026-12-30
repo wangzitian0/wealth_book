@@ -378,6 +378,11 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.goto("/settings")
     budget = page.get_by_label("Tokens for the pictures of one upload")
     expect(budget).to_have_value("150000")
+    budget.fill("500,000")  # grouped in threes, as every box of an amount takes it
+    page.get_by_role("button", name="Save AI settings").click()
+    expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+    page.reload()
+    expect(budget).to_have_value("500000")
     budget.fill("0")
     classify = page.get_by_label("Enable AI classification")
     expect(classify).to_be_checked()
