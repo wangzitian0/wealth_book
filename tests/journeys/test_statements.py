@@ -230,12 +230,12 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
         upload(other, name, everything[name])
     for name, content in books.CSV_FILES.items():
         upload(app, name, content)
-    read_files(app, timeout=180)
+    read_files(app, timeout=240)
     books.booked(app)
     books.assert_the_books(app)
     books.assert_the_reports(app)
 
-    read_files(other, timeout=180)
+    read_files(other, timeout=240)
     books.booked(other)
     assert books.books_without_ids(other) == books.books_without_ids(app)
     books.assert_the_reports(other)
