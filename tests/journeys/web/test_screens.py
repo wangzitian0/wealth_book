@@ -497,7 +497,7 @@ def test_the_app_offers_to_be_installed_until_the_person_says_no(page):
     expect(offered).to_have_count(0)
     page.reload()
     expect(page.get_by_role("heading", level=1)).to_have_text("Files")
-    page.evaluate(OFFER)
+    assert page.evaluate(OFFER), "the page caught the offer, so that it stays away is the app's choice"
     expect(offered).to_have_count(0)
     page.evaluate("localStorage.setItem('install-dismissed-at', String(Date.now() - 8 * 24 * 3600 * 1000))")
     page.reload()
