@@ -3,7 +3,7 @@ the files print and the rows do not explain. Each says what it rests on, by whic
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -95,6 +95,26 @@ def evidence_of(events: Iterable[Event], *, counted: bool = True) -> tuple[Evide
     )
 
 
+def cash_of(events: Iterable[Event]) -> tuple[Evidence, ...]:
+    """The withdrawals that cash was taken out by, as what a note of what it paid rests on. It names no row: a word on
+    that note says nothing of the withdrawal."""
+    return tuple(
+        Evidence(
+            "cash",
+            row.file_id,
+            row.on,
+            row.money_in,
+            row.amount,
+            row.currency,
+            position=row.position,
+            counted=False,
+            text=row.text,
+        )
+        for event in events
+        for row in event.rows
+    )
+
+
 Rates = Callable[[str, date], Decimal | None]
 
 _MEMOS = {
@@ -116,6 +136,7 @@ class Broker:
 class Book:
     def __init__(self, base: str, rates: Rates, brokers: Sequence[Broker] = ()) -> None:
         self.base, self.rates, self.brokers = base, rates, brokers
+        self.read_until: Mapping[UUID, date] = {}  # by account: the last day that its statements cover
 
     def value(self, event: Event) -> Decimal | None:
         """The amount in the base currency. `None`: no rate is stored for its currency."""
@@ -129,6 +150,10 @@ class Book:
     ) -> Line:
         rate = None if currency == self.base else self.rates(currency, on)
         return Line(of, Direction.DEBIT if money_in else Direction.CREDIT, amount, currency, rate)
+
+    def of_line(self, event: Event) -> Entry:
+        """The entry that a line makes by itself, for a note that stands for it and that a person has put right."""
+        return self._entry(event, self.read_until)
 
     def _broker(self, event: Event) -> UUID | None:
         """The account of the broker that the movement names, one of its currency before another."""
@@ -173,9 +198,9 @@ class Book:
             lines.append(self._line(side, way, abs(left), row.currency, row.on))
         return Entry(event.id, row.on, row.text, tuple(lines), row.id, evidence=evidence_of([event]))
 
-    def _entry(self, event: Event, read_until: Mapping[UUID, date]) -> Entry:
+    def _entry(self, event: Event, read_until: Mapping[UUID, date], held: Collection[UUID] = ()) -> Entry:
         row = event.first
-        if event.void:  # it is a transaction still, with no line in any report
+        if event.void or event.id in held:  # it is a transaction still, with no line in any report
             return Entry(event.id, row.on, row.text, (), row.id, evidence=evidence_of([event]))
         if event.other is not None:
             return self._transfer(event, event.other)
@@ -210,6 +235,17 @@ class Book:
                 arrived.append(self._line(side, difference < 0, abs(difference), self.base, got.on))
         lines += [replace(line, on=got.on, memo=got.text, source=got.id) for line in arrived]
         return Entry(out.id, sent.on, sent.text, tuple(lines), sent.id, evidence=evidence_of([out, into]))
+
+    def between(self, out: Event, into: Event) -> Entry:
+        """The entry of two lines that a note says are one movement, each side on its own day. What arrived short of
+        what left, or beyond it, is to confirm."""
+        sent, got = out.first, into.first
+        entry = self._transfer(out, replace(into, exchanged=sent.currency != got.currency))
+        if sent.currency != got.currency or not (short := sent.amount - got.amount):
+            return entry
+        side = Side.CONFIRM_EXPENSE if short > 0 else Side.CONFIRM_INCOME
+        differs = self._line(side, short > 0, abs(short), got.currency, sent.on)
+        return replace(entry, lines=(*entry.lines, replace(differs, on=got.on, memo=got.text, source=got.id)))
 
     def _balances(
         self,
@@ -276,17 +312,20 @@ class Book:
         stood_for: Mapping[UUID, UUID] = {},  # the events that a typed entry stands for, which makes its own
         typed: Sequence[TypedMove] = (),  # what a person typed that no file lists
         amounts: Mapping[UUID, Decimal] = {},  # what each row that was read wrong moved in truth
+        held: Collection[UUID] = (),  # the receipts that no line stands for and that are not money of their own
     ) -> list[Entry]:
         by_account: defaultdict[UUID, list[Event]] = defaultdict(list)
         for event in events:
-            by_account[event.first.account_id].append(event)
+            if event.id not in held:
+                by_account[event.first.account_id].append(event)
         read_until = {
             account: max(of.printed.end for of in listings if of.printed)
             for account, listings in accounts.items()
             if any(of.printed for of in listings)
         }
+        self.read_until = read_until
         entries = [
-            self._entry(event, read_until)
+            self._entry(event, read_until, held)
             for event in events
             # Of a transfer, the side that the money left makes the one entry.
             if event.id not in stood_for and not (event.other is not None and event.first.money_in)

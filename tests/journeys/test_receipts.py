@@ -170,8 +170,13 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     read_files(app)
     booked(app)
     assert asked() == [bakery]
+    # The statement says all the money of January and lists no 10.00: that receipt waits, and counts nothing.
     held = {of["name"]: of["amount"] for of in sheet_of(app)["assets"]}
-    assert held == {"0111": "3427.0000", "Receipts": "-6.5000"}
+    assert held == {"0111": "3437.0000", "Receipts": "-6.5000"}
+    found = app.get("/to-confirm").json()["items"]
+    assert [(of["name"], of["reason"], of["amount"]) for of in found if of["kind"] == "note"] == [
+        ("CORNER KIOSK", "covered", "10.0000")
+    ]
 
     # The other was paid with a card of which no file is here: the person adds it and says so.
     card = {"name": "Pocket card", "type": "liability", "currency": "SGD", "kind": "card"}
@@ -181,5 +186,5 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     assert said.status_code == 204, said.text
     assert asked() == []
     sheet = sheet_of(app)
-    assert {of["name"]: of["amount"] for of in sheet["assets"]} == {"0111": "3427.0000"}
+    assert {of["name"]: of["amount"] for of in sheet["assets"]} == {"0111": "3437.0000"}
     assert {of["name"]: of["amount"] for of in sheet["liabilities"]} == {"Pocket card": "6.5000"}

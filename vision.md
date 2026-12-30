@@ -30,6 +30,16 @@ movement says, so it holds when the file is read or uploaded again, and it can b
 
 What no row says is booked and marked `to confirm`. It never stops a report.
 
+## Which amount counts
+
+A statement line, a receipt and a note that a person typed are evidence; money is counted once, on the transaction.
+For each amount, the strongest evidence decides: a person's correction, then a statement line, then a receipt, then a
+note. A statement whose rows reach its printed balance is all the money of its account on its days, so a note or a
+receipt there is attached to a line or waits for the person, and adds nothing until then. A line decides the amount and
+the day; the note keeps what the money was for.
+
+The design is accepted when the scenarios in `tests/journeys/test_acceptance.py` run.
+
 ## One owner for each decision
 
 A package exists because it owns a decision. A second place that takes the same decision is a defect, even when both give the same answer today.

@@ -22,11 +22,13 @@ from wealth_book.book.books import (
     ResolutionRow,
     _ledger_id,
     _payer_words,
+    _read,
     _read_as_said,
     _row_words,
     booked_files,
     holders,
     unbooked,
+    waiting,
 )
 from wealth_book.book.categories import Category
 from wealth_book.book.postings import Side
@@ -59,7 +61,8 @@ class Point:
 
     # "holding": a security without a value, which `reporting.open_points` adds.
     # "currency" and "which_account": what a file does not say, a `Question`.
-    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
+    # "note": a note or a receipt that no line stands for, on days whose money the statements already say.
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding", "note"]
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
@@ -79,14 +82,18 @@ class Point:
     judged: bool = True  # False: nobody has said yet what the payer is, neither a person nor the model
     movements: tuple[Movement, ...] = ()  # of a payer, in the order of their days
     unread: int = 0  # the rows of a file that was read and that are in no report
+    transaction_id: UUID | None = None  # that waits
+    receipt: bool = False  # what waits is a receipt, not something that a person typed
 
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payer, direction, currency and category of what is in the books."""
     read, holding = await _read_as_said(user_id)
+    held = {of.transaction_id for of in await waiting(user_id)}
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
         query = query.where(ResolutionRow.typed_id.is_(None))  # what a person typed is no question of its payer
+        query = query.where(ResolutionRow.transaction_id.not_in(held))  # nor what waits to be counted
         found = {
             row_id: (event_id, other)
             for row_id, event_id, other in await db.execute(query.where(ResolutionRow.user_id == user_id))
@@ -272,6 +279,35 @@ async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
     ]
 
 
+async def _notes(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """One point for each note or receipt that is not counted until a person answers."""
+    read = await _read(user_id)
+    rows = {row.id: row for row in read.rows}
+    return [
+        Point(
+            "note",
+            of.memo,
+            account_id=of.account_id,
+            file_id=rows[of.row_id].file_id if of.row_id in rows else None,
+            reason=of.why,
+            money_in=of.money_in,
+            currency=of.currency,
+            amount=of.amount,
+            base_amount=_worth(of.amount, of.currency, of.day, base, rates),
+            day=of.day,
+            row_id=of.row_id,
+            transaction_id=of.transaction_id,
+            receipt=of.receipt,
+            movements=tuple(  # the line that it may be
+                Movement(row.id, row.file_id, row.on, row.text, row.amount, False, "", (row.file_id,))
+                for row in (rows.get(of.row_id),)
+                if row
+            ),
+        )
+        for of in await waiting(user_id)
+    ]
+
+
 async def _rates(user_id: UUID) -> tuple[str, dict]:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
@@ -336,7 +372,8 @@ async def to_confirm(user_id: UUID) -> list[Point]:
         if question in asked.get(of.id, [])
     ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
-    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts])
+    notes = [] if sorting else await _notes(user_id, base, rates)
+    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts, *notes])
     rows = await extraction.rows(user_id, limit=None, offset=0)
     partly = unread(rows, [(of.id, of.name) for of in files])
     return [*failed, *partly, *unsaid, *money, *await _unsorted(user_id)]

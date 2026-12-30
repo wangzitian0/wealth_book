@@ -410,7 +410,9 @@ async def delete_account(user_id: UUID, account_id: UUID) -> None:
     if account_id in await books.files_of_accounts(user_id):
         raise Conflict(f"The account {account.name} has files: say which other account they are of first")
     _, entries = await ledger.journal(user_id, until=date.max)
-    if any(line.account_id == account_id for entry in entries for line in entry.lines):
+    async with session() as db:
+        kept = (await typed.load(db, user_id)).entries  # also those that wait, which move nothing yet
+    if any(line.account_id == account_id for entry in (*entries, *kept) for line in entry.lines):
         raise Conflict(f"The account {account.name} has entries: void them first")
     if any(line.account_id == account_id for entry in await drafts(user_id) for line in entry.lines):
         raise Conflict(f"The account {account.name} has drafts: delete them first")

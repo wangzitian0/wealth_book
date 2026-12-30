@@ -1742,7 +1742,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed" | "tag" | "tag_node";
+        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2053,7 +2053,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "SALARY" | "SALES" | "GRANTS" | "INTEREST" | "INVESTMENT_INCOME" | "REFUND" | "OTHER_INCOME" | "DINING" | "GROCERIES" | "TRANSPORT" | "HOUSING" | "UTILITIES" | "SHOPPING" | "HEALTHCARE" | "ENTERTAINMENT" | "TRAVEL" | "EDUCATION" | "INSURANCE" | "FEES" | "MEMBERSHIP" | "OFFICE" | "CUSTOMER_RETURNS" | "INTEREST_EXPENSE" | "INCOME_TAX" | "OTHER_EXPENSE" | "TRANSFER" | "CARD_REPAYMENT" | "LOAN_PRINCIPAL" | "INVESTMENT_TRADE" | "TO_CONFIRM";
+        Category: "SALARY" | "SALES" | "GRANTS" | "INTEREST" | "INVESTMENT_INCOME" | "REFUND" | "OTHER_INCOME" | "DINING" | "GROCERIES" | "TRANSPORT" | "HOUSING" | "UTILITIES" | "SHOPPING" | "HEALTHCARE" | "ENTERTAINMENT" | "TRAVEL" | "EDUCATION" | "INSURANCE" | "FEES" | "MEMBERSHIP" | "OFFICE" | "CUSTOMER_RETURNS" | "INTEREST_EXPENSE" | "INCOME_TAX" | "OTHER_EXPENSE" | "TRANSFER" | "CARD_REPAYMENT" | "LOAN_PRINCIPAL" | "INVESTMENT_TRADE" | "CASH_WITHDRAWAL" | "TO_CONFIRM";
         /** CategoryChange */
         CategoryChange: {
             /** Row Id */
@@ -3496,7 +3496,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note";
             /** Says */
             says: string;
             /** Amount */
@@ -3611,6 +3611,24 @@ export interface components {
             /** Count */
             count: number;
         };
+        /**
+         * PairChange
+         * @description Of a note: whether it is the line of this row.
+         */
+        PairChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "pair";
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            /** Same */
+            same: boolean;
+        };
         /** Performance */
         Performance: {
             /**
@@ -3674,7 +3692,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note";
             /** Name */
             name: string;
             /** File Id */
@@ -3708,6 +3726,10 @@ export interface components {
             transfer: boolean;
             /** Movements */
             movements: components["schemas"]["MovementOut"][];
+            /** Transaction Id */
+            transaction_id: string | null;
+            /** Receipt */
+            receipt: boolean;
         };
         /** Price */
         Price: {
@@ -4404,6 +4426,12 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /**
+             * Waiting
+             * @enum {string}
+             */
+            waiting: "" | "covered" | "alike";
+            noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
             /** Evidence */
@@ -4450,6 +4478,12 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /**
+             * Waiting
+             * @enum {string}
+             */
+            waiting: "" | "covered" | "alike";
+            noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
             /** Rows */
@@ -6339,7 +6373,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {

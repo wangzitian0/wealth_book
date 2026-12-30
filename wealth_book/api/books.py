@@ -177,7 +177,7 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding"]
+    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding", "note"]
     name: str
     file_id: UUID | None
     account_id: UUID | None
@@ -195,6 +195,8 @@ class PointOut(BaseModel):
     by_person: bool
     transfer: bool
     movements: list[MovementOut]
+    transaction_id: UUID | None  # of a "note": the transaction that waits
+    receipt: bool  # of a "note": it is a receipt, not something that a person typed
 
 
 class PointList(BaseModel):

@@ -30,6 +30,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
   CARD_REPAYMENT: "还信用卡",
   LOAN_PRINCIPAL: "贷款本金",
   INVESTMENT_TRADE: "投资买卖",
+  CASH_WITHDRAWAL: "取现",
   TO_CONFIRM: "待确认",
 };
 
@@ -53,6 +54,13 @@ export const ASPECT_NAMES: Record<string, string> = {
   amount: "改金额",
   day: "改日期",
   tag: "打标签",
+  pair: "对账单",
+};
+
+/** Why a note is counted nowhere until the person answers. */
+export const WAITING_NAMES: Record<string, string> = {
+  covered: "这天的账单已经列出了全部进出，里面没有对上的一笔，所以这条记录暂不计入。",
+  alike: "账单里有一笔很像它，你确认之前这条记录暂不计入。",
 };
 
 /** `2026-01-05` as `1月5日`, with the year when it is not this one. */
