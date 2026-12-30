@@ -9,10 +9,9 @@ dependencies = [
     "alembic>=1.16",
     "asyncpg>=0.30",
     "bcrypt>=4",
-    # Health, request ids, logs, the S3 client, the config check and the stand-ins of docker-compose.yml.
-    "infra2-sdk[fastapi,llm,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.2/infra2_sdk-4.19.2-py3-none-any.whl",
+    # Health, request ids, logs, the S3 client, background jobs, the config check and the stand-ins of docker-compose.yml.
+    "infra2-sdk[fastapi,jobs,llm,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.3/infra2_sdk-4.19.3-py3-none-any.whl",
     "pillow>=10",
-    "prefect-client>=3.9,<4",
     "pydantic-settings>=2.7",
     "pyjwt>=2.10",
     "pypdfium2>=4",
