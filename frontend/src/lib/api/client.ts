@@ -21,7 +21,15 @@ type PathWith<Method extends "get" | "post" | "put" | "patch"> = {
 /** What the server says is wrong: a sentence, or for a malformed request one entry for each field. */
 function reason(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") {
+    if (detail === "LOGIN_BAD_CREDENTIALS") return "Invalid email or password";
+    if (detail === "REGISTER_USER_ALREADY_EXISTS") return "An account with this email already exists";
+    return detail;
+  }
+  if (detail && typeof detail === "object" && "reason" in detail) {
+    const text = (detail as { reason?: unknown }).reason;
+    if (typeof text === "string") return text;
+  }
   if (Array.isArray(detail)) {
     // What is wrong with the address itself is said alone: the name of a part of it means nothing to a person.
     return detail
@@ -64,6 +72,14 @@ export function post<Path extends PathWith<"post">>(path: Path, body?: Body<path
     method: "POST",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+export function postForm(path: "/auth/login", fields: { username: string; password: string }) {
+  return send<undefined>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
   });
 }
 

@@ -1,19 +1,49 @@
 """The login check of a route, and what a request may hold."""
 
+import os
 from datetime import date
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Query
+from fastapi import Depends, Query, Request
+from infra2_sdk.auth import Auth, AuthUser
 from infra2_sdk.jobs import Jobs
 from pydantic import StringConstraints
 
 from wealth_book import reporting
-from wealth_book.platform.auth import current_user
+from wealth_book.platform import database
 from wealth_book.platform.config import config
 from wealth_book.platform.errors import Invalid, Unavailable
 
-CurrentUser = Annotated[UUID, Depends(current_user)]
+
+def _registration_open() -> bool:
+    return os.environ.get("REGISTRATION_OPEN", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def client_address(request: Request) -> str:
+    """The CDN's header only when the proxy is trusted: a client can set it to anything."""
+    if config().trust_proxy and (connecting := request.headers.get("CF-Connecting-IP", "").strip()):
+        return connecting
+    return request.client.host if request.client else ""
+
+
+auth = Auth(
+    postgres=database.postgres,
+    redis_url=lambda: config().redis_url.get_secret_value(),
+    key_prefix=lambda: config().redis_key_prefix,
+    cookie_name="wealth_book_token",
+    registration="open" if _registration_open() else "first",
+    login_limit="5/minute",
+    register_limit="10/10minutes",
+    client_address=client_address,
+)
+
+
+def _current_user_id(user: Annotated[AuthUser, Depends(auth.current_user)]) -> UUID:
+    return user.id
+
+
+CurrentUser = Annotated[UUID, Depends(_current_user_id)]
 # The database holds no zero byte in a text, and its offsets are 64 bits.
 Text = Annotated[str, StringConstraints(pattern=r"^[^\x00]*$")]
 # What a person calls a thing of theirs.

@@ -17,8 +17,6 @@ _STATUS = {
     errors.Conflict: (409, "conflict"),
     errors.Invalid: (422, "unprocessable_entity"),
     errors.TooLarge: (413, "content_too_large"),
-    errors.Unauthorized: (401, "unauthorized"),
-    errors.Forbidden: (403, "forbidden"),
     errors.Unavailable: (503, "service_unavailable"),
 }
 
@@ -42,7 +40,10 @@ def install(app: FastAPI) -> None:
     async def http_error(request: Request, error: HTTPException) -> JSONResponse:
         # A status that an app error also has keeps that error's id, whatever Python calls the status.
         error_id = dict(_STATUS.values()).get(error.status_code) or HTTPStatus(error.status_code).name.lower()
-        return _body(error.status_code, error_id, error.detail, error.headers)
+        headers = error.headers
+        if error.status_code == 401 and not headers:
+            headers = {"WWW-Authenticate": "Bearer"}
+        return _body(error.status_code, error_id, error.detail, headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:

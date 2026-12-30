@@ -76,11 +76,11 @@ def stack(testkit_env: dict[str, str]) -> dict[str, str]:
     values = {
         "ENVIRONMENT": testkit_env["ENVIRONMENT"],
         "DATABASE_URL": testkit_env["DATABASE_URL"],
+        "REDIS_URL": testkit_env["REDIS_URL"],
         "S3_ENDPOINT": testkit_env["S3_ENDPOINT"],
         "S3_ACCESS_KEY": testkit_env["S3_ACCESS_KEY"],
         "S3_SECRET_KEY": testkit_env["S3_SECRET_KEY"],
         "S3_BUCKET": "journeys",
-        "SECRET_KEY": "journeys-only-journeys-only-journeys-only",
         "PREFECT_API_URL": testkit_env["PREFECT_API_URL"],
         "FX_URL": "http://127.0.0.1:9",  # no journey asks the real rate provider: nothing listens here
     }
@@ -108,7 +108,7 @@ def testkit_migration_command(stack: dict[str, str]):
 def database(stack: dict[str, str], database: str) -> dict[str, str]:
     """An empty, migrated database. It gives the settings that point at it."""
     name = urlsplit(database).path.lstrip("/")
-    return {**stack, "DATABASE_URL": database, "JOBS_QUEUE": name}
+    return {**stack, "DATABASE_URL": database, "JOBS_QUEUE": name, "REDIS_KEY_PREFIX": f"wealth_book:{name}:auth:"}
 
 
 @pytest.fixture
@@ -156,8 +156,9 @@ def sign_in():
     """Register, log in, and send the token with every request from then on."""
 
     def _sign_in(app: httpx.Client, email: str = "owner@example.com") -> httpx.Client:
-        assert app.post("/auth/register", json={"email": email, "password": PASSWORD}).status_code == 201
-        login = app.post("/auth/login", json={"email": email, "password": PASSWORD})
+        reg = app.post("/auth/register", json={"email": email, "password": PASSWORD, "display_name": "Owner"})
+        assert reg.status_code == 201, reg.text
+        login = app.post("/auth/bearer/login", data={"username": email, "password": PASSWORD})
         assert login.status_code == 200, login.text
         app.cookies.clear()
         app.headers["Authorization"] = f"Bearer {login.json()['access_token']}"

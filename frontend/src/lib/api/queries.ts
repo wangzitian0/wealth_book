@@ -8,13 +8,14 @@ import type { Standard } from "@/lib/standards";
 import { forgetTabs } from "@/lib/tabs";
 
 import {
+  answerFile,
   ask,
   changeAccount,
   get,
   patch,
   post,
+  postForm,
   put,
-  answerFile,
   readFileAgain,
   removeAccount,
   removeConversation,
@@ -79,9 +80,29 @@ export function useUser() {
 
 export function useSignIn(onSignedIn: () => void) {
   return useMutation({
-    mutationFn: async ({ email, password, create }: { email: string; password: string; create: boolean }) => {
-      if (create) await post("/auth/register", { email, password });
-      await post("/auth/login", { email, password }); // the token stays in an HttpOnly cookie
+    mutationFn: async ({
+      email,
+      password,
+      displayName,
+      create,
+    }: {
+      email: string;
+      password: string;
+      displayName?: string;
+      create: boolean;
+    }) => {
+      if (create) {
+        const cleaned = (displayName?.trim() || email.split("@")[0] || "Household").slice(0, 40);
+        await post("/auth/register", {
+          email,
+          password,
+          display_name: cleaned,
+          is_active: null,
+          is_superuser: null,
+          is_verified: null,
+        });
+      }
+      await postForm("/auth/login", { username: email, password }); // the session stays in an HttpOnly cookie
     },
     onSuccess: onSignedIn,
   });
