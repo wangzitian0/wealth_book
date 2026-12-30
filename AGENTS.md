@@ -48,12 +48,12 @@ A new guard, lock, fallback, retry or exception class names in its pull request 
 ## How to work
 
 - **Delete first.** A pull request that adds a path removes the one it replaces, or names the one that will. Do not add a rule to old code to protect old code.
-- **Test through the product.** Upload files and read reports over the API. Do not test private functions, and do not write a test for a checker. A test that only fails because the inside changed is deleted with the inside.
+- **Test through the product.** Upload files and read reports over the API. Do not test private functions, and do not write a test for a checker. A test that only fails because the inside changed is deleted with the inside. One kind of test goes around the API: `tests/replies` reads replies of a model that a person wrote by hand and books them in memory, to show what a wrong reply puts in the books. A fault of reading or booking a reply is shown there.
 - **One pass.** A corner found on the way becomes an issue. It is fixed now only when a real file hits it on the main line. Product code gets no extra review rounds: CI decides.
 - **Docs say what the product does**, in the `readme.md` of the package. They do not list cases, locks or history.
 - This repository is public: no secret, no real financial data, no personal data. Test data is invented.
 - Every dependency carries a permissive licence: no GPL, no AGPL.
-- Before `git push`, run the tests of the change and `make check`. CI runs the rest.
+- Before `git push`, run `make check`: it needs no container. CI runs the journeys.
 
 ## Merge
 
