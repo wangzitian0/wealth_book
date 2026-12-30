@@ -282,7 +282,7 @@ jobs:
     permissions:
       contents: read
       packages: write # required by the cache job in app-images-verify.yml; journeys gets packages: read
-    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-verify.yml@v4.19.2
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-verify.yml@v4.19.3
     with:
       images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
       compose_file: docker-compose.yml
@@ -363,7 +363,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-publish.yml@v4.19.2
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-publish.yml@v4.19.3
     with:
       images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
       verdict: ${{ needs.finish.result }}

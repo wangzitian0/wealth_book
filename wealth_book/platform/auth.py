@@ -1,7 +1,9 @@
 """Login, the token, who is asking, and the limits on logins and registrations."""
 
 import asyncio
+import threading
 import time
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -10,7 +12,7 @@ import bcrypt
 import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from infra2_sdk.http import RateLimitWindow
+from infra2_sdk.http import KeyedRateLimiter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,33 +30,14 @@ _READS = ("GET", "HEAD", "OPTIONS")
 _MAX_KEYS = 10_000
 
 
-class _Limit:
-    """So many attempts of each key in a window, then no more for a while. Kept in memory."""
-
-    def __init__(self, attempts: int, seconds: float, block: float = 0) -> None:
-        self.attempts, self.seconds, self.block = attempts, seconds, block
-        self._keys: dict[object, tuple[RateLimitWindow, float]] = {}  # the window, and when the block of it ends
-
-    def wait(self, key: object) -> float:
-        """Count one attempt. 0 when it may go on, else the seconds until the key may try again."""
-        now = time.monotonic()
-        window, blocked_until = self._keys.pop(key, None) or (RateLimitWindow(self.attempts, self.seconds), 0.0)
-        wait = max(0.0, blocked_until - now)
-        if not wait:
-            allowed, wait = window.acquire()
-            if not allowed and self.block:
-                wait, blocked_until = self.block, now + self.block
-        self._keys[key] = (window, blocked_until)
-        if len(self._keys) > _MAX_KEYS:
-            del self._keys[next(iter(self._keys))]
-        return wait
-
-
 # Behind the web server every browser has one address. So a login is counted for the address and the e-mail that is
 # tried: who does not know the owner's e-mail cannot use up the owner's attempts.
-_logins = _Limit(5, 60)
+_logins = KeyedRateLimiter(5, 60, max_keys=_MAX_KEYS)
 # As the old application: 10 registrations in 10 minutes from an address, then none for 10 minutes.
-_registrations = _Limit(10, 600, block=600)
+_registrations = KeyedRateLimiter(10, 600, max_keys=_MAX_KEYS)
+_REGISTRATION_BLOCK_SECONDS = 600.0
+_registration_blocks: OrderedDict[str, float] = OrderedDict()
+_registration_blocks_lock = threading.Lock()
 # The hash that a password is checked against when nobody has the email, so that the answer takes as long.
 _NOBODY_HASH = bcrypt.hashpw(b"nobody", bcrypt.gensalt()).decode()
 
@@ -113,9 +96,27 @@ def client_address(request: Request) -> str:
 
 def login_wait(request: Request, email: str) -> float:
     """Count one login attempt. 0 when it may go on, else the seconds until it may be tried again."""
-    return _logins.wait((client_address(request), normalize_email(email)))
+    key = f"{client_address(request)}\0{normalize_email(email)}"
+    allowed, wait = _logins.hit(key)
+    return 0.0 if allowed else wait
 
 
 def registration_wait(request: Request) -> float:
     """Count one registration attempt. 0 when it may go on, else the seconds until the address may try again."""
-    return _registrations.wait(client_address(request))
+    key = client_address(request)
+    now = time.monotonic()
+    with _registration_blocks_lock:
+        if (blocked_until := _registration_blocks.get(key)) is not None:
+            if blocked_until > now:
+                _registration_blocks.move_to_end(key)
+                return blocked_until - now
+            _registration_blocks.pop(key, None)
+    allowed, _ = _registrations.hit(key)
+    if allowed:
+        return 0.0
+    with _registration_blocks_lock:
+        _registration_blocks[key] = now + _REGISTRATION_BLOCK_SECONDS
+        _registration_blocks.move_to_end(key)
+        while len(_registration_blocks) > _MAX_KEYS:
+            _registration_blocks.popitem(last=False)
+    return _REGISTRATION_BLOCK_SECONDS

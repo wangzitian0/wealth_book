@@ -257,7 +257,7 @@ def test_a_second_job_for_a_file_that_was_read_reads_nothing(start, sign_in, wor
 
     # As an operator does in Prefect, or a redelivery: run the job of this file once more, and let it end.
     prefect = httpx.Client(base_url=database["PREFECT_API_URL"], trust_env=False)
-    deployment = prefect.get(f"/deployments/name/job/{database['JOBS_QUEUE']}").json()["id"]
+    deployment = prefect.get(f"/deployments/name/job/{database['JOBS_QUEUE']}-job").json()["id"]
     again = {"kind": "extraction.read", "payload": {"file_id": file_id}}
     created = prefect.post(f"/deployments/{deployment}/create_flow_run", json={"parameters": again})
     assert created.status_code == 201
