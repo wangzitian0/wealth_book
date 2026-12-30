@@ -1,7 +1,9 @@
 """Assets, liabilities and equity at the end of a day.
 
 What is held and owed is taken at the rate of that day. Equity is taken at the rate of the day it was booked, and net
-income at the mean rate since the books began. What the three rates differ by is said on two lines of its own. What
+income at the mean rate since the books began. What the three rates differ by is said on two lines of its own:
+unrealized FX on what is held or owed, and the translation adjustment, which also takes what the rates made or lost on
+money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
 that things are worth, less what is typed as owed, a fourth (`typed_values`), so
 assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
@@ -42,7 +44,7 @@ def balance_sheet(books: Books, day: date) -> dict:
     missing = unrated(books, held) | securities.missing | typed.missing
     first = min((entry.day for entry in held), default=day)
     lines: dict[AccountType, list[dict]] = {AccountType.ASSET: [], AccountType.LIABILITY: [], AccountType.EQUITY: []}
-    unrealized = income_booked = net_income = ZERO
+    unrealized = settled = income_booked = net_income = ZERO  # settled: by the rates, on what is no longer held
     found = sums(books, held)
     paid = ZERO  # what the lists take the place of, as it was booked
     for key, of in securities.replaced.items():
@@ -73,7 +75,11 @@ def balance_sheet(books: Books, day: date) -> dict:
             amount = of.booked
         else:
             amount = closing(books, of.native, currency, day)
-            unrealized += (amount - of.booked) * (1 if account.type is AccountType.ASSET else -1)
+            differs = (amount - of.booked) * (1 if account.type is AccountType.ASSET else -1)
+            if of.native:
+                unrealized += differs
+            else:  # all of it was changed back or paid off: what its rates differed by is made or lost
+                settled += differs
         if account.nature in _OWN or of.native or amount:
             lines[account.type].append(line(account, currency, amount, of))
     lines[AccountType.ASSET] += securities.lines
@@ -90,7 +96,7 @@ def balance_sheet(books: Books, day: date) -> dict:
         lines[each["type"]].append(each)
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
-    translation = income_booked - net_income
+    translation = income_booked - net_income + settled
     difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
     held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
     restricted = sum((each["amount"] for each in held_back), ZERO)

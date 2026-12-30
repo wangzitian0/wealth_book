@@ -8,6 +8,8 @@ import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { OpenLine } from "@/components/books/OpenLine";
 import { BalanceSheet } from "@/components/reports/BalanceSheet";
 import { CashFlow } from "@/components/reports/CashFlow";
+import { CashFlowChart } from "@/components/reports/CashFlowChart";
+import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { Holdings } from "@/components/reports/Holdings";
 import { IncomeStatement } from "@/components/reports/IncomeStatement";
 import { LineDrawer } from "@/components/reports/LineDrawer";
@@ -21,6 +23,7 @@ import {
   useBalanceSheet,
   useBehind,
   useCashFlow,
+  useCurrencies,
   useFirstDay,
   useFreeze,
   useHoldings,
@@ -28,12 +31,15 @@ import {
   useOverview,
   usePackage,
   usePackages,
+  usePackageStatus,
   useQuality,
+  useSettings,
   useToConfirm,
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
 import { day, money } from "@/lib/format";
 import { readPeriod, today } from "@/lib/period";
+import { standardOf, type Standard } from "@/lib/standards";
 
 const REPORTS = [
   ["overview", "Overview"],
@@ -47,10 +53,16 @@ const REPORTS = [
 
 /** The reports that are of one day, the end of the period. */
 const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
+/** A score has no currency: every other report is read in the one that is chosen. */
+const NO_CURRENCY: readonly string[] = ["quality"];
+/** The reports that can be downloaded by themselves, as CSV. */
+const AS_CSV: readonly string[] = ["balance-sheet", "income-statement", "cash-flow"];
 
 interface TabProps {
   start: string;
   end: string;
+  /** That the report adds up in; none is the base currency. */
+  currency?: string;
   address: (changes: Record<string, string | undefined>) => string;
   onOpen: (target: Target) => void;
 }
@@ -68,8 +80,8 @@ function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; ch
   );
 }
 
-function OverviewTab({ start, end, address, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useOverview(start, end);
+function OverviewTab({ start, end, currency, address, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useOverview(start, end, currency);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <Overview report={data} address={(report) => address({ report })} onOpen={onOpen} />}
@@ -77,8 +89,8 @@ function OverviewTab({ start, end, address, onOpen }: TabProps) {
   );
 }
 
-function BalanceSheetTab({ end, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useBalanceSheet(end);
+function BalanceSheetTab({ end, currency, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <BalanceSheet report={data} onOpen={onOpen} />}
@@ -86,8 +98,8 @@ function BalanceSheetTab({ end, onOpen }: TabProps) {
   );
 }
 
-function IncomeStatementTab({ start, end, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useIncomeStatement(start, end);
+function IncomeStatementTab({ start, end, currency, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <IncomeStatement report={data} onOpen={onOpen} />}
@@ -95,17 +107,22 @@ function IncomeStatementTab({ start, end, onOpen }: TabProps) {
   );
 }
 
-function CashFlowTab({ start, end, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useCashFlow(start, end);
+function CashFlowTab({ start, end, currency, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useCashFlow(start, end, currency);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <CashFlow report={data} onOpen={onOpen} />}
+      {data && (
+        <div className="space-y-4">
+          <CashFlow report={data} onOpen={onOpen} />
+          <CashFlowChart report={data} />
+        </div>
+      )}
     </Frame>
   );
 }
 
-function HoldingsTab({ end, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useHoldings(end);
+function HoldingsTab({ end, currency, onOpen }: TabProps) {
+  const { data, error, isPlaceholderData } = useHoldings(end, currency);
   return (
     <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
       {data && <Holdings report={data} onOpen={onOpen} />}
@@ -122,13 +139,18 @@ function QualityTab({ end, address }: TabProps) {
   );
 }
 
-function PackagesTab({ start, end, address }: TabProps) {
+function PackagesTab({ start, end, currency, address }: TabProps) {
   const router = useRouter();
   const chosen = useSearchParams().get("package");
   const listed = usePackages();
   const shown = usePackage(chosen);
   const freeze = useFreeze((id) => router.push(address({ package: id })));
-  const error = listed.error ?? shown.error ?? freeze.error;
+  const settings = useSettings();
+  const [picked, setPicked] = useState<Standard>();
+  // None picked: the one of the settings.
+  const standard = picked ?? standardOf(settings.data?.reporting_standard);
+  const status = usePackageStatus(start, end, currency, picked);
+  const error = listed.error ?? shown.error ?? freeze.error ?? status.error;
   return (
     <div className="space-y-4">
       {error && <ErrorAlert message={error.message} />}
@@ -138,8 +160,11 @@ function PackagesTab({ start, end, address }: TabProps) {
         packages={listed.data}
         chosen={shown.data}
         freezing={freeze.isPending}
+        status={status.data}
         address={(id) => address({ package: id })}
-        onFreeze={() => freeze.mutate({ start_date: start, end_date: end })}
+        standard={standard}
+        onStandard={setPicked}
+        onFreeze={() => freeze.mutate({ start_date: start, end_date: end, currency, reporting_standard: picked })}
       />
     </div>
   );
@@ -160,6 +185,12 @@ function questionOfFigure({ name, query }: Target, amount: string) {
   const days =
     "as_of_date" in query ? `on ${day(query.as_of_date)}` : `from ${day(query.start_date)} to ${day(query.end_date)}`;
   return `What makes up "${name}", ${amount} ${days}?`;
+}
+
+/** The address of one report as CSV, of the days and in the currency that are shown. */
+function csvOf(report: string, { start, end }: { start: string; end: string }, currency?: string) {
+  const days: Record<string, string> = ONE_DAY.includes(report) ? { as_of_date: end } : { start_date: start, end_date: end };
+  return `/api/reports/${report}/export?${new URLSearchParams(currency ? { ...days, currency } : days)}`;
 }
 
 function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -183,6 +214,9 @@ function Reports() {
   const firstDay = useFirstDay(asked.end, asked.preset === "All");
   const ready = asked.preset !== "All" || !firstDay.isPending;
   const period = readPeriod(params, now, firstDay.data?.first_day);
+  const currency = params.get("currency") ?? undefined;
+  const base = useSettings().data?.base_currency;
+  const currencies = useCurrencies().data;
 
   // The report and its period stand in the URL, so that a reload and a link show the same.
   const address = (changes: Record<string, string | undefined>) => {
@@ -217,8 +251,23 @@ function Reports() {
           ))}
         </nav>
         <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
+        <div className="flex flex-wrap items-center gap-3">
+          {!NO_CURRENCY.includes(shown) && base && currencies && (
+            <CurrencyChoice
+              base={base}
+              chosen={currency}
+              currencies={currencies}
+              onChoose={(to) => router.push(address({ currency: to }))}
+            />
+          )}
+          {ready && AS_CSV.includes(shown) && (
+            <a href={csvOf(shown, period, currency)} download className="btn-secondary">
+              Download CSV
+            </a>
+          )}
+        </div>
         {ready ? (
-          <Tab start={period.start} end={period.end} address={address} onOpen={setTarget} />
+          <Tab start={period.start} end={period.end} currency={currency} address={address} onOpen={setTarget} />
         ) : (
           <Loading label="Loading the report" />
         )}

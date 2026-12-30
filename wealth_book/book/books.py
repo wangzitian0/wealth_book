@@ -579,9 +579,11 @@ def holders_of(file_accounts: Sequence[FileAccountRow], accounts: Sequence[ledge
     return {row.reading_account_id: holders[row.holder_id] for row in file_accounts if row.holder_id in holders}
 
 
-async def _fetch_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None) -> bool:
-    """Ask for the rates that the rows, the printed balances, the days ``on`` and the days of ``also`` by currency lack.
-    True: one was stored."""
+async def _fetch_rates(
+    user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None, view: str | None = None
+) -> bool:
+    """Ask for the rates that the rows, the printed balances, the days ``on`` and the days of ``also`` by currency lack,
+    and for those of ``view``, a currency that a report is read in, on all of these days. True: one was stored."""
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     days: defaultdict[str, set[date]] = defaultdict(set)
@@ -605,6 +607,8 @@ async def _fetch_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] |
             days[row.currency or base].add(row.date)
     for currency, asked in (also or {}).items():
         days[currency] |= asked
+    if view and view != base:
+        days[view].update(on, *days.values())
     for of_currency in days.values():
         # No rate is after today, and none is needed before the first day of the currency.
         first = min(of_currency)
@@ -612,9 +616,11 @@ async def _fetch_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] |
     return await pricing.fetch_missing(user_id, base, days)
 
 
-async def refresh_rates(user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None) -> None:
+async def refresh_rates(
+    user_id: UUID, *on: date, also: Mapping[str, set[date]] | None = None, view: str | None = None
+) -> None:
     """Before a report of the days ``on``: fetch what is lacking, and book anew when that brought a rate."""
-    if await _fetch_rates(user_id, *on, also=also):
+    if await _fetch_rates(user_id, *on, also=also, view=view):
         await rebuild(user_id)
 
 

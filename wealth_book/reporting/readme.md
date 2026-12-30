@@ -10,7 +10,9 @@ withheld from a dividend (`portfolio`).
 - **Balance sheet** of a day: a line for each account and currency. A line names with `parent_id` the account that a
   person put its account under, which is listed too, also with nothing on it. Assets and liabilities are taken at the rate of
   that day, equity at the rate it was booked with, and net income at the mean rate since the books began.
-  `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. An account with holdings has a line
+  `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. What is unrealized is of money that
+  is held or owed on the day: what the rates made or lost on a balance that is now nothing, as of dollars that were all
+  changed back, is in `cta_adjustment`. An account with holdings has a line
   of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of
   Investments, so nothing is held twice. Of a broker whose files show no money, all that was sent to it up to that day
   is in the list and is taken out the same way; what was sent since stands at what was sent. What the holdings are worth
@@ -50,6 +52,15 @@ withheld from a dividend (`portfolio`).
   365 days up to `end_date` as a share of the value then. A return needs the lists and the trades to have the same
   units of each security on the day, and a figure that cannot be told is left out with a note.
 
+## Another currency
+
+The balance sheet, the income statement, the cash flow, the overview, the holdings and a package can be asked for in
+another currency (`currency`); `view_currencies` names those that have a rate. It is a view: the rates of the days are
+fetched, each is turned into the asked currency, and the report follows the same rules as in the base currency. What
+is held in the asked currency is worth exactly that. An entry that balances in the books balances in the view: what
+rounding leaves over is on one of its lines. Where no rate to the asked currency is known, what is in another one is in
+no total.
+
 ## A sheet that is off
 
 The books are worked out from the files and each entry balances, so the sheet adds up. Where it does not, `unbalanced`
@@ -58,8 +69,9 @@ is from. The parts add up to `equation_delta`. Reading one of those files again 
 
 ## What is open
 
-`open_points` is the one list that the pages, the count beside them and the chat read: what `book.to_confirm` lists,
-then each security that no list and no price gives a value today, as it is in no total.
+`open_points` is the one list that the pages, the count beside them, the chat and a package read: what
+`book.to_confirm` lists, then each security that no list and no price gives a value, as it is in no total. The pages
+ask for today, a package for its last day.
 
 ## The quality of the data
 
@@ -82,7 +94,26 @@ the data, frozen: its document is written once and never worked out again, whate
 names the files that it is from. It is exported as CSV, one table with the lines and totals of the four reports and
 their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
 and a `manifest.json` with the period, the tax year (that of the last day), the currency, the quality of the data then,
-and the SHA-256 and size of each CSV.
+the readiness, and the SHA-256 and size of each CSV.
+
+The balance sheet, the income statement and the cash flow are also exported one by one, as they are now: the same
+table with the rows of that report alone.
+
+A package follows the reporting standard of the settings, unless another one is named for it
+(`reporting_standard`); its document keeps which.
+
+A package also says about itself, as of when it was made:
+
+- `notes`: what it is prepared as, its period and currency, where its values are from, what of the sheet is restricted
+  and how money got its categories, with a statement that it is no filing and no advice.
+- `open_points`: the list of what is open, up to its last day, each in a sentence: a file that could not be read,
+  money between two printed balances that no row holds, a payer whose purpose nobody knows, an account of which
+  nobody has said the kind, and a holding without a value on that day.
+- `readiness`: `blocked` where the sheet does not balance, the cash flow does not explain the cash, or a currency has
+  no rate and so is in no total, each with its reason; else `ready`, or `draft` where there is nothing to report on.
+
+None of this stops a package: it is made and keeps what was so. The CSV does not hold it; the JSON does, and the
+`manifest.json` of the ZIP holds the readiness. The same is told before a package is made (`/reports/packages/status`).
 
 ## Home, and what a line is made of
 
@@ -102,7 +133,7 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
-`period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
+`view_currencies`, `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
 `income_statement`, `cash_flow`, `holdings`, `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
 `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
-`as_csv`, `as_zip`, `ReportPackage`.
+`as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.

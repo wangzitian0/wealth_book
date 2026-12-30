@@ -4,10 +4,10 @@ one period, and what each line of them is made of."""
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
 from wealth_book import ledger, pricing, reporting
@@ -16,6 +16,9 @@ from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+
+# The currency that a report is read in, by its ISO 4217 code. None: the base currency.
+ViewCurrency = Annotated[str | None, Query(alias="currency")]
 
 
 class ReportLine(BaseModel):
@@ -238,6 +241,10 @@ class Quality(BaseModel):
     parts: list[QualityPart]
 
 
+class Currencies(BaseModel):
+    items: list[str]
+
+
 class Coverage(BaseModel):
     first_day: date | None  # of the books; None where they hold nothing up to the day asked for
 
@@ -288,10 +295,17 @@ async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
     return {"first_day": reporting.first_day(await reporting.load(user_id, day), day)}
 
 
+@router.get("/currencies", response_model=Currencies)
+async def currencies(user_id: CurrentUser):
+    return {"items": await reporting.view_currencies(user_id)}
+
+
 @router.get("/overview", response_model=Overview)
-async def overview(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+async def overview(
+    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+):
     start, end = reporting.period_of(start_date, end_date)
-    return reporting.overview(await reporting.books_for(user_id, end, start), start, end)
+    return reporting.overview(await reporting.books_for(user_id, end, start, view=view), start, end)
 
 
 @router.get("/quality", response_model=Quality)
@@ -301,9 +315,9 @@ async def quality(user_id: CurrentUser, as_of_date: date | None = None):
 
 
 @router.get("/balance-sheet", response_model=BalanceSheet)
-async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None):
+async def balance_sheet(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
     day = as_of_date or date.today()
-    return reporting.balance_sheet(await reporting.books_for(user_id, day), day)
+    return reporting.balance_sheet(await reporting.books_for(user_id, day, view=view), day)
 
 
 @router.get("/allocation", response_model=Allocation)
@@ -320,9 +334,9 @@ async def performance(user_id: CurrentUser, start_date: date | None = None, end_
 
 
 @router.get("/holdings", response_model=Holdings)
-async def holdings(user_id: CurrentUser, as_of_date: date | None = None):
+async def holdings(user_id: CurrentUser, as_of_date: date | None = None, view: ViewCurrency = None):
     day = as_of_date or date.today()
-    return reporting.holdings(await reporting.books_for(user_id, day), day)
+    return reporting.holdings(await reporting.books_for(user_id, day, view=view), day)
 
 
 @router.get("/balance-sheet/entries", response_model=Behind)
@@ -343,9 +357,11 @@ async def balance_sheet_causes(user_id: CurrentUser, as_of_date: date | None = N
 
 
 @router.get("/income-statement", response_model=IncomeStatement)
-async def income_statement(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+async def income_statement(
+    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+):
     start, end = reporting.period_of(start_date, end_date)
-    return reporting.income_statement(await reporting.books_for(user_id, end), start, end)
+    return reporting.income_statement(await reporting.books_for(user_id, end, view=view), start, end)
 
 
 @router.get("/income-statement/entries", response_model=Behind)
@@ -362,9 +378,11 @@ async def income_statement_entries(
 
 
 @router.get("/cash-flow", response_model=CashFlow)
-async def cash_flow(user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None):
+async def cash_flow(
+    user_id: CurrentUser, start_date: date | None = None, end_date: date | None = None, view: ViewCurrency = None
+):
     start, end = reporting.period_of(start_date, end_date)
-    return reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end)
+    return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end)
 
 
 @router.get("/cash-flow/entries", response_model=Behind)

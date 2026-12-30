@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import book, ledger, portfolio, pricing
+from wealth_book import ledger, portfolio, pricing
 from wealth_book.money import to_money
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -23,6 +23,7 @@ class Books:
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
     holdings: portfolio.Holdings = portfolio.Holdings()
     valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
+    kept: str = ""  # the currency that the books are kept in: that of a list that names none. `base` in a view
 
 
 @dataclass
@@ -45,19 +46,14 @@ async def load(user_id: UUID, until: date) -> Books:
     accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
-    return Books(chosen.base_currency, chosen.reporting_standard, accounts, entries, rates, held, typed)
+    base = chosen.base_currency
+    return Books(base, chosen.reporting_standard, accounts, entries, rates, held, typed, kept=base)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:
     """Without a start: from the first of January of the last day's year. Without an end: to today."""
     end = end_date or date.today()
     return start_date or date(end.year, 1, 1), end
-
-
-async def books_for(user_id: UUID, until: date, *days: date) -> Books:
-    """The books of a report up to `until`, with the exchange rates of its days fetched first."""
-    await book.refresh_rates(user_id, until, *days, also=await portfolio.trade_days(user_id))
-    return await load(user_id, until)
 
 
 def unrated(books: Books, entries: Iterable[ledger.Entry]) -> set[str]:

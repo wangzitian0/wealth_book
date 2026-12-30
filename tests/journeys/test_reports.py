@@ -512,3 +512,57 @@ def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start
     assert flow["operating"] == flow["investing"] == []
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1000, 935]
     assert flow["cash_bridge"]["reconciles"]
+
+
+# Money goes into dollars in January and all of it comes back in February, at a better rate.
+HOME_TO_DOLLARS = (
+    b"Home account of,444-555-666\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,500.00,Closing,350.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-10,TRANSFER TO OWN ACCOUNT,-150.00\n"
+)
+DOLLARS_IN = (
+    b"Dollar account of,111-222-333\n"
+    b"From,2026-01-01,To,2026-01-31,Opening,0.00,Closing,100.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-10,TRANSFER FROM OWN ACCOUNT,100.00\n"
+)
+DOLLARS_OUT = (
+    b"Dollar account of,111-222-333\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,100.00,Closing,0.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-10,TRANSFER TO OWN ACCOUNT,-100.00\n"
+)
+HOME_FROM_DOLLARS = (
+    b"Home account of,444-555-666\n"
+    b"From,2026-02-01,To,2026-02-28,Opening,350.00,Closing,510.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-02-10,TRANSFER FROM OWN ACCOUNT,160.00\n"
+)
+
+
+@pytest.mark.uc("UC-30")
+def test_a_gain_on_money_that_was_changed_back_is_no_longer_unrealized(start, sign_in, work, model, read_files):
+    model.judges = judges
+    model.says("Dollar account of", LAYOUT | {"currency": "USD"})
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    for day, rate in (("2026-01-10", "1.5"), ("2026-01-30", "1.55"), ("2026-02-10", "1.6")):
+        assert app.put("/exchange-rates", json={"currency": "USD", "day": day, "rate": rate}).status_code == 204
+    for name, content in (("home.csv", HOME_TO_DOLLARS), ("dollars.csv", DOLLARS_IN)):
+        upload(app, name, content)
+    read_files(app)
+    booked(app)
+    names = ("total_assets", "total_equity", "net_income", "unrealized_fx_gain_loss", "cta_adjustment")
+    # The dollars are still held: what the rate did to them since they were bought is not realized.
+    assert figures(sheet_of(app), *names) == [505, 500, 0, 5, 0]
+
+    for name, content in (("home-february.csv", HOME_FROM_DOLLARS), ("dollars-february.csv", DOLLARS_OUT)):
+        upload(app, name, content)
+    read_files(app)
+    booked(app)
+    sheet = report(app, "balance-sheet", as_of_date="2026-02-28")
+    assert sheet["is_balanced"]
+    # Nothing is held in dollars: the 10 that was made is no longer on the line of what is unrealized.
+    assert figures(sheet, *names) == [510, 500, 0, 0, 10]

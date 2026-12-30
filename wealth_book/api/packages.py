@@ -1,6 +1,8 @@
 """`/reports/packages`: the reports of a period frozen as they were, and their export."""
 
+from dataclasses import replace
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -83,6 +85,40 @@ class FrozenHoldings(Holdings):
         return of_none | {"without_cost": len(said["holdings"])} | said
 
 
+class Blocker(BaseModel):
+    code: str
+    label: str
+    reason: str
+
+
+class Readiness(BaseModel):
+    state: Literal["ready", "draft", "blocked"]  # blocked: figures contradict each other; it is frozen all the same
+    blockers: list[Blocker]
+
+
+class OpenPoint(BaseModel):
+    kind: Literal["file", "difference", "payer", "account", "holding"]
+    says: str
+    amount: Decimal | None
+    currency: str | None
+
+
+class Note(BaseModel):
+    note_id: str
+    label: str
+    disclosure: str
+
+
+class Notes(BaseModel):
+    non_compliance_statement: str
+    items: list[Note]
+
+
+class Status(BaseModel):
+    readiness: Readiness
+    open_points: list[OpenPoint]  # up to the last day of the period
+
+
 class Document(BaseModel):
     reporting_standard: str | None
     balance_sheet: FrozenBalanceSheet  # at the end of the period
@@ -90,6 +126,9 @@ class Document(BaseModel):
     cash_flow: FrozenCashFlow
     holdings: FrozenHoldings
     quality: Quality  # of the day that the period ends, when the package was made
+    readiness: Readiness | None = None
+    open_points: list[OpenPoint] = []
+    notes: Notes | None = None
 
 
 class PackageSummary(BaseModel):
@@ -113,17 +152,32 @@ class PackageList(BaseModel):
 class Period(BaseModel):
     start_date: date | None = None  # 1 January of the last day's year
     end_date: date | None = None  # today
+    currency: str | None = None  # that the reports add up in; None: the base currency
+    reporting_standard: Literal["personal_us_gaap_like", "personal_hkfrs_like"] | None = None  # None: the setting
+
+
+async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str, dict]:
+    """The period, the currency and what a package of them holds if it is made now."""
+    start, end = reporting.period_of(body.start_date, body.end_date)
+    if start > end:
+        raise Invalid("start_date is after end_date")
+    books = await reporting.books_for(user_id, end, start, view=body.currency)
+    if body.reporting_standard:
+        books = replace(books, standard=body.reporting_standard)
+    return start, end, books.base, await reporting.current_reports(user_id, books, start, end)
 
 
 @router.post("", status_code=201, response_model=Package)
 async def freeze(body: Period, user_id: CurrentUser):
-    start, end = reporting.period_of(body.start_date, body.end_date)
-    if start > end:
-        raise Invalid("start_date is after end_date")
-    books = await reporting.books_for(user_id, end, start)
-    reports = await reporting.current_reports(user_id, books, start, end)
+    start, end, currency, reports = await _reports(user_id, body)
     document = Document.model_validate(reports).model_dump(mode="json")
-    return await reporting.keep(user_id, start, end, books.base, document)
+    return await reporting.keep(user_id, start, end, currency, document)
+
+
+@router.get("/status", response_model=Status)
+async def status(user_id: CurrentUser, period: Annotated[Period, Query()]):
+    """Whether a package of a period would be ready, and what is open, before it is frozen."""
+    return (await _reports(user_id, period))[3]
 
 
 @router.get("", response_model=PackageList)

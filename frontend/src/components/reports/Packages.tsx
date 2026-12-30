@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 
-import type { Package, PackageSummary } from "@/lib/api/queries";
+import type { Package, PackageReadiness, PackageSummary } from "@/lib/api/queries";
 import { day, moment } from "@/lib/format";
+import { standardName, type Standard } from "@/lib/standards";
 
+import { StandardSelect } from "../StandardSelect";
 import { Loading } from "../ui";
 import { BalanceSheet } from "./BalanceSheet";
 import { CashFlow } from "./CashFlow";
 import { Holdings } from "./Holdings";
 import { IncomeStatement } from "./IncomeStatement";
+import { PackageNotes } from "./PackageNotes";
+import { PackageStatus } from "./PackageStatus";
 
 const EXPORTS = [
   ["csv", "CSV"],
@@ -20,14 +24,14 @@ const EXPORTS = [
 const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_date)}`;
 
 function Frozen({ of }: { of: Package }) {
-  const { balance_sheet, income_statement, cash_flow, holdings, quality } = of.document;
+  const { balance_sheet, income_statement, cash_flow, holdings, quality, readiness, open_points, notes } = of.document;
   return (
     <article aria-label="Frozen package" className="space-y-4">
       <div className="card space-y-2 p-4">
         <h2 className="font-semibold">{period(of)}</h2>
         <p className="text-sm text-content-muted">
-          Frozen {moment(of.created_at)}, in {of.currency}. Data quality then: {quality.score} of 100, grade{" "}
-          {quality.grade}.
+          Frozen {moment(of.created_at)}, in {of.currency}, under the {standardName(of.document.reporting_standard)}{" "}
+          standard. Data quality then: {quality.score} of 100, grade {quality.grade}.
         </p>
         <p className="flex flex-wrap gap-2">
           {EXPORTS.map(([format, label]) => (
@@ -37,6 +41,7 @@ function Frozen({ of }: { of: Package }) {
           ))}
         </p>
       </div>
+      {readiness && <PackageStatus readiness={readiness} points={open_points} />}
       <h3 className="text-lg font-semibold">Balance sheet</h3>
       <BalanceSheet report={balance_sheet} />
       <h3 className="text-lg font-semibold">Income statement</h3>
@@ -45,6 +50,12 @@ function Frozen({ of }: { of: Package }) {
       <CashFlow report={cash_flow} />
       <h3 className="text-lg font-semibold">Holdings</h3>
       <Holdings report={holdings} />
+      {notes && (
+        <>
+          <h3 className="text-lg font-semibold">Notes and disclosures</h3>
+          <PackageNotes notes={notes} />
+        </>
+      )}
     </article>
   );
 }
@@ -56,21 +67,31 @@ interface Props {
   packages?: PackageSummary[];
   chosen?: Package;
   freezing: boolean;
+  /** Of a package of the period above, if it were made now. */
+  status?: PackageReadiness;
   address: (id: string) => string;
+  /** That a new package follows. */
+  standard: Standard;
+  onStandard: (standard: Standard) => void;
   onFreeze: () => void;
 }
 
-export function Packages({ start, end, packages, chosen, freezing, address, onFreeze }: Props) {
+export function Packages(props: Props) {
+  const { start, end, packages, chosen, freezing, status, address, standard, onStandard, onFreeze } = props;
   return (
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
         <p className="text-sm text-content-muted">
           A package keeps the reports of a period as they are now, to hand on or to keep for a year.
         </p>
-        <button type="button" onClick={onFreeze} disabled={freezing} className="btn-secondary">
-          {freezing ? "Freezing…" : `Freeze ${day(start)} – ${day(end)}`}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <StandardSelect value={standard} onChange={onStandard} />
+          <button type="button" onClick={onFreeze} disabled={freezing} className="btn-secondary">
+            {freezing ? "Freezing…" : `Freeze ${day(start)} – ${day(end)}`}
+          </button>
+        </div>
       </div>
+      {status && <PackageStatus readiness={status.readiness} points={status.open_points} />}
       {!packages && <Loading label="Loading the packages" />}
       {packages?.length === 0 && <p className="text-sm text-content-muted">No package yet.</p>}
       {packages !== undefined && packages.length > 0 && (

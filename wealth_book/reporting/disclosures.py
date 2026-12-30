@@ -1,0 +1,149 @@
+"""What a package says about its own reports: its notes, what is open up to its last day, and whether it is ready.
+
+All of it is said and none of it stops a package: one that is made with something open, or with figures that
+contradict each other, is made and keeps that it was so.
+"""
+
+from collections.abc import Iterator, Mapping
+from datetime import date
+from uuid import UUID
+
+from wealth_book import book
+from wealth_book.reporting.books import ZERO, Books
+from wealth_book.reporting.open_points import open_points
+
+_NOT_A_FILING = (
+    "This personal management report is not a regulated filing, not an audit opinion, not legal advice, and not tax "
+    "advice. Accounting and listed-company reporting references are used only as coverage and disclosure discipline."
+)
+_STATEMENTS = ("balance_sheet", "income_statement", "cash_flow", "holdings")
+
+
+def _money(amount: object, currency: str) -> str:
+    return f"{currency} {amount:,.2f}"
+
+
+def _says(point: book.Point, until: date) -> Iterator[dict]:
+    """One open point in a sentence, with the money that it is about, up to the day."""
+    amount, currency = point.amount, point.currency
+    if point.kind == "file":
+        says = f"{point.name} could not be read: {point.reason}"
+    elif point.kind == "difference":
+        if point.day > until:
+            return
+        says = f"{_money(amount, currency)} between the balances of {point.name} is in no row."
+    elif point.kind == "payer":
+        paid = [of.amount for of in point.movements if of.day <= until]
+        if not paid:
+            return
+        amount = sum(paid, ZERO)
+        of_it = f"from {point.name} is" if point.money_in else f"paid to {point.name} was"
+        says = f"Nobody knows what {_money(amount, currency)} {of_it} for."
+    elif point.kind == "holding":
+        says = f"{point.name} has no value: it is in no total."
+    else:  # an account of which nobody knows the kind
+        says = f"Nobody has said what kind of account {point.name} is."
+    yield {"kind": point.kind, "says": says, "amount": amount, "currency": currency}
+
+
+async def _open_points(user_id: UUID, until: date) -> list[dict]:
+    """The list of what is open, up to the last day of the package."""
+    return [each for point in await open_points(user_id, until) for each in _says(point, until)]
+
+
+def _readiness(reports: Mapping) -> dict:
+    """Only figures that contradict each other, or that leave money out of a total, make a package `blocked`."""
+    sheet, flow = reports["balance_sheet"], reports["cash_flow"]
+    currency = sheet["currency"]
+    blockers = []
+    unrated = sorted(
+        {
+            f"{warning['base_currency']}/{warning['quote_currency']}"
+            for name in _STATEMENTS
+            for warning in reports[name]["fx_warnings"]
+            if warning["type"] == "missing_fx_rate"
+        }
+    )
+    if unrated:
+        reason = f"No exchange rate for {', '.join(unrated)}: those amounts are in no total."
+        blockers.append(("missing_fx_rates", "An exchange rate is missing", reason))
+    if not sheet["is_balanced"]:
+        reason = f"The balance sheet is off by {_money(sheet['equation_delta'], currency)}."
+        blockers.append(("balance_sheet_equation_failed", "The balance sheet does not balance", reason))
+    if not flow["cash_bridge"]["reconciles"]:
+        left = _money(flow["cash_bridge"]["discrepancy"], currency)
+        reason = f"The cash flow leaves {left} of the change in cash unexplained."
+        blockers.append(("cash_flow_bridge_failed", "The cash flow does not explain the cash", reason))
+    anything = any(sheet[side] for side in ("assets", "liabilities", "equity")) or any(
+        reports["income_statement"][side] for side in ("income", "expenses")
+    )
+    state = "blocked" if blockers else "ready" if anything else "draft"
+    return {
+        "state": state,
+        "blockers": [{"code": code, "label": label, "reason": reason} for code, label, reason in blockers],
+    }
+
+
+def _notes(books: Books, reports: Mapping, start: date, end: date) -> dict:
+    sheet = reports["balance_sheet"]
+    currency = sheet["currency"]
+    standard = "HK-like" if books.standard == "personal_hkfrs_like" else "US-like"
+    if sheet["restricted_assets"]:
+        restricted = (
+            f"The balance sheet includes {_money(sheet['restricted_assets'], currency)} of restricted or illiquid "
+            f"holdings. Net worth without them, and without what is owed on them, is "
+            f"{_money(sheet['net_assets_without_restricted'], currency)}."
+        )
+    else:
+        restricted = "Nothing on the balance sheet of this date is restricted or illiquid."
+    notes = [
+        (
+            "basis-of-preparation",
+            "Basis of Preparation",
+            "The package assembles personal finance statements and schedules for management use, under the "
+            f"{standard} standard. It does not assert compliance with a statutory accounting framework.",
+        ),
+        (
+            "reporting-period-and-currency",
+            "Reporting Period and Currency",
+            f"The income statement and the cash flow are of {start} to {end}; the balance sheet and the holdings are "
+            f"of {end}. Amounts are in {currency}.",
+        ),
+        (
+            "valuation-basis",
+            "Valuation Basis",
+            "Property, liability and restricted compensation values are those that were typed, the latest of each as "
+            "of the date of the balance sheet.",
+        ),
+        (
+            "investment-market-data",
+            "Investment Market Data",
+            "Holdings are what the latest broker statement of each account lists, less what was sold since, at its "
+            "price or a newer one that is stored.",
+        ),
+        (
+            "source-confidence-review",
+            "Sources of the totals",
+            "Report totals add up the entries of the files in the books and of entries typed by hand; a file that is "
+            "not in the books is outside them.",
+        ),
+        ("restricted-asset-treatment", "Restricted Asset Treatment", restricted),
+        (
+            "statement-disposition-policy",
+            "Categories",
+            "A category comes from the answer of the model for each payer, or from the person, whose word wins. Money "
+            "whose purpose nobody knows is in the reports as To Confirm.",
+        ),
+    ]
+    return {
+        "non_compliance_statement": _NOT_A_FILING,
+        "items": [{"note_id": key, "label": label, "disclosure": text} for key, label, text in notes],
+    }
+
+
+async def disclosures(user_id: UUID, books: Books, reports: Mapping, start: date, end: date) -> dict:
+    return {
+        "readiness": _readiness(reports),
+        "open_points": await _open_points(user_id, end),
+        "notes": _notes(books, reports, start, end),
+    }

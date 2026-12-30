@@ -158,6 +158,12 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
     page.reload()  # the report and its days stand in the URL
     expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
+    # The flows are drawn too: each line of an activity is in the drawing, on the side of its direction.
+    chart = page.get_by_role("region", name="Cash flow chart")
+    stated = page.get_by_role("region", name="Operating activities").get_by_role("listitem")
+    drawn = [chart.get_by_role("group", name=f"Operating {way}").get_by_role("listitem") for way in ("in", "out")]
+    assert stated.count() > 1
+    expect(drawn[0].or_(drawn[1])).to_have_count(stated.count())
 
     page.get_by_role("link", name="Holdings").click()
     broker = page.get_by_role("region", name="Moomoo 9021")
@@ -294,6 +300,44 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     custom_report(page, "Balance sheet")
     show(page, As_of="2026-01-31")
     expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
+
+    # One view in another currency: the books stay as they are.
+    page.get_by_label("Read in").select_option("USD")
+    expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
+    expect(page.get_by_text("At the end of Jan 31, 2026, in USD")).to_be_visible()
+    page.reload()  # the address holds the choice
+    expect(total(page, "Total assets")).to_have_text("USD 1,380.00")
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Download CSV").click()
+    assert download.value.suggested_filename == "balance-sheet-2026-01-31-USD.csv"
+    assert "Total assets,1380" in Path(download.value.path()).read_text()
+    page.get_by_label("Read in").select_option("SGD")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,725.00")
+
+    # The standard is chosen on screen: the interest earned moves from operating to investing.
+    page.get_by_role("link", name="Cash flow").click()
+    investing = total(page, "Net from investing activities")
+    expect(investing).to_have_text("SGD 0.00")
+    nav.get_by_role("link", name="Settings").click()
+    standard = page.get_by_role("region", name="Reporting standard").get_by_label("Standard")
+    expect(standard).to_have_value("personal_us_gaap_like")
+    standard.select_option(label="HK-like")
+    expect(standard).to_have_value("personal_hkfrs_like")
+    custom_report(page, "Cash flow")
+    show(page, From="2026-01-01", To="2026-01-31")
+    expect(investing).to_have_text("SGD 12.50")
+
+    # A package follows the setting unless another standard is picked for it.
+    page.get_by_role("link", name="Packages").click()
+    expect(page.get_by_label("Standard")).to_have_value("personal_hkfrs_like")
+    # Whether a package of the period would be ready, and what is open, is said before it is frozen.
+    expect(page.get_by_role("region", name="Readiness")).to_contain_text("Nothing is open.")
+    page.get_by_label("Standard").select_option(label="US-like")
+    page.get_by_role("button", name="Freeze").click()
+    frozen = page.get_by_role("article", name="Frozen package")
+    expect(frozen).to_contain_text("under the US-like standard")
+    expect(frozen.get_by_role("region", name="Readiness")).to_contain_text("Ready")
+    expect(frozen.get_by_role("region", name="Notes and disclosures")).to_contain_text("not a regulated filing")
 
     nav.get_by_role("link", name="Settings").click()
     currency = page.get_by_label("Base currency")

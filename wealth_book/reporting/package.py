@@ -21,6 +21,7 @@ from wealth_book.platform.database import Base, IdMixin, OwnedMixin, now, owned,
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import Books
 from wealth_book.reporting.cash_flow import cash_flow
+from wealth_book.reporting.disclosures import disclosures
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.quality import quality
@@ -71,7 +72,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
     lists = await extraction.sources(user_id, {of["file_id"] for of in held["holdings"]})
     for of in held["holdings"]:
         of["files"] = [lists[of["file_id"]].file_name] if of["file_id"] in lists else []
-    return {
+    reports = {
         "reporting_standard": books.standard,
         "balance_sheet": sheet,
         "income_statement": income,
@@ -79,6 +80,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
         "holdings": held,
         "quality": await quality(user_id, books, end),
     }
+    return reports | await disclosures(user_id, books, reports, start, end)
 
 
 async def keep(user_id: UUID, start: date, end: date, currency: str, document: Mapping) -> ReportPackage:
@@ -203,6 +205,20 @@ def as_csv(document: Mapping, statements: Sequence[str] = STATEMENTS) -> str:
     return out.getvalue()
 
 
+# The lists of lines of each statement that can be exported by itself.
+_LISTS = {
+    "balance_sheet": ("assets", "liabilities", "equity"),
+    "income_statement": ("income", "expenses"),
+    "cash_flow": ("operating", "investing", "financing"),
+}
+
+
+async def report_csv(user_id: UUID, statement: str, report: dict) -> str:
+    """One report as it is now, as the table of a package: each line with the files that it is from."""
+    await _name_files(user_id, [line for name in _LISTS[statement] for line in report[name]])
+    return as_csv({statement: report}, [statement])
+
+
 def as_zip(kept: ReportPackage) -> bytes:
     """A package as an archive: one CSV for each report, and a manifest with the SHA-256 and size of each of them.
 
@@ -220,6 +236,8 @@ def as_zip(kept: ReportPackage) -> bytes:
         "reporting_currency": kept.currency,
         "reporting_standard": kept.document["reporting_standard"],
         "data_quality": {"score": quality_then["score"], "grade": quality_then["grade"]},
+        "readiness": readiness["state"] if (readiness := kept.document.get("readiness")) else None,
+        "blockers": readiness["blockers"] if readiness else [],
         "files": [
             {"filename": name, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
             for name, data in contents.items()
