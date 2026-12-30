@@ -154,6 +154,8 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     read_files(app)
     booked(app)
     february = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
+    listed = app.get("/transactions", params={"start": "2026-02-01", "end": "2026-02-28"}).json()["items"]
+    assert [of["transfer"] for of in listed] == [True]  # an exchange, whatever its rate leaves over
     income = report(app, "income-statement", **february)
     assert lines_of(income["income"]) == []
     assert lines_of(income["expenses"]) == [("Expense - Exchange Differences", "SGD", 3, 3)]

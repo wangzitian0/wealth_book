@@ -286,7 +286,8 @@ def differences(entry: Entry) -> dict[str, Decimal]:
 @dataclass(frozen=True)
 class Moved:
     """What a transaction did to a person's own accounts: what they have and owe, not the money on its way between
-    them. `transfer`: it left one and reached another and nothing of it is income, spending or capital."""
+    them. `transfer`: it left one and reached another, and either went through the money in transit, as between two
+    files' rows, where all that differs is the rate of an exchange, or has no line of income, spending or capital."""
 
     amounts: dict[
         str, Decimal
@@ -306,8 +307,9 @@ def moved(lines: Sequence[Line], accounts: Mapping[UUID, Account]) -> Moved:
             on[line.direction][line.account_id] = None
     gained, lost = sides[Direction.DEBIT], sides[Direction.CREDIT]
     # A loan payment moves own money too, but its interest is spending: it is not only a move.
+    through = any(accounts[line.account_id].nature is Nature.IN_TRANSIT for line in lines)
     other = {AccountType.INCOME, AccountType.EXPENSE, AccountType.EQUITY}
-    transfer = bool(gained) and bool(lost) and not other & {accounts[line.account_id].type for line in lines}
+    transfer = bool(gained) and bool(lost) and (through or not other & {accounts[of.account_id].type for of in lines})
     if transfer:
         amounts = {currency: max(gained[currency], lost[currency]) for currency in sorted({*gained, *lost})}
     else:
