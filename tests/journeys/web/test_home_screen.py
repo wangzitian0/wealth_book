@@ -205,6 +205,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     nav.get_by_role("link", name="Reports").click()
     expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
 
+
 def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work, model):  # noqa: F811
     a_model_of_these_files(model)
     sign_up(page)
