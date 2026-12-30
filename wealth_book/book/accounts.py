@@ -52,6 +52,7 @@ class Listing:
     printed: Printed | None
     currency_said: bool = True  # False: the file names no currency, so the base currency stands in
     holds: bool = False  # the file lists securities that the account holds
+    securities: tuple[str, ...] = ()  # the symbol and the name of each that it lists
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of
     receipt: bool = False  # a photo of one payment, which names no account
     said_account: UUID | None = None  # a person said: this file is of this account, which they made

@@ -22,6 +22,9 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 - A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
   money, went to it or came from it. Not when an account with money has the same institution, and not when a person
   named an account of their own for it.
+- A purchase or sale that names no broker but a security, by its symbol or name of at least three characters and not
+  a number, goes to the account of the one broker whose lists show it, where that account's files show no money. Not
+  where two brokers list it, the row is of an account that lists holdings, or the row names another institution.
 - A receipt names no account. Unless a statement lists its payment, it is kept in an account `Receipts` of its
   currency, to confirm: no statement of another account takes it, as that account would no longer end at the balance
   that its statement prints. A person may say which account paid, as for any file.
