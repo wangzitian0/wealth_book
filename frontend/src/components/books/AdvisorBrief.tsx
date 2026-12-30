@@ -25,28 +25,14 @@ interface Card {
   href?: string;
 }
 
-/** Why a report package of this year would not be ready: figures that contradict each other, or money in no total. */
-function blockers({ held, year }: Brief): string[] {
-  const { balance_sheet: sheet, income_statement: income, cash_flow: flow } = year;
-  const unrated = [sheet, income, flow, held]
-    .flatMap((report) => report.fx_warnings)
-    .filter((warning) => warning.type === "missing_fx_rate")
-    .map((warning) => `${warning.base_currency} to ${warning.quote_currency}`);
-  const found = [];
-  if (unrated.length) found.push(`an exchange rate is missing (${[...new Set(unrated)].sort().join(", ")})`);
-  if (!sheet.is_balanced) found.push("the balance sheet does not balance");
-  if (!flow.cash_bridge.reconciles) found.push("the cash flow does not explain the cash");
-  return found;
-}
-
 function cardsOf(of: Brief): Card[] {
-  const { points, held, quality } = of;
+  const { points, held, readiness, quality } = of;
   const cards: Card[] = [];
-  const unready = blockers(of);
-  if (unready.length) {
+  // As the server says it of a package of this year so far: no book yet is a draft, and no warning.
+  if (readiness.state === "blocked") {
     cards.push({
       title: "Package not ready",
-      says: `The report package is not ready: ${unready.join("; ")}.`,
+      says: `The report package is not ready. ${readiness.blockers.map((each) => each.reason).join(" ")}`,
       limit: "Do not rely on a report package as complete until this is resolved.",
       href: "/?report=packages",
     });

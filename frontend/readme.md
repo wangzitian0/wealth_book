@@ -26,7 +26,7 @@ the chat with a question about that thing written, to send or to change.
 The advisor brief stands below the reports of home, and in an empty conversation: a card for what keeps a report
 package of this year from being ready, for what is open, for prices older than a week, for what is held and for money
 without a category, each with the way to its page and to a question about it. The page writes it from the books; no
-model does.
+model does. Whether a package would be ready, and why not, is what `GET /reports/packages/status` says.
 
 The app can be put on the home screen of a phone (`src/app/manifest.ts`) and opens there without the bars of a
 browser. A browser that can install it gets the offer on the pages, and an iPhone or iPad how to do it; turned down,

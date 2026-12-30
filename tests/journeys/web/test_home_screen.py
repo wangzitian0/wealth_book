@@ -172,7 +172,10 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     titles = ["Package not ready", "Needs review", "Refresh market data", "Holdings", "Cash flow"]
     expect(brief.get_by_role("heading", level=3)).to_have_text(titles)
     unready, stale, flow = (card.filter(has_text=titles[at]) for at in (0, 2, 4))
-    expect(unready).to_contain_text("The report package is not ready: an exchange rate is missing (USD to SGD).")
+    # The words of GET /reports/packages/status, which the card shows as they are.
+    expect(unready).to_contain_text(
+        "The report package is not ready. No exchange rate for USD/SGD: those amounts are in no total."
+    )
     expect(unready.get_by_role("link", name="Open")).to_have_attribute("href", "/?report=packages")
     expect(stale).to_contain_text("Market prices are out of date for 2 of your holdings.")
     expect(stale.get_by_role("link", name="Open")).to_have_attribute("href", "/portfolio")

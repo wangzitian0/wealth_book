@@ -574,9 +574,9 @@ export function usePerformance(end: string) {
 export function useBrief(today: string) {
   const points = useToConfirm().data;
   const held = useHoldings(today).data;
-  const year = useOverview(`${today.slice(0, 4)}-01-01`, today).data;
+  const readiness = usePackageStatus(`${today.slice(0, 4)}-01-01`, today).data?.readiness;
   const quality = useQuality(today).data;
-  return points && held && year && quality ? { points, held, year, quality } : undefined;
+  return points && held && readiness && quality ? { points, held, readiness, quality } : undefined;
 }
 
 export type Brief = NonNullable<ReturnType<typeof useBrief>>;
