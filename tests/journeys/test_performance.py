@@ -205,3 +205,15 @@ def test_the_year_has_its_realized_gain_and_dividends_and_each_figure_its_source
     assert price("2026-03-31") == ("2026-03-31", "typed", False)
     sources = report(app, "performance", end_date="2026-03-31")["sources"]
     assert ("value", "Price of QZM on 2026-03-31, typed by you") in {(of["figure"], of["label"]) for of in sources}
+
+    # A sale that no movement of the books is and that no list covers changed no holding and no money: it is to
+    # confirm, and no figure counts it.
+    def figures() -> dict:
+        found = report(app, "performance", end_date="2026-03-31")
+        return {name: of for name, of in found.items() if name != "sources"} | {"sources": len(found["sources"])}
+
+    before = figures()
+    of_nothing = trade(app, "QZM", "SELL", "2026-03-20", "2", "200")
+    (listed,) = [of for of in app.get("/trades").json()["items"] if of["id"] == of_nothing]
+    assert listed["to_confirm"] is True
+    assert figures() == before

@@ -101,6 +101,7 @@ async def _read(truth: Ledger) -> tuple[list, list, dict]:
                     [],
                     account.listed,
                     datetime.combine(statement.end, time()),
+                    taken_currency=truth.base_currency,
                 )
             )
             rows += found
@@ -132,9 +133,7 @@ def _holdings_apart(truth: Ledger, held: portfolio.Holdings) -> list[str]:
     """The holdings at each month end that are not the ledger's."""
     apart = []
     for day in truth.checkpoints():
-        found = {
-            of.symbol or of.name: (of.units, of.value) for of in portfolio.positions(held, day, truth.base_currency)
-        }
+        found = {of.symbol or of.name: (of.units, of.value) for of in portfolio.positions(held, day)}
         expected = {of.symbol: (of.quantity, of.market_value) for of in truth.holdings(day)}
         apart += [
             f"{day} {symbol}: {found.get(symbol)}, truth {expected.get(symbol)}"
@@ -179,7 +178,7 @@ async def main() -> None:
     truth = load_ledger()
     base = truth.base_currency
     headers, rows, file_of = await _read(truth)
-    read = books.read_of(headers, rows, base)
+    read = books.read_of(headers, rows)
     judged = await payers.ask(books.movements_of(read), {})
     words = {of: Word(category) for of, (category, _) in judged.items()}
     rates = {currency: {truth.start: rate} for currency, rate in truth.rates.items()}

@@ -205,6 +205,19 @@ def _same_bank(some: Sequence[Listing], account: OwnAccount) -> bool:
     return not own or not their or bool(own & their)
 
 
+def _may_guess(some: Sequence[Listing], account: OwnAccount) -> bool:
+    """Whether files that nothing shows to be of an account may still be put into it for want of another one.
+
+    Where both name the bank, they may. Else no balance that they print may take the place of one that it prints: the
+    two have to be of some of the same days, or one of them prints none.
+    """
+    if any(map(_bank, some)) and any(map(_bank, account.listings)):
+        return True
+    own = [of.printed for of in some if of.printed]
+    their = [of.printed for of in account.listings if of.printed]
+    return not own or not their or any(a.start <= b.end and b.start <= a.end for a in own for b in their)
+
+
 def _any(test, some: Iterable[Listing], others: Iterable[Listing]) -> bool:
     return any(test(one, other) for one in some for other in others)
 
@@ -333,7 +346,7 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
                 and not _any(_is_another, group, a.listings)
             ]
             unnamed = {of.file_id for of in group if not _bank(of)}
-            if len(possible) == 1:
+            if len(possible) == 1 and _may_guess(group, possible[0]):
                 possible[0].listings += group
                 possible[0].guessed |= unnamed
                 continue

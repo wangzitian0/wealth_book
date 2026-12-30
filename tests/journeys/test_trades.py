@@ -706,3 +706,49 @@ def test_a_holding_has_its_open_and_disposed_lots_as_of_a_day(start, sign_in, wo
         ("QZT", 2, "2026-01-05", "2026-02-05"),
     ]
     assert report(app, "holdings", as_of_date="2026-03-31")["disposed"] == []
+
+
+@pytest.mark.uc("UC-33")
+def test_a_sale_of_units_that_no_money_was_seen_to_buy_leaves_the_broker_account_at_nothing(
+    start, sign_in, work, model, read_files
+):
+    model.says("Holdings of", HOLDINGS)
+    app = sign_in(start())
+    work(**model.settings)
+    lines = ("QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD", "QZT,Quartz Tern Fund,2,15.00,30.00,SGD")
+    upload(app, "list.csv", meadow("2026-01-31", *lines))
+    read_files(app)
+    booked(app)
+    drawer = app.post("/accounts", json={"name": "Cash in the drawer", "type": "asset", "currency": "SGD"}).json()
+    # The purchase says nothing paid it; the sales pay into the drawer. No purchase of the second fund is typed.
+    trade(app, "QZM", "BUY", "2026-01-05", "10", "100")
+    trade(app, "QZM", "SELL", "2026-02-10", "4", "120", cash_account_id=drawer["id"])
+    trade(app, "QZT", "SELL", "2026-02-12", "2", "15", cash_account_id=drawer["id"])
+
+    def balances() -> list[tuple]:
+        """Of each account of assets: what it is, and its balance."""
+        return sorted(
+            (str(of["nature"]), sum(Decimal(each["amount"]) for each in of["balances"]))
+            for of in app.get("/accounts").json()["items"]
+            if of["type"] == "asset" and of["balances"]
+        )
+
+    def sheet() -> dict[str, Decimal]:
+        found = report(app, "balance-sheet", as_of_date="2026-02-28")
+        assert found["is_balanced"] and Decimal(found["equation_delta"]) == 0, found
+        return {of["name"]: Decimal(of["amount"]) for of in found["assets"] + found["equity"] if Decimal(of["amount"])}
+
+    # What was sold took its cost out of what was never put in: that comes from the opening balances, 400 of the first
+    # fund, and all that the second brought, of which no cost is known. The broker's account ends at nothing.
+    assert balances() == [("None", 510), ("investment", 0)]  # the drawer is of no kind
+    expected = {"Cash in the drawer": 510, "Harbour Brokers 6666 holdings": 900, "Opening balances": 430}
+    assert sheet() == expected
+    income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-02-28")["income"]
+    assert lines_of(income) == [("Income - Realized Capital Gains", "SGD", 80, 80)]
+
+    # A later list shows the sales already, and the net worth is the same.
+    upload(app, "later.csv", meadow("2026-02-28", "QZM,Quartz Meadow Fund,6,150.00,900.00,SGD"))
+    read_files(app)
+    booked(app)
+    assert sheet() == expected
+    assert balances() == [("None", 510), ("investment", 0)]  # the drawer is of no kind

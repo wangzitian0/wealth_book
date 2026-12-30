@@ -14,7 +14,6 @@ from sqlalchemy import select
 
 from wealth_book import extraction, ledger
 from wealth_book.book.books import FileAccountRow, read_of
-from wealth_book.platform import users
 from wealth_book.platform.database import session
 
 # A monthly statement comes within this many days of the end of its month.
@@ -119,10 +118,9 @@ async def coverage(user_id: UUID, on: date) -> list[Coverage]:
     receipt is no statement, and covers nothing."""
     headers = await extraction.headers(user_id)
     async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
         query = select(FileAccountRow).where(FileAccountRow.user_id == user_id)
         of_listing = {(of.reading_account_id, of.currency): of.account_id for of in await db.scalars(query)}
-    read = read_of(headers, await extraction.rows(user_id, limit=None, offset=0), base)
+    read = read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
     days = {header.account_id: (header.start, header.end) for header in headers}
     files: defaultdict[UUID, list[Shown]] = defaultdict(list)
     for listing in read.listings:

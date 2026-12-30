@@ -132,16 +132,6 @@ class Entry:
     typed: bool = False  # True: a person typed it, and `id` is that of their record
 
 
-@dataclass(frozen=True)
-class Balance:
-    """Of one account in one currency, above zero on the side by which its type grows."""
-
-    account_id: UUID
-    currency: str
-    amount: Decimal
-    base_amount: Decimal | None  # None where a line has no rate
-
-
 class AccountRow(OwnedMixin, Base):
     __tablename__ = "accounts"
 
@@ -340,28 +330,3 @@ async def journal(user_id: UUID, *, until: date) -> tuple[dict[UUID, Account], l
         for row in await db.scalars(select(AccountRow).where(AccountRow.user_id == user_id)):
             found.setdefault(row.id, _account(row))
     return found, [_entry(head, lines[head.id]) for head in heads.values()]
-
-
-async def balances(user_id: UUID, *, as_of: date | None = None) -> list[Balance]:
-    """The balance of each account in each of its currencies, after every entry of that day or earlier."""
-    query = (
-        select(LineRow, EntryRow.base_currency, AccountRow.type)
-        .join(EntryRow, EntryRow.id == LineRow.entry_id)
-        .join(AccountRow, AccountRow.id == LineRow.account_id)
-        .where(EntryRow.user_id == user_id)
-    )
-    if as_of is not None:
-        query = query.where(EntryRow.day <= as_of)
-    sums: dict[tuple[UUID, str], Decimal] = {}
-    in_base: dict[tuple[UUID, str], Decimal | None] = {}
-    async with session() as db:
-        for row, base, kind in await db.execute(query):
-            key = (row.account_id, row.currency)
-            line, side = _line(row), sign(_line(row), AccountType(kind))
-            sums[key] = sums.get(key, Decimal(0)) + side * row.amount
-            value, so_far = base_amount(line, base), in_base.get(key, Decimal(0))
-            in_base[key] = None if value is None or so_far is None else so_far + side * value
-    return [
-        Balance(account, currency, sums[account, currency], in_base[account, currency])
-        for account, currency in sorted(sums, key=str)
-    ]

@@ -30,8 +30,10 @@ def _paid(books: Books, lists: Sequence[portfolio.Listed]) -> dict[tuple[UUID, s
     found: defaultdict[tuple[UUID, str], Sum] = defaultdict(Sum)
     for listed in lists:
         own = set(listed.holder.account_ids.values())
+        # Also what a sale brought in from the opening balances: it is of the same source as the sale.
+        sources = {entry.source_id for entry in books.entries if any(line.account_id in own for line in entry.lines)}
         for entry in books.entries:
-            if entry.day > listed.on or not any(line.account_id in own for line in entry.lines):
+            if entry.day > listed.on or entry.source_id not in sources:
                 continue
             for line in entry.lines:
                 unfiled = line.account_id in own and books.accounts[line.account_id].nature in _HELD
@@ -54,7 +56,7 @@ class Valuation:
 
 
 def valuation(books: Books, day: date) -> Valuation:
-    held = portfolio.positions(books.holdings, day, books.kept)
+    held = portfolio.positions(books.holdings, day)
     of_account: defaultdict[tuple[UUID, str], list[portfolio.Position]] = defaultdict(list)
     for position in held:
         of_account[position.holder.id, position.currency].append(position)
@@ -85,12 +87,12 @@ def valuation(books: Books, day: date) -> Valuation:
         )
     # Of every account with a list, also one that holds nothing: what was paid for what it held is gone too.
     replaced = _paid(books, portfolio.latest(books.holdings, day))
-    for of in portfolio.bought_since(books.holdings, day, books.kept):
+    for of in portfolio.bought_since(books.holdings, day):
         into = replaced[of.line.account_id, of.line.currency]
         into.native += of.line.amount  # it puts money into the investments: a debit of an asset
         into.booked += ledger.base_amount(of.line, books.base) or ZERO
         into.entries.append((of.entry, of.line.amount))
-    for of in portfolio.sold_since(books.holdings, day, books.kept):
+    for of in portfolio.sold_since(books.holdings, day):
         line, entry = of.booked.line, of.booked.entry
         if of.replaced:
             into = replaced[line.account_id, line.currency]
@@ -147,7 +149,7 @@ def holdings(books: Books, day: date, include_disposed: bool = False) -> dict:
     rate of its day: of the list, or of the purchases whose lots are open. Without a recorded cost there is none, and
     then there is none of the total either.
     """
-    held = portfolio.positions(books.holdings, day, books.kept)
+    held = portfolio.positions(books.holdings, day)
     items, missing, total = [], set(), ZERO
     for of in held:
         amount = cost = gain = percent = None
@@ -206,6 +208,6 @@ def holdings(books: Books, day: date, include_disposed: bool = False) -> dict:
         "total": total,
         "by_sector": _shares(items, "sector"),
         "by_geography": _shares(items, "geography"),
-        "disposed": portfolio.disposed(books.holdings, day, books.kept) if include_disposed else [],
+        "disposed": portfolio.disposed(books.holdings, day) if include_disposed else [],
         "fx_warnings": missing_rates(books, missing),
     }

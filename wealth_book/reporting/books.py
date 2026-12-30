@@ -24,7 +24,6 @@ class Books:
     rates: Mapping[str, Mapping[date, Decimal]]  # of each currency, to the base currency
     holdings: portfolio.Holdings = portfolio.Holdings()
     valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
-    kept: str = ""  # the currency that the books are kept in: that of a list that names none. `base` in a view
 
 
 @dataclass
@@ -45,10 +44,11 @@ async def load(user_id: UUID, until: date) -> Books:
     accounts, entries = await ledger.journal(user_id, until=until)
     held = await portfolio.load(user_id)
     accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
+    held = portfolio.counted(held, portfolio.movements(accounts, entries, held.trades))
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
     base = chosen.base_currency
-    return Books(base, chosen.reporting_standard, accounts, entries, rates, held, typed, kept=base)
+    return Books(base, chosen.reporting_standard, accounts, entries, rates, held, typed)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

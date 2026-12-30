@@ -1,6 +1,7 @@
 """`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
 person says back to the books and to the prices."""
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -19,8 +20,6 @@ JUDGE_JOB = "book.judge"  # judges the payers of a user again
 
 
 class BalanceOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     currency: str
     amount: Decimal
     base_amount: Decimal | None
@@ -307,9 +306,18 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
     made = await book.made_accounts(user_id)
     guessed = await book.guessed_kinds(user_id)
-    balances: dict[UUID, list] = {}
-    for balance in await ledger.balances(user_id, as_of=as_of):
-        balances.setdefault(balance.account_id, []).append(BalanceOut.model_validate(balance))
+    # As the reports have them: a sale takes out of its account what was put in, not what it brought.
+    books = await reporting.load(user_id, as_of or date.max)
+    unrated = {
+        (line.account_id, line.currency)
+        for entry in books.entries
+        for line in entry.lines
+        if ledger.base_amount(line, books.base) is None
+    }
+    balances: defaultdict[UUID, list] = defaultdict(list)
+    for key, of in sorted(reporting.sums(books, books.entries).items()):
+        base_amount = None if key in unrated else of.booked
+        balances[key[0]].append(BalanceOut(currency=key[1], amount=of.native, base_amount=base_amount))
     return {
         "items": [
             AccountOut(

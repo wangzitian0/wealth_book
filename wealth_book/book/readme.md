@@ -10,6 +10,9 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 
 - A file that prints the number of its account says which it is. For the others the history says it: the file goes on
   with an account that it continues or shares rows with, and is another one where it shows other rows on the same days.
+- Where the history says nothing and one account could take the file, it goes there, to confirm. Where the file or that
+  account names no bank, it does not if both print balances of days apart: it would replace that account's balance, so
+  it stays an account of its own, and is asked about.
 - Files of one number are of one account when their institutions have the same name, apart from punctuation and the
   legal form, or when one file goes on where the other ends.
 - An account that no file names - no number and no institution - is to confirm.
@@ -153,7 +156,7 @@ were asked: the file, or the receipt, is then of that account, and is a card's o
 It is booked and marked to confirm: the account of it is not `confirmed`. That is a payment whose text does not say
 what it was for - no party and no purpose, or only a person; money between two printed balances that no row explains,
 on a statement or on days that no file covers; a
-currency that a file does not name, which is taken to be the base currency.
+currency that a file does not name, which is taken to be the base currency of the upload (`extraction`).
 
 A row without a date, a direction or an amount makes no entry. A currency without a stored rate is booked in itself,
 and is in no total of the base currency.

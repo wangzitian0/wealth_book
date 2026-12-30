@@ -25,6 +25,9 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - A sale that a movement of the books is, of a row or typed (currency and amount, within three days), is split in the
   reports: the investments give up the cost of the lots, and the rest is `Income - Realized Capital Gains`. A sale that
   no movement is changes no report.
+- A sale takes out of the investments what was put into them. The cost of units that no movement paid for comes into
+  them from `Opening balances` on the day of the sale, as an entry of the reports: what was held before the books
+  began. Where no purchase says the cost, what comes in is what the account would be short of.
 - A trade can say which account it is of (`account_id`). A sale that says it takes its units from the list of that
   account and of no other; where its file is read again and the account gets another id, the files that it had find it.
   Where a sale says no account, or one that no list is of, the units are taken from a list that is older
@@ -34,7 +37,9 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - A trade can say which account paid it or received its money (`cash_account_id`, in the currency of the trade). The
   money then moves as an entry that the person typed (`book`): a row of that account of the same amount within three
   days is that entry and counts once. Deleting the trade voids the entry. A trade that no movement of the books is and
-  that no list of its day or a later one covers is to confirm: it changes no holding and no money.
+  that no list of its day or a later one covers is to confirm: it changes no holding and no money, and no report
+  counts it, as sold, as a gain or in a return. It stays in the list of trades and in the history of what was
+  disposed of.
 - A purchase that the books have, dated after the latest list of its account, adds its units to what the account
   holds, until a list of that day or later says what it holds. The account is the one that the purchase says, else the
   one that the bank names, else the one that shows the security; a purchase that nobody says, of a security that a list
@@ -56,7 +61,7 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
 Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `disposed`, `Disposed`, `sold_since`, `bought_since`,
-`fetch_prices`, `broker_account`, `unfound`, `movements`,
+`fetch_prices`, `broker_account`, `unfound`, `counted`, `movements`,
 `Holdings`, `Listed`, `Position`, `Booked`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `record_dividend`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
 `load_trades`, `set_method`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,

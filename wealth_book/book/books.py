@@ -113,16 +113,18 @@ class Read:
     rows: list[Row]  # without their own accounts
 
 
-async def _read(user_id: UUID, base: str) -> Read:
+async def _read(user_id: UUID) -> Read:
     # In this order: a row of a reading that lands between the two waits for the job of that file.
     headers = await extraction.headers(user_id)
-    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0), base)
+    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
 
 
-def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState], base: str) -> Read:
-    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the base currency."""
+def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState]) -> Read:
+    """Every row that says a day, a direction and an amount; a currency that a file leaves out is the one that was
+    taken at its upload."""
     # Files are read side by side: rows may be of a reading that the headers do not list yet.
     listed = {header.account_id for header in headers}
+    taken = {header.account_id: header.taken_currency for header in headers}
     beside = {of.id: of.balance_after for of in found}
     rows, unsaid = [], set[UUID]()
     for of in found:
@@ -138,7 +140,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                 on=of.date,
                 money_in=of.direction == "in",
                 amount=of.amount,
-                currency=of.currency or base,
+                currency=of.currency or taken[of.account_id],
                 text=of.text,
                 position=of.position,
                 party=of.party,
@@ -157,7 +159,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
     for header in headers:
         ends: defaultdict[str, dict] = defaultdict(dict)
         for balance in header.balances:
-            ends[balance.currency or base][balance.kind] = balance
+            ends[balance.currency or header.taken_currency][balance.kind] = balance
         currencies = set(currencies_of[header.account_id])
         if header.listed is not None and header.listed.holdings:
             ends = {
@@ -166,12 +168,16 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                 if _is_cash(
                     found,
                     of_listing.get((header.account_id, currency), []),
-                    [of.value for of in header.listed.holdings if (of.currency or base) == currency and of.value],
+                    [
+                        of.value
+                        for of in header.listed.holdings
+                        if (of.currency or header.taken_currency) == currency and of.value
+                    ],
                 )
             }
         currencies |= {currency for currency, found in ends.items() if _printed(found, []) is not None}
         if header.listed is not None and not currencies:  # holdings only: the account is there, and moves nothing
-            currencies = {next((of.currency for of in header.listed.holdings if of.currency), base)}
+            currencies = {next((of.currency for of in header.listed.holdings if of.currency), header.taken_currency)}
         for currency in sorted(currencies):
             own = of_listing.get((header.account_id, currency), [])
             listings.append(
@@ -653,16 +659,19 @@ async def _fetch_rates(
                 days[line.currency].add(of.day)
         for of in await pricing.stated_valuations(db, user_id):
             days[of.currency].add(of.day)
+    taken = {}  # by account of a reading: the currency of what its file names none for
     for header in await extraction.headers(user_id):
+        taken[header.account_id] = header.taken_currency
         for balance in header.balances:
             if balance.on:
-                days[balance.currency or base].add(balance.on)
+                days[balance.currency or header.taken_currency].add(balance.on)
         if header.listed:
             for holding in header.listed.holdings:
-                days[holding.currency or base].add(header.listed.on or header.uploaded_at.date())
+                day = header.listed.on or header.uploaded_at.date()
+                days[holding.currency or header.taken_currency].add(day)
     for row in await extraction.rows(user_id, limit=None, offset=0):
-        if row.date:
-            days[row.currency or base].add(row.date)
+        if row.date and row.account_id in taken:
+            days[row.currency or taken[row.account_id]].add(row.date)
     for currency, asked in (also or {}).items():
         days[currency] |= asked
     if view and view != base:
@@ -690,7 +699,7 @@ async def rebuild(user_id: UUID) -> None:
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
         base = (await users.settings_of(db, user_id)).base_currency
         rates = await pricing.stored_rates(db, user_id, base)
-        read = await _read(user_id, base)
+        read = await _read(user_id)
         judged = list(await db.scalars(select(Judgement).where(Judgement.user_id == user_id)))
         words, said = _payer_words(judged), _row_words(judged, read.rows)
         books = books_of(user_id, base, read, words, said, rates, await typed.load(db, user_id))
@@ -751,7 +760,7 @@ async def judge_payers(user_id: UUID, *, again: bool = False) -> int:
         settings = await users.settings_of(db, user_id)
     if not settings.ai_classification:
         return 0
-    movements = movements_of(await _read(user_id, settings.base_currency))
+    movements = movements_of(await _read(user_id))
     words = _payer_words(await _judgements(user_id))
     judged = await payers.ask(
         movements, {of: word.category for of, word in words.items() if word.by_person or not again}
@@ -809,9 +818,7 @@ def _said_of_payer(row: Row, words: Mapping[tuple[str, bool], Word], category: C
 
 async def say(user_id: UUID, answers: Sequence[Answer]) -> None:
     """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
-    async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
-    listed = (await _read(user_id, base)).rows
+    listed = (await _read(user_id)).rows
     rows, subjects = {row.id: row for row in listed}, _subjects(listed)
     if any(answer.row_id not in rows for answer in answers):
         raise NotFound("Row not found")

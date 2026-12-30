@@ -54,7 +54,7 @@ def _unmatched(books: Books, day: date) -> str | None:
     would be of money paid for one thing and the value of another."""
     listed: defaultdict[tuple[str, str], Decimal] = defaultdict(Decimal)
     other = set()
-    for of in portfolio.positions(books.holdings, day, books.base):
+    for of in portfolio.positions(books.holdings, day):
         symbol = (of.symbol or of.name).upper()
         listed[symbol, of.cost_currency] += of.units or 0
         if of.units is None:
@@ -81,7 +81,7 @@ def _price(books: Books, symbol: str, currency: str, day: date) -> tuple[Decimal
         for of in listed.holdings if listed.on == day else ():
             price = of.price or (of.value / of.units if of.value and of.units else None)
             if price and (of.symbol or of.name).upper() == symbol:
-                return price, of.currency or books.base
+                return price, of.currency
     if of_day:
         return of_day.price, of_day.currency
     traded = [of for of in books.holdings.trades if (of.symbol, of.day) == (symbol, day)]
@@ -179,7 +179,7 @@ async def performance(user_id: UUID, books: Books, start: date, end: date) -> di
     # A return is of the dividends of what was bought, and the yield of those of what is held: income of the books
     # that no security of them paid, such as a coupon of a note, is in neither.
     bought = _first_bought(books)
-    positions = portfolio.positions(books.holdings, end, books.base)
+    positions = portfolio.positions(books.holdings, end)
     held = _aliases(books, {(of.symbol or of.name).upper() for of in positions})
     left_out = sum(1 for of in paid if not _of(of, held | set(bought)))
     year = [(of.day, of.gross, of.currency) for of in paid if of.day > end - timedelta(days=365) and _of(of, held)]

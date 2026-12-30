@@ -219,6 +219,7 @@ class FileHeader:
     said_account: UUID | None = None  # an account that a person made and said that the file is of
     receipt: bool = False
     currency_unsaid: bool = False  # a movement, a balance or a holding of which neither the file nor a person says it
+    taken_currency: str = ""  # what those are read in: the base currency at the upload
     # The days that the file shows of this account: those of its printed balances, else of its first and last row, else
     # that of its list of holdings. None where it says no day at all.
     start: date | None = None
@@ -469,6 +470,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
             File.said_institution,
             File.said_account,
             File.name,
+            File.taken_currency,
         )
         .join(Reading, Reading.id == ReadingAccount.reading_id)
         .join(File, File.id == Reading.file_id)
@@ -522,7 +524,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 )
             )
     found = []
-    for account, of, uploaded_at, _, beside, institution, said_account, name in accounts:
+    for account, of, uploaded_at, _, beside, institution, said_account, name, taken_currency in accounts:
         listed = None
         if account.lists_holdings:
             listed = HoldingList(account.holdings_on, holdings[account.id], account.holdings_total)
@@ -544,6 +546,7 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 currency_unsaid=any(row.amount and row.currency is None for row in rows[account.id])
                 or any(balance.currency is None for balance in balances[account.id])
                 or any(holding.currency is None for holding in holdings[account.id]),
+                taken_currency=taken_currency,
                 start=start,
                 end=end,
                 # What the model read is checked. A CSV export is copied by code, and names no bond priced per 100.

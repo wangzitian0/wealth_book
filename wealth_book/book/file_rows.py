@@ -12,7 +12,6 @@ from wealth_book import ledger
 from wealth_book.book.books import ResolutionRow, _judgements, _payer_words, _read, _row_words
 from wealth_book.book.categories import Category
 from wealth_book.book.resolution import Event, judge, speaks
-from wealth_book.platform import users
 from wealth_book.platform.database import session
 
 
@@ -39,12 +38,11 @@ class RowSaid:
 async def file_rows(user_id: UUID, file_id: UUID) -> list[RowSaid]:
     """The rows of the file that the books have taken in, in the order of the file."""
     async with session() as db:
-        base = (await users.settings_of(db, user_id)).base_currency
         found = {
             of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id)
             for of in await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id))
         }
-    read = await _read(user_id, base)
+    read = await _read(user_id)
     judged = await _judgements(user_id)
     words, said = _payer_words(judged), _row_words(judged, read.rows)
     of_event = defaultdict(list)

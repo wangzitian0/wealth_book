@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.extraction.pages import LOCKED, MAX_PAGES, page_count, page_pictures, photo_picture, unlocked
 from wealth_book.platform import files as store
+from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, now, owned, session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
 
@@ -52,6 +53,9 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     reason: Mapped[str | None]  # why the file could not be read, for the person
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The base currency at the upload: that of the amounts for which neither the file nor a person names one. A later
+    # change of the base currency converts them, and does not rename them.
+    taken_currency: Mapped[str] = mapped_column(String(3))
     # What a person said of the file. It holds until they say otherwise, over every reading of it.
     said_currency: Mapped[str | None]  # of the amounts for which the file names no currency
     said_beside: Mapped[UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))  # of its account
@@ -109,6 +113,7 @@ async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, 
     async with session() as db:
         if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == digest, LIVE)):
             raise Conflict(_DUPLICATE)
+        taken = (await users.settings_of(db, user_id)).base_currency
     file_id = uuid4()
     key = f"files/{file_id}"
     await store.put(key, content, content_type)  # no transaction is open while the store is called
@@ -116,7 +121,15 @@ async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, 
         # Two uploads of one file at the same time both pass the check above: the unique key decides.
         added = await db.scalar(
             insert(File)
-            .values(id=file_id, user_id=user_id, hash=digest, stored_key=key, name=name, **said)
+            .values(
+                id=file_id,
+                user_id=user_id,
+                hash=digest,
+                stored_key=key,
+                name=name,
+                taken_currency=taken,
+                **said,
+            )
             .on_conflict_do_nothing(index_elements=[File.user_id, File.hash], index_where=LIVE)
             .returning(File.id)
         )

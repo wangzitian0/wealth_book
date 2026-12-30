@@ -81,7 +81,7 @@ class Point:
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payer, direction, currency and category of what is in the books."""
-    read = await _read(user_id, base)
+    read = await _read(user_id)
     async with session() as db:
         query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.other_event_id)
         query = query.where(ResolutionRow.typed_id.is_(None))  # what a person typed is no question of its payer
@@ -175,7 +175,7 @@ async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
         if holder := held_by.get(header.account_id):
             day = (header.listed and header.listed.on) or header.uploaded_at.date()
             for check in header.holding_checks:
-                currency, amount = check.currency or base, abs(check.difference)
+                currency, amount = check.currency or header.taken_currency, abs(check.difference)
                 found.append(
                     Point(
                         "difference",
@@ -213,7 +213,7 @@ async def _differences(user_id: UUID, base: str, rates: dict) -> list[Point]:
 
 async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
     """One point for each payment that is in `Receipts`: no statement lists it, so a person says which account paid."""
-    read = await _read(user_id, base)
+    read = await _read(user_id)
     of_receipts = {_ledger_id(user_id, f"receipts:{row.currency}") for row in read.rows}
     query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
         ResolutionRow.user_id == user_id,
@@ -294,8 +294,9 @@ async def to_confirm(user_id: UUID) -> list[Point]:
         Point("file", of.name, file_id=of.id, reason=of.reason) for of in files if of.stage is extraction.Stage.FAILED
     ]
     asked = await questions(user_id)
+    taken = {header.file_id: header.taken_currency for header in await extraction.headers(user_id)}
     unsaid = [  # it decides how the money is counted, so it comes before the money
-        Point(question.value, of.name, file_id=of.id, currency=base)
+        Point(question.value, of.name, file_id=of.id, currency=taken[of.id])
         for question in Question  # the currencies first
         for of in files
         if question in asked.get(of.id, [])

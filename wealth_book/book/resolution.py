@@ -22,6 +22,11 @@ from wealth_book.money import to_money
 # looked for again from each "(" on, a long text takes minutes.
 _BRACKETS = re.compile(r"\([^)\n]*\)?")
 _PAYER_LENGTH = 200  # a name is the key of what is said of a payer: the database indexes no key of thousands
+# A month, or a month with its year, as a statement prints the period that a payment is for.
+_MONTH = re.compile(
+    r"(JAN(UARY)?|FEB(RUARY)?|MAR(CH)?|APR(IL)?|MAY|JUNE?|JULY?|AUG(UST)?|SEP(T(EMBER)?)?|OCT(OBER)?|NOV(EMBER)?|"
+    r"DEC(EMBER)?)('?\d\d)?"
+)
 NAMESPACE = UUID("2b0f6a53-9d3e-4a57-8f0c-7a3f6d1b9c24")
 # A card shows a payment on the day it was made and the bank after the weekend, so money can arrive before it left.
 EARLIEST, LATEST = -3, 7
@@ -80,10 +85,13 @@ NEAR = timedelta(days=3)
 
 
 def payer(text: str) -> str:
-    """Who is on the other side, as far as the text says it: the text without dates, references and numbers."""
+    """Who is on the other side, as far as the text says it: the text without dates, references and numbers, and
+    without the months that end it. A month further inside may be part of a name."""
     plain = _BRACKETS.sub(lambda found: " " if found[0].endswith(")") else found[0], text.upper())
-    words = re.sub(r"[#*/:_-]", " ", plain).split()
-    return " ".join(word for word in words if not re.search(r"\d{3,}", word))[:_PAYER_LENGTH] or "?"
+    words = [word for word in re.sub(r"[#*/:_-]", " ", plain).split() if not re.search(r"\d{3,}", word)]
+    while len(words) > 1 and _MONTH.fullmatch(words[-1]):
+        words.pop()
+    return " ".join(words)[:_PAYER_LENGTH] or "?"
 
 
 @dataclass(frozen=True)

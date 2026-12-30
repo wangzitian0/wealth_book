@@ -258,6 +258,7 @@ class Booked:
 
     entry: ledger.Entry
     line: ledger.Line
+    brought: Decimal = Decimal(0)  # of a sale: what of its line came from the opening balances
 
 
 def _movements(
@@ -310,21 +311,54 @@ def with_realized_gains(
     trades: Sequence[Trade],
 ) -> tuple[dict[UUID, ledger.Account], list[ledger.Entry], dict[UUID, Booked]]:
     """The accounts and entries of the books, with each sale split into the cost of what was sold and its gain; and
-    the movement of each trade that the books have."""
+    the movement of each trade that the books have.
+
+    A sale takes out of the investments what was put into them. What it takes of units that no movement of the books
+    paid for comes into them from the opening balances on its day, so that their account does not end below zero."""
     accounts, entries = dict(accounts), list(entries)
     found = _movements(accounts, entries, trades)
+    brought: dict[UUID, Decimal] = {}
+    extra: list[ledger.Entry] = []
     for sale in lots_of(trades).sales:
-        if not sale.gain or sale.trade.id not in found:
+        if sale.trade.id not in found:
             continue
-        at, proceeds = found[sale.trade.id]
-        key = uuid5(user_id, f"realized {proceeds.currency}")
-        name = "Income - Realized Capital Gains"
-        accounts[key] = ledger.Account(key, ledger.AccountType.INCOME, None, name, proceeds.currency, True)
-        way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
-        income = book.Category.INVESTMENT_INCOME.value
-        gain = ledger.Line(key, way, abs(sale.gain), proceeds.currency, proceeds.rate, income)
-        cost = replace(proceeds, amount=sale.cost)
-        found[sale.trade.id] = at, cost
-        lines = [cost if line is proceeds else line for line in entries[at].lines]
-        entries[at] = replace(entries[at], lines=(*lines, gain))
-    return accounts, entries, {trade: Booked(entries[at], line) for trade, (at, line) in found.items()}
+        at, line = found[sale.trade.id]
+        if sale.gain:
+            key = uuid5(user_id, f"realized {line.currency}")
+            name = "Income - Realized Capital Gains"
+            accounts[key] = ledger.Account(key, ledger.AccountType.INCOME, None, name, line.currency, True)
+            way = ledger.Direction.CREDIT if sale.gain > 0 else ledger.Direction.DEBIT
+            income = book.Category.INVESTMENT_INCOME.value
+            gain = ledger.Line(key, way, abs(sale.gain), line.currency, line.rate, income)
+            cost = replace(line, amount=sale.cost)
+            lines = [cost if each is line else each for each in entries[at].lines]
+            entries[at] = replace(entries[at], lines=(*lines, gain))
+            line = cost
+            found[sale.trade.id] = at, line
+        entry = entries[at]
+        if sale.taken is None:  # no purchases say what it cost: all that the account lacks
+            standing = sum(
+                (
+                    ledger.sign(each, ledger.AccountType.ASSET) * each.amount
+                    for of in (*entries, *extra)
+                    if of.day <= entry.day
+                    for each in of.lines
+                    if (each.account_id, each.currency) == (line.account_id, line.currency)
+                ),
+                Decimal(0),
+            )
+            amount = max(Decimal(0), min(-standing, line.amount))
+        else:
+            unpaid = (lot.units * lot.unit_cost for lot in sale.taken if lot.purchase not in found)
+            amount = to_money(sum(unpaid, Decimal(0)))
+        if amount:
+            opening = book.opening_account(user_id, entry.base_currency, line.currency)
+            accounts.setdefault(opening.id, opening)
+            paid = replace(line, direction=ledger.Direction.DEBIT, amount=amount)
+            other = replace(paid, account_id=opening.id, direction=ledger.Direction.CREDIT, category=None)
+            memo = f"What the sold {sale.trade.symbol} cost and no file or entry paid"
+            entry_id = uuid5(entry.id, f"brought {sale.trade.id}")
+            extra.append(replace(entry, id=entry_id, memo=memo, lines=(paid, other)))
+            brought[sale.trade.id] = amount
+    booked = {trade: Booked(entries[at], line, brought.get(trade, Decimal(0))) for trade, (at, line) in found.items()}
+    return accounts, sorted([*entries, *extra], key=lambda entry: entry.day), booked

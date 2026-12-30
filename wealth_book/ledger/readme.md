@@ -14,4 +14,4 @@ an account is.
 - An account has a type and, where that does not say enough, a nature (`Nature`): what it holds or what it is owed for.
 
 Tables: `accounts`, `journal_entries`, `journal_lines`. Import from `wealth_book.ledger`: `replace`, `accounts`,
-`entries`, `journal`, `balances`, `balanced`, `differences`, `base_amount`, `sign`.
+`entries`, `journal`, `balanced`, `differences`, `base_amount`, `sign`.

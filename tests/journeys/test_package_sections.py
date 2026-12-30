@@ -101,7 +101,8 @@ def test_a_package_says_how_the_investments_did(start, sign_in, work, model, rea
     ]
 
     # What was sold without a purchase on record has no known gain: the package says so and gives no total.
-    trade(app, "QZM", "SELL", "2025-11-01", "1", "50")
+    drawer = app.post("/accounts", json={"name": "Cash in the drawer", "type": "asset", "currency": "SGD"}).json()
+    trade(app, "QZM", "SELL", "2025-11-01", "1", "50", cash_account_id=drawer["id"])
     again = freeze(app, PERIOD)["document"]["investment_performance"]
     assert again["realized_gain"] is None
     assert "No purchase is recorded for what was sold of QZM: its gain is not known." in again["notes"]

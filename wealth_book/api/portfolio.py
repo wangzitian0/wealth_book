@@ -186,7 +186,7 @@ async def trades(user_id: CurrentUser, as_of_date: date | None = None):
     on_day = portfolio.lots_of(typed, as_of_date or date.max)
     accounts, entries = await ledger.journal(user_id, until=date.max)
     listed = portfolio.listed_sales(accounts, entries, lots.sales)
-    nowhere = await portfolio.unfound(user_id, portfolio.movements(accounts, entries, typed))
+    nowhere = portfolio.unfound(await portfolio.load(user_id), portfolio.movements(accounts, entries, typed))
     items = []
     for of in sorted(typed, key=lambda of: of.day, reverse=True):
         sale = sales.get(of.id)
