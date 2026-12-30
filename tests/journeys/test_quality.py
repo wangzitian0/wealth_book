@@ -1,15 +1,17 @@
-"""What a person is told of how good the books are: why a sheet is off, and a score of the data. The exports are
-invented; every figure is their arithmetic."""
+"""What a person is told of how good the books are: why a sheet is off, a score of the data, and whether a report
+package is ready. The exports are invented; every figure is their arithmetic."""
 
 from decimal import Decimal
 
 import pytest
 from household_books import booked, report
 from test_csv import upload
+from test_disclosures import frozen, status
 from test_reports import DOLLARS, HOME, a_model_of_both_accounts
 from test_to_confirm import FILES, a_model_of_these_files, open_points, upload_all
 
 DAY = "2026-01-31"
+QUARTER = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
 
 
 def quality(app, day: str = "2026-03-31") -> tuple:
@@ -71,12 +73,13 @@ def test_a_sheet_that_is_off_names_the_entries_that_do_not_add_up(start, sign_in
 
 
 @pytest.mark.uc("UC-41")
-def test_the_data_has_a_score_that_rises_as_what_is_open_is_answered(start, sign_in, work, model, read_files, sql):
+def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign_in, work, model, read_files, sql):
     a_model_of_these_files(model)
     app = sign_in(start())
     work(**model.settings)
     empty = {"equation": (40, 0), "balances": (15, 0), "categories": (10, 0), "files": (5, 0)}
     assert quality(app) == (70, "C", empty)
+    assert status(app, QUARTER) == ("draft", [], [])
 
     # February is in no file, March does not reach its balance, four of six payments say nothing, one file is broken.
     rate = {"currency": "USD", "day": "2026-01-01", "rate": "2"}
@@ -93,9 +96,12 @@ def test_the_data_has_a_score_that_rises_as_what_is_open_is_answered(start, sign
     assert quality(app, "2026-01-31") == (75, "C", january)
 
     # The score holds no report back.
-    days = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
-    assert report(app, "balance-sheet", as_of_date=days["end_date"])["is_balanced"]
-    assert Decimal(report(app, "income-statement", **days)["total_income"]) == 2000
+    assert report(app, "balance-sheet", as_of_date=QUARTER["end_date"])["is_balanced"]
+    assert Decimal(report(app, "income-statement", **QUARTER)["total_income"]) == 2000
+    # What is open lowers the score and blocks no package.
+    state, codes, points = status(app, QUARTER)
+    assert (state, codes) == ("ready", [])
+    assert {kind for kind, _ in points} == {"file", "difference", "payer"}
 
     # A person says what the payments were and takes the broken file away.
     unknown = {of["name"]: of["row_id"] for of in open_points(app) if of["kind"] == "payer"}
@@ -110,6 +116,7 @@ def test_the_data_has_a_score_that_rises_as_what_is_open_is_answered(start, sign
     assert app.delete(f"/files/{files['march.csv']['id']}").status_code == 204
     clean = {"equation": (40, 0), "balances": (25, 0), "categories": (20, 0), "files": (15, 0)}
     assert quality(app) == (100, "A", clean)
+    assert status(app, QUARTER) == ("ready", [], [])
 
     # Damaged books lose the points of the equation.
     sql(
@@ -117,3 +124,8 @@ def test_the_data_has_a_score_that_rises_as_what_is_open_is_answered(start, sign
         "AND entry_id IN (SELECT id FROM journal_entries WHERE memo = 'QR 7F3K')"
     )
     assert quality(app) == (60, "C", clean | {"equation": (0, 1)})
+    # Figures that contradict each other are what the readiness of a package holds against them: it is blocked. It can
+    # still be frozen, and keeps that it was so.
+    state, codes, _ = status(app, QUARTER)
+    assert (state, codes) == ("blocked", ["balance_sheet_equation_failed", "cash_flow_bridge_failed"])
+    assert frozen(app, QUARTER)["document"]["readiness"]["state"] == "blocked"

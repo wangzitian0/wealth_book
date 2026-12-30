@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 from test_packages import SALARIED
 from test_reports import LAYOUT
 from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_to_confirm import FILES, a_model_of_these_files
 from test_values_screen import type_value
 
 
@@ -33,3 +34,22 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     expect(schedule).to_contain_text("SGD 5,075.00")  # with the dividend and the interest
     expect(schedule.get_by_role("listitem").filter(has_text="Pelican grant")).to_contain_text("SGD 625.00")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-41")
+def test_a_person_reads_the_score_of_the_data_and_why_a_package_is_not_ready(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)  # one account is of dollars, and no rate for them is known
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, FILES)
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+
+    # Two months have money that no row explains, and four of six payments say nothing.
+    page.goto("/?report=quality&end=2026-03-31")
+    expect(page.get_by_test_id("quality-score")).to_have_text("67 of 100")
+    expect(page.get_by_text("Grade C")).to_be_visible()
+    page.goto("/?report=packages&start=2026-01-01&end=2026-03-31")
+    readiness = page.get_by_role("region", name="Readiness")
+    for words in ("Blocked", "An exchange rate is missing", "No exchange rate for USD/SGD"):
+        expect(readiness).to_contain_text(words)

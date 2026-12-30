@@ -1,7 +1,9 @@
 """The open list in a browser: after an upload a person sees what no file says, the most money first, and says
 what it was."""
 
+import pytest
 from playwright.sync_api import expect
+from test_clean_file import EXPORT, a_model_of_the_clean_files
 from test_pictures import a_model_of_the_cheques, pdf
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
@@ -11,7 +13,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     sign_up,
     web,
 )
-from test_to_confirm import FILES, a_model_of_these_files
+from test_to_confirm import FILES, MARCH, a_model_of_these_files
 
 
 def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rates):  # noqa: F811
@@ -33,6 +35,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     )
     expect(everyday).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
     expect(everyday).to_contain_text("The latest file reaches Mar 31, 2026")
+    expect(everyday).to_contain_text("Balance SGD 2,485.00.")
     expect(covered.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
 
     # What is open is counted in the navigation on every page, and Home names what comes first.
@@ -123,3 +126,39 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.get_by_role("button", name="Sign out").click()
     expect(page).to_have_url("/login")
     assert page.evaluate("sessionStorage.length") == 0
+
+
+@pytest.mark.uc("UC-14")
+def test_a_person_sees_on_a_file_by_how_much_its_rows_fall_short(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"march.csv": MARCH})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    listed.get_by_role("link", name="march.csv", exact=True).click()
+    short = "The rows do not reach the printed closing balance: they differ by SGD 10.00."
+    expect(page.get_by_text(short)).to_be_visible()
+
+
+@pytest.mark.uc("UC-19")
+def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, rates):  # noqa: F811
+    a_model_of_the_clean_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"april.csv": EXPORT})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+
+    # Nothing is counted in the navigation, the list is empty, and the reports say that nothing is open.
+    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="To confirm")
+    waiting.click()
+    expect(page.get_by_text("Nothing is open.")).to_be_visible()
+    expect(waiting).to_have_text("To confirm")
+    page.goto("/?report=quality&end=2026-04-30")
+    expect(page.get_by_test_id("quality-score")).to_have_text("100 of 100")
+    page.goto("/?report=packages&start=2026-04-01&end=2026-04-30")
+    readiness = page.get_by_role("region", name="Readiness")
+    expect(readiness).to_contain_text("Ready")
+    expect(readiness).to_contain_text("Nothing is open.")
