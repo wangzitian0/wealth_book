@@ -275,13 +275,38 @@ def _runs_on(before: list[_Entry], after: list[_Entry]) -> bool:
     return start + (abs(amount) if way == "in" else -abs(amount)) == end
 
 
-def _one_read_twice(number: object, entries: list[_Entry], other: object, others: list[_Entry]) -> bool:
+def _proven(entries: list[_Entry], card: bool) -> Decimal | None:
+    """What the rows move, where they lead from a printed opening balance to a printed closing one in each currency."""
+    currency = min(_currencies(entries), default=None)
+    ends = _ends(entries, currency, card)
+    rows = [_row(line, currency, card) for entry in entries for line in entry.transactions]
+    rows = _without_balance_lines(rows, ends)
+    total = Decimal(0)
+    for code, found in ends.items():
+        net = moved(row for row in rows if row.currency == code)
+        owed = -net if card else net  # what is owed on a card grows with money out
+        if found.opening is None or found.closing is None or found.opening + owed != found.closing:
+            return None
+        total += abs(net)
+    return total if ends else None
+
+
+def _one_read_twice(
+    number: object, entries: list[_Entry], other: object, others: list[_Entry], institution: str | None
+) -> bool:
     """Whether two groups from different calls are one account, of which a call misread the number or saw none."""
     own, their = _currencies(entries), _currencies(others)
     if (len(own) == 1 and len(their) == 1 and own != their) or (_has_both_ends(entries) and _has_both_ends(others)):
         return False
     near = isinstance(number, str) and isinstance(other, str) and len(number) == len(other) == 4
-    return _runs_on(entries, others) or (near and number[-3:] == other[-3:] and len(own) == 1 and own == their)
+    if _runs_on(entries, others) or (near and number[-3:] == other[-3:] and len(own) == 1 and own == their):
+        return True
+    # One character of the number was misread: neither part is proven by itself, and the two together are.
+    if not (near and sum(map(str.__ne__, number, other)) == 1):
+        return False
+    card = named_as_card(institution) or any(entry.card for entry in [*entries, *others])
+    alone = _proven(entries, card) is not None or _proven(others, card) is not None
+    return not alone and bool(_proven([*entries, *others], card))
 
 
 def _within(entries: list[_Entry], others: list[_Entry]) -> bool:
@@ -310,7 +335,7 @@ def _by_account(parts: Sequence[Reply], institution: str | None) -> list[tuple[s
     for first, second in combinations(list(groups), 2):
         if first not in groups or second not in groups or frozenset((first, second)) in side_by_side:
             continue
-        if _one_read_twice(first, groups[first], second, groups[second]):
+        if _one_read_twice(first, groups[first], second, groups[second], institution):
             # A number is kept before none, and else the number of the pages with more rows.
             weight = {
                 key: (isinstance(key, str), sum(len(entry.transactions) for entry in groups[key]))
