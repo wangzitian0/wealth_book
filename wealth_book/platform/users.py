@@ -28,7 +28,8 @@ for _col in (
     Column("settings", JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")),
 ):
     _users.append_column(_col)
-Auth.metadata.tables["api_keys"].to_metadata(Base.metadata)
+for _table in ("api_keys", "oauth_accounts"):
+    Auth.metadata.tables[_table].to_metadata(Base.metadata)
 
 
 class User(Base):

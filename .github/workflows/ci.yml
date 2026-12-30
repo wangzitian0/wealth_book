@@ -153,7 +153,7 @@ jobs:
       - name: Its web pages are served and reach the API
         run: |
           curl -sSf -o /dev/null http://127.0.0.1:3000/login
-          curl -sSf -o /dev/null http://127.0.0.1:3000/api/health
+          curl -sSf http://127.0.0.1:3000/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'
 
       - name: Browser journey
         run: |
@@ -192,7 +192,7 @@ jobs:
             -u LLM_LARGE_MODEL -u LLM_SMALL_MODEL -u LLM_MULTIMODAL_MODEL \
             JOURNEYS_SHARD="${{ matrix.shard }}/${{ strategy.job-total }}" \
             bash -euo pipefail -s <<'EOF'
-          uv run --locked alembic upgrade head
+          uv run --locked python -m infra2_sdk.delivery start-schema --metadata wealth_book.platform.database:Base.metadata --import wealth_book.api --alembic-config alembic.ini
           uv run --locked python -c "from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()"
           cleanup() {
             rc=$?
@@ -282,7 +282,7 @@ jobs:
     permissions:
       contents: read
       packages: write # required by the cache job in app-images-verify.yml; journeys gets packages: read
-    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-verify.yml@v4.19.4
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-verify.yml@v4.19.6
     with:
       images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
       compose_file: docker-compose.yml
@@ -363,7 +363,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-publish.yml@v4.19.4
+    uses: wangzitian0/infra2-sdk/.github/workflows/app-images-publish.yml@v4.19.6
     with:
       images: '{"server": "ghcr.io/wangzitian0/wealth-book", "web": "ghcr.io/wangzitian0/wealth-book-web"}'
       verdict: ${{ needs.finish.result }}

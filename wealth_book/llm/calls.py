@@ -9,8 +9,14 @@ from typing import Any, Literal
 
 from infra2_sdk.llm import DecodingSpec, LlmSettings, create_llm_agent, stream_text
 from pydantic_ai import BinaryContent, Tool
-from pydantic_ai.capabilities import Hooks
-from pydantic_ai.exceptions import ModelRateLimitError, UserError
+from pydantic_ai.capabilities import Hooks, RetryOnModelErrors
+from pydantic_ai.exceptions import (
+    ModelConnectionError,
+    ModelRateLimitError,
+    ModelServerError,
+    ModelUnavailableError,
+    UserError,
+)
 from pydantic_ai.messages import (
     FunctionToolResultEvent,
     ModelRequest,
@@ -24,9 +30,10 @@ from pydantic_ai.usage import RunUsage
 from wealth_book.llm.errors import CallSite, ModelCallFailed, ModelFailureKind, bad_reply, call_failed, failed
 from wealth_book.platform.config import config
 
-# A pile of files asks at once and shares the provider's limit: a refused call waits its turn. The SDK takes no
-# retry schedule, so the waits are here.
+# A pile of files asks at once and shares the provider's limit: a refused call waits its turn.
+# `ModelRateLimitError` is retried only here; other transient errors use `RetryOnModelErrors`.
 RATE_LIMIT_WAITS_SECONDS = (5, 10, 20, 40, 60)
+_TRANSIENT_NON_RATE_LIMIT = (ModelUnavailableError, ModelServerError, ModelConnectionError)
 
 Role = Literal["large", "small", "multimodal"]
 Part = BinaryContent
@@ -58,7 +65,15 @@ def token_meter() -> Iterator[RunUsage]:
         _meter.reset(reset)
 
 
-def _agent(call_site: CallSite, role: Role, decoding: DecodingSpec, **options: Any) -> Any:
+def _agent(
+    call_site: CallSite,
+    role: Role,
+    decoding: DecodingSpec,
+    *,
+    max_attempts: int = 1,
+    capabilities: Sequence[Any] = (),
+    **options: Any,
+) -> Any:
     settings = config()
     try:
         if not settings.llm_base_url:
@@ -71,8 +86,28 @@ def _agent(call_site: CallSite, role: Role, decoding: DecodingSpec, **options: A
             small_model=settings.llm_small_model,
             multimodal_model=settings.llm_multimodal_model,
         )
+        caps = list(capabilities)
+        if max_attempts > 1:
+            caps.append(
+                RetryOnModelErrors(
+                    retry_on=_TRANSIENT_NON_RATE_LIMIT,
+                    max_attempts=max_attempts,
+                    initial_delay=0.5,
+                    max_delay=8.0,
+                )
+            )
         # `retries=0`: a reply without text is an error of the call, not a reason for a second request.
-        return create_llm_agent(call_site.value, role=role, settings=provider, decoding=decoding, retries=0, **options)
+        # `max_attempts=1` on the SDK keeps `ModelRateLimitError` owned by one retry layer only.
+        return create_llm_agent(
+            call_site.value,
+            role=role,
+            settings=provider,
+            decoding=decoding,
+            retries=0,
+            max_attempts=1,
+            capabilities=caps,
+            **options,
+        )
     except (ValueError, UserError) as error:  # the SDK's settings errors name the setting and hide its value
         raise failed(call_site, ModelFailureKind.NOT_CONFIGURED, str(error)) from error
 

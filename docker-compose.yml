@@ -61,7 +61,13 @@ services:
       - python -m infra2_sdk.delivery start-schema --metadata wealth_book.platform.database:Base.metadata --import wealth_book.api --alembic-config alembic.ini && python -c 'from infra2_sdk.storage import S3; S3.from_env().ensure_bucket()' && exec python -m wealth_book.app
     environment: *app
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import json,sys,urllib.request;sys.exit(0 if json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5)).get('status')=='healthy' else 1)",
+        ]
       interval: 2s
       timeout: 10s
       retries: 30
@@ -80,7 +86,11 @@ services:
     environment:
       API_URL: http://server:8000
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/health"]
+      test:
+        [
+          CMD-SHELL,
+          "wget -q -O - http://127.0.0.1:3000/api/health | grep -Eq '\"status\"[[:space:]]*:[[:space:]]*\"healthy\"'",
+        ]
       interval: 2s
       timeout: 10s
       retries: 30

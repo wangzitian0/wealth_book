@@ -234,11 +234,26 @@ def test_a_call_waits_its_turn_when_the_provider_is_busy(provider, waits) -> Non
     assert len(waits) == 2 and 5 <= waits[0] <= 10 and 10 <= waits[1] <= 20
 
 
+def test_rate_limit_retries_only_once_even_with_default_max_attempts(provider, waits) -> None:
+    provider.replies = [refuses(429, "1302")]
+    with pytest.raises(llm.ModelCallFailed) as failure:
+        complete()  # default max_attempts=3 must not multiply 6 waits by 3
+    assert failure.value.kind is llm.ModelFailureKind.RATE_LIMIT
+    assert len(provider.requests) == 6
+    assert len(waits) == 5
+
+
 def test_a_provider_that_stays_busy_fails_after_the_last_wait(provider, waits) -> None:
     provider.replies = [refuses(429, "1302")]
     with pytest.raises(llm.ModelCallFailed):
         complete(max_attempts=1)
     assert [wait // low for wait, low in zip(waits, (5, 10, 20, 40, 60), strict=True)] == [1] * 5
+
+
+def test_default_complete_retries_500_three_times(provider) -> None:
+    provider.replies = [refuses(500), refuses(500), says("hello")]
+    assert complete() == "hello"
+    assert len(provider.requests) == 3
 
 
 def test_the_chat_does_not_wait_for_a_busy_provider(provider, waits) -> None:
