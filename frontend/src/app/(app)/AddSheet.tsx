@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { FileUploader } from "@/components/files/FileUploader";
 import { EntryForm } from "@/components/journal/EntryForm";
@@ -51,18 +51,15 @@ function Upload({ onClose }: { onClose: () => void }) {
   const [kept, setKept] = useState(0); // files that were chosen and not taken back
   const sent = kept - uploads.length;
 
-  function show() {
+  const show = useCallback(() => {
     onClose();
     router.push("/files");
-  }
+  }, [onClose, router]);
   // All arrived: the files say how each one goes. One that did not arrive stays here, with its reason.
   const arrived = kept > 0 && uploads.length === 0;
   useEffect(() => {
-    if (arrived) {
-      onClose();
-      router.push("/files");
-    }
-  }, [arrived, onClose, router]);
+    if (arrived) show();
+  }, [arrived, show]);
   return (
     <div className="space-y-3">
       <FileUploader
