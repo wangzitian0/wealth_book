@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from wealth_book import llm
 from wealth_book.extraction import checks, statement
-from wealth_book.extraction.cells import amount_of, last4
+from wealth_book.extraction.cells import amount_of, last4, side_of
 from wealth_book.extraction.pages import CLOSER, pictures_of
 from wealth_book.extraction.table import Account, Row
 from wealth_book.platform.config import config
@@ -109,7 +109,7 @@ def _prints(reply: statement.Reply, rows: Sequence[Row]) -> bool:
     """Whether one of these rows was read from this reply."""
 
     def size(said: object) -> Decimal | None:
-        amount = None if said is None else amount_of(str(said))
+        amount = None if said is None else amount_of(side_of(str(said))[0])
         return None if amount is None else abs(amount)
 
     lines = [

@@ -57,7 +57,10 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A model that reads pictures (`LLM_MULTIMODAL_MODEL`) is shown the pages of a PDF, or the picture itself. A scan
   is drawn larger. Three pages go into each call, with page 1 again for its headings before the later ones.
 - A PDF of more than 30 pages is not read; no page is left out in silence.
-- Here the numbers and dates are the model's: it writes down what a page prints and computes nothing.
+- Here the numbers and dates are the model's: it writes down what a page prints and computes nothing. An amount may
+  come back as it is printed: with a comma before the decimals (`5.000,00`), with a currency sign, or with `CR` or
+  `DR`, which says the direction of a row and the sign of a balance. A date may name its month (`Mar 5, 2026`). The
+  same number and date formats are read in the cells of a CSV file.
 - What the page shows to be wrong is put right: a line that only states a balance is no row; a year outside the
   statement period is moved into it; a direction that the running balance contradicts is turned.
 - What the holder owes is below zero, so that opening + money in - money out = closing for a card too.
