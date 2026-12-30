@@ -9,8 +9,10 @@ from datetime import date
 from uuid import UUID
 
 from wealth_book import book
+from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books
 from wealth_book.reporting.open_points import open_points
+from wealth_book.reporting.typed_values import out_of_reach
 
 _NOT_A_FILING = (
     "This personal management report is not a regulated filing, not an audit opinion, not legal advice, and not tax "
@@ -95,18 +97,44 @@ def _readiness(reports: Mapping) -> dict:
     }
 
 
-def _notes(books: Books, reports: Mapping, start: date, end: date) -> dict:
-    sheet = reports["balance_sheet"]
+def _restricted_treatment(books: Books, sheet: Mapping) -> str:
+    """What the balance sheet has of restricted or illiquid holdings, or which of them it leaves out."""
     currency = sheet["currency"]
-    standard = "HK-like" if books.standard == "personal_hkfrs_like" else "US-like"
-    if sheet["restricted_assets"]:
-        restricted = (
+    whole = sheet if sheet["include_restricted"] else balance_sheet(books, sheet["as_of_date"])
+    held, owed = out_of_reach(whole["assets"], whole["liabilities"])
+    if not held:
+        return "Nothing on the balance sheet of this date is restricted or illiquid."
+    if sheet["include_restricted"]:
+        return (
             f"The balance sheet includes {_money(sheet['restricted_assets'], currency)} of restricted or illiquid "
             f"holdings. Net worth without them, and without what is owed on them, is "
             f"{_money(sheet['net_assets_without_restricted'], currency)}."
         )
-    else:
-        restricted = "Nothing on the balance sheet of this date is restricted or illiquid."
+    unrated = {warning["base_currency"] for warning in whole["fx_warnings"]}
+
+    def named(lines: list[dict]) -> str:
+        return ", ".join(
+            f"{of['name']} "
+            + (
+                f"{_money(of['native_amount'], of['source_currency'])} (no exchange rate)"
+                if of["source_currency"] in unrated
+                else _money(of["amount"], currency)
+            )
+            for of in lines
+        )
+
+    owing = f"; owed on them: {named(owed)}" if owed else ""
+    return (
+        "This package leaves out of the balance sheet what is restricted or illiquid, and what is owed on it: "
+        f"{named(held)}{owing}. Net worth with them is {_money(whole['net_assets'], currency)}."
+    )
+
+
+def _notes(books: Books, reports: Mapping, start: date, end: date) -> dict:
+    sheet = reports["balance_sheet"]
+    currency = sheet["currency"]
+    standard = "HK-like" if books.standard == "personal_hkfrs_like" else "US-like"
+    restricted = _restricted_treatment(books, sheet)
     notes = [
         (
             "basis-of-preparation",

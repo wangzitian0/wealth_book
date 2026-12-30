@@ -2560,6 +2560,10 @@ export interface components {
             sold: string | null;
             /** Dividends */
             dividends: string | null;
+            /** Realized Gain */
+            realized_gain: string | null;
+            /** Dividend Income */
+            dividend_income: string | null;
             /** Xirr */
             xirr: string | null;
             /** Time Weighted Return */
@@ -2568,8 +2572,8 @@ export interface components {
             dividend_yield: string | null;
             /** Notes */
             notes: string[];
-            /** Realized Gain */
-            realized_gain: string | null;
+            /** Sources */
+            sources: components["schemas"]["FigureSource"][];
             /** Unrealized Gain */
             unrealized_gain: string | null;
             /** Securities */
@@ -2984,6 +2988,8 @@ export interface components {
             currency?: string | null;
             /** Reporting Standard */
             reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+            /** Include Restricted */
+            include_restricted?: boolean | null;
         };
         /** PointList */
         PointList: {
@@ -5652,6 +5658,7 @@ export interface operations {
                 end_date?: string | null;
                 currency?: string | null;
                 reporting_standard?: ("personal_us_gaap_like" | "personal_hkfrs_like") | null;
+                include_restricted?: boolean | null;
             };
             header?: never;
             path?: never;

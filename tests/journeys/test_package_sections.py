@@ -125,7 +125,7 @@ def test_a_package_holds_each_line_of_its_reports_with_its_sources(start, sign_i
     moved = type_entry(app, day, "Lent", (lent["id"], "debit", "20"), (drawer["id"], "credit", "20"))
     assert moved.status_code == 201, moved.text
 
-    package = freeze(app, JANUARY)
+    package = freeze(app, JANUARY | {"include_restricted": True})  # the typed stock is a line of its sheet
     document = package["document"]
     appendix = {
         (of["statement"], of["section"], of["line"], of["currency"]): of for of in document["traceability"]["lines"]

@@ -107,11 +107,24 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     assert figures(june, "total_assets") == [503000] and june["fx_warnings"] == []
 
     # A frozen package has what was typed, and says in its export what that comes to.
-    package = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-06-30"}).json()
-    export = app.get(f"/reports/packages/{package['id']}/export", params={"format": "csv"}).text
-    rows = {of["line"]: of["amount"] for of in csv.DictReader(io.StringIO(export))}
+    def frozen(**asked: bool) -> tuple[dict, str]:
+        body = {"start_date": "2026-01-01", "end_date": "2026-06-30", **asked}
+        package = app.post("/reports/packages", json=body).json()
+        export = app.get(f"/reports/packages/{package['id']}/export", params={"format": "csv"}).text
+        rows = {of["line"]: of["amount"] for of in csv.DictReader(io.StringIO(export))}
+        return rows, package["document"]["notes"]["items"][5]["disclosure"]
+
+    rows, _ = frozen(include_restricted=True)
     assert Decimal(rows["Harbour flat (property)"]) == 500000
     assert Decimal(rows["Typed values, less what is typed as owed"]) == 203000
+    # Unless it is asked for them, the property, which cannot be had, and the loan on it are left out and named.
+    rows, said = frozen()
+    assert "Harbour flat (property)" not in rows
+    assert Decimal(rows["Typed values and what is left out"]) == 3000
+    assert (
+        "Harbour flat (property) SGD 500,000.00; owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00."
+        in said
+    )
 
     for wrong in ({"value": "-1"}, {"currency": "SGX"}, {"kind": "spaceship"}, {"name": "  "}):
         said = app.put("/valuations", json={**FLAT, "day": "2026-05-01", "value": "1", **wrong})

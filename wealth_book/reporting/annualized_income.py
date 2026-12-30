@@ -7,10 +7,10 @@ from wealth_book import book, ledger, pricing
 from wealth_book.reporting.books import ZERO, Books, average, closing, line, missing_rates, rated, sums, unrated
 
 _STOCK = (pricing.Kind.ESOP, pricing.Kind.RSU, pricing.Kind.STOCK_OPTIONS)
-NOTES = (
-    "Personal management report only; not tax advice.",
-    "Restricted holdings are in net assets; net assets without restricted leaves them out.",
-)
+NOT_ADVICE = "Personal management report only; not tax advice."
+# Whether the balance sheet beside the schedule has the restricted holdings.
+INCLUDED = "Restricted holdings are in net assets; net assets without restricted leaves them out."
+LEFT_OUT = "The restricted holdings listed here are not in the balance sheet of this package."
 
 
 def _part(account: ledger.Account, category: str | None) -> str | None:
@@ -23,7 +23,7 @@ def _part(account: ledger.Account, category: str | None) -> str | None:
     return "dividend" if paid else None
 
 
-def annualized_income(books: Books, day: date) -> dict:
+def annualized_income(books: Books, day: date, include_restricted: bool) -> dict:
     """The income of the 365 days that end with a day, each currency at its mean rate of them."""
     start = day - timedelta(days=364)
     held = [entry for entry in books.entries if start <= entry.day <= day]
@@ -71,5 +71,5 @@ def annualized_income(books: Books, day: date) -> dict:
         "restricted_total": restricted_total,
         "traced": traced,
         "fx_warnings": missing_rates(books, missing),
-        "notes": list(NOTES),
+        "notes": [NOT_ADVICE, INCLUDED if include_restricted else LEFT_OUT],
     }

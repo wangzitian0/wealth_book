@@ -241,6 +241,8 @@ class Period(BaseModel):
     end_date: date | None = None  # today
     currency: str | None = None  # that the reports add up in; None: the base currency
     reporting_standard: Literal["personal_us_gaap_like", "personal_hkfrs_like"] | None = None  # None: the setting
+    # True: the balance sheet has what cannot be had; None: that, and what is owed on it, is left off and a note names it
+    include_restricted: bool | None = None
 
 
 async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str, dict]:
@@ -249,7 +251,8 @@ async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str,
     books = await reporting.books_for(user_id, end, start, view=body.currency)
     if body.reporting_standard:
         books = replace(books, standard=body.reporting_standard)
-    return start, end, books.base, await reporting.current_reports(user_id, books, start, end)
+    reports = await reporting.current_reports(user_id, books, start, end, bool(body.include_restricted))
+    return start, end, books.base, reports
 
 
 @router.post("", status_code=201, response_model=Package)

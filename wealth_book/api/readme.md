@@ -65,7 +65,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
-| `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`); `reporting_standard` names another standard than that of the settings |
+| `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`); `reporting_standard` names another standard than that of the settings; what is restricted or illiquid, and what is owed on it, is left off its balance sheet and named in its notes, unless `include_restricted` is true |
 | `GET /reports/packages/status` | the `readiness` and `open_points` of a package of the same days, if it were frozen now |
 | `GET /reports/packages`, `GET /reports/packages/{id}` | the packages, newest first (`limit`, `offset`), and one with its document as it was made |
 | `GET /reports/packages/{id}/export` | that package as `format=csv`, `json` or `zip` |

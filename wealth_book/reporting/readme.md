@@ -24,7 +24,7 @@ withheld from a dividend (`portfolio`).
   liabilities + equity + net income + the four.
   With `include_restricted=false` the sheet, the overview, net worth over time and the sheet's CSV leave those lines
   out, debts and all, and every total is of what can be had; a debt of the books that is left out then stands in
-  `valuation_adjustment`. A package always keeps everything, and says both figures.
+  `valuation_adjustment`. A package leaves them out unless it is asked for with `include_restricted=true`.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
@@ -123,7 +123,8 @@ A package follows the reporting standard of the settings, unless another one is 
 
 A package also says about itself, as of when it was made:
 
-- `notes`: what it is prepared as, its period and currency, where its values are from, what of the sheet is restricted
+- `notes`: what it is prepared as, its period and currency, where its values are from, what restricted or illiquid
+  holdings the sheet leaves out, each with its amount (or, in a package that includes them, what of the sheet they are)
   and how money got its categories, with a statement that it is no filing and no advice.
 - `open_points`: the list of what is open, up to its last day, each in a sentence: a file that could not be read,
   money between two printed balances that no row holds, a payer whose purpose nobody knows, a receipt of which nobody

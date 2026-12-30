@@ -66,9 +66,11 @@ class ReportPackage(IdMixin, OwnedMixin, Base):
     document: Mapped[dict] = mapped_column(JSONB)  # written once
 
 
-async def current_reports(user_id: UUID, books: Books, start: date, end: date) -> dict:
+async def current_reports(
+    user_id: UUID, books: Books, start: date, end: date, include_restricted: bool = False
+) -> dict:
     """What a package of a period holds if it is made now."""
-    sheet = balance_sheet(books, end)
+    sheet = balance_sheet(books, end, include_restricted)
     income = income_statement(books, start, end)
     flow = cash_flow(books, start, end)
     held = holdings(books, end)
@@ -79,7 +81,7 @@ async def current_reports(user_id: UUID, books: Books, start: date, end: date) -
         "cash_flow": flow,
         "holdings": held,
         "investment_performance": await performance_section(user_id, books, held, start, end),
-        "annualized_income": annualized_income(books, end),
+        "annualized_income": annualized_income(books, end, include_restricted),
         "quality": await quality(user_id, books, end),
     }
     reports["traceability"] = await appendix(user_id, books, reports)

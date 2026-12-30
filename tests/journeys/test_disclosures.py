@@ -4,6 +4,7 @@
 import io
 import json
 import zipfile
+from decimal import Decimal
 
 import pytest
 from test_holdings import EXPORT, MARCH_FIRST
@@ -112,10 +113,21 @@ def test_a_package_says_what_is_open_and_whether_it_is_ready_and_is_frozen_all_t
     unsorted = ("account", "Nobody has said what kind of account Flat deposit is.")
     assert status(app, QUARTER)[2] == [*points[:-1], unsorted, unvalued]
 
-    # What is restricted is named in the note. The package keeps what it said when the books go on.
+    # A package leaves what is restricted off its balance sheet, and its note names what was left out. One that is asked
+    # to include it says how much of the sheet it is. The first package keeps what it said when the books go on.
     body = {"name": "Unvested grant", "kind": "rsu", "day": "2026-03-01", "currency": "SGD", "value": "900"}
     assert app.put("/valuations", json=body).status_code == 204
-    later = frozen(app, QUARTER)["document"]["notes"]["items"][5]["disclosure"]
+    without = frozen(app, QUARTER)["document"]
+    within = frozen(app, QUARTER | {"include_restricted": True})["document"]
+    named = [{of["name"] for of in each["balance_sheet"]["assets"]} for each in (without, within)]
+    assert named[1] - named[0] == {"Unvested grant (restricted stock units)"}
+    totals = [Decimal(each["balance_sheet"]["total_assets"]) for each in (without, within)]
+    assert totals[1] - totals[0] == 900 and without["balance_sheet"]["is_balanced"]
+    assert without["notes"]["items"][5]["disclosure"].startswith(
+        "This package leaves out of the balance sheet what is restricted or illiquid, and what is owed on it: "
+        "Unvested grant (restricted stock units) SGD 900.00. Net worth with them is SGD "
+    )
+    later = within["notes"]["items"][5]["disclosure"]
     assert later.startswith("The balance sheet includes SGD 900.00 of restricted or illiquid holdings.")
     assert app.get(f"/reports/packages/{package['id']}").json() == package
 
