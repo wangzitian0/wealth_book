@@ -26,12 +26,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the secret scan reads every commit
+          fetch-depth: 0 # the secret scan reads commits
 
       - name: Secret scan of commits and files (gitleaks)
         env:
           VERSION: "8.18.4"
           SHA256: ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d
+          # A pull request is held to the commits that it adds; any other run reads every commit of every branch.
+          SECRET_LOG: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || '--full-history --all' }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/gitleaks.tar.gz"
@@ -39,7 +41,8 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
           echo "${SHA256}  ${archive}" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" detect --source . --redact --no-banner --exit-code 1
+          git rev-list $SECRET_LOG >/dev/null # a range that git cannot read stops here: it is not a clean scan
+          "$RUNNER_TEMP/gitleaks" detect --source . --log-opts="$SECRET_LOG" --redact --no-banner --exit-code 1
           "$RUNNER_TEMP/gitleaks" detect --source . --no-git --redact --no-banner --exit-code 1
 
       - name: Workflow lint (actionlint)

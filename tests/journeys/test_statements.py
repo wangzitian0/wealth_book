@@ -195,7 +195,7 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
     assert model.pictures == []
 
     work(**model.settings, **rates.settings)
-    files = read_files(app, timeout=240)
+    files = read_files(app)
     assert {name: (item["stage"], item["reason"]) for name, item in files.items()} == {
         f"{name}.pdf": ("read", None) for name in FILES
     }
@@ -231,12 +231,14 @@ def test_every_statement_of_the_household_is_read_and_booked(start, sign_in, wor
         upload(other, name, everything[name])
     for name, content in books.CSV_FILES.items():
         upload(app, name, content)
-    read_files(app, timeout=240)
+    # One worker takes the files in the order in which they came, and the other user's came first. Waiting for those
+    # first, each wait is for files that the worker is reading.
+    read_files(other)
+    read_files(app)
     books.booked(app)
     books.assert_the_books(app)
     books.assert_the_reports(app)
 
-    read_files(other, timeout=240)
     books.booked(other)
     assert books.books_without_ids(other) == books.books_without_ids(app)
     books.assert_the_reports(other)
@@ -317,7 +319,7 @@ def test_what_the_pages_show_to_be_wrong_is_put_right_and_what_is_lost_is_said(s
     ]
     for name in careless:
         upload(app, f"{name}.pdf", FILES[name])
-    assert {item["stage"] for item in read_files(app, timeout=180).values()} == {"read"}
+    assert {item["stage"] for item in read_files(app).values()} == {"read"}
 
     lost = expected_rows("ocbc-savings-2026-01")[-1]
     expected = {f"{name}.pdf": expected_rows(name) for name in careless if expected_rows(name)}

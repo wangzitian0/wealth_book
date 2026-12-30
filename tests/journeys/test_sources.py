@@ -106,7 +106,7 @@ def test_a_figure_leads_to_its_source_rows_and_to_the_file_as_it_was_sent(
     work(**model.settings, **rates.settings)
     for name, content in SENT.items():
         upload(app, name, content)
-    read_files(app, timeout=240)
+    read_files(app)
     books.booked(app)
     assert_home_shows_the_period(app)
 
