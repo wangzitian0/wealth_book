@@ -8,11 +8,12 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from wealth_book import ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser, period
 from wealth_book.api.rows import SourceRowOut
+from wealth_book.book.categories import Heading, heading_of
 from wealth_book.platform.errors import NotFound
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -54,6 +55,10 @@ class UnexplainedLine(BaseModel):
 
 class IncomeLine(ReportLine):
     category: str | None
+
+    @computed_field
+    def heading(self) -> Heading:
+        return heading_of(self.category, self.type is ledger.AccountType.INCOME)
 
 
 class ExcludedHolding(BaseModel):

@@ -1783,7 +1783,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "amount" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2938,6 +2938,7 @@ export interface components {
             category: string | null;
             /** Files */
             files: string[];
+            readonly heading: components["schemas"]["Heading"];
         };
         /** FrozenIncomeStatement */
         FrozenIncomeStatement: {
@@ -3026,6 +3027,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Heading
+         * @description The fixed lines of the income statement: every category stands under one, and a person adds none.
+         * @enum {string}
+         */
+        Heading: "operating_income" | "investment_income" | "operating_expense" | "other_expense";
         /**
          * HealthResponse
          * @description Response body of ``/health`` and ``/api/health``.
@@ -3248,6 +3255,7 @@ export interface components {
             unexplained: string;
             /** Category */
             category: string | null;
+            readonly heading: components["schemas"]["Heading"];
         };
         /** IncomeStatement */
         IncomeStatement: {
@@ -3433,6 +3441,22 @@ export interface components {
             name: string;
             /** Symbols */
             symbols: string[];
+        };
+        /**
+         * MergeChange
+         * @description Put another transaction into this one. Moving one movement out again is "alone".
+         */
+        MergeChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "merge";
+            /**
+             * Other Id
+             * Format: uuid
+             */
+            other_id: string;
         };
         /** MessageOut */
         MessageOut: {
@@ -6693,7 +6717,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {
