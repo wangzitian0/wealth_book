@@ -233,6 +233,9 @@ jobs:
             files: test_sources.py test_holdings.py test_prices.py test_valuations.py test_allocation.py
           - area: counted-once-and-actions
             files: test_counted_once.py test_every_action.py test_judged.py
+          - area: chat-balances-and-attacks
+            files: >-
+              test_chat_typed.py test_classification.py test_chat.py test_attacks.py test_balances.py test_chat_skills.py
           - area: sign-in-chat-and-the-rest
     steps:
       - uses: actions/checkout@v7
