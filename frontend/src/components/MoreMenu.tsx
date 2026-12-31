@@ -1,17 +1,23 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { unsaidOf } from "@/components/classification/ToSort";
 import { NAV, screenOf } from "@/components/navigation";
 import { useAllRows } from "@/lib/api/pages";
+import { useRecords } from "@/lib/api/records";
 import { useAssets, useExchangeRates, useFiles, usePayers } from "@/lib/api/queries";
+
+// The rows of the agreed design come first, in its order; what the app has besides follows.
+const ORDER = ["/files", "/rows", "/assets", "/rates"];
+const place = (href: string) => (ORDER.includes(href) ? ORDER.indexOf(href) : ORDER.length);
 
 /** The screens under More, in their two groups: a page of its own on a narrow screen, beside its page on a wide one. */
 export function MoreMenu({ current }: { current: string }) {
   const t = useTranslations("app");
   const chosen = screenOf(current)?.href;
   // How much each page holds, as far as it is read.
-  const files = useFiles().data?.length;
+  const files = useRecords("period", useFiles().data).data?.length;
   const rows = useAllRows().data?.rows.length;
   const assets = useAssets().data?.items.length;
   const rates = useExchangeRates().data?.items.length;
@@ -29,7 +35,9 @@ export function MoreMenu({ current }: { current: string }) {
         <section key={group} aria-label={t(`moreGroups.${group}`)}>
           <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-content-muted">{t(`moreGroups.${group}`)}</h2>
           <ul className="card divide-y overflow-hidden">
-            {NAV.filter((of) => of.more === group).map(({ href, label, icon: Icon }) => (
+            {NAV.filter((of) => of.more === group)
+              .toSorted((a, b) => place(a.href) - place(b.href))
+              .map(({ href, label, icon: Icon }) => (
               <li key={href}>
                 <Link
                   href={href}
@@ -42,14 +50,17 @@ export function MoreMenu({ current }: { current: string }) {
                 >
                   <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-accent" />
                   <span className="min-w-0 grow break-words">{t(`nav.${label}`)}</span>
+                  {href === "/classification" && (
+                    <span aria-hidden="true" className="shrink-0 text-xs text-content-muted">
+                      {t("classificationAbout")}
+                    </span>
+                  )}
                   {said[href] && (
                     <span id={`count${href}`} aria-hidden="true" className={href === "/classification" ? "badge-warning" : "shrink-0 text-xs text-content-muted"}>
                       {said[href]}
                     </span>
                   )}
-                  <span aria-hidden="true" className="text-lg text-content-faint">
-                    ›
-                  </span>
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-content-faint" />
                 </Link>
               </li>
             ))}

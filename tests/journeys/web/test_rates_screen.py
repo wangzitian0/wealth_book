@@ -11,6 +11,7 @@ from test_screens import (  # noqa: F401 (the journeys' fixtures)
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     sign_up,
@@ -27,7 +28,7 @@ def test_a_person_reads_the_rates_and_sets_the_close_of_a_day(page, work, model,
     sign_up(page)
     drop(page, {"dollars.csv": INTEREST})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     # On a phone the page is one of those under More.
     page.set_viewport_size(PHONE)

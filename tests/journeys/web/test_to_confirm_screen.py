@@ -12,8 +12,10 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
     assert_above_the_bar,
     bell,
+    booked,
     drop,
     go,
+    open_sheet,
     page,
     sign_up,
     web,
@@ -32,17 +34,16 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(listed.get_by_text("Failed", exact=True)).to_have_count(1, timeout=120_000)
     # The last file to end asks what the payers are, before it says that it is in the books.
     drop(page, FILES)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
     # The list of files says which of them do not add up.
     expect(listed.get_by_text("Does not add up", exact=True).first).to_be_visible()
-    expect(listed.get_by_text("Adds up", exact=True).first).to_be_visible()
     # Which months of each account the files hold, on a page of its own. February of the one is in no file.
     page.get_by_role("link", name="See which months are missing").click()
     covered = page.get_by_role("region", name="Statement coverage")
     months = covered.get_by_role("row").filter(has_text="2333").get_by_role("cell")
-    expect(months).to_have_count(3)
+    expect(months).to_have_count(12)  # the year, month by month
     for cell, month in zip((months.nth(0), months.nth(2)), ("Jan 2026", "Mar 2026"), strict=True):
-        expect(cell.get_by_role("img", name=f"2333 SGD, {month}: held")).to_be_visible()
+        expect(cell.get_by_role("button", name=f"2333 SGD, {month}: held")).to_be_visible()
     # A month that no file holds opens where files are dropped.
     months.nth(1).get_by_role("button", name="Upload Feb 2026 of 2333").click()
     sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
@@ -129,7 +130,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     a_model_of_the_cheques(model)
     go(page, "Files")
     drop(page, {"march.pdf": pdf("March")})
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES) + 1, timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES) + 1, timeout=120_000)
     waiting.click()
     page.get_by_text("All payers", exact=False).click()
     league = payers.filter(has_text="City League")
@@ -160,9 +161,9 @@ def test_a_person_sees_on_a_file_by_how_much_its_rows_fall_short(page, work, mod
     sign_up(page)
     drop(page, {"march.csv": MARCH})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
-    listed.get_by_role("link", name="march.csv", exact=True).click()
+    open_sheet(page, "march.csv").get_by_role("link", name="march.csv", exact=True).click()
     short = "The rows do not reach the printed closing balance: they differ by SGD 10.00."
     expect(page.get_by_text(short)).to_be_visible()
 
@@ -175,7 +176,7 @@ def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, 
     sign_up(page)
     drop(page, {"april.csv": EXPORT})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     # The bell counts nothing, the list is empty, and the reports say that nothing is open.
     waiting = bell(page)

@@ -6,9 +6,11 @@ from test_every_action import HOUSEHOLD, PNG
 from test_screens import (  # noqa: F401
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     from_menu,
     open_evidence,
+    open_sheet,
     page,
     sign_up,
     web,
@@ -28,7 +30,7 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     sign_up(page)
     drop(page, {"january.csv": HOUSEHOLD})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     made = page.request.post("/api/accounts", data={"name": "Wallet", "type": "asset", "currency": "SGD"})
     assert made.ok, made.text()
     page.set_viewport_size(PHONE)
@@ -130,14 +132,16 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
 
     # A deleted file is restored, or purged with its original once the person confirms.
     page.goto("/files")
+    detail = open_sheet(page, "january.csv")
     page.once("dialog", lambda dialog: dialog.accept())
-    page.get_by_role("button", name="Delete january.csv", exact=True).click()
+    detail.get_by_role("button", name="Delete january.csv", exact=True).click()
     gone = page.get_by_role("region", name="Deleted files")
     gone.get_by_role("button", name="Restore january.csv").click()
     expect(gone).to_have_count(0)
     expect(files.get_by_text("january.csv")).to_be_visible()
+    detail = open_sheet(page, "january.csv")
     page.once("dialog", lambda dialog: dialog.accept())
-    page.get_by_role("button", name="Delete january.csv", exact=True).click()
+    detail.get_by_role("button", name="Delete january.csv", exact=True).click()
     assert_no_sideways_scroll(page)
     asked: list[str] = []
     page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.dismiss()))
@@ -158,7 +162,7 @@ def test_a_person_confirms_on_a_card_what_the_chat_proposes_to_undo_too(page, wo
     sign_up(page)
     drop(page, {"january.csv": HOUSEHOLD})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     found = page.request.get("/api/transactions").json()["items"]
     ids = {of["memo"]: of["id"] for of in found}
     one = ids["XK 4471"]

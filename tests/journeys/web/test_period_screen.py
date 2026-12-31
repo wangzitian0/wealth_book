@@ -3,7 +3,7 @@ The files are invented."""
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, drop, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, booked, drop, page, sign_up, web  # noqa: F401
 from test_to_confirm import FILES, a_model_of_these_files
 
 
@@ -15,7 +15,7 @@ def test_a_period_that_is_chosen_stays_from_page_to_page_and_the_audit_is_narrow
     sign_up(page)
     drop(page, {"january.csv": FILES["january.csv"]})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
 
     page.goto("/")
     # It opens on the month that the files reach, once the server has said which that is.

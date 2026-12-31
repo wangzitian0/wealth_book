@@ -3,7 +3,6 @@
 // The exchange rates: the currencies in use, each with what prices it today. A currency's page lists who uses it and its
 // closes, and takes a day's close set by hand, which can be taken back.
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
@@ -23,11 +22,6 @@ function Rates() {
   const one = rates.data?.items.find((of) => of.currency === chosen);
   return (
     <div className="space-y-4">
-      {chosen && (
-        <Link href="/rates" className="back">
-          {t("all")}
-        </Link>
-      )}
       <PageHeader title={chosen ? t("titleOf", { currency: chosen }) : t("title")} />
       {error && <ErrorAlert message={error.message} />}
       {!rates.data || !base ? (

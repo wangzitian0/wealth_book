@@ -5,7 +5,16 @@ from datetime import datetime
 import pytest
 from conftest import Breaks
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, bell, drop, page, sign_up, web  # noqa: F401 (fixtures)
+from test_screens import (  # noqa: F401 (fixtures)
+    PHONE,
+    assert_no_sideways_scroll,
+    bell,
+    booked,
+    drop,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import FILES, a_model_of_these_files
 
 
@@ -103,7 +112,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     sign_up(page)
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
     bell(page).click()
     assert_no_sideways_scroll(page)
 
@@ -171,7 +180,7 @@ def test_a_change_that_the_chat_proposes_waits_for_the_person(page, work, model,
     sign_up(page)
     drop(page, {"january.csv": FILES["january.csv"]})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
     found = page.request.get("/api/transactions").json()["items"]
     one = next(of["id"] for of in found if of["memo"] == "XK 4471")
     model.turns = [

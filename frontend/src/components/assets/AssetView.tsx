@@ -68,7 +68,7 @@ function Worth({ of }: { of: Asset }) {
           {of.rate && of.rate_day && (
             <>
               {" · "}
-              <Link href="/rates" className="text-accent hover:underline">
+              <Link href={`/rates?currency=${of.source_currency}`} className="text-accent hover:underline">
                 {t("rateOf", { rate: plain(of.rate), day: dates.day(of.rate_day) })}
               </Link>
             </>

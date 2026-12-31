@@ -67,21 +67,23 @@ export default function TodoPage() {
       {(!points.data || !categories.data) && !error && <Loading label={app("loading")} />}
       {nothing && <p className="card p-8 text-center text-sm text-content-muted">{t("nothing")}</p>}
       {missing.length > 0 && (
-        <section aria-label={t("missing")} className="card space-y-2 p-4 text-sm">
-          <h2 className="font-semibold">
+        <section aria-label={t("missing")} className="card space-y-1.5 px-3.5 py-3 text-sm">
+          <h2 className="text-base font-bold">
             {t("missingCount", { count: missing.reduce((sum, of) => sum + of.months.length, 0) })}
           </h2>
-          <ul className="space-y-1">
+          <ul className="space-y-0.5 text-xs text-content-muted">
             {missing.map((of) => (
               <li key={of.account_id} className="break-words">
                 {t("missingLine", { name: names.account(of.name), months: covered.months(of.months) })}
               </li>
             ))}
           </ul>
-          <p className="text-xs text-content-muted">{t("missingHelp")}</p>
-          <Link href="/files" className="btn-primary inline-block text-sm">
-            {t("addStatements")}
-          </Link>
+          <div className="flex items-end justify-between gap-3">
+            <p className="text-xs text-content-muted">{t("missingHelp")}</p>
+            <Link href="/coverage" className="btn-secondary shrink-0 text-sm">
+              {t("addStatements")}
+            </Link>
+          </div>
         </section>
       )}
       {!!points.data?.length && categories.data && (

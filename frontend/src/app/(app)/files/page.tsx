@@ -1,124 +1,107 @@
 "use client";
 
+// Everything that was put in, files and what was typed: by the months that it is of or by when it came, and by what it
+// needs. A file opens over the list; what was typed opens the page that lists it.
+
 import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useState } from "react";
 
 import { DeletedFiles } from "@/components/files/DeletedFiles";
-import { type FileGroup, FileList, groupOf, lastDayOf } from "@/components/files/FileList";
+import { DocSheet } from "@/components/files/DocSheet";
 import { FileUploader } from "@/components/files/FileUploader";
+import { RecordRow, useShortMonth } from "@/components/files/RecordRow";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import {
-  type FileHeader,
-  type FileState,
-  useDeleteFile,
-  useFileHeaders,
-  useFiles,
-  useReadFileAgain,
-  useSettings,
-  useUnlockFile,
-  useUploads,
-} from "@/lib/api/queries";
+import { useFiles, useUploads } from "@/lib/api/queries";
+import { type FileRecord, type RecordOrder, useRecords } from "@/lib/api/records";
+import { dayText } from "@/lib/dates";
 
-const GROUPS = ["all", "reading", "act", "done"] as const;
-const ORDERS = ["upload", "period"] as const;
+const ORDERS = ["period", "added"] as const;
+const STATES = ["all", "working", "to_do", "done"] as const;
 
-type Shown = "all" | FileGroup;
-type Order = (typeof ORDERS)[number];
+type Shown = (typeof STATES)[number];
 
-interface ShowProps {
-  files: FileState[];
-  headers: FileHeader[];
-  shown: Shown;
-  order: Order;
-  onShow: (shown: Shown) => void;
-  onOrder: (order: Order) => void;
-}
-
-/** Which of the files are listed, and in which order. */
-function Show({ files, headers, shown, order, onShow, onOrder }: ShowProps) {
-  const t = useTranslations("files.page");
-  const count = (group: Shown) =>
-    group === "all" ? files.length : files.filter((file) => groupOf(file, headers) === group).length;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div role="group" aria-label={t("show")} className="flex flex-wrap gap-2">
-        {GROUPS.map((group) => (
-          <button
-            key={group}
-            type="button"
-            aria-pressed={shown === group}
-            className="chip"
-            onClick={() => onShow(group)}
-          >
-            {t(`groups.${group}`, { count: count(group) })}
-          </button>
-        ))}
-      </div>
-      <label className="flex items-center gap-1.5 text-xs text-content-muted">
-        {t("sort")}
-        <select className="input py-1 text-xs" value={order} onChange={(e) => onOrder(e.target.value as Order)}>
-          {ORDERS.map((of) => (
-            <option key={of} value={of}>
-              {t(`orders.${of}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
+function useGroups(records: FileRecord[], order: RecordOrder) {
+  const t = useTranslations("files.records");
+  const locale = useLocale() as "en" | "zh";
+  const month = useShortMonth();
+  const name = (of: FileRecord) => {
+    if (order === "added") {
+      return of.added_at ? t("uploadedOn", { day: dayText(of.added_at.slice(0, 10), locale) }) : t("noTime");
+    }
+    return of.last_day ? t("periodGroup", { month: month(of.last_day) }) : t("noPeriod");
+  };
+  const groups = new Map<string, FileRecord[]>();
+  for (const of of records) groups.set(name(of), [...(groups.get(name(of)) ?? []), of]);
+  return [...groups];
 }
 
 export default function FilesPage() {
-  const t = useTranslations("files.page");
+  const t = useTranslations("files.records");
   const coverage = useTranslations("pages.coverage");
   const files = useFiles();
-  const headers = useFileHeaders(files.data);
-  const base = useSettings().data?.base_currency;
-  const { uploads, add, resend, remove } = useUploads();
-  const deletion = useDeleteFile();
-  const reading = useReadFileAgain();
-  const unlocking = useUnlockFile();
-  const failed = deletion.error ?? reading.error ?? headers.error;
+  const [order, setOrder] = useState<RecordOrder>("period");
   const [shown, setShown] = useState<Shown>("all");
-  const [order, setOrder] = useState<Order>("upload");
-  const known = headers.data ?? [];
-  const chosen = (files.data ?? []).filter((file) => shown === "all" || groupOf(file, known) === shown);
-  // The server lists the newest upload first; by period, the file that reaches the latest day is first.
-  const listed =
-    order === "upload" ? chosen : chosen.toSorted((a, b) => lastDayOf(b, known).localeCompare(lastDayOf(a, known)));
-
-  function confirmDelete(file: FileState) {
-    if (window.confirm(t("confirmDelete", { name: file.name }))) deletion.mutate(file);
-  }
+  const records = useRecords(order, files.data);
+  const all = records.data ?? [];
+  const groups = useGroups(shown === "all" ? all : all.filter((of) => of.state === shown), order);
+  const { uploads, add, resend, remove } = useUploads();
+  const [open, setOpen] = useState<string>();
+  const close = useCallback(() => setOpen(undefined), []);
+  // Where nothing was put in yet, the files are sent from here; the area stays while they arrive.
+  const [first, setFirst] = useState(false);
+  if (!first && records.data?.length === 0) setFirst(true);
+  const failed = files.error ?? records.error;
+  const count = (state: Shown) => (state === "all" ? all.length : all.filter((of) => of.state === state).length);
   return (
-    <div className="space-y-6">
-      <PageHeader title={t("title")} description={t("description")} />
-      <FileUploader uploads={uploads} onFiles={add} onResend={resend} onRemove={remove} />
-      {files.error && <ErrorAlert message={files.error.message} />}
+    <div className="space-y-3">
+      <PageHeader title={t("title")} />
+      {(first || uploads.length > 0) && <FileUploader uploads={uploads} onFiles={add} onResend={resend} onRemove={remove} />}
       {failed && <ErrorAlert message={failed.message} />}
-      {!!files.data?.length && (
-        <Show files={files.data} headers={known} shown={shown} order={order} onShow={setShown} onOrder={setOrder} />
+      {all.length > 0 && (
+        <>
+          <div role="group" aria-label={t("order")} className="seg grid w-full grid-cols-2">
+            {ORDERS.map((of) => (
+              <button key={of} type="button" aria-pressed={order === of} onClick={() => setOrder(of)}>
+                {t(`orders.${of}`)}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label={t("show")} className="flex flex-wrap gap-2">
+            {STATES.map((of) => (
+              <button key={of} type="button" aria-pressed={shown === of} className="chip" onClick={() => setShown(of)}>
+                {t(`states.${of}`, { count: count(of) })}
+              </button>
+            ))}
+          </div>
+        </>
       )}
-      {files.data && files.data.length > 0 && listed.length === 0 ? (
-        <p className="card p-8 text-center text-sm text-content-muted">{t("noneShown")}</p>
-      ) : files.data ? (
-        <FileList
-          files={listed}
-          headers={headers.data}
-          base={base}
-          onUnlock={unlocking.mutate}
-          refused={unlocking.error ? { id: unlocking.variables.file.id, reason: unlocking.error.message } : undefined}
-          onReadAgain={reading.mutate}
-          onDelete={confirmDelete}
-        />
+      {!records.data ? (
+        !failed && <Loading label={t("loading")} />
       ) : (
-        !files.error && <Loading label={t("loading")} />
+        <>
+          {groups.length === 0 && (
+            <p className="card p-8 text-center text-sm text-content-muted">{t(all.length > 0 ? "noneShown" : "empty")}</p>
+          )}
+          <div role="list" aria-label={t("label")} className="space-y-1">
+            {groups.map(([name, of]) => (
+              <div key={name}>
+                <h2 className="mx-1 mb-1 mt-2 text-[13px] font-semibold text-content-muted">{name}</h2>
+                <div className="card divide-y overflow-hidden">
+                  {of.map((record) => (
+                    <RecordRow key={record.id} of={record} onOpen={setOpen} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
       <DeletedFiles />
-      <Link href="/coverage" className="block text-sm text-accent hover:underline">
+      <Link href="/coverage" className="flex min-h-11 items-center text-sm text-accent hover:underline">
         {coverage("see")} ›
       </Link>
+      {open && <DocSheet fileId={open} onClose={close} />}
     </div>
   );
 }

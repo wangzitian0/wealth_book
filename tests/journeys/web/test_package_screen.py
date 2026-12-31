@@ -5,7 +5,15 @@ import pytest
 from playwright.sync_api import expect
 from test_packages import SALARIED
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    assert_no_sideways_scroll,
+    booked,
+    drop,
+    go,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import FILES, a_model_of_these_files
 from test_values_screen import type_value
 
@@ -21,7 +29,7 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     sign_up(page)
     drop(page, {"salaried.csv": SALARIED})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     go(page, "Other assets")
     type_value(page, "Restricted stock units", "Pelican grant", "2026-01-15", "625")
 
@@ -51,7 +59,7 @@ def test_a_person_reads_the_score_of_the_data_and_why_a_package_is_not_ready(pag
     sign_up(page)
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
 
     # Two months have money that no row explains, and four of six payments say nothing.
     page.goto("/reports?report=quality&end=2026-03-31")
