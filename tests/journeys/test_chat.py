@@ -87,7 +87,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     assert f"Today is {date.today().isoformat()}. The reports are in SGD." in system["content"]
     # It is offered what reads the books, and no more.
     offered = sorted(tool["function"]["name"] for tool in first["tools"])
-    assert offered == sorted([*(name for name, _ in EVERYTHING), "read_skill"])
+    assert offered == sorted([*(name for name, _ in EVERYTHING), "propose_change", "read_skill"])
     # Under the answer: the pages that show what it was made from, and how much is open. The payers are on the list of
     # what is open, which the last link leads to.
     still_open = len(owner.get("/to-confirm").json()["items"])
@@ -365,3 +365,48 @@ def test_secrets_of_the_chat_are_masked_and_amounts_and_days_are_not(start, sign
     sent = json.dumps([request["messages"] for request in model.chats])
     assert masked + asked in sent
     assert [secret for secret in (*secrets, "Hunter3y!") if secret in sent] == []
+
+
+@pytest.mark.uc("UC-50", "UC-52")
+def test_a_change_that_the_chat_proposes_is_made_only_when_the_person_confirms_it(
+    start, sign_in, work, model, read_files
+):
+    a_model_of_the_books(model)
+    owner = sign_in(start(**model.settings))
+    work(**model.settings)
+    for name, content in CSV_FILES.items():
+        upload(owner, name, content)
+    read_files(owner)
+    booked(owner)
+    one = owner.get("/transactions", params={"end": "2026-03-31"}).json()["items"][0]
+
+    def lines() -> list[tuple]:
+        found = owner.get(f"/transactions/{one['id']}").json()["lines"]
+        return [(of["category"], of["amount"]) for of in found]
+
+    before = lines()
+    model.turns = [
+        [("propose_change", {"transaction_id": one["id"], "category": "MEMBERSHIP"})],
+        [("propose_change", {"transaction_id": "00000000-0000-0000-0000-000000000001", "category": "MEMBERSHIP"})],
+        "Confirm it on the card below.",
+    ]
+
+    session = answered(ask(owner, "That one was a membership."))
+
+    answer = owner.get(f"/chat/sessions/{session}").json()["items"][-1]
+    (proposed,) = answer["proposals"]
+    assert (proposed["transaction_id"], proposed["aspect"], proposed["category"]) == (
+        one["id"],
+        "category",
+        "MEMBERSHIP",
+    )
+    assert lines() == before and owner.get(f"/transactions/{one['id']}").json()["changes"] == []
+    assert "No movement has these ids" in model.chats[-1]["messages"][-1]["content"]
+
+    said = owner.post(
+        f"/transactions/{proposed['transaction_id']}/words",
+        json={"aspect": "category", "category": proposed["category"], "row_id": proposed["row_id"]},
+    )
+
+    assert said.status_code == 204, said.text
+    assert "MEMBERSHIP" in [category for category, _ in lines()]

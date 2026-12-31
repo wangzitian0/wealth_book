@@ -368,6 +368,8 @@ async def _movements(user_id: UUID) -> list[dict]:
                 # An exchange between own accounts has its difference on an account of spending or income.
                 "between_own_accounts": point.transfer or booked_in[of.row_id] not in counted,
                 "file": names.get(of.file_id),
+                "transaction_id": str(booked_in[of.row_id]),
+                "row_id": str(of.row_id),
             }
             for point in await book.payer_list(user_id)
             for of in point.movements
@@ -588,6 +590,46 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
     )
 
 
+async def propose_change(
+    context: Context,
+    transaction_id: UUID,
+    row_id: UUID | None = None,
+    category: book.Category | None = None,
+    remark: str | None = None,
+) -> str:
+    """Propose a change of one transaction. Nothing is changed: a card under your answer shows the change, and the user
+    confirms it there or leaves it. Call it once for each change that the user asks for, after `search_transactions`
+    has given the ids. Give either `category` or `remark`.
+
+    Args:
+        transaction_id: of the movement, as `search_transactions` gives it.
+        row_id: of the movement, as `search_transactions` gives it.
+        category: what the money was in truth.
+        remark: a few words to keep with the movement, as what a receipt said.
+    """
+    if (category is None) == (remark is None):
+        return _json({"proposed": None, "error": "Give either a category or a remark"})
+    found = next(
+        (
+            of
+            for of in await _movements(context.deps)
+            if of.get("transaction_id") == str(transaction_id) and str(row_id) in ("None", of["row_id"])
+        ),
+        None,
+    )
+    if found is None:
+        return _json({"proposed": None, "error": "No movement has these ids: take them from search_transactions"})
+    change = {"aspect": "category", "category": category.value} if category else {"aspect": "remark", "text": remark}
+    about = f"{found['date'].isoformat()} {found['amount']} {found['currency']} {found['text']}"
+    return _json(
+        {
+            "proposed": {"transaction_id": str(transaction_id), "row_id": found["row_id"], "about": about, **change},
+            "done": False,
+            "next": "Tell the user that it is changed only when they confirm it on the card.",
+        }
+    )
+
+
 async def read_skill(name: Skill) -> str:
     """How to look at the books for one kind of question. Read it before you answer such a question.
 
@@ -610,6 +652,7 @@ TOOLS = tuple(
         get_accounts,
         search_transactions,
         get_payer_history,
+        propose_change,
         read_skill,
     )
 )
