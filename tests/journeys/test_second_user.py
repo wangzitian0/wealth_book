@@ -52,7 +52,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
     only_changes |= {"/trades/{trade_id}/payment"}
-    only_changes |= {"/transactions/{transaction_id}/exchange"}  # answers 501: not built yet
+    # These answer 501: not built yet.
+    only_changes |= {"/transactions/{transaction_id}/exchange", "/transactions/{transaction_id}/refunds"}
+    only_changes |= {"/asset-kinds/{kind_id}"}
     # These two need rows and a judging: the next journey asks them.
     only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
     only_changes |= {"/accounts/{account_id}/omitted", "/accounts/{account_id}/filing"}
@@ -126,7 +128,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.post("/noted-totals", json=of_theirs).status_code == 404
     # Nobody else's transaction can be spoken of.
     of_owner = owner.get("/transactions").json()["items"]
-    assert of_owner and other.get("/transactions").json() == {"items": [], "total": 0, "to_look": 0}
+    nothing = {"items": [], "total": 0, "to_look": 0, "currency": "SGD", "amount": "0", "groups": []}
+    assert of_owner and other.get("/transactions").json() == nothing
     own_group = other.get("/tags").json()["items"][0]["id"]  # a label of one's own does not open theirs
     for method, path, body in (
         ("GET", "/transactions/{id}", None),

@@ -13,6 +13,8 @@ from wealth_book import book, extraction, ledger, reporting
 from wealth_book.api.books import AccountName, Amount, LineOut, line_out
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.api.tags import judge_labels_again
+from wealth_book.platform import users
+from wealth_book.platform.database import session
 from wealth_book.platform.errors import NotFound
 
 router = APIRouter(tags=["transactions"])
@@ -66,14 +68,31 @@ class Standing(BaseModel):
     tags: list[FiledOut]  # one for each group of labels
 
 
+class SettlesOut(BaseModel):
+    """Of a payment of a card from a bank account: the badge of the list."""
+
+    purchases: int  # that it paid
+    without_record: bool  # a part of it paid what no record says was bought
+
+
 class TransactionSummary(Standing):
     rows: int  # the rows of files that it rests on
+    settles: SettlesOut | None = None  # None: it pays no card
+
+
+class GroupOut(BaseModel):
+    key: str | None  # "2026-01", a category, or a label; None: nothing files it
+    count: int  # transactions
+    amount: Decimal  # income above zero, spending below, in the base currency
 
 
 class TransactionList(BaseModel):
     items: list[TransactionSummary]  # the latest day first
     total: int  # of the days asked for
     to_look: int  # those of them that want a look
+    currency: str  # of the sums
+    amount: Decimal  # what all of them earned and spent: income above zero, spending below
+    groups: list[GroupOut]  # with `group_by`: the largest first, of all of them and not of this page alone
 
 
 class EvidenceOut(BaseModel):
@@ -113,6 +132,7 @@ class VersionOut(BaseModel):
     at: datetime
     cause: str
     gone: bool  # the books had it no more from then on
+    lines: list[LineOut]  # as they stood from then: with those of the version before, what changed
 
 
 class ActOut(BaseModel):
@@ -122,6 +142,7 @@ class ActOut(BaseModel):
     at: datetime
     aspect: book.Aspect
     value: Any  # None: it took a word back
+    before: Any  # what held until then; None: nobody had said it
     undone: bool
 
 
@@ -346,8 +367,14 @@ async def transactions(
     offset: Offset = 0,
     status: Literal["to_look", "changed", "listed_twice"] | None = None,
     tag_id: Annotated[list[UUID] | None, Query()] = None,
+    node: Annotated[list[str] | None, Query()] = None,
+    group_by: Literal["month", "category", "label"] | None = None,
+    group_id: UUID | None = None,
 ):
-    """`status` and `tag_id` narrow the list, and `total` and `to_look` are of what is left. A transaction stays if, in
+    """`node` (a `ref` of the category tree of `GET /categories`, once for each) keeps what has a posting on one of
+    them or under it. `group_by` sums what is left by month, by category, or by the labels of the group `group_id`.
+
+    `status` and `tag_id` narrow the list, and `total` and `to_look` are of what is left. A transaction stays if, in
     each group of labels that is asked about, it has one of the labels asked for, or one under it.
 
     The transactions of these days, the latest first: those of rows of files and those that a person typed. What
@@ -380,12 +407,71 @@ async def transactions(
         wanted[group] |= {tag, *tagging.tree.below(tag)}
     for group, labels in wanted.items():
         found = [of for of in found if any(f.group_id == group and labels & set(f.tag_ids) for f in of.tags)]
+    if node:
+        on_nodes = await _on_nodes(user_id, node)
+        found = [of for of in found if any(_stands_on(line, accounts, on_nodes) for line in of.lines)]
+    if group_by == "label" and (group_id is None or group_id not in tagging.tree.tags):
+        raise NotFound("There is no such group of labels")
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
+    badges = await reporting.repayments(user_id)
+    for of in found[offset : offset + limit]:
+        if of.id in badges:
+            of.settles = SettlesOut(purchases=badges[of.id][0], without_record=badges[of.id][1])
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    total, sums, counts = Decimal(0), defaultdict(Decimal), defaultdict(set)
+    for of in found:
+        for line in of.lines:
+            account = accounts[line.account_id]
+            if account.type not in (ledger.AccountType.INCOME, ledger.AccountType.EXPENSE):
+                continue
+            value = line.base_amount or Decimal(0)
+            value = value if line.direction is ledger.Direction.CREDIT else -value
+            total += value
+            if group_by == "month":
+                key = f"{of.day:%Y-%m}"
+            elif group_by == "category":
+                key = line.category
+            elif group_by == "label":
+                filed = next(f.tag_ids for f in (line.tags or of.tags) if f.group_id == group_id)
+                key = str(filed[0]) if filed else None
+            else:
+                continue
+            sums[key] += value
+            counts[key].add(of.id)
+    groups = [GroupOut(key=key, count=len(counts[key]), amount=value) for key, value in sums.items()]
     return {
         "items": found[offset : offset + limit],
         "total": len(found),
         "to_look": sum(1 for of in found if of.needs_look),
+        "currency": base,
+        "amount": total,
+        "groups": sorted(groups, key=lambda of: (-abs(of.amount), of.key or "")),
     }
+
+
+async def _on_nodes(user_id: UUID, refs: list[str]) -> list[tuple[str, str | None]]:
+    """The category and the account of each node asked for and of each under it; no account: any of the category."""
+    async with session() as db:
+        standard = (await users.settings_of(db, user_id)).accounting_standard
+    tree = book.category_nodes(book.Standard(standard), await book.own_nodes(user_id))
+    nodes = {of["ref"]: of for of in tree}
+    if missing := [ref for ref in refs if ref not in nodes]:
+        raise NotFound(f"There is no such category: {missing[0]}")
+    wanted = set(refs)
+    for of in tree:  # a parent stands before its children
+        if of["parent"] in wanted:
+            wanted.add(of["ref"])
+    return [
+        (of["category"], of["account"] if of["kind"] != "category" else None)
+        for of in tree
+        if of["ref"] in wanted and of["category"]
+    ]
+
+
+def _stands_on(line: TransactionLineOut, accounts: dict, nodes: list[tuple[str, str | None]]) -> bool:
+    name = accounts[line.account_id].name
+    return any(line.category == category and account in (None, name) for category, account in nodes)
 
 
 async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[EvidenceOut]:
@@ -441,7 +527,16 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
         several=await book.put_together(user_id, transaction_id),
         evidence=await _evidence(user_id, list(found.evidence)),
         remarks=[RemarkOut.model_validate(of) for of in await book.remarks(user_id, transaction_id)],
-        history=[VersionOut.model_validate(of) for of in found.history],
+        history=[
+            VersionOut(
+                number=of.number,
+                at=of.at,
+                cause=of.cause,
+                gone=of.gone,
+                lines=[line_out(line, of.base_currency) for line in of.lines],
+            )
+            for of in found.history
+        ],
         changes=[ActOut.model_validate(of) for of in await book.acts(user_id, transaction_id)],
         successor_id=found.successor_id,
         **said,

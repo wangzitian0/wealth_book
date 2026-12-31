@@ -57,6 +57,7 @@ class Act:
     aspect: Aspect
     value: Any  # None: it took a word back
     undone: bool
+    before: Any = None  # what held of the same thing until then; None: nobody had said it
 
 
 def _of_transaction(transaction_id: UUID) -> str:
@@ -276,6 +277,11 @@ async def stored_photos(user_id: UUID) -> list[tuple[str, str]]:
     return [(f"{key}.{content_type.removeprefix('image/')}", key) for key, content_type in kept.items()]
 
 
+def _held_before(said: list[words.Said], of: words.Said) -> Any:
+    stack = words.standing([each for each in said if each.number < of.number]).get((of.subject, of.aspect))
+    return stack[-1].value if stack else None
+
+
 async def acts(user_id: UUID, transaction_id: UUID) -> list[Act]:
     """What a person did on the transaction and on the movements and notes of it, the first first."""
     said = await words.history(user_id, list(await _subjects_of(user_id, transaction_id)), transaction_id)
@@ -287,7 +293,14 @@ async def acts(user_id: UUID, transaction_id: UUID) -> list[Act]:
             found.setdefault(of.act, []).append(of)
     return [
         # A category takes back the split of its movement with it: the act is what was said, not what it cleared.
-        Act(key, of[0].at, shown.aspect, shown.value, undone=not any(each.number in stands for each in of))
+        Act(
+            key,
+            of[0].at,
+            shown.aspect,
+            shown.value,
+            undone=not any(each.number in stands for each in of),
+            before=_held_before(said, shown),
+        )
         for key, of in found.items()
         for shown in [next((each for each in of if each.value is not None), of[0])]
     ]

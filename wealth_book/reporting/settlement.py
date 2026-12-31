@@ -185,3 +185,24 @@ async def of_transaction(user_id: UUID, transaction_id: UUID) -> tuple[list[Sett
         return sorted(of, key=lambda each: (each.day or date.min, each.memo))
 
     return shown(paid), shown(paid_by)
+
+
+async def repayments(user_id: UUID) -> dict[UUID, tuple[int, bool]]:
+    """Of each transaction that pays a card from a bank account: how many purchases it paid, and whether a part of it
+    paid what no record says was bought."""
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    _, entries = await ledger.journal(user_id, until=date.max)
+    from_bank = {
+        entry.part for entry in entries if any(accounts[line.account_id].nature is Nature.BANK for line in entry.lines)
+    }
+    bought: dict[UUID, set[UUID]] = defaultdict(set)
+    unknown: set[UUID] = set()
+    for (part, _, _), debts in settled(accounts, entries).items():
+        if part not in from_bank:
+            continue
+        for owed in debts:
+            if owed.entry:
+                bought[part[0]].add(owed.entry.id)
+            else:
+                unknown.add(part[0])
+    return {of: (len(bought.get(of, ())), of in unknown) for of in {*bought, *unknown}}

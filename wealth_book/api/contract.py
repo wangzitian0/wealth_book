@@ -413,3 +413,66 @@ async def records(
 ):
     """Everything that was put in: the files, and what was typed."""
     _not_built()
+
+
+# Kinds of assets of one's own
+
+
+class NewAssetKind(BaseModel):
+    name: Name
+    unit: Name  # what one of them is called
+    price_source: Literal["typed", "statement", "market"]
+
+
+class AssetKindOut(NewAssetKind):
+    id: UUID
+
+
+class AssetKindList(BaseModel):
+    items: list[AssetKindOut]  # of one's own; the built-in kinds are the values of `kind` of `POST /assets`
+
+
+@router.get("/asset-kinds", response_model=AssetKindList)
+async def asset_kinds(user_id: CurrentUser):
+    _not_built()
+
+
+@router.post("/asset-kinds", response_model=AssetKindOut, status_code=201)
+async def add_asset_kind(body: NewAssetKind, user_id: CurrentUser):
+    _not_built()
+
+
+@router.delete("/asset-kinds/{kind_id}", status_code=204)
+async def remove_asset_kind(kind_id: UUID, user_id: CurrentUser) -> None:
+    _not_built()
+
+
+# Refunds
+
+
+class RefundSide(BaseModel):
+    transaction_id: UUID
+    day: date
+    memo: str
+    amount: Decimal
+    currency: str
+
+
+class Refunds(BaseModel):
+    refund_of: RefundSide | None  # of a refund: the purchase that it gives back
+    refunded_by: list[RefundSide]  # of a purchase
+
+
+class RefundOf(BaseModel):
+    purchase_id: UUID | None  # None: it is the refund of no known purchase
+
+
+@router.get("/transactions/{transaction_id}/refunds", response_model=Refunds)
+async def refunds(transaction_id: UUID, user_id: CurrentUser):
+    """A refund is a transaction of its own, on its own day, linked to the purchase."""
+    _not_built()
+
+
+@router.put("/transactions/{transaction_id}/refunds", status_code=204)
+async def link_refund(transaction_id: UUID, body: RefundOf, user_id: CurrentUser) -> None:
+    _not_built()

@@ -57,6 +57,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /payee-rules`, `DELETE /payee-rules/{id}` | what a person said every movement of a payee is (`payee`, `money_in`, `category`, `account`), the latest first; undo one (`204`) |
 | `GET /to-confirm` | the one list of what is open: files that could not be read, what a file does not say of its currency or account, then money that no row explains, payers that nobody knows and notes and receipts that are not counted (`note`, with the line that each may be in `movements`, its `transaction_id`, and `receipt` where it is one), most money first, then accounts of unknown kind and securities without a value. Before the money: a balance that a statement leaves out (`omitted`) and one that was filed by its figures under a new name (`filing`, with `balance_name`) |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
+| `GET /to-confirm/done` | what was answered about balances (`omitted`, `filing`), to take back |
 | `GET /exchange-rates` | each currency in use: the close that prices today, its closes and who set them, and the accounts and things in it |
 | `PUT /exchange-rates` | set the close of a currency of a day, in the base currency |
 | `GET /prices` | every price of the security `symbol` that was stated or fetched, the newest day first |
@@ -73,7 +74,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /trades/{id}/payment` | say whether the movement `entry_id` is the payment of the trade (`same`) (`204`) |
 | `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
-| `GET /reports/periods` | of each month and quarter of `year`, and of the whole of it: `full`, `part` or `none` of the accounts that files are of hold it |
+| `GET /reports/periods` | of each month and quarter of `year`, and of the whole of it: `full`, `part` or `none` of the accounts that are expected hold it; an account is expected until the month in which it was closed or came to zero |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it, and `excluded_holdings` names it by class |
@@ -123,6 +124,14 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | exchange card of a transaction | `GET /transactions/{id}/exchange` | contract |
 | add a note, upload | `POST /journal-entries`, `preview`, `POST /files` | served |
 | add an asset | `POST /assets` | served |
+| kinds of assets of one's own (`custom_kind_id` of `POST /assets`) | `GET`, `POST`, `DELETE /asset-kinds` | contract |
+| naming the line that paid (`link_transaction_id`) | `POST /assets` | contract |
+| an asset whose payment waits for its statement (`waits`) | `POST /assets` | served |
+| to-do items already done | `GET /to-confirm/done`, `GET /payee-rules` | served |
+| all lines, with base amounts | `GET /book-rows` | served |
+| group sums, settlement badges, category filter | `GET /transactions` (`group_by`, `node`, `settles`) | served |
+| before and after of each change | `GET /transactions/{id}` (`changes[].before`, `history[].lines`) | served |
+| refund and its purchase | `GET`, `PUT /transactions/{id}/refunds` | contract |
 | payment preview of an asset | `POST /assets/preview` | contract |
 | assets and one asset | `GET /assets`, `GET /assets/item` | contract |
 | change a trade | `PUT /trades/{id}` | contract |

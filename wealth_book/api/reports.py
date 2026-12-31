@@ -439,6 +439,7 @@ class MonthState(BaseModel):
     month: str  # "2026-01"
     state: PeriodState
     held: int  # the accounts that hold it
+    expected: int  # those that are to hold it
 
 
 class QuarterState(BaseModel):
@@ -462,17 +463,20 @@ async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
 
 @router.get("/periods", response_model=Periods)
 async def periods(user_id: CurrentUser, year: Annotated[int, Query(ge=1900, le=9999)]):
-    """Of each month, quarter and the whole of a year: how much of it the files hold. `full`: every account that files
-    are of holds every month of it. `part`: one of them holds one. `none`: none does."""
+    """Of each month, quarter and the whole of a year: how much of it the files hold. `full`: every account that is
+    expected holds every month of it. `part`: one of them holds one. `none`: none does. An account is expected until the
+    month in which it was closed or came to zero."""
     found = await book.coverage(user_id, date.today())
     held = {
         f"{year}-{number:02d}": {of.account_id for of in found if f"{year}-{number:02d}" in of.months}
         for number in range(1, 13)
     }
-    accounts = len(found)
+    expected = {
+        month: {of.account_id for of in found if not of.ended or month <= f"{of.ended:%Y-%m}"} for month in held
+    }
 
     def state(months: list[str]) -> str:
-        if accounts and all(len(held[month]) == accounts for month in months):
+        if all(expected[month] and expected[month] <= held[month] for month in months):
             return "full"
         return "part" if any(held[month] for month in months) else "none"
 
@@ -480,11 +484,14 @@ async def periods(user_id: CurrentUser, year: Annotated[int, Query(ge=1900, le=9
     return {
         "year": year,
         "state": state(months),
-        "accounts": accounts,
+        "accounts": len(found),
         "quarters": [
             {"quarter": number + 1, "state": state(months[number * 3 : number * 3 + 3])} for number in range(4)
         ],
-        "months": [{"month": month, "state": state([month]), "held": len(held[month])} for month in months],
+        "months": [
+            {"month": month, "state": state([month]), "held": len(held[month]), "expected": len(expected[month])}
+            for month in months
+        ],
     }
 
 
