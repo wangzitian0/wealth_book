@@ -1778,6 +1778,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Asset
+         * @description Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
+         *     purchase and no spending; without one it was had already, against the opening balances. Neither is income.
+         */
+        post: operations["add_asset_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trades/{trade_id}/payment": {
         parameters: {
             query?: never;
@@ -1947,6 +1968,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** AddedAsset */
+        AddedAsset: {
+            /** Trade Id */
+            trade_id?: string | null;
+            /** Account Id */
+            account_id?: string | null;
         };
         /** Allocation */
         Allocation: {
@@ -2135,6 +2163,11 @@ export interface components {
          * @enum {string}
          */
         Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
+        /**
+         * AssetKind
+         * @enum {string}
+         */
+        AssetKind: "stock" | "fund" | "property" | "car" | "gold" | "wealth_product" | "money_lent" | "other";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -4277,6 +4310,28 @@ export interface components {
             code?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /**
+         * NewAsset
+         * @description Anything that a person has: what it is, how much of it, and which money paid for it.
+         */
+        NewAsset: {
+            kind: components["schemas"]["AssetKind"];
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Quantity */
+            quantity: number | string;
+            /** Price */
+            price?: number | string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Paid From */
+            paid_from?: string | null;
         };
         /** NewCategoryNode */
         NewCategoryNode: {
@@ -9602,6 +9657,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TradeId"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_asset_assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAsset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedAsset"];
                 };
             };
             /** @description Validation Error */

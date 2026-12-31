@@ -1,22 +1,21 @@
 "use client";
 
-// Add, from any page: files, a trade, the value of a thing or a record of money paid or got, in a panel at the side.
+// Add, from any page: files, a thing that a person has, the value of a thing or a record of money paid or got, in a panel at the side.
 // The forms are those of the pages that list what they make.
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { AssetForm } from "@/components/assets/AssetForm";
 import { SendFiles } from "@/components/files/SendFiles";
-import { TradeForm } from "@/components/portfolio/Trades";
 import { RecordForm } from "@/components/record/RecordForm";
 import { Sheet } from "@/components/Sheet";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { ValueForm } from "@/components/values/ValueForm";
-import { useAccounts, useSaveTrade, useSaveValuation, useSettings, useTrades, useValuations } from "@/lib/api/queries";
-import { today } from "@/lib/period";
+import { useAddAsset, useFileTargets, useSaveValuation, useSettings, useValuations } from "@/lib/api/queries";
 
-const KINDS = ["upload", "trade", "value", "record"] as const;
+const KINDS = ["upload", "asset", "value", "record"] as const;
 
 type Kind = (typeof KINDS)[number];
 
@@ -37,27 +36,33 @@ function Saved({ href, page, onClose }: { href: string; page: string; onClose: (
   );
 }
 
-function Trade({ onClose }: { onClose: () => void }) {
+function Asset({ onClose }: { onClose: () => void }) {
   const t = useTranslations("home.add");
   const nav = useTranslations("app.nav");
-  const trades = useTrades(today());
-  const accounts = useAccounts(); // those that can have paid for it
-  const save = useSaveTrade();
-  const error = trades.error ?? accounts.error ?? save.error;
+  const accounts = useFileTargets(); // those that can have paid for it
+  const settings = useSettings();
+  const save = useAddAsset();
+  const error = accounts.error ?? settings.error ?? save.error;
   return (
     <>
       {error && <ErrorAlert message={error.message} />}
-      {trades.data && accounts.data ? (
-        <TradeForm
-          held={trades.data.accounts}
+      {accounts.data && settings.data ? (
+        <AssetForm
+          base={settings.data.base_currency}
           accounts={accounts.data}
           disabled={save.isPending}
-          onSave={(trade, saved) => save.mutate(trade, { onSuccess: saved })}
+          onSave={(asset, saved) => save.mutate(asset, { onSuccess: saved })}
         />
       ) : (
         !error && <Loading label={t("loadingAccounts")} />
       )}
-      {save.isSuccess && <Saved href="/portfolio" page={nav("portfolio")} onClose={onClose} />}
+      {save.data && (
+        <Saved
+          href={save.data.trade_id ? "/portfolio" : "/assets"}
+          page={nav(save.data.trade_id ? "portfolio" : "assets")}
+          onClose={onClose}
+        />
+      )}
     </>
   );
 }
@@ -91,7 +96,7 @@ function Note({ onClose }: { onClose: () => void }) {
   return <RecordForm onLeave={onClose} />;
 }
 
-const FORMS = { upload: SendFiles, trade: Trade, value: Value, record: Note };
+const FORMS = { upload: SendFiles, asset: Asset, value: Value, record: Note };
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useTranslations("app");

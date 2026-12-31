@@ -1,4 +1,28 @@
 const wealth = {
+  asset: {
+    add: "Add an asset",
+    kind: "Kind",
+    kinds: {
+      stock: "Stock",
+      fund: "Fund",
+      property: "Property",
+      car: "Car",
+      gold: "Gold",
+      wealth_product: "Wealth product",
+      money_lent: "Money lent",
+      other: "Something else",
+    },
+    name: "Name",
+    symbol: "Symbol or name",
+    quantity: "Quantity",
+    price: "Price of one",
+    dayPrice: "The day's price",
+    currency: "Currency",
+    day: "Date",
+    paidFrom: "Paid from",
+    noPayment: "No payment, I had it already",
+    save: "Save asset",
+  },
   accounts: {
     title: "Accounts",
     description: "Your files and their rows make accounts. Add your own, name them and sort them under one another.",

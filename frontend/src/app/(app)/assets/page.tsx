@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { securityOf, securityPage, thingPage } from "@/components/assets/asset";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { ValueForm } from "@/components/values/ValueForm";
-import { useHoldings, useSaveValuation, useSettings, useValuations } from "@/lib/api/queries";
+import { useBalanceSheet, useHoldings, useSaveValuation, useSettings, useValuations } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, plain } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -31,6 +31,9 @@ function Entry({ href, name, about, worth }: { href: string; name: string; about
   );
 }
 
+// The things that a person added and that are no security: each is an account of its own.
+const THINGS = ["property", "investment_property", "receivable", "other_asset"];
+
 export default function AssetsPage() {
   const t = useTranslations("pages.assets");
   const values = useTranslations("wealth.values");
@@ -39,8 +42,9 @@ export default function AssetsPage() {
   const holdings = useHoldings(today());
   const typed = useValuations();
   const settings = useSettings();
+  const sheet = useBalanceSheet(today());
   const save = useSaveValuation();
-  const error = holdings.error ?? typed.error ?? settings.error ?? save.error;
+  const error = holdings.error ?? typed.error ?? settings.error ?? sheet.error ?? save.error;
 
   // The newest value of each thing: the server lists the newest day first.
   const things = new Map<string, NonNullable<typeof typed.data>["items"][number]>();
@@ -52,14 +56,15 @@ export default function AssetsPage() {
     .map(({ kind }) => ({ kind, found: [...things.values()].filter((of) => of.kind === kind) }))
     .filter(({ found }) => found.length > 0);
   const securities = holdings.data?.holdings ?? [];
+  const owned = (sheet.data?.assets ?? []).filter((of) => THINGS.includes(of.nature ?? "") && of.account_id);
 
   return (
     <div className="space-y-4">
       <PageHeader title={t("title")} description={t("description")} />
       {error && <ErrorAlert message={error.message} />}
-      {holdings.data && typed.data && settings.data ? (
+      {holdings.data && typed.data && settings.data && sheet.data ? (
         <>
-          {securities.length === 0 && kinds.length === 0 && (
+          {securities.length === 0 && kinds.length === 0 && owned.length === 0 && (
             <p className="card p-8 text-center text-sm text-content-muted">{t("none")}</p>
           )}
           {securities.length > 0 && (
@@ -82,6 +87,22 @@ export default function AssetsPage() {
                       .filter(Boolean)
                       .join(" · ")}
                     worth={of.amount ? money(of.amount, holdings.data.currency) : "—"}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {owned.length > 0 && (
+            <section aria-label={t("owned")} className="card">
+              <h2 className="border-b px-4 py-2 text-sm font-semibold">{t("owned")}</h2>
+              <ul className="divide-y">
+                {owned.map((of) => (
+                  <Entry
+                    key={`${of.account_id} ${of.source_currency}`}
+                    href="/balance-sheet"
+                    name={of.name}
+                    about={of.source_currency}
+                    worth={money(of.amount, sheet.data.currency)}
                   />
                 ))}
               </ul>

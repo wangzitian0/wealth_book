@@ -207,6 +207,7 @@ async def add_trade(
     cash_account_id: UUID | None = None,
     into_id: UUID | None = None,  # the account of the broker, where the money of `cash_account_id` moves
     price_stated: bool = True,
+    owned: bool = False,  # True: it was had already, so it moves the opening balances and no money
 ) -> UUID:
     accounts = {of.id: of for of in await ledger.accounts(user_id)} if account_id or cash_account_id else {}
     if account_id and account_id not in accounts:
@@ -219,16 +220,16 @@ async def add_trade(
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     await pricing.fetch_missing(user_id, base, {currency: {day}})  # its worth counts before any money moves
-    if cash_account_id:
+    if cash_account_id or owned:
         cash, buys = accounts.get(cash_account_id), side is Side.BUY
         amount = Trade(uuid4(), day, side, row.symbol, units, price, currency, fees, method).amount
-        if cash is None or cash.currency != currency:
+        if cash_account_id and (cash is None or cash.currency != currency):
             raise Invalid("There is no such account of yours in the currency of the trade")
         if amount <= 0:
             raise Invalid("a trade that moves no money has no account that paid it")
-        memo = f"{'Bought' if buys else 'Sold'} {units:f} {row.symbol}"
+        memo = f"{'Added' if owned else 'Bought' if buys else 'Sold'} {units:f} {row.symbol}"
         row.cash_account_id = cash_account_id
-        row.entry_id = await book.type_trade(user_id, day, memo, cash_account_id, into_id, amount, buys)
+        row.entry_id = await book.type_trade(user_id, day, memo, cash_account_id, into_id, amount, buys, currency)
     async with session() as db:
         db.add(row)
         await db.flush()

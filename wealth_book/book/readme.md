@@ -185,6 +185,12 @@ debits equal its credits; a rate that is left out is looked up, and what other r
 exchange difference. It can be voided, with why: it then is in no report, still listed as voided, and can be restored.
 What files say is not voided. A line whose account is left out is to confirm. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
+A thing that a person has (`POST /assets`: a property, a car, gold, a wealth product, money lent or something else) is
+such an entry, at its quantity times the price of one, on an account of its name that is made where there is none. The
+other side is the own account that paid, of its currency - that movement is the purchase and no spending - or, where
+nothing was paid, the opening balances. A stock or a fund is a trade (`portfolio`). A typed value of the same thing
+(`PUT /valuations`) is a thing of its own and counts beside it.
+
 ## A statement says how much, a note says what for
 
 An entry that a person typed (a note) and a receipt are evidence of money, and a line of a statement decides how much
@@ -329,7 +335,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 Tables: `resolutions`, `held_records`, `file_accounts`, `omitted_balances`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`
 (one for each time that the model judged labels), and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `purge`, `Gone`, `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
+`type_entry`, `add_asset`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,

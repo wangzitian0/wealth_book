@@ -40,6 +40,8 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - A trade can say which account paid it or received its money (`cash_account_id`, in the currency of the trade). The
   money then moves as an entry that the person typed (`book`): a row of that account of the same amount within three
   days is that entry and counts once. Deleting the trade voids the entry.
+- A stock or a fund that a person had already (`POST /assets` without `paid_from`) is a purchase whose entry is against
+  the opening balances: no money moves, nothing is income, and no trade waits for a payment.
 
 ## Trades to reconcile
 

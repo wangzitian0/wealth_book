@@ -1,16 +1,18 @@
 """`/dividends`: the dividends of the books, and what a person says was withheld from them. `/trades`: what a person
 types of a purchase or a sale, with the lots that are open and what each sale gained. `/prices/fetch`: the price of
-what is held, asked of the market."""
+what is held, asked of the market. `/assets`:
+anything that a person adds, with the account that paid for it."""
 
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from uuid import UUID
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from wealth_book import ledger, portfolio
+from wealth_book import book, ledger, portfolio
 from wealth_book.api.deps import CurrentUser, Name, Text, enqueue_matching
 from wealth_book.money import to_money
 from wealth_book.platform.errors import Invalid
@@ -104,6 +106,40 @@ class TradeIn(BaseModel):
     method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
     account_id: UUID | None = None  # the account that bought or sold, where the person says
     cash_account_id: UUID | None = None  # that paid it or received its money, where no statement is to say it
+
+
+class AssetKind(StrEnum):
+    STOCK = "stock"
+    FUND = "fund"
+    PROPERTY = "property"
+    CAR = "car"
+    GOLD = "gold"
+    WEALTH_PRODUCT = "wealth_product"
+    MONEY_LENT = "money_lent"
+    OTHER = "other"
+
+
+# Of these, a unit has a price of the market, and what is had is a trade. Each other one is an account of its own.
+_SECURITIES = (AssetKind.STOCK, AssetKind.FUND)
+_NATURES = {AssetKind.PROPERTY: ledger.Nature.PROPERTY, AssetKind.MONEY_LENT: ledger.Nature.RECEIVABLE}
+
+
+class NewAsset(BaseModel):
+    """Anything that a person has: what it is, how much of it, and which money paid for it."""
+
+    kind: AssetKind
+    name: Name  # of a stock or a fund, its symbol where it has one
+    currency: str
+    quantity: Decimal = Field(gt=0, max_digits=23, decimal_places=6)
+    # Of one unit. None, of a stock or a fund alone: its worth is that of the day before, as far as a price is known.
+    price: Decimal | None = Field(default=None, gt=0, max_digits=23, decimal_places=8)
+    day: date
+    paid_from: UUID | None = None  # the account that paid it; None: it was had already, and no money moves
+
+
+class AddedAsset(BaseModel):
+    trade_id: UUID | None = None  # of a stock or a fund
+    account_id: UUID | None = None  # of any other thing
 
 
 class TradeId(BaseModel):
@@ -245,6 +281,10 @@ async def trades(user_id: CurrentUser, as_of_date: date | None = None):
 
 @router.post("/trades", response_model=TradeId, status_code=201)
 async def add_trade(body: TradeIn, user_id: CurrentUser):
+    return {"id": await _add_trade(user_id, body)}
+
+
+async def _add_trade(user_id: UUID, body: TradeIn, *, owned: bool = False) -> UUID:
     into = None
     if body.cash_account_id:
         into = await portfolio.broker_account(
@@ -255,9 +295,40 @@ async def add_trade(body: TradeIn, user_id: CurrentUser):
         said["price"] = await portfolio.price_of_day(user_id, body.symbol.upper(), body.currency.upper(), body.day)
         if said["price"] is None:
             raise Invalid(f"No price of {body.symbol.upper()} before {body.day} is known: type the price")
-    trade_id = await portfolio.add_trade(user_id, **said, into_id=into, price_stated=body.price is not None)
+    trade_id = await portfolio.add_trade(
+        user_id, **said, into_id=into, price_stated=body.price is not None, owned=owned
+    )
     await enqueue_matching(user_id)
-    return {"id": trade_id}
+    return trade_id
+
+
+@router.post("/assets", response_model=AddedAsset, status_code=201)
+async def add_asset(body: NewAsset, user_id: CurrentUser):
+    """Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
+    purchase and no spending; without one it was had already, against the opening balances. Neither is income."""
+    if body.kind in _SECURITIES:
+        trade = TradeIn(
+            day=body.day,
+            side=portfolio.Side.BUY,
+            symbol=body.name,
+            units=body.quantity,
+            price=body.price,
+            currency=body.currency,
+            cash_account_id=body.paid_from,
+        )
+        return {"trade_id": await _add_trade(user_id, trade, owned=body.paid_from is None)}
+    if body.price is None:
+        raise Invalid("Type the price of one: no market says what this is worth")
+    amount = to_money(body.quantity * body.price)
+    if amount <= 0:
+        raise Invalid("A thing without a price cannot be added")
+    memo = f"{'Added' if body.paid_from is None else 'Bought'} {body.quantity.normalize():f} {body.name}"
+    nature = _NATURES.get(body.kind, ledger.Nature.OTHER_ASSET)
+    account_id, _ = await book.add_asset(
+        user_id, nature, body.name, body.currency, body.day, amount, memo, body.paid_from
+    )
+    await enqueue_matching(user_id)
+    return {"account_id": account_id}
 
 
 @router.post("/trades/{trade_id}/payment", status_code=204)
