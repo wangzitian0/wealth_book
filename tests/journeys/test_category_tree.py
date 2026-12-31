@@ -132,17 +132,21 @@ def test_the_income_statement_goes_down_to_net_profit(start, sign_in, work, mode
     ):
         typed(app, kind=kind, name=name, day=before, currency="SGD", value=was)
         typed(app, kind=kind, name=name, day=after, currency="SGD", value=now)
+    # A debt in dollars that stayed as it was: what the rate did to it is the exchange gain's, as of money.
+    for day in (before, after):
+        typed(app, kind="other_liability", name="Desk loan", day=day, currency="USD", value="100")
     # Owned before, recorded now: no gain of any kind.
     typed(app, kind="other_asset", name="Sail boat", day="2026-01-15", currency="SGD", value="300")
 
     found = report(app, "income-statement", **JANUARY_DAYS)
     figures = ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
-    # 1000 of salary less 130 and 60 dollars at the mean 1.375; the dollars held gained what the rate did.
+    # 1000 of salary less 130 and 60 dollars at the mean 1.375; the dollars held gained what the rate did, and the 100
+    # that are owed cost 25 more.
     assert [Decimal(found[name]) for name in figures] == [
         Decimal("787.5"),
         150,
-        Decimal("117.5"),
-        1055,
+        Decimal("92.5"),
+        1030,
         180,
     ]
     lines = {
@@ -157,8 +161,8 @@ def test_the_income_statement_goes_down_to_net_profit(start, sign_in, work, mode
     overview = app.get("/reports/overview", params=JANUARY_DAYS | {"start_date": "2026-01-01"}).json()
     worth = [Decimal(report(app, "balance-sheet", as_of_date=day)["net_assets"]) for day in (before, after)]
     added = Decimal("1000") + Decimal("625") + Decimal("300")  # what the accounts opened with, and the boat
-    assert worth[1] - worth[0] == 1055 + 180 + added
-    assert Decimal(overview["income_statement"]["net_profit"]) == 1055
+    assert worth[1] - worth[0] == 1030 + 180 + added
+    assert Decimal(overview["income_statement"]["net_profit"]) == 1030
 
     # A statement of one side is of that side alone.
     spent = report(app, "income-statement", **JANUARY_DAYS, account_type="expense")
