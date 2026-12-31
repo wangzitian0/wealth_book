@@ -19,7 +19,9 @@ from wealth_book.book.words import Said
 from wealth_book.platform import files as store
 from wealth_book.platform.database import session
 
-_SHORTEST = 4  # a shorter text is in too many others to tell anything
+# A chat or a package is removed whole and cannot be brought back, so only a long text of the file tells one: a shorter
+# one, a payer name among them, is in too many others.
+_SHORTEST = 8
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ async def purge(user_id: UUID, file_id: UUID) -> Gone:
     kept = [each.casefold() for each in (*stays.texts, *others, *(of.name for of in await ledger.accounts(user_id)))]
     texts = {
         each.casefold()
-        for each in (name, *accounts, *goes.texts, *payers)
+        for each in (name, *accounts, *goes.texts)
         if len(each) >= _SHORTEST and not any(each.casefold() in other for other in kept)
     }
     ids = {str(each) for each in (file_id, *sources, *transactions)}
