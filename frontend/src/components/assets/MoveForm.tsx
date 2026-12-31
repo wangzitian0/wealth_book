@@ -10,9 +10,11 @@ import { ErrorAlert, Loading } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import { type Asset, type NewAsset, useAddAsset, useFileTargets, useTypeEntry } from "@/lib/api/queries";
 import { today } from "@/lib/period";
+import { useNames } from "@/lib/names";
 
 export function MoveForm({ of, back, onDone }: { of: Asset; back: boolean; onDone: (waits: boolean) => void }) {
   const t = useTranslations("pages.assets.move");
+  const names = useNames();
   const accounts = useFileTargets();
   const add = useAddAsset();
   const enter = useTypeEntry();
@@ -64,7 +66,7 @@ export function MoveForm({ of, back, onDone }: { of: Asset; back: boolean; onDon
         </label>
         <Chips
           label={t(back ? "into" : "from")}
-          options={[...(back ? [] : [["", t("noPayment")] as const]), ...paying.map((one) => [one.id, one.name] as const)]}
+          options={[...(back ? [] : [["", t("noPayment")] as const]), ...paying.map((one) => [one.id, names.account(one.name)] as const)]}
           value={other}
           onChange={setOther}
         />

@@ -236,7 +236,7 @@ export function AssetForm({ base, accounts, typed, disabled, onSave, onValue }: 
             <div className="col-span-2 space-y-1">
               <Chips
                 label={t(added === "money_lent" ? "lentFrom" : "paidFrom")}
-                options={[["", t("noPayment")] as const, ...paying.map((of) => [of.id, of.name] as const)]}
+                options={[["", t("noPayment")] as const, ...paying.map((of) => [of.id, names.account(of.name)] as const)]}
                 value={paidBy?.id ?? ""}
                 onChange={setFrom}
               />
