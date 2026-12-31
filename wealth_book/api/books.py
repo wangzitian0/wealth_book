@@ -216,7 +216,7 @@ RateOfOne = Annotated[Decimal, Field(gt=0, max_digits=19, decimal_places=6)]  # 
 
 
 class TypedLine(BaseModel):
-    account_id: UUID
+    account_id: UUID | None = None  # None: what the money was for is not said, and is to confirm
     direction: ledger.Direction
     amount: Amount
     rate: RateOfOne | None = None  # of the account's currency; left out, it is looked up
@@ -568,6 +568,12 @@ async def delete_draft(entry_id: UUID, user_id: CurrentUser) -> None:
 @router.post("/journal-entries/{entry_id}/void", status_code=204)
 async def void_entry(entry_id: UUID, body: Voiding, user_id: CurrentUser) -> None:
     await book.void_entry(user_id, entry_id, body.reason)
+
+
+@router.post("/journal-entries/{entry_id}/restore", status_code=204)
+async def restore_entry(entry_id: UUID, user_id: CurrentUser) -> None:
+    """Take a voided entry into the books again."""
+    await book.restore_entry(user_id, entry_id)
 
 
 @router.get("/resolutions", response_model=ResolutionList)

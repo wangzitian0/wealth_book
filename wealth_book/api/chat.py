@@ -43,15 +43,23 @@ class AnswerLink(BaseModel):
     href: str  # of a page of the app
 
 
+class ProposedShare(BaseModel):
+    category: str
+    amount: str
+
+
 class Proposal(BaseModel):
     """A change of one transaction that the model proposes. Nothing is changed until a person confirms it: the page
     sends it to the transaction then, as it sends a change that the person made there."""
 
     transaction_id: UUID
     row_id: UUID | None = None
-    aspect: Literal["category", "remark"]
+    aspect: Literal["category", "remark", "split", "merge", "void", "undo"]
     category: str | None = None  # of a change of category
     text: str | None = None  # of a remark
+    shares: list[ProposedShare] | None = None  # of a split
+    other_id: UUID | None = None  # of a merge: the transaction that is put into this one
+    act: UUID | None = None  # of an undo: the change that is taken back
     about: str  # which movement it is: its day, its amount and its words
     answer: Literal["done", "left"] | None = None  # what the person answered, so that it is not asked again
 

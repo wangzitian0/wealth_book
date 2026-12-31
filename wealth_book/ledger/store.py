@@ -505,9 +505,12 @@ async def record(
         if head is None or head.gone or head.derived_id != entry.id or _content(before) != _content(entry):
             made.append((key, head.number + 1 if head else 1, entry.id, entry, None))
     now_of_row = {of.row_id: ids[entry.id] for entry in new for of in entry.evidence if of.row_id}
+    # A note that was put into another transaction may rest on no row: its lines say where it went.
+    now_of_note = {line.source_id: ids[entry.id] for entry in new for line in entry.lines if line.source_id}
     for key, (head, before) in stored.items():
         if not head.gone and key not in ids.values():
-            successor = next((now_of_row[of.row_id] for of in before.evidence if of.row_id in now_of_row), None)
+            of_rows = (now_of_row[of.row_id] for of in before.evidence if of.row_id in now_of_row)
+            successor = next(of_rows, now_of_note.get(key))
             made.append((key, head.number + 1, head.derived_id, None, successor))
     if made:
         await _append(db, user_id, cause, stored, made)

@@ -11,14 +11,24 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from wealth_book import ledger
-from wealth_book.book import words
-from wealth_book.book.books import Answer, ResolutionRow, _read, pair_subject, rebuild, say, waiting
+from wealth_book import extraction, ledger
+from wealth_book.book import by_hand, typed, words
+from wealth_book.book.books import (
+    Answer,
+    ResolutionRow,
+    _read,
+    note_subject,
+    pair_subject,
+    rebuild,
+    say,
+    waiting,
+)
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.resolution import Row
 from wealth_book.book.words import OF_ROW, Aspect, New
+from wealth_book.platform import files
 from wealth_book.platform.database import session
-from wealth_book.platform.errors import Conflict, Invalid, NotFound
+from wealth_book.platform.errors import Conflict, Invalid, NotFound, TooLarge
 
 
 @dataclass(frozen=True)
@@ -62,12 +72,16 @@ async def states(user_id: UUID) -> dict[UUID, State]:
             how = "person"
         said.setdefault(of.transaction_id, set()).add(how)
     of_rows = {of.subject for of in holding if of.by_person and of.aspect in OF_ROW}
+    on_transactions = [of for of in holding if of.by_person and of.transaction_id]
     changed = {
         transaction_of[row_id]
         for row_id, subject in read.subjects.items()
         if subject in of_rows and row_id in transaction_of
-    } | {of.transaction_id for of in holding if of.by_person and of.aspect is Aspect.TAG and of.transaction_id}
-    seen = {UUID(of.subject.removeprefix("transaction ")): of.value for of in holding if of.aspect is Aspect.REVIEWED}
+    } | {of.transaction_id for of in on_transactions if of.aspect is Aspect.TAG or of.subject.startswith("note ")}
+    reviewed = {UUID(of.subject.removeprefix("transaction ")): of for of in holding if of.aspect is Aspect.REVIEWED}
+    # A remark or a label changes no line: what was looked at before it was added is an earlier state.
+    added = await words.last_said(user_id, (Aspect.REMARK, Aspect.TAG))
+    seen = {key: 0 if added.get(key, 0) > of.number else of.value for key, of in reviewed.items()}
     order = ("typed", "person", "payer", "transfer", "model", "")
     held = {of.transaction_id: of for of in await waiting(user_id)}
     why = {key: of.why for key, of in held.items()}
@@ -80,7 +94,7 @@ async def states(user_id: UUID) -> dict[UUID, State]:
             why.get(key, ""),
             noted.get(key),
         )
-        for key in {*said, *seen, *held}
+        for key in {*said, *seen, *held, *changed}
     }
 
 
@@ -93,19 +107,37 @@ async def struck(user_id: UUID) -> set[UUID]:
 
 @dataclass(frozen=True)
 class Remark:
-    """What a person added to say why a line is so: what a receipt said, or a few words. It counts no money."""
+    """What a person added to say why a line is so: what a receipt said, a few words or a photo. It counts no money."""
 
-    row_id: UUID  # a row of the movement that it is of
-    kind: str  # "receipt" or "remark"
+    row_id: UUID | None  # a row of the movement that it is of; None: it is of a note
+    kind: str  # "receipt", "remark" or "photo"
     text: str
     amount: Decimal | None
     at: datetime
+    photo_id: UUID | None = None  # of a photo: by which its picture is asked for
 
 
-async def remarks(user_id: UUID, row_ids: Sequence[UUID]) -> list[Remark]:
-    """What was added to the movements of these rows and still stands, the first first."""
+async def _subjects_of(user_id: UUID, transaction_id: UUID) -> dict[str, UUID | None]:
+    """What the parts of a transaction are kept under, each with the row that says it: none for a note."""
+    found = await ledger.transaction(user_id, transaction_id)
     read = await _read(user_id)
-    of_subject = {read.subjects[row_id]: row_id for row_id in row_ids if row_id in read.subjects}
+    listed = [of.row_id for of in found.evidence if of.row_id in read.subjects]
+    of_rows: dict[str, UUID | None] = {read.subjects[row_id]: row_id for row_id in listed}
+    return of_rows | {note_subject(of): None for of in await _notes(user_id, found)}
+
+
+async def _notes(user_id: UUID, found: ledger.Transaction) -> list[UUID]:
+    """The notes of which the transaction holds a line, its own first."""
+    ids = [found.id, *(part.source_id for part in found.parts)]
+    query = select(typed.TypedEntry.id).where(typed.TypedEntry.user_id == user_id, typed.TypedEntry.id.in_(ids))
+    async with session() as db:
+        kept = set(await db.scalars(query))
+    return [of for of in dict.fromkeys(ids) if of in kept]
+
+
+async def remarks(user_id: UUID, transaction_id: UUID) -> list[Remark]:
+    """What was added to the parts of the transaction and still stands, the first first."""
+    of_subject = await _subjects_of(user_id, transaction_id)
     return [
         Remark(
             of_subject[of.value["of"]],
@@ -113,17 +145,18 @@ async def remarks(user_id: UUID, row_ids: Sequence[UUID]) -> list[Remark]:
             of.value["text"],
             Decimal(of.value["amount"]) if of.value["amount"] else None,
             of.at,
+            UUID(of.subject.removeprefix("remark ")) if of.value["kind"] == "photo" else None,
         )
         for of in sorted(await words.holding(user_id), key=lambda of: of.number)
         if of.aspect is Aspect.REMARK and of.value["of"] in of_subject
     ]
 
 
-async def put_together(user_id: UUID, row_ids: Sequence[UUID]) -> bool:
-    """Whether these rows are of several movements that a person put into one transaction."""
-    read = await _read(user_id)
+async def put_together(user_id: UUID, transaction_id: UUID) -> bool:
+    """Whether the transaction is several movements or notes that a person put into one."""
+    of_subject = await _subjects_of(user_id, transaction_id)
     joins = await _joins(user_id)
-    return any(read.subjects.get(row_id) in joins for row_id in row_ids)
+    return any(key in joins for key in of_subject)
 
 
 async def add_remark(
@@ -134,21 +167,53 @@ async def add_remark(
     *,
     amount: Decimal | None = None,
     row_id: UUID | None = None,
+    photo: tuple[str, str] | None = None,  # where the picture is stored, and its type
 ) -> None:
     """Keep what a person adds to a movement. Nothing is booked anew."""
-    rows, subjects = await _rows(user_id, transaction_id, row_id)
-    row = next((of for of in rows if of.id == row_id), rows[0])
-    value = {"of": subjects[row.id], "kind": kind, "text": text, "amount": str(amount) if amount else None}
+    of_subject = await _subjects_of(user_id, transaction_id)
+    if row_id is not None and row_id not in of_subject.values():
+        raise NotFound("This transaction has no such row")
+    subject = next((key for key, of in of_subject.items() if row_id in (None, of)), None)
+    if subject is None:
+        raise Invalid("This transaction rests on no row of a file and no note")
+    value = {"of": subject, "kind": kind, "text": text, "amount": str(amount) if amount else None}
+    if photo:
+        value |= {"key": photo[0], "content_type": photo[1]}
     async with session() as db:
         said = [New(f"remark {uuid4()}", Aspect.REMARK, value)]
         await words.add(db, user_id, said, by_person=True, transaction_id=transaction_id)
 
 
-async def acts(user_id: UUID, transaction_id: UUID, row_ids: Sequence[UUID]) -> list[Act]:
-    """What a person did on the transaction and on the movements of its rows, the first first."""
-    read = await _read(user_id)
-    subjects = [read.subjects[row_id] for row_id in row_ids if row_id in read.subjects]
-    said = await words.history(user_id, subjects, transaction_id)
+_PICTURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}  # by how their bytes begin
+
+
+async def add_photo(
+    user_id: UUID, transaction_id: UUID, content: bytes, text: str, *, row_id: UUID | None = None
+) -> None:
+    """Keep a picture with a movement, as of a receipt or of the thing bought. It counts no money."""
+    if len(content) > extraction.MAX_FILE_BYTES:
+        raise TooLarge("A photo is at most 10 MB")
+    content_type = next((of for start, of in _PICTURES.items() if content.startswith(start)), None)
+    if content_type is None:
+        raise Invalid("A photo is a PNG or JPEG picture")
+    await ledger.transaction(user_id, transaction_id)  # of another user: not found, and nothing is stored
+    key = f"photos/{uuid4()}"
+    await files.put(key, content, content_type)
+    await add_remark(user_id, transaction_id, "photo", text, row_id=row_id, photo=(key, content_type))
+
+
+async def photo(user_id: UUID, transaction_id: UUID, photo_id: UUID) -> tuple[bytes, str]:
+    """The picture of a photo of this transaction, and its type."""
+    of_subject = await _subjects_of(user_id, transaction_id)
+    for of in await words.holding(user_id):
+        if of.subject == f"remark {photo_id}" and of.value["of"] in of_subject and of.value["kind"] == "photo":
+            return await files.get(of.value["key"]), of.value["content_type"]
+    raise NotFound("There is no such photo")
+
+
+async def acts(user_id: UUID, transaction_id: UUID) -> list[Act]:
+    """What a person did on the transaction and on the movements and notes of it, the first first."""
+    said = await words.history(user_id, list(await _subjects_of(user_id, transaction_id)), transaction_id)
     stands = {of.number for stack in words.standing(said).values() for of in stack}
     found: dict[UUID, list[words.Said]] = {}
     for of in said:
@@ -162,13 +227,16 @@ async def acts(user_id: UUID, transaction_id: UUID, row_ids: Sequence[UUID]) -> 
     ]
 
 
-async def _rows(user_id: UUID, transaction_id: UUID, row_id: UUID | None) -> tuple[list[Row], dict[UUID, str]]:
-    """The rows that a word on the transaction is about, and what each is kept under: all of its rows, or one."""
+async def _rows(
+    user_id: UUID, transaction_id: UUID, row_id: UUID | None, *, or_none: bool = False
+) -> tuple[list[Row], dict[UUID, str]]:
+    """The rows that a word on the transaction is about, and what each is kept under: all of its rows, or one.
+    `or_none`: a transaction of notes alone has none, and that is no fault."""
     found = await ledger.transaction(user_id, transaction_id)
     read = await _read(user_id)
     listed = {of.row_id for of in found.evidence if of.row_id}
     rows = [row for row in read.rows if row.id in listed]
-    if not rows:
+    if not rows and not (or_none and row_id is None):
         raise Invalid("This transaction rests on no row of a file")
     if row_id is not None and row_id not in listed:
         raise NotFound("This transaction has no such row")
@@ -215,6 +283,23 @@ async def _add(user_id: UUID, transaction_id: UUID, said: Sequence[New]) -> None
     await rebuild(user_id, "answer")
 
 
+async def _noted_of(user_id: UUID, transaction_id: UUID, row_id: UUID | None) -> list[typed.Hand]:
+    """The notes of the transaction that a word on the whole of it is about too, and that say what money was for."""
+    if row_id is not None:
+        return []
+    ids = set(await _notes(user_id, await ledger.transaction(user_id, transaction_id)))
+    if not ids:
+        return []
+    async with session() as db:
+        entries, known = await typed.hands(db, user_id), await typed.known(db, user_id)
+    what_for = {
+        of.account_id
+        for of in known
+        if of.type in (ledger.AccountType.INCOME, ledger.AccountType.EXPENSE) or of.category is not None
+    }
+    return [of for of in entries if of.id in ids and any(line.account_id in what_for for line in of.lines)]
+
+
 async def categorize(
     user_id: UUID,
     transaction_id: UUID,
@@ -224,11 +309,20 @@ async def categorize(
     for_payer: bool = False,
     row_id: UUID | None = None,
 ) -> None:
-    rows, subjects = await _rows(user_id, transaction_id, row_id)
+    notes = await _noted_of(user_id, transaction_id, row_id)
+    rows, subjects = await _rows(user_id, transaction_id, row_id, or_none=bool(notes))
     if row_id is not None:
         rows = await _meant(user_id, rows, subjects, row_id)
+    if account and CATEGORIES[category].type is None:
+        raise Invalid("Only an income, a spending, a loan or an investment can have an account of its own")
+    value = {"category": category.value, "account": account}
+    on_notes = [
+        New(note_subject(of.id), aspect, said)
+        for of in notes
+        for aspect, said in ((Aspect.CATEGORY, value), (Aspect.SPLIT, None))
+    ]
     answers = [Answer(row.id, category, for_payer, account) for row in rows]
-    await say(user_id, answers, transaction_id=transaction_id)
+    await say(user_id, answers, transaction_id=transaction_id, also=on_notes)
 
 
 @dataclass(frozen=True)
@@ -242,14 +336,46 @@ async def split(user_id: UUID, transaction_id: UUID, shares: Sequence[Share], *,
     """Say what the money went to, over several categories. What the shares leave of it is to confirm."""
     if any(CATEGORIES[of.category].type is None for of in shares):
         raise Invalid("A share is of an income, a spending, a loan or an investment")
-    rows, subjects = await _rows(user_id, transaction_id, row_id)
+    notes = await _noted_of(user_id, transaction_id, row_id)
+    rows, subjects = await _rows(user_id, transaction_id, row_id, or_none=bool(notes))
+    if len(notes) > 1 and not rows:  # the shares of each note would add to those of the others
+        raise Invalid("This is several movements put together: take them apart to split one")
     value = [{"category": of.category.value, "amount": of.amount, "account": of.account} for of in shares]
+    meant = await _meant(user_id, rows, subjects, row_id) if rows else []
+    subjects_meant = [*(subjects[row.id] for row in meant), *(note_subject(of.id) for of in notes[:1])]
+    said = [New(of, aspect, to) for of in subjects_meant for aspect, to in ((Aspect.SPLIT, value), (Aspect.CASH, None))]
+    await _add(user_id, transaction_id, said)
+
+
+async def to_cash(user_id: UUID, transaction_id: UUID, account_id: UUID, *, row_id: UUID | None = None) -> None:
+    """The money of a line went to a cash account of the person, as that of a withdrawal does."""
+    rows, subjects = await _rows(user_id, transaction_id, row_id)
     meant = await _meant(user_id, rows, subjects, row_id)
-    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.SPLIT, value) for row in meant])
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    if not (account := accounts.get(account_id)) or account_id not in await by_hand.made_accounts(user_id):
+        raise NotFound("There is no such account of yours")
+    if any(row.money_in or row.currency != account.currency for row in meant) or account.type != "asset":
+        raise Invalid("Money that was paid out goes to an account of money in its currency")
+    said = [New(subjects[row.id], aspect, to) for row in meant for aspect, to in _cash_words(str(account_id))]
+    await _add(user_id, transaction_id, said)
+
+
+def _cash_words(account_id: str) -> tuple[tuple[Aspect, str | None], ...]:
+    return ((Aspect.CASH, account_id), (Aspect.SPLIT, None))
 
 
 async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None, restore: bool = False) -> None:
-    """The row is not real: it moves nothing and is in no report. `restore` says that it is real after all."""
+    """The row is not real: it moves nothing and is in no report. `restore` says that it is real after all. Of a
+    transaction of notes alone, it is the notes that are struck out."""
+    found = await ledger.transaction(user_id, transaction_id)
+    if row_id is None and not any(of.row_id for of in found.evidence) and found.typed:
+        # One that was struck out has no line left to name it: the transaction is the note.
+        for note_id in await _notes(user_id, found) or [transaction_id]:
+            if restore:
+                await by_hand.restore_entry(user_id, note_id)
+            else:
+                await by_hand.void_entry(user_id, note_id, "Struck out on its transaction")
+        return
     rows, subjects = await _rows(user_id, transaction_id, row_id)
     chosen = [row for row in rows if row_id in (None, row.id)]
     said = None if restore else True
@@ -261,6 +387,9 @@ async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None
     a note, it takes off the line, or the withdrawal that its cash is said to be of; of a transaction with a receipt,
     it takes the receipt off; of one that others were put into, it takes that movement out again."""
     found = await ledger.transaction(user_id, transaction_id)
+    if apart := await _taken_off(user_id, transaction_id, row_id):
+        await _add(user_id, transaction_id, apart)
+        return
     if found.typed:
         read = await _read(user_id)
         listed = {of.row_id for of in found.evidence if of.row_id}
@@ -280,6 +409,17 @@ async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None
         receipts = [row for row in chosen if row.reading_account_id in of_receipt]
         said = [New(subjects[row.id], Aspect.ALONE, True) for row in receipts or chosen]
     await _add(user_id, transaction_id, said)
+
+
+async def _taken_off(user_id: UUID, transaction_id: UUID, row_id: UUID | None) -> list[New]:
+    """Of a transaction that holds notes: what is said to take off it what was put into it."""
+    of_subject = await _subjects_of(user_id, transaction_id)
+    if None not in of_subject.values():  # rows alone
+        return []
+    joins = await _joins(user_id)
+    chosen = {key for key, of in of_subject.items() if row_id in (None, of)}
+    joined = [key for key, into in joins.items() if key in chosen or (row_id is None and into in of_subject)]
+    return [New(key, Aspect.MERGE, None) for key in joined]
 
 
 async def _move_out(
@@ -303,15 +443,16 @@ async def merge(user_id: UUID, transaction_id: UUID, other_id: UUID) -> None:
     """Put another transaction into this one: one transaction then, with the money of both and the id of this one."""
     if other_id == transaction_id:
         raise Invalid("A transaction is not put into itself")
-    if any([(await ledger.transaction(user_id, of)).typed for of in (transaction_id, other_id)]):
+    into = await _subjects_of(user_id, transaction_id)
+    moved = await _subjects_of(user_id, other_id)
+    if {transaction_id, other_id} & {of.transaction_id for of in await waiting(user_id)}:
         raise Invalid("A note is evidence of a line: say which line it is")
-    into, into_subjects = await _rows(user_id, transaction_id, None)
-    rows, subjects = await _rows(user_id, other_id, None)
+    if not into or not moved:
+        raise Invalid("This transaction rests on no row of a file and no note")
     joins = await _joins(user_id)
-    root = next(
-        (into_subjects[row.id] for row in into if into_subjects[row.id] not in joins), into_subjects[into[0].id]
-    )
-    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.MERGE, root) for row in rows])
+    root = note_subject(transaction_id) if note_subject(transaction_id) in into else None
+    root = root or next((key for key in into if key not in joins), next(iter(into)))
+    await _add(user_id, transaction_id, [New(key, Aspect.MERGE, root) for key in moved])
 
 
 async def pair(user_id: UUID, transaction_id: UUID, row_id: UUID, same: bool) -> None:
@@ -349,9 +490,8 @@ async def looked_at(user_id: UUID, transaction_id: UUID) -> None:
     """The person has seen the transaction as it is now and leaves it so."""
     found = await ledger.transaction(user_id, transaction_id)
     new = [New(_of_transaction(transaction_id), Aspect.REVIEWED, found.history[-1].number)]
-    holding = await words.holding(user_id)
-    async with session() as db:
-        await words.add(db, user_id, words.changes(holding, new), by_person=True, transaction_id=transaction_id)
+    async with session() as db:  # said again also of the same state: a remark may have come since
+        await words.add(db, user_id, new, by_person=True, transaction_id=transaction_id)
 
 
 async def _done_on_what_goes(user_id: UUID, transaction_id: UUID, of_act: Sequence[words.Said]) -> list[str]:
@@ -368,7 +508,9 @@ async def _done_on_what_goes(user_id: UUID, transaction_id: UUID, of_act: Sequen
     rows = [row_id for row_id, subject in read.subjects.items() if subject in apart]
     query = select(ResolutionRow.transaction_id).where(ResolutionRow.user_id == user_id, ResolutionRow.row_id.in_(rows))
     async with session() as db:
-        goes = set(await db.scalars(query)) - {transaction_id}
+        goes = set(await db.scalars(query))
+    goes |= {UUID(of.removeprefix("note ")) for of in apart if of.startswith("note ")}
+    goes -= {transaction_id}
     since = max(of.number for of in of_act)
     return [
         of.aspect.value
@@ -380,8 +522,7 @@ async def _done_on_what_goes(user_id: UUID, transaction_id: UUID, of_act: Sequen
 async def undo(user_id: UUID, transaction_id: UUID, act: UUID, *, with_later: bool = False) -> None:
     """Take one act back: what held before it holds again. A later act on the same is not touched. Where later ones
     would lose what they were done on, it asks first: `with_later` is the answer."""
-    found = await ledger.transaction(user_id, transaction_id)
-    mine = await acts(user_id, transaction_id, [of.row_id for of in found.evidence if of.row_id])
+    mine = await acts(user_id, transaction_id)
     if act not in {of.id for of in mine}:
         raise NotFound("There is no such change of this transaction")
     of_act = await words.of_act(user_id, act)

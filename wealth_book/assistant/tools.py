@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 from uuid import UUID
 
 from wealth_book import book, extraction, ledger, llm, reporting
@@ -299,6 +299,7 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
                     "between_own_accounts": is_own,
                     "typed_by_the_user": True,
                     "typed_entry": number,  # an entry of several movements has one
+                    "transaction_id": str(entry.id),
                     "rows_it_stands_for": sorted({texts[row_id] for row_id in stands.get(entry.id, [])}),
                 }
             )
@@ -590,44 +591,91 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
     )
 
 
+class ProposedShare(TypedDict):
+    category: book.Category
+    amount: str  # a decimal, as "12.50"
+
+
 async def propose_change(
     context: Context,
     transaction_id: UUID,
     row_id: UUID | None = None,
     category: book.Category | None = None,
     remark: str | None = None,
+    shares: list[ProposedShare] | None = None,
+    other_id: UUID | None = None,
+    void: bool = False,
+    undo: bool = False,
 ) -> str:
     """Propose a change of one transaction. Nothing is changed: a card under your answer shows the change, and the user
     confirms it there or leaves it. Call it once for each change that the user asks for, after `search_transactions`
-    has given the ids. Give either `category` or `remark`.
+    has given the ids. Give one of `category`, `remark`, `shares`, `other_id`, `void` and `undo`.
 
     Args:
         transaction_id: of the movement, as `search_transactions` gives it.
-        row_id: of the movement, as `search_transactions` gives it.
+        row_id: of the movement, as `search_transactions` gives it, where it gives one.
         category: what the money was in truth.
         remark: a few words to keep with the movement, as what a receipt said.
+        shares: to split the money over several categories. What they leave of it stays to confirm.
+        other_id: the transaction_id of another movement, to put it into this one: one transaction then.
+        void: true to strike the movement out, as one that did not happen.
+        undo: true to take back the latest change that the user made on the transaction.
     """
-    if (category is None) == (remark is None):
-        return _json({"proposed": None, "error": "Give either a category or a remark"})
-    found = next(
-        (
-            of
-            for of in await _movements(context.deps)
-            if of.get("transaction_id") == str(transaction_id) and str(row_id) in ("None", of["row_id"])
-        ),
-        None,
-    )
-    if found is None:
-        return _json({"proposed": None, "error": "No movement has these ids: take them from search_transactions"})
-    change = {"aspect": "category", "category": category.value} if category else {"aspect": "remark", "text": remark}
-    about = f"{found['date'].isoformat()} {found['amount']} {found['currency']} {found['text']}"
+    asked = {"category": category, "remark": remark, "split": shares, "merge": other_id, "void": void, "undo": undo}
+    given = [aspect for aspect, value in asked.items() if value]
+    if len(given) != 1:
+        return _refused("Give one of category, remark, shares, other_id, void and undo")
+    (aspect,) = given
+    movements = await _movements(context.deps)
+
+    def of_transaction(key: UUID) -> dict | None:
+        of_it = (of for of in movements if of.get("transaction_id") == str(key))
+        return next(
+            (of for of in of_it if row_id is None or key != transaction_id or of.get("row_id") == str(row_id)), None
+        )
+
+    def about(of: dict) -> str:
+        return f"{of['date'].isoformat()} {of['amount']} {of['currency']} {of['text']}"
+
+    if (found := of_transaction(transaction_id)) is None:
+        return _refused("No movement has these ids: take them from search_transactions")
+    change: dict = {"aspect": aspect}
+    said = about(found)
+    match aspect:
+        case "category":
+            change["category"] = category.value
+        case "remark":
+            change["text"] = remark
+        case "split":
+            change["shares"] = [{"category": of["category"].value, "amount": of["amount"]} for of in shares]
+        case "merge":
+            if other_id == transaction_id or (other := of_transaction(other_id)) is None:
+                return _refused("No other movement has this other_id: take it from search_transactions")
+            change["other_id"] = str(other_id)
+            said = f"{said} + {about(other)}"
+        case "undo":
+            standing = [of for of in await book.acts(context.deps, transaction_id) if not of.undone]
+            if not standing:
+                return _refused("The user changed nothing on this transaction that could be taken back")
+            change["act"], said = str(standing[-1].id), f"{said} ({standing[-1].aspect.value})"
+    of_row = found.get("row_id") if aspect in ("category", "remark", "split", "void") else None
+    proposed = {
+        "transaction_id": str(transaction_id),
+        **({"row_id": of_row} if of_row else {}),
+        "about": said,
+        **change,
+    }
     return _json(
         {
-            "proposed": {"transaction_id": str(transaction_id), "row_id": found["row_id"], "about": about, **change},
+            "proposed": proposed,
             "done": False,
             "next": "Tell the user that it is changed only when they confirm it on the card.",
         }
     )
+
+
+def _refused(why: str) -> str:
+    return _json({"proposed": None, "error": why})
 
 
 async def read_skill(name: Skill) -> str:

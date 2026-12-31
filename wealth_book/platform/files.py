@@ -1,8 +1,11 @@
-"""Stored file bytes under a key. A key is written once; there is no delete and no sweep."""
+"""Stored file bytes under a key. A key is written once; only a purge that a person asks for deletes one, and there is
+no sweep."""
 
+import asyncio
 import logging
 from functools import lru_cache
 
+from botocore.exceptions import BotoCoreError, ClientError
 from infra2_sdk.service import ProbeResult
 from infra2_sdk.storage import S3, S3NotFoundError, S3UnavailableError
 
@@ -31,6 +34,16 @@ async def get(key: str) -> bytes:
         raise NotFound("File not found") from error
     except S3UnavailableError as error:
         logger.warning("file store failed: %s", error)
+        raise Unavailable("The file store is not available") from error
+
+
+async def delete(key: str) -> None:
+    """Take the bytes away for good. A key that holds nothing is no fault."""
+    s3 = _s3()
+    try:
+        await asyncio.to_thread(lambda: s3.client().delete_object(Bucket=s3.bucket, Key=key))
+    except (BotoCoreError, ClientError) as error:
+        logger.warning("file store failed: %s", type(error).__name__)
         raise Unavailable("The file store is not available") from error
 
 

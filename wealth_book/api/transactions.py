@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Form, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, reporting
@@ -86,11 +86,12 @@ class RemarkOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    row_id: UUID
-    kind: str  # "receipt" or "remark"
+    row_id: UUID | None  # None: it is of a note
+    kind: str  # "receipt", "remark" or "photo"
     text: str
     amount: Decimal | None
     at: datetime
+    photo_id: UUID | None  # of a photo: its picture is at `photos/{photo_id}`
 
 
 class VersionOut(BaseModel):
@@ -123,7 +124,7 @@ class SettledOut(BaseModel):
 
 
 class TransactionOut(Standing):
-    several: bool  # several movements that a person put together: a split says which row
+    several: bool  # several movements or notes that a person put together: a split says which row
     settles: list[SettledOut]  # of a repayment of a card: what it paid, oldest debt first
     settled_by: list[SettledOut]  # of a purchase on a card: the repayments that paid it
     evidence: list[EvidenceOut]
@@ -209,6 +210,13 @@ class DayChange(_Change):
     day: date
 
 
+class CashChange(_Change):
+    """The money of a line went to a cash account of the person, as that of a withdrawal does."""
+
+    aspect: Literal["cash"]
+    account_id: UUID
+
+
 class ReviewedChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -235,6 +243,7 @@ Change = Annotated[
     | AmountChange
     | DayChange
     | ReviewedChange
+    | CashChange
     | TagChange,
     Field(discriminator="aspect"),
 ]
@@ -365,11 +374,11 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
         id=found.id,
         day=found.day,
         memo=found.memo,
-        several=await book.put_together(user_id, rows),
+        several=await book.put_together(user_id, transaction_id),
         evidence=await _evidence(user_id, list(found.evidence)),
-        remarks=[RemarkOut.model_validate(of) for of in await book.remarks(user_id, rows)],
+        remarks=[RemarkOut.model_validate(of) for of in await book.remarks(user_id, transaction_id)],
         history=[VersionOut.model_validate(of) for of in found.history],
-        changes=[ActOut.model_validate(of) for of in await book.acts(user_id, transaction_id, rows)],
+        changes=[ActOut.model_validate(of) for of in await book.acts(user_id, transaction_id)],
         successor_id=found.successor_id,
         **said,
     )
@@ -405,10 +414,33 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             await book.correct(user_id, transaction_id, amount=str(body.amount), row_id=body.row_id)
         case DayChange():
             await book.correct(user_id, transaction_id, day=body.day, row_id=body.row_id)
+        case CashChange():
+            await book.to_cash(user_id, transaction_id, body.account_id, row_id=body.row_id)
         case ReviewedChange():
             await book.looked_at(user_id, transaction_id)
         case TagChange():
             await book.file_under(user_id, transaction_id, body.group_id, body.tag_id, reset=body.reset)
+
+
+@router.post("/transactions/{transaction_id}/photos", status_code=204)
+async def add_photo(
+    transaction_id: UUID,
+    file: UploadFile,
+    user_id: CurrentUser,
+    text: Annotated[str, Form(max_length=500)] = "",
+    row_id: Annotated[UUID | None, Form()] = None,
+) -> None:
+    """Add a photo to a transaction, as of a receipt or of the thing bought. No money changes. Taking it back is undoing
+    the change."""
+    # One byte past the bound is enough to tell that a picture is over it.
+    content = await file.read(extraction.MAX_FILE_BYTES + 1)
+    await book.add_photo(user_id, transaction_id, content, text.strip(), row_id=row_id)
+
+
+@router.get("/transactions/{transaction_id}/photos/{photo_id}", response_class=Response)
+async def photo(transaction_id: UUID, photo_id: UUID, user_id: CurrentUser) -> Response:
+    content, content_type = await book.photo(user_id, transaction_id, photo_id)
+    return Response(content, headers={"Content-Type": content_type, "X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/transactions/{transaction_id}/undo", status_code=204)

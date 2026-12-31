@@ -3,6 +3,7 @@ none leaves no trace, so asking it again does not say it twice."""
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import DateTime, Text, func, select
@@ -23,7 +24,7 @@ class ChatMessage(IdMixin, OwnedMixin, Base):
     role: Mapped[str]  # "user" or "assistant"
     content: Mapped[str] = mapped_column(Text)
     links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # the pages behind an answer
-    proposals: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # changes that a person can confirm
+    proposals: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # changes that a person can confirm
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -34,7 +35,7 @@ class Turn:
     content: str
     created_at: datetime
     links: list[dict[str, str]]
-    proposals: list[dict[str, str]]
+    proposals: list[dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,7 @@ async def keep(
     asked_at: datetime,
     answer: str,
     links: list[dict[str, str]],
-    proposals: list[dict[str, str]],
+    proposals: list[dict[str, Any]],
 ) -> None:
     said = {"user_id": user_id, "session_id": session_id}
     async with session() as db:

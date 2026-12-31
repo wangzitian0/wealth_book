@@ -3,6 +3,7 @@ pictures in it say of rows. Added, never edited."""
 
 import asyncio
 import logging
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
@@ -366,6 +367,22 @@ async def rows(user_id: UUID, *, limit: int | None, offset: int, file_id: UUID |
         query = query.where(Reading.file_id == file_id)
     async with session() as db:
         return [_row(*found) for found in await db.execute(query)]
+
+
+async def earlier_rows(user_id: UUID) -> dict[UUID, list[list[RowState]]]:
+    """By file that was read more than once: the rows of each of its readings before the newest, the first first."""
+    query = (
+        select(SourceRow, Reading.file_id, File.said_currency)
+        .join(Reading, Reading.id == SourceRow.reading_id)
+        .join(File, File.id == Reading.file_id)
+        .where(Reading.user_id == user_id, LIVE, Reading.id.not_in(_latest_readings(user_id)))
+        .order_by(Reading.file_id, Reading.created_at, Reading.id, SourceRow.position)
+    )
+    found: defaultdict[UUID, defaultdict[UUID, list[RowState]]] = defaultdict(lambda: defaultdict(list))
+    async with session() as db:
+        for row, file_id, currency in await db.execute(query):
+            found[file_id][row.reading_id].append(_row(row, file_id, currency))
+    return {file_id: list(readings.values()) for file_id, readings in found.items()}
 
 
 @dataclass(frozen=True)

@@ -29,6 +29,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     trade = {"day": "2026-01-05", "side": "BUY", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     trade_id = owner.post("/trades", json=trade).json()["id"]
     api_key_id = owner.post("/auth/api-keys", json={"name": "Owner key", "password": PASSWORD}).json()["id"]
+    gone_id = owner.post("/files", files={"file": ("gone.csv", b"date,amount\n\n")}).json()["id"]
+    assert owner.delete(f"/files/{gone_id}").status_code == 204
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
@@ -46,9 +48,12 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/transactions/{transaction_id}/words", "/transactions/{transaction_id}/undo"}
     only_changes |= {"/tags/{tag_id}", "/accounts/{account_id}/merge", "/accounts/{account_id}/unmerge"}
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
+    only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
+    typed |= {"/journal-entries/{entry_id}/restore"}
+    of_photo = {"/transactions/{transaction_id}/photos/{photo_id}"}
     of_page = {"/files/{file_id}/pages/{page}"}
     of_reading = {"/files/{file_id}/readings", "/files/{file_id}/pages"}
     of_chat = {"/chat/sessions/{session_id}"}
@@ -56,7 +61,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     taken_back["/trades/{trade_id}"] = trade_id
     taken_back["/auth/api-keys/{key_id}"] = api_key_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
-    of_every |= of_page | of_reading
+    of_every |= of_page | of_reading | of_photo
     of_every.add("/transactions/{transaction_id}")
     assert by_id == of_every | taken_back.keys()
     for path, record in taken_back.items():
@@ -76,12 +81,20 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     )
     assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found")
     assert theirs.json()["detail"] == nobodys.json()["detail"]
+    # What was deleted is as little theirs: not listed, not restored, not purged.
+    assert other.get("/files", params={"deleted": True}).json() == {"items": []}
+    for method, path in (("POST", "/files/{}/restore"), ("DELETE", "/files/{}?purge=true")):
+        theirs, nobodys = (other.request(method, path.format(of)) for of in (gone_id, uuid.uuid4()))
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert [of["id"] for of in owner.get("/files", params={"deleted": True}).json()["items"]] == [gone_id]
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
         ("PATCH", "/files/{file_id}", {"note": "not theirs"}),
         ("POST", "/files/{file_id}/reading", None),
         ("POST", "/files/{file_id}/password", {"password": "not theirs"}),
+        ("DELETE", "/files/{file_id}?purge=true", None),
         ("DELETE", "/chat/sessions/{session_id}", None),
     ):
         theirs = other.request(method, path.format(file_id=file_id, session_id=session_id), json=body)
@@ -133,6 +146,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("POST", "/accounts/{account_id}/merge", {"into_id": second}, first),
         ("POST", "/accounts/{account_id}/unmerge", None, first),
         ("DELETE", "/noted-totals/{total_id}", None, noted.json()["id"]),
+        ("POST", "/journal-entries/{entry_id}/restore", None, entry.json()["id"]),
     ):
         theirs = other.request(method, path.format(entry_id=of, account_id=of, total_id=of), json=body)
         anyones = {key: uuid.uuid4() for key in ("entry_id", "account_id", "total_id")}
@@ -158,7 +172,23 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     drafts = owner.get("/journal-entries", params={"status": "draft"}).json()["items"]
     assert [(of["memo"], of["draft"]) for of in drafts] == [("Later", True)]
     assert len(owner.get("/noted-totals").json()["items"]) == 1
-    for path in by_id - only_changes - typed - of_page - taken_back.keys():
+    # A photo is shown to its owner alone, and nobody else can add one.
+    photos = f"/transactions/{entry.json()['id']}/photos"
+    picture = {"file": ("till.png", b"\x89PNG\r\n\x1a\n", "image/png")}
+    assert owner.post(photos, files=picture).status_code == 204
+    (kept,) = owner.get(f"/transactions/{entry.json()['id']}").json()["remarks"]
+    for method, path, sent in (
+        ("POST", "/transactions/{}/photos", picture),
+        ("GET", "/transactions/{}/photos/{}", None),
+    ):
+        theirs, nobodys = (
+            other.request(method, path.format(of, kept["photo_id"]), files=sent)
+            for of in (entry.json()["id"], uuid.uuid4())
+        )
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert owner.get(f"{photos}/{kept['photo_id']}").status_code == 200
+    for path in by_id - only_changes - typed - of_page - of_photo - taken_back.keys():
         of_owner = {"file_id": file_id, "package_id": package_id, "session_id": session_id}
         of_owner["transaction_id"] = entry.json()["id"]
         owned = path.format(**of_owner)
