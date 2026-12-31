@@ -107,10 +107,6 @@ export function LabelTrees() {
   const adding = open && "add" in open ? open.add : undefined;
   return (
     <section aria-label={t("tags.title")} className="space-y-4">
-      <div>
-        <h2 className="text-lg font-medium">{t("tags.title")}</h2>
-        <p className="text-sm text-content-muted">{t("tags.description")}</p>
-      </div>
       {failed && <ErrorAlert message={failed.message} />}
       {!tags.data && !failed && <Loading label={t("common.loading")} />}
       {tags.data
@@ -145,7 +141,7 @@ export function LabelTrees() {
         (adding === null ? (
           <div className="card">{newUnder(null, t("tags.newGroupName"))}</div>
         ) : (
-          <button type="button" className="btn-secondary" onClick={() => setOpen({ add: null })}>
+          <button type="button" className="btn-secondary w-full" onClick={() => setOpen({ add: null })}>
             {t("tags.newGroup")}
           </button>
         ))}

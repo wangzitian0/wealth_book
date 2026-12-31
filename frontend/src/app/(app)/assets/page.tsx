@@ -3,6 +3,7 @@
 // What a person has and owes beside the money of their accounts, by what kind of thing it is, each once. Each one has a
 // page with its records and prices. The server says what each is worth.
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -37,9 +38,9 @@ function Entry({ of, base }: { of: AssetRow; base: string }) {
   ];
   return (
     <li>
-      <Link href={pageOf(of)} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+      <Link href={pageOf(of)} className="flex min-h-[54px] items-center justify-between gap-2.5 px-3.5 py-2 text-sm">
         <span className="min-w-0 break-words">
-          <span className="font-medium">
+          <span>
             {[of.name, of.symbol !== of.name && of.symbol].filter(Boolean).join(" · ")}
           </span>
           {about && <span className="block text-xs text-content-muted">{about}</span>}
@@ -54,9 +55,7 @@ function Entry({ of, base }: { of: AssetRow; base: string }) {
               <span className="block text-xs text-content-muted">{money(of.amount, base)}</span>
             )}
           </span>
-          <span aria-hidden="true" className="text-content-muted">
-            ›
-          </span>
+          <ChevronRight aria-hidden="true" className="h-4 w-4 text-content-faint" />
         </span>
       </Link>
     </li>
@@ -76,7 +75,7 @@ export default function AssetsPage() {
     group === "stocks" || group === "funds" ? t(`groups.${group}`) : kindName(group);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader title={t("title")} />
       <button type="button" className="btn-primary w-full py-2.5" onClick={() => setAdding(true)}>
         ＋ {t("add")}
@@ -87,7 +86,7 @@ export default function AssetsPage() {
           {items.length === 0 && <p className="card p-8 text-center text-sm text-content-muted">{t("none")}</p>}
           {groups.map((group) => (
             <section key={group} aria-label={title(group)} className="space-y-1">
-              <h2 className="text-xs text-content-muted">{title(group)}</h2>
+              <h2 className="mx-1 text-[13px] font-semibold text-content-muted">{title(group)}</h2>
               <ul className="card divide-y">
                 {items
                   .filter((of) => groupOf(of) === group)

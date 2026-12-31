@@ -13,6 +13,7 @@ from test_screens import (  # noqa: F401 (the journeys' fixtures)
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
     drop,
     go,
     page,
@@ -31,7 +32,7 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
     sign_up(page)
     drop(page, {"dollars.csv": EXPORT})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     go(page, "Portfolio")
     dividends = page.get_by_role("region", name="Dividends")
@@ -68,7 +69,7 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
     sign_up(page)
     drop(page, {"paid.csv": PAID})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     go(page, "Portfolio")
     gains = page.get_by_role("region", name="Unrealized gain")
@@ -235,7 +236,7 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
     )
     drop(page, {"now.csv": listed_now.encode()})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
 
     go(page, "Portfolio")
     performance = page.get_by_role("region", name="Performance")
@@ -262,7 +263,7 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
     model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
     go(page, "Files")
     drop(page, {"bank.csv": bank.encode()})
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
     go(page, "Portfolio")
     dividends = page.get_by_role("region", name="Dividends")
     dividends.get_by_label("Security that paid DIVIDEND PAYMENT 0001").select_option("QZK")
@@ -279,7 +280,7 @@ def test_a_person_reads_the_holdings_by_sector_and_by_country(page, work, model)
     sign_up(page)
     drop(page, {"classified.csv": CLASSIFIED})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     go(page, "Portfolio")
     sectors = page.get_by_role("region", name="Holdings by sector")
@@ -304,7 +305,7 @@ def test_a_person_says_which_account_sold_what_two_accounts_hold(page, work, mod
     }
     drop(page, held)
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
 
     go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
@@ -336,7 +337,7 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
     bank = b"Everyday account of,555-000-333\n" + JANUARY_BANK
     drop(page, {"bank.csv": bank, "list.csv": of_account("1111", "2026-01-31", TEN)})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
 
     go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
@@ -375,7 +376,7 @@ def test_a_person_reads_a_holdings_lots_as_of_a_day_and_what_is_disposed(page, w
     }
     drop(page, held)
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
 
     go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
@@ -444,7 +445,7 @@ def test_a_person_reads_a_stale_price_and_what_the_figures_are_from(page, work, 
     sign_up(page)
     drop(page, {"meadow.csv": meadow("2026-01-31", "QZM,Quartz Meadow Fund,10,150.00,1500.00,SGD")})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
 
     go(page, "Portfolio")
     fund = page.get_by_role("region", name="Unrealized gain").get_by_role("listitem").filter(has_text="QZM")

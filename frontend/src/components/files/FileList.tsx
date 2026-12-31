@@ -203,15 +203,17 @@ interface Props {
   refused?: { id: string; reason: string };
   onReadAgain: (given: { file: FileState; said?: Said }) => void;
   onDelete: (file: FileState) => void;
+  /** What the list is called, where the page has another list of files. */
+  label?: string;
 }
 
-export function FileList({ files, headers, base, onUnlock, refused, onReadAgain, onDelete }: Props) {
+export function FileList({ files, headers, base, onUnlock, refused, onReadAgain, onDelete, label }: Props) {
   const t = useTranslations("files.list");
   const dates = useDates();
   if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>;
   const of = (file: FileState) => headers?.filter((each) => each.file_id === file.id) ?? [];
   return (
-    <ul aria-label={t("label")} className="card divide-y">
+    <ul aria-label={label ?? t("label")} className="card divide-y">
       {files.map((file) => (
         <li key={file.id} className="flex items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">

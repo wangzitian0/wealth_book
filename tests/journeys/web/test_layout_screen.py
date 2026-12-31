@@ -10,9 +10,11 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
     assert_no_sideways_scroll,
     bell,
+    booked,
     drop,
     go,
     page,
+    preference,
     sign_up,
     web,
 )
@@ -23,7 +25,7 @@ WIDE = {"width": 1440, "height": 900}
 FILED = {"PAY ACME": "SALARY", "QR 7F3K": "DINING", "XK 4471": "UTILITIES", "ZB TRADING": "SHOPPING"}
 TREND = re.compile(r"^Net worth at the end of each month: Jan 2026 SGD\s[\d,]+\.\d\d, Mar 2026 SGD\s[\d,]+\.\d\d$")
 GROUPS = {
-    "Data": ("Files", "Rows", "Other assets", "Accounts", "Journal", "Portfolio", "Exchange rates", "Reports"),
+    "Data": ("Files", "Rows", "Other assets", "Exchange rates", "Accounts", "Journal", "Portfolio", "Reports"),
     "Settings": ("Classification", "Preferences", "Export"),
 }
 # Every page of the app: the bell is on each.
@@ -59,7 +61,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     sign_up(page)
     drop(page, FILES)  # January and March of one account, so February is in no file, and January of another
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
 
     # A phone: Home is one column, in this order, without what only a wide screen has room for.
@@ -190,6 +192,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
 
     # The same in Chinese.
     page.goto("/settings")
+    preference(page, "Language")
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     expect(menu).to_be_hidden()  # its name is another now

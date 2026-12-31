@@ -14,7 +14,7 @@ const pages: typeof en = {
     chooseAccount: "选择账户",
     loading: "正在读取账户",
     noAccount: "还没有账户。先传一份账单，或在“账户”页新建一个。",
-    payer: "付款方",
+    payer: "打款方",
     payee: "收款方",
     category: "科目（可以不选）",
     noCategory: "不选：记作待确认",
@@ -32,10 +32,8 @@ const pages: typeof en = {
     savedOnly: "钱已记下，但科目或标签没有全部记上：{reason}",
   },
   coverage: {
-    description: "每个账户有哪些月份的账单。点缺的月份即可上传。",
     loading: "正在读取账单覆盖情况",
     empty: "账本里还没有账单。",
-    summary: "{missing, plural, =0 {不缺账单} other {缺 # 份账单}} · 已有 {held}/{expected}",
     grid: "各账户的月份",
     account: "账户",
     held: "{name}，{month}：已有",
@@ -44,12 +42,13 @@ const pages: typeof en = {
     see: "查看缺哪些月份",
   },
   rows: {
+    heading: "{name} · {count} 条",
+    worth: "折合 {amount}",
     title: "明细",
-    description: "所有账单里的每一行，以及它是否计入。",
     loading: "正在读取明细",
     empty: "还没有读出任何账单。",
     groupBy: "分组",
-    by: { category: "科目", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
+    by: { category: "类别", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
     state: {
       counted: "计入",
       duplicate: "重复",
@@ -149,7 +148,7 @@ const pages: typeof en = {
     accounts: "在哪个账户",
     addPrice: "手录一个价",
     priceValue: "单价",
-    recordTrade: "记买入或卖出",
+    recordTrade: "记买入 / 卖出",
     changeTrade: "改这条记录",
     deleteTrade: "删除这条",
     payment: "它的付款：{memo}",
@@ -161,11 +160,9 @@ const pages: typeof en = {
   },
   export: {
     title: "导出",
-    description: "把数据带走。",
-    all: "全部数据",
-    allHelp: "一个 ZIP：设置、每张记录表（JSON）、上传过的文件和照片。里面没有任何密码或密钥。",
+    allHelp: "交易、明细、科目和原始记录",
     downloadAll: "导出全部数据",
-    statements: "三张报表",
+    statements: "导出三张报表",
     statementsHelp: "所选期间的 CSV。资产负债表取期末日。",
     from: "开始",
     to: "结束",
@@ -176,7 +173,7 @@ const pages: typeof en = {
   market: {
     title: "价格和汇率",
     fetch: "自动抓价格和汇率",
-    help: "关闭后，报表只用账单里印的和你手录的价格。投资页的刷新按钮仍会在你按下时去取行情。",
+    sub: "关闭后只用账单里印的和手录的价格",
   },
 };
 

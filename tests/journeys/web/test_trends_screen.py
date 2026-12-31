@@ -9,6 +9,7 @@ from test_reports import CHARGED_IN_FEBRUARY, HOME, LAYOUT, judges
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     sign_up,
@@ -25,7 +26,7 @@ def test_net_worth_and_the_months_of_a_period_are_drawn_and_say_their_amounts(pa
     sign_up(page)
     drop(page, {"january.csv": HOME, "february.csv": CHARGED_IN_FEBRUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(listed)).to_have_count(2, timeout=120_000)
 
     page.goto("/balance-sheet?start=2025-01-01&end=2026-02-28")
     worth = page.get_by_role("region", name="Net worth over time")

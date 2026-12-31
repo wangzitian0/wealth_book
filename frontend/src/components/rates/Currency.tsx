@@ -1,10 +1,11 @@
 // One currency of the rates pages: its line of the list, and its own page of what prices it today, who uses it and its
 // closes.
 
-import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Closes } from "@/components/assets/Closes";
+import { StepChart } from "@/components/assets/StepChart";
+import { Heading, Item } from "@/components/more/Item";
 import type { ExchangeRates, NewRate } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { plain } from "@/lib/format";
@@ -20,6 +21,14 @@ function useCurrent(of: Currency) {
   return t("current", { day: dates.day(of.current.day), source });
 }
 
+/** `美元 USD` in Chinese; the code first where the words go the other way. */
+function useCurrencyName(code: string) {
+  const t = useTranslations("wealth.rates");
+  const locale = useLocale();
+  const name = new Intl.DisplayNames([locale], { type: "currency" }).of(code) ?? code;
+  return t("named", { name, code });
+}
+
 function useUsedBy(of: Currency) {
   const t = useTranslations("wealth.rates");
   return of.used_by.length > 0 ? t("usedBy", { list: of.used_by.join(t("separator")) }) : null;
@@ -28,21 +37,15 @@ function useUsedBy(of: Currency) {
 export function CurrencyRow({ of }: { of: Currency }) {
   const current = useCurrent(of);
   const usedBy = useUsedBy(of);
+  const name = useCurrencyName(of.currency);
   return (
     <li>
-      <Link href={`/rates?currency=${of.currency}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-        <span className="min-w-0 break-words">
-          <span className="font-medium">{of.currency}</span>
-          <span className="block text-xs text-content-muted">{current}</span>
-          {usedBy && <span className="block text-xs text-content-muted">{usedBy}</span>}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="font-medium tabular-nums">{of.current ? plain(of.current.rate) : "—"}</span>
-          <span aria-hidden="true" className="text-content-muted">
-            ›
-          </span>
-        </span>
-      </Link>
+      <Item
+        href={`/rates?currency=${of.currency}`}
+        title={name}
+        sub={[current, usedBy].filter(Boolean).join(" · ")}
+        value={of.current ? plain(of.current.rate) : "—"}
+      />
     </li>
   );
 }
@@ -59,16 +62,38 @@ interface Props {
 export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
   const t = useTranslations("wealth.rates");
   const current = useCurrent(of);
-  const usedBy = useUsedBy(of);
   const oneUnit = t("oneUnit", { currency: of.currency, base });
+  const history = [...of.closes].sort((a, b) => a.day.localeCompare(b.day));
   return (
     <>
-      <section aria-label={of.currency} className="card px-4 py-3">
-        <p className="text-xs text-content-muted">{oneUnit}</p>
-        <p className="text-2xl font-semibold tabular-nums">{of.current ? `${plain(of.current.rate)} ${base}` : "—"}</p>
+      <section aria-label={of.currency} className="card px-3.5 py-3">
+        <p className="flex justify-between gap-3 text-xs font-semibold text-content-muted">
+          <span>{oneUnit}</span>
+        </p>
+        <p className="text-3xl font-bold tabular-nums">{of.current ? `${plain(of.current.rate)} ${base}` : "—"}</p>
         <p className="text-xs text-content-muted">{current}</p>
-        {usedBy && <p className="text-xs text-content-muted">{usedBy}</p>}
+        <p className="text-xs text-content-muted">{t("rule")}</p>
       </section>
+      {history.length > 1 && (
+        <section aria-label={t("history")} className="card p-4">
+          <StepChart
+            days={history.map((close) => close.day)}
+            panels={[{ name: t("rate"), values: history.map((close) => close.rate), said: plain }]}
+          />
+        </section>
+      )}
+      {of.used_by.length > 0 && (
+        <>
+          <Heading>{t("using")}</Heading>
+          <ul className="card divide-y">
+            {of.used_by.map((name) => (
+              <li key={name} className="px-3.5 py-2 text-sm">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <section aria-label={t("closes")}>
         <Closes
           label={t("setFor", { currency: of.currency })}

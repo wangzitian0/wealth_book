@@ -83,3 +83,14 @@ export function useSaveMarket() {
     },
   });
 }
+
+export type Gaps = components["schemas"]["GapList"];
+
+/** Each run of months that no file holds, with what the balance did across it. */
+export function useGaps(start: string | undefined, end: string) {
+  return useQuery({
+    queryKey: ["reports", "gaps", start, end],
+    queryFn: () => get("/reports/gaps", { start_date: start!, end_date: end }),
+    enabled: start !== undefined,
+  });
+}

@@ -8,6 +8,7 @@ from test_file_page import judged_as, sheets
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     sign_up,
@@ -23,10 +24,10 @@ def test_a_person_says_that_a_balance_is_closed_and_takes_it_back(page, work, mo
     sign_up(page)
     listed = page.get_by_role("list", name="Files", exact=True)
     drop(page, {"january.pdf": sheets("January")})
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
     model.sees = lambda pictures: statement("2026-02-28", MATURED)
     drop(page, {"february.pdf": sheets("February")})
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(listed)).to_have_count(2, timeout=120_000)
 
     page.set_viewport_size(PHONE)
     page.goto("/todo")

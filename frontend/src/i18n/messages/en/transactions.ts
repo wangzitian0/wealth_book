@@ -174,8 +174,6 @@ const transactions = {
   },
   tags: {
     title: "Labels",
-    description:
-      "A transaction has one label in each group, unless a group is set to take several. The model works out which payers fit a new label; what you change stands.",
     several: "Several labels per transaction",
     severalHelp: "This group only filters: it cannot head the cash flow statement.",
     name: "Label name",
@@ -198,9 +196,9 @@ const transactions = {
   },
   classification: {
     title: "Classification",
+    blue: "Blue is the AI’s suggestion",
     toSort: "To sort",
     payees: "{count, plural, one {# payer} other {# payers}}",
-    toSortHelp: "Payers with no category yet. What you say of a payer is kept as a rule and applies later.",
     sorted: "Nothing waits: every payer has a category.",
     byModel: "Sorted by the model",
     byModelHelp: "Booked already, nothing waits. Confirm or change one, and it is kept as your rule.",

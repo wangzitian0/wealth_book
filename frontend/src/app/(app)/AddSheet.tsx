@@ -3,11 +3,11 @@
 // Add, from any page: files, a record of money paid or got, or a thing that a person has, in a panel over the page. The
 // forms are those of the pages that list what they make.
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AddAsset } from "@/components/assets/AddAsset";
-import { SendFiles } from "@/components/files/SendFiles";
 import { RecordForm } from "@/components/record/RecordForm";
 import { Sheet } from "@/components/Sheet";
 
@@ -23,12 +23,14 @@ function Asset({ onClose }: { onClose: () => void }) {
   return <AddAsset onLeave={onClose} />;
 }
 
-const FORMS = { upload: SendFiles, record: Note, asset: Asset };
+const FORMS = { record: Note, asset: Asset };
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useTranslations("app");
   const t = useTranslations("home.add");
-  const [kind, setKind] = useState<Kind>();
+  const router = useRouter();
+  // Files have a page of their own; the other two are filled in here.
+  const [kind, setKind] = useState<Exclude<Kind, "upload">>();
   const Form = kind && FORMS[kind];
   return (
     // Anew for each step, so that the keyboard stays inside it.
@@ -43,7 +45,11 @@ export function AddSheet({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-label={t(`${of}.title`)}
                 className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-surface-muted"
-                onClick={() => setKind(of)}
+                onClick={() => {
+                  if (of !== "upload") return setKind(of);
+                  onClose();
+                  router.push("/upload");
+                }}
               >
                 <span>
                   <span className="block font-medium">{t(`${of}.title`)}</span>

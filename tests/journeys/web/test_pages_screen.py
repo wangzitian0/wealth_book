@@ -14,8 +14,11 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
+    close_sheet,
     drop,
     go,
+    open_sheet,
     page,
     sign_up,
     web,
@@ -62,14 +65,16 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     sign_up(page)
     listed = page.get_by_role("list", name="Files", exact=True)
     drop(page, FILES | {"broker.csv": BROKER})
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(4, timeout=120_000)
+    expect(booked(listed)).to_have_count(4, timeout=120_000)
 
-    # Files: how much was read of each one and by how much one is off; a filter and an order.
+    # Files: a file that is opened says how much was read of it and by how much it is off; a filter and an order.
     files = listed.get_by_role("listitem")
-    march = files.filter(has_text="march.csv")
+    march = open_sheet(page, "march.csv")
     expect(march).to_contain_text("2 rows")
     expect(march).to_contain_text("Off by SGD 10.00")
-    expect(files.filter(has_text="broker.csv")).to_contain_text("3 holdings")
+    close_sheet(page)
+    expect(open_sheet(page, "broker.csv")).to_contain_text("3 holdings")
+    close_sheet(page)
     shown = page.get_by_role("group", name="Show")
     shown.get_by_role("button", name="To act on (1)").click()
     expect(files).to_have_count(1)
@@ -77,8 +82,9 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     shown.get_by_role("button", name="Done (3)").click()
     expect(files.filter(has_text="march.csv")).to_have_count(0)
     shown.get_by_role("button", name="All (4)").click()
-    page.get_by_label("Sort").select_option(label="Latest period")
-    expect(files.first).to_contain_text("march.csv")
+    expect(files.first).to_contain_text("march.csv")  # by period: the file that reaches the latest day is first
+    page.get_by_role("group", name="Order").get_by_role("button", name="By upload time").click()
+    expect(files).to_have_count(4)
     fits_a_phone(page)
 
     # Record one: the line of a statement that it is of is shown before it is saved, and the money is not added again.
@@ -107,17 +113,19 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     # Coverage: an account by month grid, up to last month. A month that is missing opens the upload.
     open_coverage(page)
     covered = page.get_by_role("region", name="Statement coverage")
-    expect(covered).to_contain_text("5 statements are missing · 4 of 9 held")
-    expect(covered.get_by_role("img", name="2333 SGD, Jan 2026: held")).to_be_visible()
+    for words in ("5 missing", "4 of 9 held"):
+        expect(covered).to_contain_text(words)
+    expect(covered.get_by_role("button", name="2333 SGD, Jan 2026: held")).to_be_visible()
     fits_a_phone(page)
     covered.get_by_role("button", name="Upload Feb 2026 of 2333").click()
     sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
     expect(sheet.get_by_text(AREA)).to_be_visible()
     drop(page, {"february.csv": FEBRUARY})
     expect(page).to_have_url("/files")
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(5, timeout=120_000)
+    expect(booked(listed)).to_have_count(5, timeout=120_000)
     open_coverage(page)
-    expect(covered).to_contain_text("4 statements are missing · 5 of 9 held")
+    for words in ("4 missing", "5 of 9 held"):
+        expect(covered).to_contain_text(words)
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
     go(page, "Rows")
@@ -166,12 +174,14 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     with zipfile.ZipFile(found.value.path()) as made:
         names = made.namelist()
     assert "data/typed_entries.json" in names and any(of.endswith("/february.csv") for of in names)
+    page.get_by_role("button", name="The three statements").click()
     page.get_by_label("From").fill("2026-01-01")
     page.get_by_label("To", exact=True).fill("2026-03-31")
     assert b"Total assets" in downloaded(page, "Balance sheet CSV")
     assert downloaded(page, "Income statement CSV")
     assert downloaded(page, "Cash flow CSV")
     fits_a_phone(page)
+    page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
 
     # The switch for fetching prices is kept.
     go(page, "Preferences")

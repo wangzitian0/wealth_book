@@ -3,10 +3,10 @@
 // Every row of every statement, under what it is for, whose account it is of, who it is with, the file that lists it
 // or whether it counts.
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { Heading, Item } from "@/components/more/Item";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useAllRows } from "@/lib/api/pages";
 import { useFiles, useSettings } from "@/lib/api/queries";
@@ -44,7 +44,7 @@ function useGroups(lines: Line[], by: Grouping): Group[] {
   function of(line: Line): { name: string; rank: number } {
     const { said } = line;
     if (by === "source") return { name: line.file, rank: 0 };
-    if (by === "account") return { name: `${line.account} ${line.currency}`.trim(), rank: 0 };
+    if (by === "account") return { name: `${names.account(line.account)} ${line.currency}`.trim(), rank: 0 };
     if (by === "state") return { name: t(`state.${line.state}`), rank: STATES.indexOf(line.state) };
     if (!said) return { name: t("state.pending"), rank: 2 };
     // Money moved between own accounts is nobody's and for nothing: it is listed after the rest.
@@ -68,46 +68,43 @@ function useGroups(lines: Line[], by: Grouping): Group[] {
   );
 }
 
-function Listed({ line }: { line: Line }) {
+function Listed({ line, base }: { line: Line; base: string }) {
   const t = useTranslations("pages.rows");
   const dates = useDates();
-  const { row, state } = line;
+  const names = useNames();
+  const { row, said, state } = line;
   const counts = state === "counted" || state === "read_wrong" || state === "pending";
+  const amount = row.amount && row.direction ? (row.direction === "in" ? row.amount : `-${row.amount}`) : undefined;
+  const own = said?.base_amount && said.currency !== base ? `${row.direction === "in" ? "" : "-"}${said.base_amount.replace(/^-/, "")}` : undefined;
   return (
-    <li className="px-4 py-2 text-sm">
-      <Link href={`/files/${row.file_id}`} className="flex items-start justify-between gap-3">
-        <span className="min-w-0 break-words">
-          {row.text}
-          <span className="block text-xs text-content-muted">
-            {[row.date && dates.day(row.date), line.account, line.file].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          {row.amount && row.direction && (
-            <span className={`tabular-nums ${counts ? "" : "text-content-muted line-through"}`}>
-              {signed(row.direction === "in" ? row.amount : `-${row.amount}`, line.currency)}
-            </span>
-          )}
-          {state !== "counted" && <span className="badge-muted">{t(`state.${state}`)}</span>}
-        </span>
-      </Link>
+    <li>
+      <Item
+        // A row in the books opens its transaction; one that is not yet there, the file that lists it.
+        href={said ? `/transactions/${said.transaction_id}` : `/files/${row.file_id}`}
+        title={row.text}
+        sub={[row.date && dates.day(row.date), names.account(line.account)].filter(Boolean).join(" · ")}
+        tag={state !== "counted" && <span className="badge-muted">{t(`state.${state}`)}</span>}
+        value={
+          amount && (
+            <>
+              <span className={`block ${counts ? "" : "text-content-muted line-through"}`}>{signed(amount, line.currency)}</span>
+              {own && <span className="block text-xs font-normal text-content-muted">{t("worth", { amount: signed(own, base) })}</span>}
+            </>
+          )
+        }
+      />
     </li>
   );
 }
 
-function Grouped({ lines, by }: { lines: Line[]; by: Grouping }) {
+function Grouped({ lines, by, base }: { lines: Line[]; by: Grouping; base: string }) {
   const t = useTranslations("pages.rows");
   return useGroups(lines, by).map((group) => (
-    <section key={group.name} aria-label={group.name} className="card">
-      <h2 className="flex justify-between gap-3 border-b px-4 py-2 text-sm font-semibold">
-        <span className="min-w-0 break-words">{group.name}</span>
-        <span className="shrink-0 text-xs font-normal text-content-muted">
-          {t("count", { count: group.lines.length })}
-        </span>
-      </h2>
-      <ul className="divide-y">
+    <section key={group.name} aria-label={group.name} className="space-y-1">
+      <Heading>{t("heading", { name: group.name, count: group.lines.length })}</Heading>
+      <ul className="card divide-y overflow-hidden">
         {group.lines.map((line) => (
-          <Listed key={line.row.id} line={line} />
+          <Listed key={line.row.id} line={line} base={base} />
         ))}
       </ul>
     </section>
@@ -143,15 +140,14 @@ export default function RowsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("title")} description={t("description")} />
+      <PageHeader title={t("title")} />
       {error && <ErrorAlert message={error.message} />}
-      <div role="group" aria-label={t("groupBy")} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={t("groupBy")} className="seg grid w-full grid-cols-5">
         {GROUPINGS.map((of) => (
           <button
             key={of}
             type="button"
             aria-pressed={by === of}
-            className="chip"
             onClick={() => setBy(of)}
           >
             {t(`by.${of}`)}
@@ -164,7 +160,7 @@ export default function RowsPage() {
             <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>
           )}
           {all.data.rows.length === 5000 && <p className="text-xs text-content-muted">{t("limited", { count: 5000 })}</p>}
-          <Grouped lines={lines(all.data, base)} by={by} />
+          <Grouped lines={lines(all.data, base)} by={by} base={base} />
         </>
       ) : (
         !error && <Loading label={t("loading")} />
