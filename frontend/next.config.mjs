@@ -1,4 +1,6 @@
 /* global process */
+import createNextIntlPlugin from "next-intl/plugin";
+
 // The pages hold a household's money: they load from their own host only, no other page frames them, and no other
 // host learns their address. Next.js writes its start-up scripts into the page, and React its styles into elements.
 const evaluated = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""; // `next dev` needs it
@@ -29,4 +31,5 @@ const nextConfig = {
   headers: async () => [{ source: "/:path*", headers }],
 };
 
-export default nextConfig;
+// The language of a page and its words: `src/i18n/request.ts`.
+export default createNextIntlPlugin()(nextConfig);

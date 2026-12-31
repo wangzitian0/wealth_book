@@ -40,7 +40,7 @@ withheld from a dividend (`portfolio`).
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is filed by
   its other side, under the label of one group (`group_id`; without one, the use of money): a line for each label,
   currency and direction, and `by_label` sums them up the tree, `total` with what is under a label and `own` without.
-  A line with no label says `未打标签`. Money that pays a card down is filed under what it paid: the debt of the card is
+  A line with no label says `No label`. Money that pays a card down is filed under what it paid: the debt of the card is
   paid oldest first, a refund pays off its own purchase first, and what was owed before the first file, or was paid
   before it was owed, has no label. It is worked out when read, so a new label on a purchase moves the month that paid
   for it. A balance that a file states or that a person types as an opening balance is no movement; what such balances

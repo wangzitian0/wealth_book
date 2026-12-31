@@ -107,7 +107,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     # Nor a label of theirs: not renamed, not removed, not put on a transaction of one's own.
-    project = next(of["id"] for of in owner.get("/tags").json()["items"] if of["name"] == "专项")
+    project = next(of["id"] for of in owner.get("/tags").json()["items"] if of["name"] == "Projects")
     hidden = owner.post("/tags", json={"name": "Hidden label", "parent_id": project}).json()["id"]
     assert "Hidden label" not in other.get("/tags").text
     for method, body in (("PATCH", {"name": "not theirs"}), ("DELETE", None)):
