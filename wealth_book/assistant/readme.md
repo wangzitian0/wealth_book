@@ -17,7 +17,7 @@ last 20 messages of the conversation, the question and these tools:
 | `get_accounts` | every account, also one made by hand with nothing on it: its name, kind, balances and typed opening balance |
 | `search_transactions` | the movements of money, by words, direction, category, days and amounts, or only the typed ones; how many match and their totals, and a part of them |
 | `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
-| `propose_change` | nothing: it puts a change to one movement, a category or a remark, under the answer |
+| `propose_change` | nothing: it puts a change to one movement, a category, a remark, a split, a merge, a strike or an undo, under the answer |
 | `read_skill` | the instructions of a skill |
 
 Each movement names the own accounts that it went through, by the names that the person gave them. Spending and income are what the income statement counts; money that only moved between what the person owns or owes, a

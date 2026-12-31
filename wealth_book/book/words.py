@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, Identity, insert, or_, select
+from sqlalchemy import BigInteger, DateTime, Identity, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,7 +24,8 @@ class Aspect(StrEnum):
     SPLIT = "split"  # [{"category": ..., "amount": "12.50", "account": ...}]: the money over several categories
     VOID = "void"  # true: the row is not real
     ALONE = "alone"  # true: the row is a movement of its own, whatever else says the same
-    MERGE = "merge"  # "row ...": its transaction is part of that of this other movement
+    MERGE = "merge"  # "row ..." or "note <id>": its transaction is part of that of this other movement
+    CASH = "cash"  # the id of the cash account that the money of the row went to
     AMOUNT = "amount"  # "12.50": what the row moved in truth
     # Of "remark <uuid>": {"of": the movement, "kind": "receipt" or "remark", "text": ..., "amount": "12.50" or null}
     REMARK = "remark"
@@ -38,14 +39,23 @@ class Aspect(StrEnum):
 
 
 # The words that change what is booked of a row.
-OF_ROW = (Aspect.CATEGORY, Aspect.SPLIT, Aspect.VOID, Aspect.ALONE, Aspect.MERGE, Aspect.AMOUNT, Aspect.DAY)
+OF_ROW = (
+    Aspect.CATEGORY,
+    Aspect.SPLIT,
+    Aspect.VOID,
+    Aspect.ALONE,
+    Aspect.MERGE,
+    Aspect.AMOUNT,
+    Aspect.DAY,
+    Aspect.CASH,
+)
 
 
 class WordRow(IdMixin, OwnedMixin, Base):
     __tablename__ = "words"
 
     number: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)  # the order in which they were said
-    subject: Mapped[str]  # of a movement "row ...", of a payer "in NAME" or "said out NAME", "transaction <id>"
+    subject: Mapped[str]  # of a movement "row ...", of a note "note <id>", of a payer "in NAME", "transaction <id>"
     aspect: Mapped[str]
     value: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)  # null: taken back
     by_person: Mapped[bool]
@@ -100,6 +110,17 @@ async def holding(user_id: UUID) -> list[Said]:
     async with session() as db:
         found = await db.scalars(query.order_by(WordRow.subject, WordRow.aspect, WordRow.number.desc()))
         return [_said(row) for row in found if row.value is not None]
+
+
+async def last_said(user_id: UUID, aspects: Sequence[Aspect]) -> dict[UUID, int]:
+    """By transaction: the number of the latest word of these aspects that was said on it, taken back or not."""
+    query = (
+        select(WordRow.transaction_id, func.max(WordRow.number))
+        .where(WordRow.user_id == user_id, WordRow.aspect.in_(aspects), WordRow.transaction_id.is_not(None))
+        .group_by(WordRow.transaction_id)
+    )
+    async with session() as db:
+        return dict((await db.execute(query)).tuples().all())
 
 
 async def history(user_id: UUID, subjects: Sequence[str], transaction_id: UUID) -> list[Said]:

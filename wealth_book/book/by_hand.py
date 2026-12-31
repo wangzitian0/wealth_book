@@ -63,7 +63,7 @@ KINDS = {kind: type_ for type_, kinds_of_it in _BY_TYPE.items() for kind in kind
 
 @dataclass(frozen=True)
 class NewLine:
-    account_id: UUID
+    account_id: UUID | None  # None: not said what the money was for
     direction: ledger.Direction
     amount: Decimal
     rate: Decimal | None = None  # of one unit of the account's currency in the base currency
@@ -192,13 +192,20 @@ async def type_entry(
     day = _month_end(day) if month_only else day
     base = await _base_of(user_id)
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
-    if any(line.account_id not in accounts for line in lines):
+    if any(line.account_id is not None and line.account_id not in accounts for line in lines):
         raise NotFound("There is no such account of yours")
+    said = {accounts[line.account_id].currency for line in lines if line.account_id is not None}
     typed_lines = []
     for line in lines:
-        currency = accounts[line.account_id].currency
+        account_id = line.account_id
+        if account_id is None:  # a note needs no category: what it was for is to confirm
+            if len(said) != 1:
+                raise Invalid("Say which account the money is of")
+            account = books.to_confirm_account(user_id, base, line.direction is ledger.Direction.CREDIT, *said)
+            accounts[account.id], account_id = account, account.id
+        currency = accounts[account_id].currency
         rate = None if currency == base else line.rate or await _rate_of(user_id, base, currency, day)
-        typed_lines.append(ledger.Line(line.account_id, line.direction, line.amount, currency, rate))
+        typed_lines.append(ledger.Line(account_id, line.direction, line.amount, currency, rate))
     entry_id = uuid4()
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
@@ -385,6 +392,27 @@ async def void_entry(user_id: UUID, entry_id: UUID, reason: str) -> None:
         if entry.void_reason is None:
             entry.void_reason = reason
     await books.rebuild(user_id, "voided")
+
+
+async def restore_entry(user_id: UUID, entry_id: UUID) -> None:
+    """Take a voided entry into the books again. Of an opening balance, the one that replaced it is voided, so an
+    account keeps one."""
+    async with session() as db:
+        entry = await db.get(typed.TypedEntry, entry_id, with_for_update=True)
+        if entry is None or entry.user_id != user_id or entry.draft:
+            raise NotFound("There is no entry of yours with this id that you typed")
+        entry.void_reason = None
+        await db.flush()
+        hands = await typed.hands(db, user_id)
+        (restored,) = [of for of in hands if of.id == entry_id]
+        accounts = {line.account_id for line in restored.lines}
+        if accounts & {
+            books.opening_account(user_id, entry.base_currency, line.currency).id for line in restored.lines
+        }:
+            for other in hands:
+                if other.id != entry_id and {line.account_id for line in other.lines} == accounts:
+                    (await db.get_one(typed.TypedEntry, other.id)).void_reason = "An opening balance was restored"
+    await books.rebuild(user_id, "restored")
 
 
 def _as_entry(of: typed.Hand) -> ledger.Entry:

@@ -157,6 +157,29 @@ async def delete_file(user_id: UUID, file_id: UUID) -> None:
         (await _of_user(db, file_id, user_id)).deleted_at = now()
 
 
+async def restore_file(user_id: UUID, file_id: UUID) -> None:
+    """Take a deleted file back: it is listed, read and counted again. The books follow when they are worked out."""
+    async with session() as db:
+        row = await owned(db, File, file_id, user_id, for_update=True)
+        if row.deleted_at is None:
+            return
+        if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == row.hash, LIVE)):
+            raise Conflict(_DUPLICATE)
+        row.deleted_at = None
+
+
+async def purge_file(user_id: UUID, file_id: UUID) -> None:
+    """Take a file away for good, deleted before or not: the original, its readings and its rows are gone."""
+    async with session() as db:
+        row = await owned(db, File, file_id, user_id)
+    # The bytes go first: should the store fail, the record stays and the person can ask again. An unlocked PDF has a
+    # second copy, under the key that its record names.
+    for key in {f"files/{file_id}", row.stored_key}:
+        await store.delete(key)
+    async with session() as db:
+        await db.execute(delete(File).where(File.id == file_id, File.user_id == user_id))
+
+
 async def unlock(user_id: UUID, file_id: UUID, password: str) -> None:
     """Put a copy without the password in the place of a locked PDF. The password is used for that alone."""
     async with session() as db:
@@ -236,12 +259,12 @@ async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str |
     return row
 
 
-async def list_files(user_id: UUID, *, limit: int, offset: int) -> list[FileState]:
-    """The files of a user, the newest first."""
+async def list_files(user_id: UUID, *, limit: int, offset: int, deleted: bool = False) -> list[FileState]:
+    """The files of a user, the newest first: those that are there, or those that were `deleted`."""
     async with session() as db:
         rows = await db.scalars(
             select(File)
-            .where(File.user_id == user_id, LIVE)
+            .where(File.user_id == user_id, File.deleted_at.is_not(None) if deleted else LIVE)
             .order_by(File.created_at.desc(), File.id)
             .limit(limit)
             .offset(offset)

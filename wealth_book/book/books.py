@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import ForeignKey, Numeric, String, delete, func, insert, select
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book import extraction, ledger, pricing
 from wealth_book.book import payers, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
-from wealth_book.book.categories import CATEGORIES, Category
+from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, cash_of, evidence_of
 from wealth_book.book.resolution import (
     NAMESPACE,
@@ -134,7 +135,8 @@ class Read:
 async def _read(user_id: UUID) -> Read:
     # In this order: a row of a reading that lands between the two waits for the job of that file.
     headers = await extraction.headers(user_id)
-    return read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
+    rows = await extraction.rows(user_id, limit=None, offset=0)
+    return read_of(headers, rows, await extraction.earlier_rows(user_id))
 
 
 async def _read_as_said(user_id: UUID) -> tuple[Read, list[Said]]:
@@ -165,6 +167,8 @@ def put_right(read: Read, holding: Sequence[Said]) -> Read:
                 changes["on"] = date.fromisoformat(of.value)
             if of := said.get(Aspect.MERGE):
                 changes["joins"] = of.value
+            if of := said.get(Aspect.CASH):
+                changes["cash"] = UUID(of.value)
             if of := said.get(Aspect.SPLIT):
                 changes["split"] = tuple(
                     Part(Category(part["category"]), Decimal(part["amount"]), part["account"]) for part in of.value
@@ -192,7 +196,49 @@ def unbooked(found: Sequence[extraction.RowState]) -> list[extraction.RowState]:
     ]
 
 
-def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction.RowState]) -> Read:
+def _aligned(
+    before: Sequence[extraction.RowState], after: Sequence[extraction.RowState]
+) -> dict[UUID, extraction.RowState]:
+    """Which row of an earlier reading of a file each row of a later one is, by the id of the later one: by the day,
+    the amount and the balance after it first, the rest by their place in the file."""
+    found: dict[UUID, extraction.RowState] = {}
+    taken = set[UUID]()
+    for key in (lambda of: (of.date, of.direction, of.amount, of.balance_after), lambda of: of.position):
+        open_: defaultdict[object, list[extraction.RowState]] = defaultdict(list)
+        for of in before:
+            if of.id not in taken:
+                open_[key(of)].append(of)
+        for of in after:
+            if of.id not in found and open_.get(key(of)):
+                found[of.id] = open_[key(of)].pop(0)
+                taken.add(found[of.id].id)
+    return found
+
+
+def _first_read(
+    found: Sequence[extraction.RowState], earlier: Mapping[UUID, Sequence[Sequence[extraction.RowState]]]
+) -> dict[UUID, extraction.RowState]:
+    """By row of a file that was read again: what its movement was read as the first time. What a person said of the
+    movement is kept under that, so it holds when a later reading takes another day, amount or text."""
+    latest: defaultdict[UUID, list[extraction.RowState]] = defaultdict(list)
+    for of in found:
+        latest[of.file_id].append(of)
+    first: dict[UUID, extraction.RowState] = {}
+    for file_id, readings in earlier.items():
+        before, was = readings[0], {of.id: of for of in readings[0]}
+        for after in (*readings[1:], latest[file_id]):
+            same = _aligned(before, after)
+            was = {of.id: was[same[of.id].id] if of.id in same else of for of in after}
+            before = after
+        first |= was
+    return first
+
+
+def read_of(
+    headers: Sequence[extraction.FileHeader],
+    found: Sequence[extraction.RowState],
+    earlier: Mapping[UUID, Sequence[Sequence[extraction.RowState]]] = {},  # of files that were read more than once
+) -> Read:
     """Every row that says a day, a direction and an amount; a currency that a file leaves out is the one that was
     taken at its upload."""
     # Files are read side by side: rows may be of a reading that the headers do not list yet.
@@ -271,7 +317,7 @@ def read_of(headers: Sequence[extraction.FileHeader], found: Sequence[extraction
                     receipt=header.receipt,
                 )
             )
-    return Read(listings, rows, _subjects(rows))
+    return Read(listings, rows, _subjects(rows, _first_read(found, earlier)))
 
 
 def _is_cash(ends: dict, rows: Sequence[Row], held: Sequence[Decimal]) -> bool:
@@ -398,6 +444,11 @@ def _category(of: UUID | Side | Category | Named) -> str | None:
 def opening_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
     """The other side of an opening balance."""
     return _other_account(user_id, base, Side.OPENING, currency)
+
+
+def to_confirm_account(user_id: UUID, base: str, money_in: bool, currency: str) -> ledger.Account:
+    """The other side of money of which nobody has said what it was for."""
+    return _other_account(user_id, base, Side.CONFIRM_INCOME if money_in else Side.CONFIRM_EXPENSE, currency)
 
 
 def investments_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
@@ -662,6 +713,69 @@ def _payer_subject(name: str, money_in: bool, *, by_person: bool) -> str:
     return f"{'said ' if by_person else ''}{'in' if money_in else 'out'} {name}"
 
 
+def note_subject(entry_id: UUID) -> str:
+    """What a person's word on a note is kept under: what it was for, and what it was put into."""
+    return f"note {entry_id}"
+
+
+def _note_words(holding: Sequence[Said]) -> dict[UUID, dict[Aspect, Any]]:
+    """What a person said of notes, by the id of the note."""
+    found: defaultdict[UUID, dict[Aspect, Any]] = defaultdict(dict)
+    for of in holding:
+        if of.subject.startswith("note "):
+            found[UUID(of.subject.removeprefix("note "))][of.aspect] = of.value
+    return found
+
+
+def _as_said_of(
+    user_id: UUID,
+    base: str,
+    of: typed.Hand,
+    said: Mapping[Aspect, Any],
+    what_for: Collection[UUID],  # the accounts of income, spending, loans and investments
+    accounts: dict[UUID, ledger.Account],  # takes those that the words name
+) -> typed.Hand:
+    """The note with what a person said, since it was typed, that the money was for: a category, or shares of it. What
+    was typed stays as it is."""
+    lines = [line for line in of.lines if line.account_id in what_for]
+    if not lines or not (said.get(Aspect.CATEGORY) or said.get(Aspect.SPLIT)):
+        return of
+
+    def on(part: Mapping[str, Any], way: Direction, currency: str) -> UUID:
+        category = Category(part["category"])
+        target: Side | Category | Named = category
+        if category is Category.CARD_REPAYMENT and way is Direction.DEBIT:
+            target = Side.CARD_BILL
+        elif category in OWN_MOVE:
+            target = Side.OUTSIDE
+        elif CATEGORIES[category].type is None:
+            target = Side.CONFIRM_EXPENSE if way is Direction.DEBIT else Side.CONFIRM_INCOME
+        elif part["account"]:
+            target = Named(category, part["account"])
+        account = _other_account(user_id, base, target, currency)
+        accounts[account.id] = account
+        return account.id
+
+    if not (shares := said.get(Aspect.SPLIT)):
+        word = said[Aspect.CATEGORY]
+        moved = [
+            replace(line, account_id=on(word, line.direction, line.currency)) if line in lines else line
+            for line in of.lines
+        ]
+        return replace(of, lines=tuple(moved))
+    currency = lines[0].currency
+    split = [line for line in lines if line.currency == currency]
+    net = sum((line.amount if line.direction is Direction.DEBIT else -line.amount for line in split), ZERO)
+    way, back = (Direction.DEBIT, Direction.CREDIT) if net > 0 else (Direction.CREDIT, Direction.DEBIT)
+    rate = split[0].rate
+    parts = [typed.HandLine(on(part, way, currency), way, Decimal(part["amount"]), currency, rate) for part in shares]
+    if left := abs(net) - sum((part.amount for part in parts), ZERO):
+        rest = way if left > 0 else back  # more shares than money go the other way
+        confirm = {"category": Category.TO_CONFIRM.value}
+        parts.append(typed.HandLine(on(confirm, rest, currency), rest, abs(left), currency, rate))
+    return replace(of, lines=(*(line for line in of.lines if line not in split), *parts))
+
+
 def pair_subject(entry_id: UUID, subject: str) -> str:
     """What a person's word on whether a note is a line is kept under."""
     return f"pair {entry_id} {subject}"
@@ -702,18 +816,29 @@ class Books:
     joined: dict[UUID, UUID]  # by the id of an entry that a person put into another transaction: the id of that one
 
 
-def _joined(events: Sequence[Event], subjects: Mapping[UUID, str], stood_for: Mapping[UUID, UUID]) -> dict[UUID, UUID]:
-    """Which entries are part of which other one, by what a person put together. A note's own entry is not."""
-    of_subject = {subjects[row.id]: event for event in events for row in event.rows if row.id in subjects}
-    found = {}
+def _joined(
+    events: Sequence[Event],
+    subjects: Mapping[UUID, str],
+    stood_for: Mapping[UUID, UUID],
+    notes: Sequence[UUID],  # those that do not wait
+    noted: Mapping[UUID, str],  # by a note: what the movement that a person put it into is kept under
+) -> dict[UUID, UUID]:
+    """Which entries are part of which other one, by what a person put together."""
+    entry_of = {note_subject(key): key for key in notes}
+    into_of: dict[UUID, str] = {key: target for key, target in noted.items() if key in entry_of.values()}
     for event in events:
-        into, seen = event, {event.id}
-        while (above := of_subject.get(into.joins)) is not None and above.id not in seen:
+        entry = _entry_of(event, stood_for)
+        entry_of |= {subjects[row.id]: entry for row in event.rows if row.id in subjects}
+        if event.joins and event.id not in stood_for:  # of a row that a note stands for, the note says it
+            into_of.setdefault(entry, event.joins)
+    found = {}
+    for entry in into_of:
+        into, seen = entry, {entry}
+        while (above := entry_of.get(into_of.get(into, ""))) is not None and above not in seen:
             into = above
-            seen.add(into.id)
-        mine, theirs = _entry_of(event, stood_for), _entry_of(into, stood_for)
-        if mine != theirs and event.id not in stood_for and into.id not in stood_for:
-            found[mine] = theirs
+            seen.add(into)
+        if into != entry:
+            found[entry] = into
     return found
 
 
@@ -831,6 +956,7 @@ def books_of(
     by_hand: typed.Typed = typed.Typed(),
     pairs: Mapping[tuple[UUID, UUID], bool] = {},  # by a typed entry and a row: a person said it is that line, or not
     said_on: Collection[tuple[UUID, UUID]] = (),  # by a row and a transaction: what it is was said on the latter
+    of_notes: Mapping[UUID, Mapping[Aspect, Any]] = {},  # by a typed entry: what a person said of it since
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
@@ -840,7 +966,17 @@ def books_of(
         for key, account in own.items()
         for listing in account.listings
     }
-    rows = [replace(row, account_id=of_listing[(row.reading_account_id, row.currency)]) for row in read.rows]
+    # A cash account that a person said money went to: where it is now, and none when it is gone.
+    where = _now(by_hand.known, of_ledger, files, merged)
+    cash = {of.account_id: of for of in by_hand.known}
+    rows = [
+        replace(
+            row,
+            account_id=of_listing[(row.reading_account_id, row.currency)],
+            cash=where[row.cash] if row.cash in cash else None,
+        )
+        for row in read.rows
+    ]
 
     of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
     events = events_of(
@@ -855,6 +991,16 @@ def books_of(
     of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
     files = {of_file: [key for key in keys if key in own] for of_file, keys in files.items()}
     now = _now(by_hand.known, of_ledger, files, merged)
+    said_accounts: dict[UUID, ledger.Account] = {}
+    what_for = {
+        of.account_id
+        for of in by_hand.known
+        if of.type in (AccountType.INCOME, AccountType.EXPENSE) or of.category is not None
+    }
+    entries_of_notes = [
+        _as_said_of(user_id, base, of, of_notes.get(of.id, {}), what_for, said_accounts) for of in by_hand.entries
+    ]
+    by_hand = replace(by_hand, entries=entries_of_notes)
     moves = []
     for of in by_hand.entries:
         on = {now.get(line.account_id, line.account_id) for line in of.lines}
@@ -880,9 +1026,13 @@ def books_of(
     ]
     book = Book(base, lambda currency, on: pricing.rate_of(rates.get(currency), on), brokers)
     printed = {key: account.listings for key, account in own.items()}
-    types = {now[of.account_id]: of.type for of in by_hand.known} | {key: of.type for key, of in of_ledger.items()}
+    types = {now[of.account_id]: of.type for of in by_hand.known}
+    types |= {key: of.type for key, of in (*of_ledger.items(), *said_accounts.items())}
     stands = _what_notes_say(by_hand, now, events, moves, printed, pairs, of_receipt, own, types, book)
-    accounts = dict(of_ledger)
+    accounts = dict(of_ledger) | said_accounts
+    for row in rows:
+        if row.cash and row.cash not in accounts:
+            accounts[row.cash] = _spoken_of(next(of for key, of in cash.items() if where[key] == row.cash), row.cash)
     apart = [move for move in moves if (move.entry_id, move.line) not in stands.not_counted]
     of_event = {event_id: entry_id for event_id, (entry_id, _) in {**stands.lines, **stands.backing}.items()}
     waiting = {of.note.entry_id for of in stands.held}
@@ -915,7 +1065,9 @@ def books_of(
         evidence = evidence_of(rests_on, counted=False) + cash_of(withdrawals.values())
         entries.append(replace(entry, evidence=evidence))
     entries = _with_totals(user_id, base, by_hand.totals, accounts, entries, printed, now, rates)
-    joined = _joined(events, read.subjects, of_event)
+    noted = {key: said[Aspect.MERGE] for key, said in of_notes.items() if Aspect.MERGE in said}
+    notes = [of.id for of in by_hand.entries if of.id not in waiting]
+    joined = _joined(events, read.subjects, of_event, notes, noted)
     return Books(
         own,
         events,
@@ -1016,6 +1168,7 @@ def _what_notes_say(
     # Cash: an account that a person made, of which there is no file and into which they put nothing. What they note it
     # paid, after cash was taken out of a bank, is that cash, and is not spent twice.
     filled = {of.account_id for of in moves if of.money_in}
+    filled |= {event.first.cash for event in events if event.first.cash}
     cash = (
         {
             now[of.account_id]
@@ -1043,7 +1196,8 @@ def _what_notes_say(
         and not of.money_in
         and of.entry_id in spending
     ]
-    spent = from_withdrawals(cash_notes, others, refused)
+    # Money that went to a cash account is spent from that account, not out of the withdrawal.
+    spent = from_withdrawals(cash_notes, [event for event in others if not event.first.cash], refused)
 
     stood = set(lines.values()) | set(backing.values())
     not_counted = stood | {(of.entry_id, of.line) for of in moves if of.entry_id in notes}
@@ -1233,6 +1387,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
             await typed.load(db, user_id),
             _pair_words(holding, read),
             _said_on(holding, read),
+            _note_words(holding),
         )
 
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
@@ -1314,14 +1469,25 @@ def _joined_to(books: Books, entry_id: UUID) -> UUID:
     return books.joined.get(entry_id, entry_id)
 
 
-def _subjects(rows: Sequence[Row]) -> dict[UUID, str]:
+def _subjects(rows: Sequence[Row], first: Mapping[UUID, extraction.RowState]) -> dict[UUID, str]:
     """What a person's word on one movement is kept under: what the movement says, so that the word holds when its
-    file is read or uploaded again and has new rows. Two that say the same in one file are told apart by their order.
+    file is read or uploaded again and has new rows. Of a file that was read again, it is what the movement was read
+    as the `first` time. Two that say the same in one file are told apart by their order.
     """
+
+    def says_of(row: Row) -> str:
+        was = first.get(row.id)
+        if was is None or not _can_be_booked(was):
+            on, money_in, amount, currency, text = row.on, row.money_in, row.amount, row.currency, row.text
+        else:
+            on, money_in, amount, text = was.date, was.direction == "in", was.amount, was.text
+            currency = was.currency or row.currency
+        return f"{on} {'in' if money_in else 'out'} {amount} {currency} {payer(text)}"
+
     seen: Counter[tuple] = Counter()
     subjects = {}
     for row in sorted(rows, key=lambda row: row.position):
-        says = f"{row.on} {'in' if row.money_in else 'out'} {row.amount} {row.currency} {payer(row.text)}"
+        says = says_of(row)
         seen[(row.file_id, says)] += 1
         subjects[row.id] = f"row {seen[(row.file_id, says)]} {says}"
     return subjects
@@ -1390,8 +1556,11 @@ def _said_of_payer(row: Row, words: Mapping[tuple[str, bool], Word], category: C
     return name
 
 
-async def say(user_id: UUID, answers: Sequence[Answer], *, transaction_id: UUID | None = None) -> None:
-    """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept."""
+async def say(
+    user_id: UUID, answers: Sequence[Answer], *, transaction_id: UUID | None = None, also: Sequence[New] = ()
+) -> None:
+    """Keep the words of a person, then work the books out once. One row that is not theirs: none is kept. `also`:
+    words of the same act that are on no row."""
     read = await _read(user_id)
     rows = {row.id: row for row in read.rows}
     if any(answer.row_id not in rows for answer in answers):
@@ -1409,8 +1578,8 @@ async def say(user_id: UUID, answers: Sequence[Answer], *, transaction_id: UUID 
         value = None if answer.category is None else {"category": answer.category.value, "account": answer.account}
         said.append(New(subject, Aspect.CATEGORY, value))
         if not answer.for_payer:  # what a movement is, said as one, takes the split of it back
-            said.append(New(subject, Aspect.SPLIT, None))
-    act = words.changes(holding, said)
+            said += [New(subject, Aspect.SPLIT, None), New(subject, Aspect.CASH, None)]
+    act = words.changes(holding, [*said, *also])
     async with session() as db:
         await words.add(db, user_id, act, by_person=True, transaction_id=transaction_id)
     await rebuild(user_id, "answer")

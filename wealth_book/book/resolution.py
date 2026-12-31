@@ -57,6 +57,7 @@ class Row:
     alone: bool = False  # it is a movement of its own, whatever else says the same
     split: "tuple[Part, ...]" = ()  # what its money went to, over several categories
     joins: str = ""  # what another movement is kept under: a person put this one into its transaction
+    cash: UUID | None = None  # the cash account of the person that the money went to, as they said
 
     @property
     def month_only(self) -> bool:
@@ -526,7 +527,7 @@ def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said
     for event in events:
         own = next((said[row.id] for row in event.rows if row.id in said), None)
         word = own or speaks(event.rows, payers)
-        event.stated = own is not None or bool(event.split)
+        event.stated = own is not None or bool(event.split) or bool(event.first.cash)
         event.category = word.category if word else Category.TO_CONFIRM
         event.account = word.account if word else None
         if event.split:  # what the person split it over says what it is
@@ -549,7 +550,7 @@ def pair_transfers(events: Sequence[Event], value: Callable[[Event], Decimal | N
     base currency, or `None` where no rate is stored: an exchange joins two amounts of about one value, and one of its
     sides has to say it.
     """
-    events = [event for event in events if not (event.void or event.alone or event.split)]
+    events = [event for event in events if not (event.void or event.alone or event.split or event.first.cash)]
     sent = [event for event in events if not event.first.money_in]
     received: dict[object, list[Event]] = defaultdict(list)
     for event in events:

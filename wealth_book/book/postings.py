@@ -166,6 +166,8 @@ class Book:
 
     def _other_side(self, event: Event, read_until: Mapping[UUID, date]) -> UUID | Side | Category | Named:
         row = event.first
+        if row.cash:  # the person said which account of theirs the money went to
+            return row.cash
         # An account that a person named for the movement wins over the broker that the row names.
         if not event.account and event.category in _WITH_A_BROKER and (broker := self._broker(event)):
             return broker

@@ -163,8 +163,10 @@ async def list_files(
     user_id: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Offset = 0,
+    deleted: bool = False,  # True: those that were deleted, which can be restored or purged
 ):
-    return {"items": await _out(user_id, await extraction.list_files(user_id, limit=limit, offset=offset))}
+    found = await extraction.list_files(user_id, limit=limit, offset=offset, deleted=deleted)
+    return {"items": await _out(user_id, found)}
 
 
 @router.get("/{file_id}", response_model=FileOut)
@@ -205,9 +207,20 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 
 
 @router.delete("/{file_id}", status_code=204)
-async def delete_file(file_id: UUID, user_id: CurrentUser) -> None:
-    await extraction.delete_file(user_id, file_id)
+async def delete_file(file_id: UUID, user_id: CurrentUser, purge: bool = False) -> None:
+    """Delete a file: it is counted no more, and can be restored. With `purge` it is gone for good, the original
+    included; the page asks the person first."""
+    if purge:
+        await extraction.purge_file(user_id, file_id)
+    else:
+        await extraction.delete_file(user_id, file_id)
     await book.rebuild(user_id, "file deleted")  # what the file brought leaves the books before the answer
+
+
+@router.post("/{file_id}/restore", status_code=204)
+async def restore_file(file_id: UUID, user_id: CurrentUser) -> None:
+    await extraction.restore_file(user_id, file_id)
+    await book.rebuild(user_id, "file restored")
 
 
 def _found(header: extraction.FileHeader) -> FoundAccount:
