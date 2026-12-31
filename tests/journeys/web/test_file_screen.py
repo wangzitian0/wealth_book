@@ -133,11 +133,11 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     sign_up(page)
     files_in_the_books(page, {"foreign.csv": FOREIGN, "loose.csv": LOOSE, "jar.csv": JAR})
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="待确认").click()
-    listed = page.get_by_role("list", name="To confirm").locator(":scope > li")
+    nav.get_by_role("link", name="要你处理").click()
+    listed = page.get_by_role("list", name="要你处理").locator(":scope > li")
 
     # What no file says stands before the money, and is answered there.
-    expect(listed.first).to_contain_text("It names no currency, so its amounts were taken as SGD.")
+    expect(listed.first).to_contain_text("文件里没写币种，金额先按 SGD 算。")
     currency = page.get_by_role("form", name="Questions on foreign.csv")
     currency.get_by_role("combobox").select_option("JPY")
     currency.get_by_role("button", name="Confirm").click()

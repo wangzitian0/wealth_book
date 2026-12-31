@@ -78,12 +78,12 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     page.once("dialog", lambda dialog: dialog.accept())
     jar.get_by_role("button", name="Delete Rainy day jar").click()
     expect(jar).to_have_count(0)
-    page.goto("/?report=balance-sheet&end=2026-01-31")
-    held = page.get_by_role("region", name="Assets")
+    page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
+    held = page.get_by_role("region", name="资产合计")
     expect(held.get_by_role("listitem").filter(has_text="Savings")).to_contain_text("SGD 0.00")
     expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 1,870.00")
     # Before its first statement, what the person typed is what there was.
-    page.goto("/?report=balance-sheet&end=2025-12-31")
+    page.goto("/balance-sheet?start=2025-12-01&end=2025-12-31")
     expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 400.00")
 
     # Money on an account of which nobody said what kind it is, is open: counted, listed, and said on Accounts.
@@ -97,16 +97,16 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     before.get_by_label("Opening balance of Flat deposit").fill("800")
     before.get_by_role("button", name="Record").click()
     expect(before).to_have_count(0)
-    nav.get_by_role("link", name="待确认").click()
-    point = page.get_by_role("list", name="To confirm").locator(":scope > li").filter(has_text="Flat deposit")
-    expect(point).to_contain_text("Say what kind of account it is.")
+    nav.get_by_role("link", name="要你处理").click()
+    point = page.get_by_role("list", name="要你处理").locator(":scope > li").filter(has_text="Flat deposit")
+    expect(point).to_contain_text("说一下这是什么账户。")
     point.get_by_role("link", name="Flat deposit").click()
     assets.get_by_role("button", name="Edit Flat deposit").click()
     edit = page.get_by_role("form", name="Edit Flat deposit")
     edit.get_by_label("What is this account?").select_option("bank")
     edit.get_by_role("button", name="Save").click()
-    nav.get_by_role("link", name="待确认").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("To confirm")
+    nav.get_by_role("link", name="要你处理").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("要你处理")
     expect(point).to_have_count(0)
 
     # A code and a description of one's own, and an account that is no longer in use is offered for nothing new.

@@ -186,6 +186,12 @@ function Statement() {
           )}
           <LeftOut sheet={sheet} />
           <Side title="资产合计" lines={sheet.assets} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          {!isZero(sheet.restricted_assets) && (
+            <p className="px-1 text-sm text-content-muted">
+              资产里有 {money(sheet.restricted_assets, sheet.currency)} 受限或变现难。去掉它和对应的负债，净资产是{" "}
+              {money(sheet.net_assets_without_restricted, sheet.currency)}。
+            </p>
+          )}
           <Side title="负债合计" lines={sheet.liabilities} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
           <section aria-label="净资产" className="card flex justify-between gap-3 px-4 py-3 font-semibold">
             <span>净资产</span>

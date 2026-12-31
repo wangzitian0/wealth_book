@@ -95,9 +95,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     waiting.click()
     expect(rent.get_by_label("XK 4471 的账户", exact=True)).to_have_value("Storage unit")
     page.reload()
-    expect(open_points.filter(has_text="QR 7F3K").get_by_label("QR 7F3K 的分类", exact=True)).to_have_value(
-        "DINING"
-    )
+    expect(open_points.filter(has_text="QR 7F3K").get_by_label("QR 7F3K 的分类", exact=True)).to_have_value("DINING")
     expect(rent.get_by_label("XK 4471 的账户", exact=True)).to_have_value("Storage unit")
     page.get_by_role("button", name="保存 3 个回答").click()
     expect(open_points).to_have_count(3)

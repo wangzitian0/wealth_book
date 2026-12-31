@@ -55,8 +55,8 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
     dividends.get_by_role("button", name="Save tax").click()
     expect(dividends.get_by_text("Gross USD 100.00, tax withheld USD 30.00")).to_be_visible()
 
-    page.goto("/?report=income-statement&start=2026-01-01&end=2026-01-31")
-    expect(page.get_by_role("region", name="Expenses")).to_contain_text("Expense - Dividend Withholding Tax")
+    page.goto("/income-statement?start=2026-01-01&end=2026-01-31")
+    expect(page.get_by_role("region", name="支出合计")).to_contain_text("所得税SGD 60.00")
 
 
 @pytest.mark.uc("UC-35")

@@ -45,17 +45,15 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     assert_no_sideways_scroll(page)
     page.set_viewport_size(wide)
 
-    page.goto("/?report=balance-sheet")
-    assets = page.get_by_role("region", name="Assets")
-    expect(assets).to_contain_text("Harbour flat (property)")
-    expect(assets.get_by_role("listitem").filter(has_text="Orchard grant")).to_contain_text("Restricted")
-    said = (
-        "Of the assets, SGD 542,000.00 is restricted or illiquid. Net worth without it, and without what is owed on it:"
-    )
-    expect(page.get_by_text(f"{said} SGD 3,000.00.")).to_be_visible()
-    expect(page.get_by_text("Balanced", exact=True)).to_be_visible()
+    page.goto("/balance-sheet")
+    assets = page.get_by_role("region", name="资产合计")
+    expect(assets).to_contain_text("Harbour flat（房产）")
+    expect(assets).to_contain_text("Orchard grant（限制性股票）")
+    said = "资产里有 SGD 542,000.00 受限或变现难。去掉它和对应的负债，净资产是 SGD 3,000.00。"
+    expect(page.get_by_text(said)).to_be_visible()
+    expect(page.get_by_text("✓ 资产")).to_be_visible()
 
-    assets.get_by_role("button", name="Harbour flat (property)").click()
+    assets.get_by_role("button", name="Harbour flat（房产）").click()
     expect(page.get_by_role("dialog")).to_contain_text("Harbour flat, typed")
     page.get_by_role("dialog").get_by_role("button", name="关闭").click()
     assert_no_sideways_scroll(page)

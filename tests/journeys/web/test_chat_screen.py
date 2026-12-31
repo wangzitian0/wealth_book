@@ -1,5 +1,7 @@
 """The chat in a browser: a person asks, reads the answer, finds the conversation again and ends it."""
 
+from datetime import datetime
+
 import pytest
 from conftest import Breaks
 from playwright.sync_api import expect
@@ -48,7 +50,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     behind = answer.get_by_role("navigation", name="Behind this answer")
     expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "审计"])
     behind.get_by_role("link", name="Balance sheet, Mar 31, 2026").click()
-    expect(page).to_have_url("/?report=balance-sheet&end=2026-03-31")
+    expect(page).to_have_url("/balance-sheet?start=2026-03-01&end=2026-03-31")
     page.get_by_role("navigation", name="Main").get_by_role("link", name="聊天").click()
     expect(page).to_have_url("/chat")
 
@@ -97,24 +99,22 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     rates.closes["USDSGD"] = "2"
     work(**model.settings, **rates.settings)
     page.set_viewport_size(PHONE)
+    page.clock.set_fixed_time(datetime(2026, 4, 15))  # a day of the year of the files is written without its year
     sign_up(page)
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
     nav.get_by_role("link", name="更多").click()  # a phone has the screens beside its tabs here
-    page.get_by_role("main").get_by_role("link", name="待确认").click()
+    page.get_by_role("main").get_by_role("link", name="要你处理").click()
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
-    page.get_by_role("button", name="Ask about XK 4471", exact=True).click()
+    page.get_by_role("button", name="问一下 XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
     question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
     # A page writes a no-break space between a currency and its amount.
-    asked = (
-        'What are the payments to "XK 4471", SGD\xa0115.00 in all? Paid 2 times, and no file says what for. '
-        "Which category fits them?"
-    )
+    asked = "给“XK 4471”的钱一共 SGD\xa0115.00，是什么？付出 2 次，没有文件说是干什么的。该归哪一类？"
     expect(question).to_have_value(asked)
     assert model.chats == []
 
@@ -135,31 +135,25 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
 
     # One payment, and a figure of a report, can be asked about as well.
     nav.get_by_role("link", name="更多").click()
-    page.get_by_role("main").get_by_role("link", name="收款方").click()
-    xk = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
-    xk.get_by_text("The payments").click()
-    xk.get_by_role("button", name="Ask about XK 4471 on Mar 12, 2026").click()
-    expect(question).to_have_value('What was "XK 4471", SGD\xa025.00 paid on Mar 12, 2026? Which category fits it?')
-    nav.get_by_role("link", name="首页").click()
-    page.get_by_role("navigation", name="Reports").get_by_role("link", name="Income statement").click()
-    page.get_by_role("button", name="Custom period").click()
-    page.get_by_label("From", exact=True).fill("2026-01-01")
-    page.get_by_label("To", exact=True).fill("2026-03-31")
-    page.get_by_role("button", name="Show").click()
-    # The year so far shows the same figure, and stays on the screen until the period that was asked for is there.
-    expect(page.get_by_text("Jan 1, 2026 to Mar 31, 2026, in SGD")).to_be_visible()
-    page.get_by_role("button", name="Income - Salary").click()
+    page.get_by_role("main").get_by_role("link", name="要你处理").click()
+    page.get_by_text("所有付款方", exact=False).click()
+    xk = page.get_by_role("list", name="所有付款方", exact=True).locator(":scope > li").filter(has_text="XK 4471")
+    xk.get_by_text("逐笔看").click()
+    xk.get_by_role("button", name="问一下 3月12日 XK 4471").click()
+    expect(question).to_have_value("3月12日付出的 SGD\xa025.00“XK 4471”是什么？该归哪一类？")
+    page.goto("/income-statement?start=2026-01-01&end=2026-03-31")
+    page.get_by_role("region", name="收入合计").get_by_role("button", name="工资").click()
     page.get_by_role("dialog").get_by_role("button", name="Ask about this figure").click()
-    expect(question).to_have_value('What makes up "Income - Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
+    expect(question).to_have_value('What makes up "工资", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
 
-    # Home says what needs attention, and each card leads to its page and to the chat.
-    nav.get_by_role("link", name="首页").click()
+    # The chat says what needs attention, and each card leads to its page and to a question.
+    page.goto("/chat")
+    page.get_by_label("Conversation", exact=True).select_option(label="New conversation")
     brief = page.get_by_role("region", name="Advisor brief")
     card = brief.get_by_role("listitem").filter(has_text="Needs review")
     expect(card).to_contain_text("open. First: ")
-    expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/to-confirm")
+    expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
     card.get_by_role("button", name="Ask about this").click()
-    expect(page).to_have_url("/chat")
     assert question.input_value().startswith("Explain this from my books: ")
     assert_no_sideways_scroll(page)
     assert len(model.chats) == 2  # nothing was sent by itself
