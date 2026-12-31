@@ -2674,7 +2674,7 @@ export interface components {
              */
             group_id: string;
             /** Lines */
-            lines: components["schemas"]["CashFlowLine"][];
+            lines: components["schemas"]["FrozenCashLine"][];
             /**
              * By Label
              * @default []
@@ -2697,12 +2697,6 @@ export interface components {
             fx_warnings: {
                 [key: string]: string;
             }[];
-            /** Operating */
-            operating: components["schemas"]["FrozenCashLine"][];
-            /** Investing */
-            investing: components["schemas"]["FrozenCashLine"][];
-            /** Financing */
-            financing: components["schemas"]["FrozenCashLine"][];
         };
         /** FrozenCashLine */
         FrozenCashLine: {
