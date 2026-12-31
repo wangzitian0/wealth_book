@@ -215,13 +215,13 @@ function Statement() {
             </p>
           )}
           <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
-          <section aria-label={t("netWorth")} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+          <section aria-label={t("netWorth")} className="card flex items-center justify-between gap-3 !border-2 !border-content px-3.5 py-3 text-base font-bold">
             <span>{t("netWorth")}</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
           </section>
           <ToReconcile count={sheet.trades_to_reconcile} />
           {sheet.is_balanced ? (
-            <p className="px-1 text-xs text-content-muted">
+            <p className="rounded-xl bg-status-success-muted px-3 py-2 text-xs font-semibold text-status-success">
               {t("balanceSheet.balanced", {
                 assets: money(sheet.total_assets, sheet.currency),
                 liabilities: money(sheet.total_liabilities, sheet.currency),

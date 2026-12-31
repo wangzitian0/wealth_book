@@ -27,7 +27,7 @@ export function Chips<Value extends string>({ label, unlabelled, options, value,
             disabled={disabled}
             aria-pressed={of === value}
             onClick={() => onChange(of)}
-            className="rounded-full border px-4 py-1.5 text-sm hover:bg-surface-muted disabled:opacity-50 aria-pressed:border-accent aria-pressed:bg-accent-muted aria-pressed:text-accent"
+            className="chip"
           >
             {name}
           </button>

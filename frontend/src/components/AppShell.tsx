@@ -1,4 +1,4 @@
-import { Bell as BellIcon, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { Bell as BellIcon, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
@@ -11,7 +11,7 @@ import { Levels } from "@/components/statements/Levels";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 
 // The way to the screens that the sidebar and the bar of a phone leave to the menu.
-const MORE: NavItem = { href: "/more", label: "more", icon: MoreHorizontal };
+const MORE: NavItem = { href: "/more", label: "more", icon: LayoutGrid };
 
 interface Props {
   nav: NavItem[];
@@ -42,9 +42,13 @@ function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], f
 function Bell({ count, className = "" }: { count: number; className?: string }) {
   const t = useTranslations("statements");
   return (
-    <Link href="/todo" aria-label={t("todo", { count })} className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-surface-muted ${className}`}>
+    <Link href="/todo" aria-label={t("todo", { count })} className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border bg-surface-card hover:bg-surface-muted ${className}`}>
       <BellIcon className="h-5 w-5" aria-hidden="true" />
-      {count > 0 && <span className="badge-warning absolute right-0 top-0 px-1 py-0">{count}</span>}
+      {count > 0 && (
+        <span className="absolute -right-1 -top-0.5 min-w-[19px] rounded-full bg-status-error px-[5px] text-center text-xs font-bold leading-[19px] text-content-inverse">
+          {count}
+        </span>
+      )}
     </Link>
   );
 }
@@ -72,10 +76,10 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
   // The page of one file takes the whole width: its pages stand beside its rows.
   const menu = section === MORE.href && !current.startsWith("/files/");
   const links = [
-    ...tabs.map((item) => ({ ...item, to: item.href, shown: "md:flex" })),
+    ...tabs.map((item) => ({ ...item, to: item.href, shown: "" })),
     // A screen with room for the menu beside its pages opens the first of them; a narrower one opens the menu.
-    { ...MORE, to: MORE.href, shown: "md:flex lg:hidden" },
-    { ...MORE, to: nav.find((item) => item.more)!.href, shown: "hidden lg:flex" },
+    { ...MORE, to: MORE.href, shown: "lg:hidden" },
+    { ...MORE, to: nav.find((item) => item.more)!.href, shown: "!hidden lg:!flex" },
   ];
   const [folded, setFolded] = useState(false);
   // What only a wide screen folds away: the words stay for one who hears the page.
@@ -85,16 +89,16 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
     <div className={`min-h-dvh print:pl-0 ${folded ? "md:pl-16" : "md:pl-56"}`}>
       {/* On a phone it holds the tabs at the bottom and nothing else. */}
       <header
-        className={`print:hidden max-md:contents md:fixed md:inset-y-0 md:left-0 md:flex md:flex-col md:gap-3 md:border-r md:bg-surface-card md:px-4 md:py-3 ${
+        className={`print:hidden max-md:contents md:fixed md:inset-y-0 md:left-0 md:flex md:flex-col md:gap-3 md:border-r md:bg-surface-card md:px-2.5 md:py-3.5 ${
           folded ? "md:w-16 md:px-2" : "md:w-56"
         }`}
       >
         <div className="flex items-center justify-between gap-2 max-md:hidden">
-          <span className={`font-semibold ${words}`}>wealth_book</span>
+          <span className={`px-2 font-bold ${words}`}>wealth_book</span>
           <button
             type="button"
             aria-label={folded ? t("expandSidebar") : t("collapseSidebar")}
-            className="hidden rounded-md p-1.5 text-content-muted hover:bg-surface-muted md:block"
+            className="hidden rounded-xl p-1.5 text-content-muted hover:bg-surface-muted md:block"
             onClick={() => setFolded(!folded)}
           >
             <Fold className="h-4 w-4" />
@@ -102,7 +106,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
         </div>
         <nav
           aria-label={t("mainNav")}
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:border-t-0"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card px-1 pb-[calc(3px+env(safe-area-inset-bottom))] pt-[3px] md:static md:p-0 md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:border-t-0"
         >
           {links.map(({ href, to, label, icon: Icon, shown }) => {
             const here = href === section;
@@ -112,11 +116,11 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
                   href={to}
                   aria-current={here ? "page" : undefined}
                   title={folded ? t(`nav.${label}`) : undefined}
-                  className={`min-w-0 grow basis-auto px-0.5 py-4 text-center text-xs md:flex-none md:items-center md:gap-2 md:rounded-md md:px-3 md:py-2 md:text-left md:text-sm ${shown} ${
-                    here ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
+                  className={`flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-xl px-0.5 text-center text-xs md:min-h-12 md:flex-none md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left md:text-[15px] ${shown} ${
+                    here ? "font-bold text-accent md:bg-accent-muted" : "text-content-muted hover:bg-surface-muted"
                   }`}
                 >
-                  <Icon className="hidden h-4 w-4 shrink-0 md:block" />
+                  <Icon className="h-[22px] w-[22px] shrink-0 md:h-5 md:w-5" strokeWidth={here ? 2.3 : 1.8} />
                   <span className={words}>{t(`nav.${label}`)}</span>
                 </Link>
                 {href === beforeAdd && (
@@ -125,11 +129,12 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
                     aria-label={t("add")}
                     onClick={onAdd}
                     title={folded ? t("add") : undefined}
-                    className="flex flex-none basis-11 items-center justify-center gap-2 py-4 text-sm font-medium text-accent hover:bg-accent-muted md:basis-auto md:justify-start md:rounded-md md:px-3 md:py-2"
+                    className="flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-xl text-xs text-content-muted md:min-h-12 md:flex-none md:flex-row md:gap-2.5 md:bg-accent md:px-3 md:text-[15px] md:font-bold md:text-content-inverse md:hover:bg-accent-hover"
                   >
-                    <Plus className="h-4 w-4 shrink-0" />
-                    {/* On a phone the sign alone: the row has no room for a word more. */}
-                    <span className={`hidden ${folded ? "" : "md:inline"}`}>{t("add")}</span>
+                    <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-accent text-content-inverse md:h-5 md:w-5 md:bg-transparent">
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className={words}>{t("add")}</span>
                   </button>
                 )}
               </Fragment>
@@ -146,7 +151,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
         </div>
       </header>
       {/* Paper holds the report alone: no tabs, no period and no offer to install. */}
-      <div className="sticky top-0 z-20 border-b bg-surface-card print:hidden lg:static">
+      {/* On a phone a page with no period has no bar: its bell floats at the end of the row of its title. */}
+      <div className={`top-0 z-20 print:hidden md:sticky md:border-b md:bg-surface lg:static ${period ? "sticky border-b bg-surface" : "max-md:absolute max-md:right-0"}`}>
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
             {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
@@ -154,13 +160,13 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
           </div>
           <Bell count={toDo} />
         </div>
-        <div className={`flex items-center gap-1 px-3 py-2 md:px-8 ${period ? "md:border-t" : "md:hidden"}`}>
-          {period || <span className="font-semibold">wealth_book</span>}
+        <div className={`flex items-center gap-1 px-2 py-1.5 md:px-8 ${period ? "md:border-t" : "px-3 pt-4 md:hidden"}`}>
+          {period}
           <Bell count={toDo} className="ml-auto md:hidden" />
         </div>
       </div>
-      <main className={`mx-auto px-4 pb-24 pt-4 md:px-8 md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
-        <div className="print:hidden">
+      <main className={`mx-auto px-3.5 pb-24 md:px-8 ${period ? "pt-3" : "pt-4"} md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
+        <div className={`print:hidden ${period ? "" : "max-md:[&>*]:mr-12"}`}>
           <InstallPrompt />
         </div>
         {error && (

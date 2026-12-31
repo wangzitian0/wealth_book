@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: "wealth_book", description: t("description"), appleWebApp: { capable: true, title: "wealth_book" } };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#7c3aed" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f2f3f5" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();

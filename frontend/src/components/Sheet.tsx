@@ -67,7 +67,7 @@ export function Sheet({ title, onClose, beside = false, children }: Props) {
       className={
         beside
           ? "card flex max-h-[calc(100dvh-2rem)] flex-col"
-          : "absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-surface-card shadow-xl sm:border-l md:relative md:max-h-[86dvh] md:rounded-2xl md:border"
+          : "absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-surface shadow-xl sm:border-l md:relative md:max-h-[86dvh] md:rounded-[20px] md:border"
       }
     >
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">

@@ -18,8 +18,8 @@ interface Props {
 }
 
 const pressed = (on: boolean) =>
-  `min-h-11 md:min-h-8 rounded px-2.5 py-1 text-xs font-medium ${on ? "bg-surface-card shadow-sm" : "text-content-muted hover:text-content"}`;
-const STEP = "h-11 w-11 md:h-8 md:w-8 rounded border text-content-muted hover:text-content disabled:opacity-40";
+  `min-h-11 md:min-h-8 rounded-[10px] px-2.5 py-1 text-xs ${on ? "bg-surface-card font-bold shadow-sm" : "text-content-muted hover:text-content"}`;
+const STEP = "h-11 w-11 md:h-8 md:w-8 rounded-xl text-lg text-accent hover:bg-accent-muted disabled:opacity-40";
 
 /** The period of every report: a preset, a step to the one before or after, or two days of one's own. */
 export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
@@ -29,7 +29,7 @@ export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
   return (
     <div className="space-y-2">
       <div role="group" aria-label={t("reporting")} className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-surface-muted p-1">
+        <div className="inline-flex flex-wrap gap-[3px] rounded-xl bg-surface-muted p-[3px]">
           {PRESETS.map((each) => (
             <button
               key={each}

@@ -432,15 +432,14 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(page.get_by_label("Base currency")).to_have_value("USD")
     assert_no_sideways_scroll(page)
 
-    # The theme is the one of the device until the person chooses one by hand, and the choice holds.
-    ground, light, dark = page.locator("body"), "rgb(250, 250, 250)", "rgb(9, 9, 11)"
-    page.emulate_media(color_scheme="light")
+    # The theme is light, whatever the device says, until the person chooses the dark one, and the choice holds.
+    ground, light, dark = page.locator("body"), "rgb(242, 243, 245)", "rgb(13, 19, 32)"
+    page.emulate_media(color_scheme="dark")
     expect(ground).to_have_css("background-color", light)
     page.get_by_role("button", name="Dark mode").click()
     expect(ground).to_have_css("background-color", dark)
     page.reload()
     expect(ground).to_have_css("background-color", dark)
-    page.emulate_media(color_scheme="dark")
     page.get_by_role("button", name="Light mode").click()
     page.reload()
     expect(page.get_by_role("button", name="Dark mode")).to_be_visible()

@@ -103,7 +103,7 @@ export default function ChatPage() {
             const question = t(`suggestion.${suggestion}`);
             return (
               <li key={suggestion}>
-                <button type="button" className="btn-secondary text-left text-sm" onClick={() => setDraft(question)}>
+                <button type="button" className="chip text-left" onClick={() => setDraft(question)}>
                   {question}
                 </button>
               </li>

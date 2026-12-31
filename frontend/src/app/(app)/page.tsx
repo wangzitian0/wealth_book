@@ -36,12 +36,21 @@ function groupOf(line: Line): (typeof GROUPS)[number] {
   return "other";
 }
 
-function Card({ title, href, aside, children }: { title: string; href: string; aside: string; children: React.ReactNode }) {
+interface CardProps {
+  title: string;
+  href: string;
+  aside: string;
+  /** Net worth stands white on navy. */
+  hero?: boolean;
+  children: React.ReactNode;
+}
+
+function Card({ title, href, aside, hero, children }: CardProps) {
   return (
-    <section aria-label={title} className="card p-4">
+    <section aria-label={title} className={`card p-3.5 ${hero ? "hero" : ""}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-content-muted">{title}</h2>
-        <Link href={href} className="tap shrink-0 text-xs font-medium text-accent">
+        <h2 className="text-[13px] font-bold text-content-muted">{title}</h2>
+        <Link href={href} className="tap shrink-0 text-xs font-semibold text-accent">
           {aside} ›
         </Link>
       </div>
@@ -54,7 +63,7 @@ function Figure({ label, value, warn }: { label: string; value: string; warn?: b
   return (
     <div>
       <p className="text-xs text-content-muted">{label}</p>
-      <p className={`text-base font-semibold tabular-nums ${warn ? "text-status-error" : ""}`}>{value}</p>
+      <p className={`text-base font-bold tabular-nums ${warn ? "text-status-error" : ""}`}>{value}</p>
     </div>
   );
 }
@@ -88,9 +97,9 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   if (!isZero(sheet.total_liabilities)) cells.push([t("group.liabilities"), money(negate(sheet.total_liabilities), currency)]);
   const change = report.change_in_net_assets;
   return (
-    <Card title={nav("balanceSheet")} href={statement("/balance-sheet", span)} aside={monthEnd(sheet.as_of_date)}>
+    <Card title={nav("balanceSheet")} href={statement("/balance-sheet", span)} aside={monthEnd(sheet.as_of_date)} hero>
       <div className="flex flex-wrap items-end justify-between gap-x-3">
-        <p className="text-3xl font-semibold tabular-nums">{money(sheet.net_assets, currency)}</p>
+        <p className="text-[32px] font-bold leading-tight tracking-tight tabular-nums">{money(sheet.net_assets, currency)}</p>
         <Way span={span} held={held} />
       </div>
       <p className="text-xs text-content-muted">
@@ -105,9 +114,11 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
         )}
       </p>
       <ToReconcile count={sheet.trades_to_reconcile} />
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
         {cells.map(([label, value]) => (
-          <Figure key={label} label={label} value={value} />
+          <div key={label} className="rounded-[10px] border bg-white/[0.07] px-2.5 py-1">
+            <Figure label={label} value={value} />
+          </div>
         ))}
       </div>
     </Card>
@@ -126,7 +137,7 @@ function Income({ report, span }: { report: Overview; span: Span }) {
   const exchange = found.exchange_gain ?? "0";
   return (
     <Card title={nav("incomeStatement")} href={statement("/income-statement", span)} aside={span.label}>
-      <div className="mt-2 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-2 gap-y-2 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:pl-3">
         <Figure label={t("income")} value={money(add(total_income, came), currency)} />
         <Figure label={t("expenses")} value={money(add(total_expenses, went), currency)} />
         <Figure label={statements("fairValueChange")} value={signed(found.fair_value_change ?? "0", currency)} />
@@ -158,7 +169,7 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-content-muted">{t("none")}</p>
       ) : (
-        <div className="mt-2 grid grid-cols-2 gap-3">
+        <div className="mt-2 grid grid-cols-2 gap-y-2 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:pl-3">
           {rows.map(([label, value]) => (
             <Figure key={label} label={label} value={signed(value, currency)} />
           ))}
@@ -225,7 +236,7 @@ function Home() {
   const reading = files?.filter((of) => of.stage === "uploaded" || of.stage === "reading").length ?? 0;
   const failed = error ?? report.error ?? latest.error ?? accounts.error;
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 [&>h1+*]:!mt-0">
       <h1 className="sr-only">{app("nav.home")}</h1>
       {failed && <ErrorAlert message={failed.message} />}
       {reading > 0 && (

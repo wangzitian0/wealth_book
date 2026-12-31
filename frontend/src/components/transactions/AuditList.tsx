@@ -71,14 +71,14 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
         // Beside the list, another one opens without the list moving.
         scroll={false}
         aria-current={here ? "true" : undefined}
-        className={`block px-4 py-3 hover:bg-surface-muted ${here ? "bg-accent-muted" : ""}`}
+        className={`card block px-3.5 py-2.5 hover:bg-surface-sunk ${here ? "!border-accent" : ""}`}
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 break-words font-medium">{of.memo}</span>
-          <span className="shrink-0 tabular-nums">
+          <span className="min-w-0 break-words font-semibold">{of.memo}</span>
+          <span className="shrink-0 font-semibold tabular-nums">
             {of.noted && <span className="text-content-muted">{signed(of.noted.amount, of.noted.currency)}</span>}
             {of.moved.map(({ currency, amount }) => (
-              <span key={currency} className="ml-2">
+              <span key={currency} className={`ml-2 ${!of.transfer && Number(amount) > 0 ? "text-status-success" : ""}`}>
                 {of.transfer ? money(amount, currency) : signed(amount, currency)}
               </span>
             ))}
@@ -87,7 +87,7 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
         <p className="mt-0.5 text-xs text-content-muted">{[shown.what, shown.where].filter(Boolean).join(" · ")}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {labels.map((name) => (
-            <span key={name} className="badge-muted">
+            <span key={name} className="badge-accent">
               {name}
             </span>
           ))}
@@ -147,7 +147,7 @@ export function AuditList({ current, beside = false }: { current?: string; besid
   };
 
   const rows = (of: TransactionSummary[]) => (
-    <ul className="card divide-y">
+    <ul className="space-y-2">
       {of.map((each) => (
         <Row
           key={each.id}
@@ -179,13 +179,13 @@ export function AuditList({ current, beside = false }: { current?: string; besid
               onShow={(key) => period.show({ show: key === "all" ? undefined : key })}
               onUnder={(node, tags) => period.show({ node: node.join(",") || undefined, tag: tags.join(",") || undefined })}
             />
-            <div role="group" aria-label={t("audit.grouping")} className="ml-auto inline-flex gap-0.5 rounded-md bg-surface-muted p-0.5">
+            <div role="group" aria-label={t("audit.grouping")} className="seg ml-auto">
               {groupings.map(([key, name]) => (
                 <button
                   key={key ?? "time"}
                   type="button"
                   aria-pressed={by === key}
-                  className={`rounded px-2 py-1 text-sm ${by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
+                  
                   onClick={() => period.show({ by: key })}
                 >
                   {name}

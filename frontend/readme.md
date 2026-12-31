@@ -44,7 +44,7 @@ model does. Whether a package would be ready, and why not, is what `GET /reports
 
 The app can be put on the home screen of a phone (`src/app/manifest.ts`) and opens there without the bars of a
 browser. A browser that can install it gets the offer on the pages, and an iPhone or iPad how to do it; turned down,
-it stays away for a week (`src/lib/install.ts`). It is light or dark as the device is, until the person chooses one by hand; the choice stays in that browser.
+it stays away for a week (`src/lib/install.ts`). It is light until the person chooses dark by hand; the choice stays in that browser.
 
 **Add**, on every page, opens a panel that takes files, a record of money paid or got, or an asset
 (`src/app/(app)/AddSheet.tsx`); its forms are those of the pages. A record of money says its date or only its month,

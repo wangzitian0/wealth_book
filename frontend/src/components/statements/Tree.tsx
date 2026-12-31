@@ -145,13 +145,15 @@ export function Tree({ statement, items, format }: Props) {
           type="button"
           aria-expanded={expands ? open : undefined}
           aria-current={shownBeside ? "true" : undefined}
-          className={`flex w-full items-start justify-between gap-3 py-2.5 pr-4 text-left text-sm ${shownBeside ? "bg-accent-muted" : "hover:bg-surface-muted"}`}
+          className={`flex min-h-[50px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left ${
+            shownBeside ? "bg-accent-muted shadow-[inset_3px_0_0_var(--accent)]" : `${depth > 0 ? "bg-surface-sunk" : "font-semibold"} hover:bg-surface-muted`
+          }`}
           style={{ paddingLeft: `${1 + depth}rem` }}
           onClick={choose}
         >
           <span className="min-w-0 break-words">
             {expands && (
-              <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-content-muted">
+              <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-accent">
                 {open ? "▾" : "▸"}
               </span>
             )}
@@ -159,7 +161,11 @@ export function Tree({ statement, items, format }: Props) {
             {of.marks}
             {of.note && <span className="block text-xs text-content-muted">{of.note}</span>}
           </span>
-          <span className="shrink-0 text-right tabular-nums">
+          <span
+            className={`shrink-0 text-right font-semibold tabular-nums ${
+              expands ? "" : "relative pr-4 after:absolute after:right-0 after:top-0 after:font-normal after:text-content-faint after:content-['›']"
+            }`}
+          >
             {format(of.total)}
             {of.native && <span className="block whitespace-pre-line text-xs text-content-muted">{of.native}</span>}
           </span>
@@ -183,7 +189,7 @@ export function Tree({ statement, items, format }: Props) {
             <button
               type="button"
               aria-expanded={open}
-              className="flex w-full items-baseline justify-between gap-3 py-2.5 pr-4 text-left text-sm hover:bg-surface-muted"
+              className={`flex min-h-[50px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left text-content-muted hover:bg-surface-muted ${depth > 0 ? "bg-surface-sunk" : ""}`}
               style={{ paddingLeft: `${1 + depth}rem` }}
               onClick={() => turn(key, !open)}
             >
@@ -210,8 +216,8 @@ export function Tree({ statement, items, format }: Props) {
 export function Part({ title, total, ...tree }: Props & { title: string; total: string }) {
   const t = useTranslations("statements");
   return (
-    <section aria-label={title} className="card">
-      <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
+    <section aria-label={title} className="card overflow-hidden">
+      <h2 className="flex min-h-12 items-center justify-between gap-3 border-b bg-surface-sect px-3.5 py-2 font-bold">
         <span>{title}</span>
         <span className="tabular-nums">{tree.format(total)}</span>
       </h2>

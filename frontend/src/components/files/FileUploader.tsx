@@ -42,7 +42,7 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
           setDragging(false);
           send(Array.from(event.dataTransfer.files));
         }}
-        className={`card block cursor-pointer border-dashed p-6 text-center ${dragging ? "border-accent bg-accent-muted" : ""}`}
+        className={`block cursor-pointer rounded-2xl border-2 border-dashed !border-accent bg-accent-muted p-6 text-center ${dragging ? "ring-2 ring-accent" : ""}`}
       >
         <input
           type="file"
@@ -52,7 +52,7 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
           className="sr-only"
           aria-label={t("input")}
         />
-        <span className="block font-medium">{t("drop")}</span>
+        <span className="block font-bold text-accent">{t("drop")}</span>
         <span className="mt-1 block text-xs text-content-muted">{t("formats")}</span>
       </label>
       <input ref={camera} type="file" accept="image/*" capture="environment" onChange={choose} className="hidden" />

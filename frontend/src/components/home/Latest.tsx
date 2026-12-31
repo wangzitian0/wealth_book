@@ -21,7 +21,7 @@ export function Latest({ transactions, accounts, period }: Props) {
   const names = new Map(accounts.map((account) => [account.id, account]));
   return (
     <section aria-label={t("title")} className="card overflow-hidden">
-      <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
+      <h2 className="flex justify-between gap-3 border-b bg-surface-sect px-3.5 py-2.5 text-sm font-bold">
         <span>{t("title")}</span>
         <span className="shrink-0 text-xs font-medium text-content-muted">{period}</span>
       </h2>

@@ -82,7 +82,7 @@ export function AuditFilters({ shown, under, onShow, onUnder: choose }: Props) {
     trees.flatMap((tree) => tree.options.filter((of) => of.id === id).map((of) => ({ ...of, tree: tree.name }))),
   );
   const chip = (on: boolean) =>
-    `btn-secondary rounded-full px-3 py-1 text-sm ${on ? "border-accent font-medium text-accent" : ""}`;
+    `chip ${on ? "!border-accent bg-accent-muted font-bold text-accent" : ""}`;
   return (
     <>
       <button type="button" className={chip(shown !== "all")} aria-haspopup="dialog" onClick={() => setOpen("status")}>
