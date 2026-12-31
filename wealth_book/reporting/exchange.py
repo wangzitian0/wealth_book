@@ -18,7 +18,7 @@ from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.unexplained import of_balances
 
 _ONE_DAY = timedelta(days=1)
-_NOT_MONEY = (*SECURITIES, Nature.RESTRICTED_COMPENSATION, Nature.PROPERTY, Nature.INVESTMENT_PROPERTY)
+_NOT_MONEY = (*SECURITIES, Nature.RESTRICTED_COMPENSATION)
 _EXCHANGE = (Nature.FX_GAIN, Nature.FX_LOSS)
 Key = tuple[UUID, str]
 
