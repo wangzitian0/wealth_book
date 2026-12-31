@@ -10,7 +10,7 @@ import { DocSheet } from "@/components/files/DocSheet";
 import { FileUploader } from "@/components/files/FileUploader";
 import { RecordRow } from "@/components/files/RecordRow";
 import { ErrorAlert, PageHeader } from "@/components/ui";
-import { useFiles, useUploads } from "@/lib/api/queries";
+import { useDeleteFile, useFiles, useUploads } from "@/lib/api/queries";
 import { useRecords } from "@/lib/api/records";
 
 const RECENT = 10;
@@ -23,7 +23,13 @@ export default function UploadPage() {
   const [open, setOpen] = useState<string>();
   const close = useCallback(() => setOpen(undefined), []);
   const recent = (records.data ?? []).filter((of) => of.kind === "file").slice(0, RECENT);
-  const failed = files.error ?? records.error;
+  const deletion = useDeleteFile();
+  const doc = useTranslations("files.doc");
+  const failed = files.error ?? records.error ?? deletion.error;
+  function discard(id: string, name: string) {
+    const file = files.data?.find((of) => of.id === id);
+    if (file && window.confirm(doc("confirmDelete", { name }))) deletion.mutate(file);
+  }
   return (
     <div className="space-y-3">
       <PageHeader title={t("uploadTitle")} />
@@ -38,7 +44,22 @@ export default function UploadPage() {
       <div role="list" aria-label={t("recent")} className="card divide-y overflow-hidden">
         {recent.length === 0 && <p className="px-3.5 py-3 text-sm text-content-muted">{t("noUpload")}</p>}
         {recent.map((of) => (
-          <RecordRow key={of.id} of={of} onOpen={setOpen} />
+          <div key={of.id}>
+            <RecordRow of={of} onOpen={setOpen} />
+            {of.status === "fail" && (
+              <div className="flex justify-end px-3 pb-2">
+                <button
+                  type="button"
+                  disabled={deletion.isPending}
+                  aria-label={t("removeOf", { name: of.title })}
+                  className="chip"
+                  onClick={() => discard(of.id, of.title)}
+                >
+                  {t("remove")}
+                </button>
+              </div>
+            )}
+          </div>
         ))}
       </div>
       {open && <DocSheet fileId={open} onClose={close} />}

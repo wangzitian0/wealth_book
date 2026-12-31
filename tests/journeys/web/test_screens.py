@@ -662,7 +662,7 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     form = sheet.get_by_role("form", name="Record one")
     form.get_by_label("Date").fill("2026-02-03")
     form.get_by_label("Amount").fill("25")
-    form.get_by_label("Account").select_option(label="2333 (SGD)")
+    form.get_by_role("group", name="Account").get_by_role("button", name="2333 (SGD)").click()
     form.get_by_label("Payee").fill("Cash to a friend")
     form.get_by_role("button", name="Record", exact=True).click()
     expect(sheet.get_by_role("status")).to_contain_text("Recorded.")
