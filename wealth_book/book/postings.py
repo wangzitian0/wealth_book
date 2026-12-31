@@ -209,30 +209,26 @@ class Book:
         if event.split:
             return self._split(event)
         side = self._other_side(event, read_until)
-        # Money in transit is kept in the base currency, at the rate of the day that it left.
-        value = self.value(event) if side is Side.IN_TRANSIT else None
-        amount, currency = (row.amount, row.currency) if value is None else (value, self.base)
         lines = (
             self._line(row.account_id, row.money_in, row.amount, row.currency, row.on),
-            self._line(side, not row.money_in, amount, currency, row.on),
+            self._line(side, not row.money_in, row.amount, row.currency, row.on),
         )
         return Entry(event.id, row.on, row.text, lines, row.id, evidence=evidence_of([event]))
 
     def _transfer(self, out: Event, into: Event, short_of: Side | Category = Category.FEES) -> Entry:
         """One entry for the money that left one own account and arrived at another. Each side goes through the money in
-        transit on its own day, at the rate of the day that the money left. In one currency, what arrived short of what
-        left, or beyond it, is a posting of its own: of `short_of`, the fee that was taken on the way."""
+        transit on its own day, in the currency that it left in and at the rate of the day that it left. In one
+        currency, what arrived short of what left, or beyond it, is a posting of its own: of `short_of`, the fee that was
+        taken on the way."""
         sent, got = out.first, into.first
-        left = self.value(out)
-        amount, currency = (sent.amount, sent.currency) if left is None else (left, self.base)
         lines = [
             self._line(sent.account_id, False, sent.amount, sent.currency, sent.on),
-            self._line(Side.IN_TRANSIT, True, amount, currency, sent.on),
+            self._line(Side.IN_TRANSIT, True, sent.amount, sent.currency, sent.on),
         ]
         own = self._line(got.account_id, True, got.amount, got.currency, sent.on)
-        arrived = [own, self._line(Side.IN_TRANSIT, False, amount, currency, sent.on)]
+        arrived = [own, self._line(Side.IN_TRANSIT, False, sent.amount, sent.currency, sent.on)]
         if into.exchanged:
-            difference = to_money(got.amount * (own.rate or 1)) - left
+            difference = to_money(got.amount * (own.rate or 1)) - self.value(out)
             if difference:
                 side = Side.FX_GAIN if difference > 0 else Side.FX_LOSS
                 arrived.append(self._line(side, difference < 0, abs(difference), self.base, got.on))

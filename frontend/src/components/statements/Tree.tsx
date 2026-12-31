@@ -161,7 +161,7 @@ export function Tree({ statement, items, format }: Props) {
           </span>
           <span className="shrink-0 text-right tabular-nums">
             {format(of.total)}
-            {of.native && <span className="block text-xs text-content-muted">{of.native}</span>}
+            {of.native && <span className="block whitespace-pre-line text-xs text-content-muted">{of.native}</span>}
           </span>
         </button>
         {of.after}

@@ -120,7 +120,7 @@ def test_the_income_statement_goes_down_to_net_profit(start, sign_in, work, mode
     app = sign_in(start())
     work(**model.settings)
     state_rate(app, "1.25")
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-31", "rate": "1.5"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-30", "rate": "1.5"}).status_code == 204
     upload_all(app, read_files, {"january.csv": JANUARY, "dollars.csv": DOLLARS})
     booked(app)
     before, after = "2025-12-31", "2026-01-31"
@@ -140,12 +140,12 @@ def test_the_income_statement_goes_down_to_net_profit(start, sign_in, work, mode
 
     found = report(app, "income-statement", **JANUARY_DAYS)
     figures = ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
-    # 1000 of salary less 130 and 60 dollars at the mean 1.375; the dollars held gained what the rate did, and the 100
-    # that are owed cost 25 more.
+    # 1000 of salary less 130, and 60 dollars at the close before their day, 1.25; the 440 dollars held gained 110 by
+    # the rate, and the 100 that are owed cost 25 more.
     assert [Decimal(found[name]) for name in figures] == [
-        Decimal("787.5"),
+        795,
         150,
-        Decimal("92.5"),
+        85,
         1030,
         180,
     ]

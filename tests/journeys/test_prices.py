@@ -2,6 +2,7 @@
 symbol and number is invented."""
 
 import time
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -81,9 +82,10 @@ def test_a_price_that_the_market_has_moves_what_is_held_and_the_net_worth(
     assert held(app)["QZM"] == (120, 1200) and net_worth(app) == 1425
     rates.closes["QZM"], rates.currencies["QZM"] = "120", "SGD"
 
-    # What a person states for that day is not replaced by what the market says.
-    today = time.strftime("%Y-%m-%d")
-    stated = {"symbol": "QZM", "day": today, "currency": "SGD", "price": "150"}
+    # What a person states as the close of a day is not replaced by what the market says. Today is priced by the close
+    # of the day before.
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    stated = {"symbol": "QZM", "day": yesterday, "currency": "SGD", "price": "150"}
     assert app.put("/prices", json=stated).status_code == 204
     fetched(app)
     assert held(app)["QZM"] == (150, 1500)

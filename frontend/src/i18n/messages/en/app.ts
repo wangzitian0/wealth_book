@@ -28,6 +28,7 @@ const app = {
     assets: "Other assets",
     export: "Export",
     portfolio: "Portfolio",
+    rates: "Exchange rates",
     reports: "Reports",
     settings: "Preferences",
     more: "More",

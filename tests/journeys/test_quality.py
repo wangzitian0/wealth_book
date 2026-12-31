@@ -85,7 +85,7 @@ def test_the_data_has_a_score_and_a_package_says_whether_it_is_ready(start, sign
     assert status(app, QUARTER) == ("draft", [], [])
 
     # February is in no file, March does not reach its balance, four of six payments say nothing, one file is broken.
-    rate = {"currency": "USD", "day": "2026-01-01", "rate": "2"}
+    rate = {"currency": "USD", "day": "2025-12-31", "rate": "2"}
     assert app.put("/exchange-rates", json=rate).status_code == 204
     files = upload_all(app, read_files, FILES | {"broken.pdf": b"%PDF-1.4 and nothing more"})
     open_at_first = {"equation": (40, 0), "balances": (5, 2), "categories": (7, 4), "files": (5, 1)}

@@ -9,7 +9,7 @@ goes with what the list replaces. So everything that is held is there once.
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -18,6 +18,7 @@ from wealth_book.ledger import SECURITIES, AccountType, Nature
 from wealth_book.money import Ratio
 from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates, rated
 
+_ONE_DAY = timedelta(days=1)
 # The category of a row that bought or sold securities.
 _TRADE = "INVESTMENT_TRADE"
 # What stands on a broker's account of these, that no file shows money on, is what was paid for what it lists.
@@ -176,7 +177,7 @@ def holdings(books: Books, day: date, include_disposed: bool = False) -> dict:
                 "price": of.price,
                 "price_date": of.price_day,
                 "price_source": portfolio.price_source(books.holdings, of),
-                "stale": of.price_day < day,
+                "stale": of.price_day < day - _ONE_DAY,  # older than the close that prices the day
                 "currency": of.currency,
                 "value": of.value,
                 "amount": amount,

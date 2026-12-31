@@ -9,8 +9,8 @@ withheld from a dividend (`portfolio`).
 
 - **Balance sheet** of a day: a line for each account and currency. A line names with `parent_id` the account that a
   person put its account under, which is listed too, also with nothing on it. Assets and liabilities are taken at the rate of
-  that day, equity at the rate it was booked with, and net income at the mean rate since the books began.
-  `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. What is unrealized is of money that
+  that day, equity and net income at the rates they were booked with. A line in another currency has its `rate` and the
+  day that it closed on (`rate_day`). `unrealized_fx_gain_loss` and `cta_adjustment` are what those rates differ by. What is unrealized is of money that
   is held or owed on the day: what the rates made or lost on a balance that is now nothing, as of dollars that were all
   changed back, is in `cta_adjustment`. An account with holdings has a line
   of their value for each currency, and what its rows paid for securities up to the day of its list is taken out of
@@ -33,10 +33,9 @@ withheld from a dividend (`portfolio`).
   without saying of which units hides them. It is income's and spending's third part: `unexplained` and
   `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
   accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
-  gain.
+  gain. Of another currency it is worked out in that one and said at the rate of the last day of the report.
 - **Income statement** of a period: a line for each category and currency, under a node of the category tree (`node`),
-  at the mean rate of the period, and `trends` month by month. A period with no rate inside takes that of its end, and
-  `fx_warnings` says so. `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV
+  each movement at the rate of its day, and `trends` month by month. `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV
   are then of those. What rounding leaves of an exchange, under half a cent, is in the totals and has no line. Below
   income and expense:
   - `net_income` is the operating profit: income less expense, unexplained included.
@@ -61,7 +60,8 @@ withheld from a dividend (`portfolio`).
   before it was owed, has no label. It is worked out when read, so a new label on a purchase moves the month that paid
   for it. A balance that a file states or that a person types as an opening balance is no movement; what such balances
   change the cash by inside the period is `opening_stock_adjustment` of `cash_bridge`.
-  `fx_effect` is what the rates did: to the cash that was held, and between the two sides of an exchange.
+  `fx_effect` is what the rates did: to the cash that was held, and between the two sides of an exchange. A card
+  paid with money of another currency is filed with what was paid, shared out as the purchases that it paid off are.
   `late_accounts` names the accounts whose first balance is inside the period, so that the cash before it is not known.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
@@ -98,7 +98,7 @@ Where lines of one part of a report, in several currencies, bear one name, each 
 ## Another currency
 
 The balance sheet, the income statement, the cash flow, the overview, the holdings and a package can be asked for in
-another currency (`currency`); `view_currencies` names those that have a rate. It is a view: the rates of the days are
+another currency (`currency`); `view_currencies` names those that have a rate. It is a view: the closes of the days are
 fetched, each is turned into the asked currency, and the report follows the same rules as in the base currency. What
 is held in the asked currency is worth exactly that. An entry that balances in the books balances in the view: what
 rounding leaves over is on one of its lines. Where no rate to the asked currency is known, what is in another one is in
@@ -140,7 +140,7 @@ and a security its typed trades too. In the CSV it is one row for each entry of 
 performance of the period with the gain realized on what was sold in it and the unrealized one of what is held at its
 end, each security's value, cost, gains and dividends, and the holdings by sector and by country or region.
 Beside them it holds the annualized income schedule: the income of the 365 days up to
-its last day, each currency at its mean rate of them, with what of it is salary, bonus and dividends by the name of the
+its last day, each payment at the rate of its day, with what of it is salary, bonus and dividends by the name of the
 account or, else, as a payment of an investment; and the ESOP, restricted stock and options of typed values, with their
 total. It is exported as CSV, one table with the lines and totals of the reports and the schedule and their warnings, as JSON, the whole document, or as ZIP, the archive of a year or of any period: a CSV for each report
 and a `manifest.json` with the period, the tax year (that of the last day), the currency, the quality of the data then,
@@ -189,7 +189,8 @@ A line has `confirmed: false` where the books do not know what it is. A currency
 with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings` names it.
 
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
-`view_currencies`, `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
+`view_currencies`, `exchange_rates` (what the page of the rates shows),
+`period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
 `income_statement`, `cash_flow`, `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
 `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
 `as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.

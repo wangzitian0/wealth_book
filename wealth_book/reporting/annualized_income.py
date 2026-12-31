@@ -4,7 +4,7 @@ that a person typed as not yet theirs to sell."""
 from datetime import date, timedelta
 
 from wealth_book import book, ledger, pricing
-from wealth_book.reporting.books import ZERO, Books, average, closing, line, missing_rates, rated, sums, unrated
+from wealth_book.reporting.books import ZERO, Books, closing, line, missing_rates, rated, sums, unrated
 
 _STOCK = (pricing.Kind.ESOP, pricing.Kind.RSU, pricing.Kind.STOCK_OPTIONS)
 NOT_ADVICE = "Personal management report only; not tax advice."
@@ -24,7 +24,7 @@ def _part(account: ledger.Account, category: str | None) -> str | None:
 
 
 def annualized_income(books: Books, day: date, include_restricted: bool) -> dict:
-    """The income of the 365 days that end with a day, each currency at its mean rate of them."""
+    """The income of the 365 days that end with a day, each payment at the rate of its day."""
     start = day - timedelta(days=364)
     held = [entry for entry in books.entries if start <= entry.day <= day]
     missing = unrated(books, held)
@@ -34,7 +34,7 @@ def annualized_income(books: Books, day: date, include_restricted: bool) -> dict
         account = books.accounts[account_id]
         if account.type is not ledger.AccountType.INCOME or currency in missing:
             continue
-        amount = average(books, of.native, currency, start, day)[0]
+        amount = of.booked
         parts["total"] += amount
         traced.append(line(account, currency, amount, of))
         if part := _part(account, of.category):

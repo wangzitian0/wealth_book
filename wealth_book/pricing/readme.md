@@ -1,7 +1,10 @@
 # pricing
 
-What a unit is worth: the exchange rates of a user, one unit of a currency in the base currency on a day, the
-prices of securities, and what a person types that other things are worth.
+What a unit is worth: the exchange rates of a user, one unit of a currency in the base currency at the close of a day,
+the prices of securities, and what a person types that other things are worth.
+
+The price used on a day - of a currency and of a security - is the last close before that day. A close of the day
+itself, or of a later one, is never used for it.
 
 ## Fetching can be turned off
 
@@ -25,8 +28,8 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
 
 - A statement says what a unit was worth on its day. A person can state a newer one (`PUT /prices`), and the app
   asks the market for one (Yahoo Finance's daily chart, at `FX_URL`): of what is held in units, when the worker starts
-  and then once a day, and when it is told to (`POST /prices/fetch`). It keeps the last close of the week.
-- The latest price up to the day of a report wins over the list when its day is after the day of the list; a price
+  and then once a day, and when it is told to (`POST /prices/fetch`). It keeps the last close before today, of the week.
+- The latest close before the day of a report wins over the list when its day is after the day of the list; a price
   that a person states wins on the day of the list too. Then the value is the units times it.
 - Without such a price the value is the printed one, else units times the printed price, else none.
 - The market is asked for a symbol that reads like a ticker, and a Hong Kong number as `.HK`, never by the name of a
@@ -35,15 +38,15 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
 
 ## Exchange rates
 
-- A day of a row or of a report that has no rate in the week before it is asked of Yahoo Finance's daily chart
+- A day of a row or of a report that has no close in the week before it is asked of Yahoo Finance's daily chart
   (`FX_URL`), before the books or the report are worked out. So nobody has to state a rate.
-- A person can state one (`PUT /exchange-rates`). Of a currency with a stated rate, only the stated ones count.
-- A rate stored the other way round, as before a change of the base currency, serves turned round (1 divided by it,
+- A person can set the close of a day (`PUT /exchange-rates`, the page `/rates`). It takes the place of the fetched
+  close of that day alone, and a later fetch does not replace it.
+- A close stored the other way round, as before a change of the base currency, serves turned round (1 divided by it,
   six places) on a day that has none of its own.
-- A day without a rate takes the nearest one that has one. A period takes the mean of its days.
-- Where the provider does not answer and no rate is stored, the currency has none. The books keep its amounts in
-  itself, and the reports list them and put them in no total.
+- A day with no close before it takes the latest earlier one, however old. Where none is stored, the day has no rate:
+  the books keep its amounts in their currency, and the reports list them and put them in no total.
 
 Tables: `exchange_rates`, `prices`, `valuations`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`,
-`stored_rates`, `rate_of`, `average_rate`, `put_price`, `fetch_prices`, `fetch_close`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
+`stored_rates`, `stored_closes`, `Close`, `rate_of`, `close_before`, `put_price`, `fetch_prices`, `fetch_close`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
 `delete_valuation`, `stated_valuations`, `latest_valuations`, `KINDS`, `Kind`, `Basis`, `Liquidity`, `Valuation`.

@@ -425,8 +425,6 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
 
 def _other_account(user_id: UUID, base: str, of: Side | Category | Named, currency: str) -> ledger.Account:
     """The account of a category, of a named one or of another side, one for each currency."""
-    if of is Side.IN_TRANSIT:
-        currency = base
     if isinstance(of, Side):
         key, (name, kind, nature, confirmed) = of.value, _SIDES[of]
     elif isinstance(of, Named):

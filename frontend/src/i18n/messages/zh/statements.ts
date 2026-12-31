@@ -95,6 +95,7 @@ const statements: typeof en = {
     description: "{month}底的余额",
     carried: "沿用 {month}底",
     onTheWay: "已转出，对方还没到账",
+    atRate: "{amount} × {rate}\n{day}收盘",
     unsaid: "未解释 · {months}没有账单说到",
     balanced: "✓ 资产 {assets} − 负债 {liabilities} = 净资产 {net}",
     off: "资产负债表对不上 {amount}。",

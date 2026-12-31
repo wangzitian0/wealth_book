@@ -40,6 +40,10 @@ class ReportLine(BaseModel):
     # Of `amount`: what no record says, in the currency of the report. It is in the profit.
     unexplained: Decimal = Decimal(0)
     node: str | None = None  # of the statement's tree that the line stands on; None: it stands by itself
+    # Of the balance sheet, a line in another currency: one unit of it in the currency of the report, and the day that it
+    # closed on, which is before that of the sheet. None without a rate.
+    rate: Decimal | None = None
+    rate_day: date | None = None
 
 
 class UnexplainedLine(BaseModel):
@@ -215,7 +219,7 @@ class Holding(BaseModel):
     price: Decimal | None
     price_date: date
     price_source: Literal["list", "typed", "fetched"]
-    stale: bool  # True: the price is of a day before that of the report
+    stale: bool  # True: the price is older than the close that prices the day of the report: that of the day before
     currency: str
     value: Decimal | None
     amount: Decimal | None  # in the base currency; None without a value or a rate
