@@ -1,6 +1,7 @@
 """`/transactions`: each movement of money once, what decided what it is, and what a person says back to it."""
 
 from collections import defaultdict
+from dataclasses import asdict
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -408,8 +409,8 @@ async def transactions(
     for group, labels in wanted.items():
         found = [of for of in found if any(f.group_id == group and labels & set(f.tag_ids) for f in of.tags)]
     if node:
-        on_nodes = await _on_nodes(user_id, node)
-        found = [of for of in found if any(_stands_on(line, accounts, on_nodes) for line in of.lines)]
+        sides, on_nodes = await _on_nodes(user_id, node)
+        found = [of for of in found if any(_stands_on(line, accounts, sides, on_nodes) for line in of.lines)]
     if group_by == "label" and (group_id is None or group_id not in tagging.tree.tags):
         raise NotFound("There is no such group of labels")
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
@@ -450,8 +451,9 @@ async def transactions(
     }
 
 
-async def _on_nodes(user_id: UUID, refs: list[str]) -> list[tuple[str, str | None]]:
-    """The category and the account of each node asked for and of each under it; no account: any of the category."""
+async def _on_nodes(user_id: UUID, refs: list[str]) -> tuple[set[str], list[tuple[str, str | None]]]:
+    """The sides asked for, and the category and the account of each node asked for and of each under it; no account:
+    any of the category. A side takes every posting on it, also one that no category names: what is to confirm."""
     async with session() as db:
         standard = (await users.settings_of(db, user_id)).accounting_standard
     tree = book.category_nodes(book.Standard(standard), await book.own_nodes(user_id))
@@ -462,16 +464,18 @@ async def _on_nodes(user_id: UUID, refs: list[str]) -> list[tuple[str, str | Non
     for of in tree:  # a parent stands before its children
         if of["parent"] in wanted:
             wanted.add(of["ref"])
-    return [
+    return {ref for ref in refs if nodes[ref]["kind"] == "side"}, [
         (of["category"], of["account"] if of["kind"] != "category" else None)
         for of in tree
         if of["ref"] in wanted and of["category"]
     ]
 
 
-def _stands_on(line: TransactionLineOut, accounts: dict, nodes: list[tuple[str, str | None]]) -> bool:
-    name = accounts[line.account_id].name
-    return any(line.category == category and account in (None, name) for category, account in nodes)
+def _stands_on(line: TransactionLineOut, accounts: dict, sides: set[str], nodes: list[tuple[str, str | None]]) -> bool:
+    of = accounts[line.account_id]
+    return of.type in sides or any(
+        line.category == category and account in (None, of.name) for category, account in nodes
+    )
 
 
 async def _evidence(user_id: UUID, rests_on: list[ledger.Evidence]) -> list[EvidenceOut]:
@@ -541,6 +545,68 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
         successor_id=found.successor_id,
         **said,
     )
+
+
+class MoneyOf(BaseModel):
+    currency: str
+    amount: Decimal
+
+
+class ExchangeCard(BaseModel):
+    currency: str  # the base currency, of `difference`
+    sold: MoneyOf
+    bought: MoneyOf
+    rate_of: str  # one unit of this currency
+    rate_in: str  # is `deal_rate` of this one, and was `day_rate` of it on the day
+    deal_rate: Decimal
+    day_rate: Decimal | None
+    rate_day: date | None
+    difference: Decimal | None  # what the deal got over the rate of the day; None without that rate
+
+
+@router.get("/transactions/{transaction_id}/exchange", response_model=ExchangeCard)
+async def transaction_exchange(transaction_id: UUID, user_id: CurrentUser):
+    """Of an exchange of currencies: both sides, the rate of the deal and that of the day. 404 for anything else."""
+    found = asdict(await book.exchange(user_id, transaction_id))
+    for side in ("sold", "bought"):
+        found[side] = MoneyOf(currency=found[side][0], amount=found[side][1])
+    return found
+
+
+class RefundSideOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    transaction_id: UUID
+    day: date
+    memo: str
+    amount: Decimal
+    currency: str
+
+
+class RefundsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    refund_of: RefundSideOut | None  # of a refund: the purchase that it gives back
+    refunded_by: list[RefundSideOut]  # of a purchase
+
+
+class RefundOf(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    purchase_id: UUID | None  # None: it is the refund of no known purchase
+
+
+@router.get("/transactions/{transaction_id}/refunds", response_model=RefundsOut)
+async def refunds(transaction_id: UUID, user_id: CurrentUser):
+    """A refund is a transaction of its own, on its own day, linked to the purchase."""
+    return await book.refunds(user_id, transaction_id)
+
+
+@router.put("/transactions/{transaction_id}/refunds", status_code=204)
+async def link_refund(transaction_id: UUID, body: RefundOf, user_id: CurrentUser) -> None:
+    """Of a refund: the purchase that it gives back. It is a person's word, and `undo` takes it back."""
+    await book.link_refund(user_id, transaction_id, body.purchase_id)
+    await judge_labels_again(user_id)
 
 
 @router.post("/transactions/{transaction_id}/words", status_code=204)

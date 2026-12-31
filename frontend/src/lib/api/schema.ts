@@ -1062,6 +1062,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transactions/{transaction_id}/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transaction Exchange
+         * @description Of an exchange of currencies: both sides, the rate of the deal and that of the day. 404 for anything else.
+         */
+        get: operations["transaction_exchange_transactions__transaction_id__exchange_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refunds
+         * @description A refund is a transaction of its own, on its own day, linked to the purchase.
+         */
+        get: operations["refunds_transactions__transaction_id__refunds_get"];
+        /**
+         * Link Refund
+         * @description Of a refund: the purchase that it gives back. It is a person's word, and `undo` takes it back.
+         */
+        put: operations["link_refund_transactions__transaction_id__refunds_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions/{transaction_id}/words": {
         parameters: {
             query?: never;
@@ -2094,6 +2138,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Records
+         * @description Everything that was put in. `order`: the latest days first, those with none before all; or the latest added
+         *     first, those of no known time last.
+         */
+        get: operations["records_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/cash-flow/bridge": {
         parameters: {
             query?: never;
@@ -2134,46 +2199,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/transactions/{transaction_id}/exchange": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Transaction Exchange
-         * @description Of an exchange of currencies: both sides, the rate of the deal and that of the day. 404 for anything else.
-         */
-        get: operations["transaction_exchange_transactions__transaction_id__exchange_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/records": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Records
-         * @description Everything that was put in: the files, and what was typed.
-         */
-        get: operations["records_records_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/asset-kinds": {
         parameters: {
             query?: never;
@@ -2204,27 +2229,6 @@ export interface paths {
         post?: never;
         /** Remove Asset Kind */
         delete: operations["remove_asset_kind_asset_kinds__kind_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/transactions/{transaction_id}/refunds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Refunds
-         * @description A refund is a transaction of its own, on its own day, linked to the purchase.
-         */
-        get: operations["refunds_transactions__transaction_id__refunds_get"];
-        /** Link Refund */
-        put: operations["link_refund_transactions__transaction_id__refunds_put"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2613,7 +2617,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "counterparty" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "refund" | "counterparty" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
         /** Asset */
         Asset: {
             /** Kind */
@@ -3743,6 +3747,10 @@ export interface components {
             currency: string;
             sold: components["schemas"]["MoneyOf"];
             bought: components["schemas"]["MoneyOf"];
+            /** Rate Of */
+            rate_of: string;
+            /** Rate In */
+            rate_in: string;
             /** Deal Rate */
             deal_rate: string;
             /** Day Rate */
@@ -5857,16 +5865,18 @@ export interface components {
             first_day: string | null;
             /** Last Day */
             last_day: string | null;
-            /**
-             * Added At
-             * Format: date-time
-             */
-            added_at: string;
+            /** Added At */
+            added_at: string | null;
             /**
              * State
              * @enum {string}
              */
             state: "working" | "to_do" | "done";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "reading" | "ask" | "fail" | "gap" | "done" | "recorded" | "waiting" | "draft" | "voided";
             /** Reason */
             reason: string;
             /** Rows */
@@ -5900,8 +5910,8 @@ export interface components {
             /** Purchase Id */
             purchase_id: string | null;
         };
-        /** RefundSide */
-        RefundSide: {
+        /** RefundSideOut */
+        RefundSideOut: {
             /**
              * Transaction Id
              * Format: uuid
@@ -5919,11 +5929,11 @@ export interface components {
             /** Currency */
             currency: string;
         };
-        /** Refunds */
-        Refunds: {
-            refund_of: components["schemas"]["RefundSide"] | null;
+        /** RefundsOut */
+        RefundsOut: {
+            refund_of: components["schemas"]["RefundSideOut"] | null;
             /** Refunded By */
-            refunded_by: components["schemas"]["RefundSide"][];
+            refunded_by: components["schemas"]["RefundSideOut"][];
         };
         /**
          * RemarkChange
@@ -9388,6 +9398,101 @@ export interface operations {
             };
         };
     };
+    transaction_exchange_transactions__transaction_id__exchange_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refunds_transactions__transaction_id__refunds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_refund_transactions__transaction_id__refunds_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundOf"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     say_of_transactions__transaction_id__words_post: {
         parameters: {
             query?: never;
@@ -11418,6 +11523,38 @@ export interface operations {
             };
         };
     };
+    records_records_get: {
+        parameters: {
+            query?: {
+                order?: "period" | "added";
+                state?: ("working" | "to_do" | "done") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cash_bridge_reports_cash_flow_bridge_get: {
         parameters: {
             query: {
@@ -11478,83 +11615,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagStatement"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    transaction_exchange_transactions__transaction_id__exchange_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transaction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExchangeCard"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    records_records_get: {
-        parameters: {
-            query?: {
-                order?: "period" | "added";
-                state?: ("working" | "to_do" | "done") | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecordList"];
                 };
             };
             /** @description Validation Error */
@@ -11652,84 +11712,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    refunds_transactions__transaction_id__refunds_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transaction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Refunds"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    link_refund_transactions__transaction_id__refunds_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                transaction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefundOf"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             204: {

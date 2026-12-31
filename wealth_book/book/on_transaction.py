@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from wealth_book import extraction, ledger
+from wealth_book import extraction, ledger, pricing
 from wealth_book.book import by_hand, typed, words
 from wealth_book.book.books import (
     Answer,
@@ -632,3 +632,181 @@ async def undo(user_id: UUID, transaction_id: UUID, act: UUID, *, with_later: bo
         async with session() as db:
             await words.add(db, user_id, new, by_person=True, transaction_id=transaction_id)
         await rebuild(user_id, "undo")
+
+
+_RATE_STEP = Decimal("0.000001")
+
+
+@dataclass(frozen=True)
+class Exchange:
+    """One exchange of currencies: what was given and got, and the rate of the deal beside that of its day."""
+
+    currency: str  # the base currency, of `difference`
+    sold: tuple[str, Decimal]
+    bought: tuple[str, Decimal]
+    rate_of: str  # one unit of this currency
+    rate_in: str  # is so many of this one: the base currency, where one side is in it
+    deal_rate: Decimal
+    day_rate: Decimal | None
+    rate_day: date | None  # of the close that `day_rate` is
+    difference: Decimal | None  # what the deal got over the rate of the day; None without that rate
+
+
+async def exchange(user_id: UUID, transaction_id: UUID) -> Exchange:
+    """Of a transaction that changed money of one own account into another currency. Anything else is not found."""
+    found = await ledger.transaction(user_id, transaction_id)
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    lines = [line for part in found.parts for line in part.lines]
+    moved = ledger.moved(lines, accounts)
+    sides: dict[ledger.Direction, Counter[str]] = {way: Counter() for way in ledger.Direction}
+    for line in lines:
+        of = accounts[line.account_id]
+        owned = of.type in (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
+        if owned and of.nature is not ledger.Nature.IN_TRANSIT:
+            sides[line.direction][line.currency] += line.amount
+    gave, got = sides[ledger.Direction.CREDIT], sides[ledger.Direction.DEBIT]
+    if not moved.transfer or len(gave) != 1 or len(got) != 1 or gave.keys() == got.keys():
+        raise NotFound("This transaction is no exchange of currencies")
+    ((sold, paid),), ((bought, came),) = gave.items(), got.items()
+    base = found.parts[0].base_currency
+    # The rate is of the currency that is not the base one; of two such, of the one that was bought.
+    if sold == base or bought != base:
+        unit, quote, deal = bought, sold, paid / came
+    else:
+        unit, quote, deal = sold, bought, came / paid
+    async with session() as db:
+        rates = await pricing.stored_rates(db, user_id, base)
+    closes = {currency: pricing.close_before(rates.get(currency), found.day) for currency in (unit, quote)}
+    day_rate = rate_day = difference = None
+    if all(close or currency == base for currency, close in closes.items()):
+        of_unit, of_quote = (closes[each][1] if each != base else Decimal(1) for each in (unit, quote))
+        day_rate = (of_unit / of_quote).quantize(_RATE_STEP)
+        rate_day = closes[unit][0]
+        gains = (ledger.Nature.FX_GAIN, ledger.Nature.FX_LOSS)
+        difference = sum(
+            (
+                (1 if line.direction is ledger.Direction.CREDIT else -1)
+                * (ledger.base_amount(line, base) or Decimal(0))
+                for line in lines
+                if accounts[line.account_id].nature in gains
+            ),
+            Decimal(0),
+        )
+    deal = deal.quantize(_RATE_STEP)
+    return Exchange(base, (sold, paid), (bought, came), unit, quote, deal, day_rate, rate_day, difference)
+
+
+@dataclass(frozen=True)
+class RefundSide:
+    """The other end of a refund, as it is booked now."""
+
+    transaction_id: UUID
+    day: date
+    memo: str
+    amount: Decimal  # what it moved, without a sign
+    currency: str
+
+
+@dataclass(frozen=True)
+class Refunds:
+    refund_of: RefundSide | None  # of a refund: the purchase that it gives back
+    refunded_by: list[RefundSide]  # of a purchase
+
+
+async def _subject_transactions(user_id: UUID) -> dict[str, UUID]:
+    """The transaction of each movement, by what it is kept under."""
+    read = await _read(user_id)
+    query = select(ResolutionRow).where(ResolutionRow.user_id == user_id)
+    async with session() as db:
+        resolved = list(await db.scalars(query))
+    found = {read.subjects[of.row_id]: of.transaction_id for of in resolved if of.row_id in read.subjects}
+    return found | {note_subject(of.typed_id): of.transaction_id for of in resolved if of.typed_id}
+
+
+async def _moved(user_id: UUID, transaction_id: UUID) -> tuple[ledger.Transaction, ledger.Moved]:
+    found = await ledger.transaction(user_id, transaction_id)
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    return found, ledger.moved([line for part in found.parts for line in part.lines], accounts)
+
+
+async def _refund_side(user_id: UUID, transaction_id: UUID) -> RefundSide | None:
+    """None: the books have it no more, or it moves no money, as one that was struck out."""
+    try:
+        found, moved = await _moved(user_id, transaction_id)
+    except NotFound:
+        return None
+    for currency, amount in moved.amounts.items():
+        return RefundSide(found.id, found.day, found.memo, abs(amount), currency)
+    return None
+
+
+async def refunds(user_id: UUID, transaction_id: UUID) -> Refunds:
+    """What a person linked as given back by this transaction, and what gave this one back."""
+    mine = await _subjects_of(user_id, transaction_id)
+    links = [of for of in await words.holding(user_id) if of.aspect is Aspect.REFUND]
+    if not links:
+        return Refunds(None, [])
+    known = await _subject_transactions(user_id)
+
+    def at(subject: str) -> UUID | None:  # a note of its own is the transaction that it is named by
+        return known.get(subject) or (UUID(subject.removeprefix("note ")) if subject.startswith("note ") else None)
+
+    purchases = {at(of.value) for of in links if of.subject in mine} - {None, transaction_id}
+    given_back = {at(of.subject) for of in links if of.value in mine} - {None, transaction_id}
+    of_it = [side for each in purchases if (side := await _refund_side(user_id, each))]
+    by = [side for each in given_back if (side := await _refund_side(user_id, each))]
+    return Refunds(next(iter(of_it), None), sorted(by, key=lambda of: (of.day, str(of.transaction_id))))
+
+
+async def _root(user_id: UUID, transaction_id: UUID) -> str:
+    """What the first movement of a transaction is kept under: its own note, else one that was not put into it."""
+    of_subject = await _subjects_of(user_id, transaction_id)
+    if not of_subject:
+        raise Invalid("This transaction rests on no row of a file and no note")
+    if note_subject(transaction_id) in of_subject:
+        return note_subject(transaction_id)
+    joins = await _joins(user_id)
+    return next((key for key in of_subject if key not in joins), next(iter(of_subject)))
+
+
+async def _bought_as(user_id: UUID, purchase: ledger.Transaction) -> tuple[Category, str | None] | None:
+    """The one category of spending of a purchase, with the account of its own where it has one."""
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    found = set()
+    for part in purchase.parts:
+        for line in part.lines:
+            of = accounts[line.account_id]
+            if of.type is ledger.AccountType.EXPENSE and line.category and line.category != Category.TO_CONFIRM:
+                category = Category(line.category)
+                found.add((category, None if of.name == CATEGORIES[category].account else of.name))
+    return found.pop() if len(found) == 1 else None
+
+
+async def link_refund(user_id: UUID, transaction_id: UUID, purchase_id: UUID | None) -> None:
+    """Say which purchase a refund gives back; `None`: none that is known. The refund is then booked under the category
+    of the purchase, where that has one. The link and the category are one act: taking it back takes both."""
+    if purchase_id == transaction_id:
+        raise Invalid("A transaction is no refund of itself")
+    found, moved = await _moved(user_id, transaction_id)
+    if purchase_id is not None:
+        purchase, paid = await _moved(user_id, purchase_id)
+        if moved.transfer or not any(amount > 0 for amount in moved.amounts.values()):
+            raise Invalid("A refund is money that came back")
+        if paid.transfer or not any(amount < 0 for amount in paid.amounts.values()):
+            raise Invalid("A purchase is money that was paid out")
+    mine = await _subjects_of(user_id, found.id)
+    for act in {of.act for of in await words.holding(user_id) if of.aspect is Aspect.REFUND and of.subject in mine}:
+        await undo(user_id, transaction_id, act, with_later=True)
+    if purchase_id is None:
+        return
+    link = New(await _root(user_id, transaction_id), Aspect.REFUND, await _root(user_id, purchase_id))
+    if (bought := await _bought_as(user_id, purchase)) is None:
+        await _add(user_id, transaction_id, [link])
+        return
+    category, account = bought
+    notes = await _noted_of(user_id, transaction_id, None)
+    rows, _ = await _rows(user_id, transaction_id, None, or_none=True)
+    value = {"category": category.value, "account": account}
+    on_notes = [New(note_subject(of.id), Aspect.CATEGORY, value) for of in notes]
+    answers = [Answer(row.id, category, False, account) for row in rows]
+    await say(user_id, answers, transaction_id=transaction_id, also=[link, *on_notes])

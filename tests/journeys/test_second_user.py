@@ -39,6 +39,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.get("/settings").json()["base_currency"] == "SGD"
     assert other.get("/reports/packages").json() == {"items": []}
     assert other.get("/chat/sessions").json() == {"items": []}
+    assert other.get("/records").json() == {"items": []}
     assert other.get("/valuations").json()["items"] == other.get("/dividends").json()["items"] == []
     assert other.get("/trades").json() == {"items": [], "open": [], "lots": [], "sold": [], "accounts": []}
     assert other.get("/auth/api-keys").json() == []
@@ -52,9 +53,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
     only_changes |= {"/trades/{trade_id}/payment"}
-    # These answer 501: not built yet.
+    # Asked below, on a transaction of the owner's.
     only_changes |= {"/transactions/{transaction_id}/exchange", "/transactions/{transaction_id}/refunds"}
-    only_changes |= {"/asset-kinds/{kind_id}"}
+    only_changes |= {"/asset-kinds/{kind_id}"}  # answers 501: not built yet
     # These two need rows and a judging: the next journey asks them.
     only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
     only_changes |= {"/accounts/{account_id}/omitted", "/accounts/{account_id}/filing"}
@@ -133,6 +134,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     own_group = other.get("/tags").json()["items"][0]["id"]  # a label of one's own does not open theirs
     for method, path, body in (
         ("GET", "/transactions/{id}", None),
+        ("GET", "/transactions/{id}/exchange", None),
+        ("GET", "/transactions/{id}/refunds", None),
+        ("PUT", "/transactions/{id}/refunds", {"purchase_id": None}),
         ("POST", "/transactions/{id}/words", {"aspect": "tag", "group_id": own_group, "tag_ids": []}),
         ("POST", "/transactions/{id}/words", {"aspect": "void"}),
         ("POST", "/transactions/{id}/undo", {"act": str(uuid.uuid4())}),
