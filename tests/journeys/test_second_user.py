@@ -44,7 +44,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     by_id = {path for path in other.get("/openapi.json").json()["paths"] if "{" in path}
     only_changes = {"/files/{file_id}/reading", "/files/{file_id}/password"}
     only_changes |= {"/transactions/{transaction_id}/words", "/transactions/{transaction_id}/undo"}
-    only_changes |= {"/tags/{tag_id}"}
+    only_changes |= {"/tags/{tag_id}", "/accounts/{account_id}/merge", "/accounts/{account_id}/unmerge"}
+    only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
@@ -68,6 +69,13 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     # Another user's security is nobody's: the method of their trades stays.
     assert other.put("/trades/method", json={"symbol": "QZX", "method": "LIFO"}).status_code == 404
     assert owner.get("/trades").json()["items"][0]["method"] == "FIFO"
+    # What a person answers to a proposal of the chat is theirs alone.
+    said = owner.get(f"/chat/sessions/{session_id}").json()["items"][-1]["id"]
+    theirs, nobodys = (
+        other.post(f"/chat/messages/{of}/proposals/0", json={"answer": "done"}) for of in (said, uuid.uuid4())
+    )
+    assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found")
+    assert theirs.json()["detail"] == nobodys.json()["detail"]
     # What changes a file answers a stranger as it answers for a file that nobody has.
     for method, path, body in (
         ("DELETE", "/files/{file_id}", None),
@@ -122,6 +130,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("DELETE", "/journal-entries/{entry_id}", None, draft.json()["id"]),
         ("PATCH", "/accounts/{account_id}", {"name": "not theirs"}, first),
         ("DELETE", "/accounts/{account_id}", None, first),
+        ("POST", "/accounts/{account_id}/merge", {"into_id": second}, first),
+        ("POST", "/accounts/{account_id}/unmerge", None, first),
         ("DELETE", "/noted-totals/{total_id}", None, noted.json()["id"]),
     ):
         theirs = other.request(method, path.format(entry_id=of, account_id=of, total_id=of), json=body)
