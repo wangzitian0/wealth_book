@@ -443,15 +443,31 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
         expect(listed.get_by_text("In the books", exact=True)).to_have_count(taken, timeout=120_000)
     assert_no_sideways_scroll(page)
 
+    # The receipt waits until the person says which account paid it: the reports hold the screen alone.
+    page.goto("/income-statement?start=2026-01-01&end=2026-01-31")
+    expect(total(page, "Total spending")).to_have_text("SGD 42.10")
+    expect(page.get_by_text("Groceries")).to_be_visible()
+
+    # The to-do list asks, and the page of the transaction does: it was cash.
+    page.goto("/todo")
+    point = page.get_by_role("list", name="To do", exact=True).get_by_role("listitem")
+    expect(point.filter(has_text="LANTERN NOODLE HOUSE").get_by_label("Account that paid")).to_contain_text("Cash")
+    page.goto("/transactions?month=all")
+    page.get_by_role("link", name="LANTERN NOODLE HOUSE").click()
+    asked = page.get_by_role("region", name="Waiting for your answer")
+    expect(asked).to_contain_text("Nobody has said which account paid")
+    asked.get_by_label("Account that paid LANTERN NOODLE HOUSE").select_option("Cash")
+    expect(asked).to_have_count(0, timeout=60_000)
+    assert_no_sideways_scroll(page)
+
     page.goto("/income-statement?start=2026-01-01&end=2026-01-31")
     expect(total(page, "Total spending")).to_have_text("SGD 61.10")
     expect(page.get_by_text("Dining")).to_be_visible()
-    expect(page.get_by_text("Groceries")).to_be_visible()
 
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
     assets = page.get_by_role("region", name="Total assets")
     expect(assets).to_contain_text("Sample Bank 4821")
-    expect(assets.get_by_role("listitem").filter(has_text="Receipts")).to_contain_text("To confirm")
+    expect(assets.get_by_role("listitem").filter(has_text="Cash")).to_contain_text("19.00")
     assert_no_sideways_scroll(page)
 
 

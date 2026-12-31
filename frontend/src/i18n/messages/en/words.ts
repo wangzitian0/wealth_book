@@ -62,6 +62,9 @@ const words = {
   waiting: {
     covered: "The statement of that day lists all the money, and no line matches. It is not counted yet.",
     alike: "A line of the statement looks like it. It is not counted until you confirm.",
+    several: "It can be one of several lines of the statement. It is not counted until you say which.",
+    elsewhere: "A line of another account looks like it. It is not counted until you say whether it is that line.",
+    account: "Nobody has said which account paid. It is not counted until you say, or say that it was cash.",
   },
   // What a typed value is of.
   kind: {

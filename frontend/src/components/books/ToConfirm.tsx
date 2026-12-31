@@ -4,12 +4,22 @@ import { useEffect, useId, useState } from "react";
 
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
-import { type Account, type Category, type Point, useCreateAccount, useSayOfTransaction, type Word } from "@/lib/api/queries";
+import {
+  type Account,
+  type Category,
+  type NewAccount,
+  type Point,
+  useCreateAccount,
+  useSayOfTransaction,
+  type Word,
+} from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
 
 const TAKE_BACK = "take back";
+/** The choice that says cash paid: the account of that name is made first. */
+const CASH = "cash";
 
 /** What is said about one thing, in words. */
 export function useSays() {
@@ -20,7 +30,7 @@ export function useSays() {
     const on = point.day ? day(point.day) : "";
     if (point.kind === "note") {
       const kind = point.receipt ? "receipt" : "record";
-      return t("note", { kind, dated, day: on, reason: point.reason === "covered" ? "covered" : "alike" });
+      return t("note", { kind, dated, day: on, reason: point.reason ?? "alike" });
     }
     // A file that could not be read, or a list of holdings that does not add up, says why itself.
     if (point.reason) return point.reason;
@@ -175,7 +185,7 @@ export interface PaidFrom {
   onPaid: (file_id: string, account_id: string) => void;
 }
 
-function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
+export function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
   const t = useTranslations("home.point");
   const create = useCreateAccount();
   const [adding, setAdding] = useState(false);
@@ -183,13 +193,16 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
   const offered = paidFrom.accounts.filter(
     (of) => of.currency === point.currency && !of.file_ids.includes(point.file_id!),
   );
-  async function addAndPay(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const account = newAccountIn(event.currentTarget, point.currency!);
+  const cash = t("cash");
+  async function createAndPay(account: NewAccount) {
     const made = await create.mutateAsync(account).catch(() => null); // the form says what was wrong
     if (!made) return;
     setAdding(false); // it is there now, and is offered
     paidFrom.onPaid(point.file_id!, made.id);
+  }
+  function addAndPay(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void createAndPay(newAccountIn(event.currentTarget, point.currency!));
   }
   return (
     <form onSubmit={addAndPay} className="flex flex-wrap items-center gap-2 text-xs">
@@ -198,8 +211,10 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
         className="input max-w-full py-1 text-xs"
         value={adding ? NEW_ACCOUNT : ""}
         onChange={(event) => {
-          setAdding(event.target.value === NEW_ACCOUNT);
-          if (event.target.value !== NEW_ACCOUNT) paidFrom.onPaid(point.file_id!, event.target.value);
+          const chosen = event.target.value;
+          setAdding(chosen === NEW_ACCOUNT);
+          if (chosen === CASH) void createAndPay({ name: cash, type: "asset", currency: point.currency!, kind: "bank" });
+          else if (chosen !== NEW_ACCOUNT) paidFrom.onPaid(point.file_id!, chosen);
         }}
       >
         <option value="" disabled>
@@ -210,6 +225,7 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
             {of.name}
           </option>
         ))}
+        {!offered.some((of) => of.name === cash) && <option value={CASH}>{cash}</option>}
         <option value={NEW_ACCOUNT}>{t("newAccount")}</option>
       </select>
       {adding && (

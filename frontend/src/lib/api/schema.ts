@@ -4937,7 +4937,7 @@ export interface components {
              * Waiting
              * @enum {string}
              */
-            waiting: "" | "covered" | "alike";
+            waiting: "" | "covered" | "alike" | "several" | "elsewhere" | "account";
             noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
@@ -4999,7 +4999,7 @@ export interface components {
              * Waiting
              * @enum {string}
              */
-            waiting: "" | "covered" | "alike";
+            waiting: "" | "covered" | "alike" | "several" | "elsewhere" | "account";
             noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];

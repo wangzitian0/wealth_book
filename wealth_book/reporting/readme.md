@@ -28,8 +28,9 @@ withheld from a dividend (`portfolio`).
   what it is worth, what is owed on it and what is left of the two, or the currency that has no rate; the sheet's CSV
   and a package's have it as rows. A package leaves them out unless it is asked for with `include_restricted=true`.
 - **Unexplained** (`unexplained.py`) is what no record says: of a balance, what the books booked so; of securities,
-  where a month between two lists of an account has none and no record moved money into or out of securities, the units
-  that the later list shows more or fewer of, at its price. It is income's and spending's third part: `unexplained` and
+  where a month between two lists of an account has none, the units of each security that the later list shows more or
+  fewer of than the trades of it that the books have say, at its price; money that went into or out of securities
+  without saying of which units hides them. It is income's and spending's third part: `unexplained` and
   `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
   accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
   gain.
@@ -42,7 +43,7 @@ withheld from a dividend (`portfolio`).
   its other side, under the label of one group (`group_id`; without one, the use of money): a line for each label,
   currency and direction, and `by_label` sums them up the tree, `total` with what is under a label and `own` without.
   A line with no label says `No label`. Money that pays a card down is filed under what it paid: the debt of the card is
-  paid oldest first, a refund pays off its own purchase first, and what was owed before the first file, or was paid
+  paid oldest first, a refund pays off its own purchase first, that of the same seller, and what was owed before the first file, or was paid
   before it was owed, has no label. It is worked out when read, so a new label on a purchase moves the month that paid
   for it. A balance that a file states or that a person types as an opening balance is no movement; what such balances
   change the cash by inside the period is `opening_stock_adjustment` of `cash_bridge`.

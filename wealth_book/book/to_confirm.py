@@ -82,7 +82,7 @@ class Point:
     judged: bool = True  # False: nobody has said yet what the payer is, neither a person nor the model
     movements: tuple[Movement, ...] = ()  # of a payer, in the order of their days
     unread: int = 0  # the rows of a file that was read and that are in no report
-    transaction_id: UUID | None = None  # that waits
+    transaction_id: UUID | None = None  # that waits: of a note, or of a receipt
     receipt: bool = False  # what waits is a receipt, not something that a person typed
 
 
@@ -253,16 +253,17 @@ def unread(rows: Sequence[extraction.RowState], files: Iterable[tuple[UUID, str]
 
 
 async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
-    """One point for each payment that is in `Receipts`: no statement lists it, so a person says which account paid."""
+    """One point for each payment that is in `Receipts`: no statement lists it, so it waits and is counted nowhere until
+    a person says which account paid, or that it was cash."""
     read, _ = await _read_as_said(user_id)
     of_receipts = {_ledger_id(user_id, f"receipts:{row.currency}") for row in read.rows}
-    query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
+    query = select(ResolutionRow.row_id, ResolutionRow.event_id, ResolutionRow.transaction_id).where(
         ResolutionRow.user_id == user_id,
         ResolutionRow.account_id.in_(of_receipts),
         ResolutionRow.typed_id.is_(None),  # what a person typed is said already
     )
     async with session() as db:
-        events = {row_id: event_id for row_id, event_id in await db.execute(query)}
+        events = {row_id: (event_id, transaction_id) for row_id, event_id, transaction_id in await db.execute(query)}
     found = {events[row.id]: row for row in read.rows if row.id in events and not row.void}
     return [
         Point(
@@ -274,13 +275,15 @@ async def _receipts(user_id: UUID, base: str, rates: dict) -> list[Point]:
             amount=row.amount,
             base_amount=_worth(row.amount, row.currency, row.on, base, rates),
             day=row.on,
+            transaction_id=transaction_id,
         )
-        for row in found.values()
+        for (_, transaction_id), row in found.items()
     ]
 
 
 async def _notes(user_id: UUID, base: str, rates: dict) -> list[Point]:
-    """One point for each note or receipt that is not counted until a person answers."""
+    """One point for each note or receipt that is not counted until a person answers. A receipt that waits for its
+    account is a point of its own (`_receipts`)."""
     read = await _read(user_id)
     rows = {row.id: row for row in read.rows}
     return [
@@ -305,6 +308,7 @@ async def _notes(user_id: UUID, base: str, rates: dict) -> list[Point]:
             ),
         )
         for of in await waiting(user_id)
+        if of.why != "account"
     ]
 
 

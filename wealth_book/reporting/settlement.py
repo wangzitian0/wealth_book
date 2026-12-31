@@ -1,6 +1,6 @@
 """What a repayment of a card paid: the debt on the card, oldest first. It is worked out when read and not stored.
 
-A refund pays off its own purchase first. What was owed before the first file, and what is paid before it is owed, has
+A refund pays off its own purchase first: that of the same seller, as the two lines name it. What was owed before the first file, and what is paid before it is owed, has
 no purchase behind it.
 """
 
@@ -12,6 +12,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import ledger
+from wealth_book.book import payer
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
 
@@ -86,11 +87,21 @@ def _refunded(entry: ledger.Entry, card: UUID, accounts: Mapping[UUID, ledger.Ac
     }
 
 
-def _pay(of: _Card, amount: Decimal, refunded: set[UUID]) -> tuple[list[Owed], Decimal]:
-    """Pay debt off: what a refund is of first, the same amount before any other and the latest before an older one, then
-    the oldest. Returns what was paid and what is left over."""
-    own = [at for at, owed in enumerate(of.open) if owed.account_id in refunded]
-    own.sort(key=lambda at: (of.open[at].amount != amount, -at))
+def _same_seller(owed: Owed, refund: str) -> bool:
+    """Whether the line of a purchase and that of a refund name one seller: the words of one stand in the other."""
+    if owed.entry is None or not refund:
+        return False
+    bought, given = f" {payer(owed.entry.memo)} ", f" {refund} "
+    return bought in given or given in bought
+
+
+def _pay(of: _Card, amount: Decimal, refunded: set[UUID], seller: str) -> tuple[list[Owed], Decimal]:
+    """Pay debt off: what a refund is of first, then the oldest. A refund is of what its seller sold, else of what was
+    booked to the same spending; of these the same amount before any other, and the latest before an older one. Returns
+    what was paid and what is left over."""
+    theirs = {at for at, owed in enumerate(of.open) if _same_seller(owed, seller)}
+    own = [at for at, owed in enumerate(of.open) if at in theirs or owed.account_id in refunded]
+    own.sort(key=lambda at: (at not in theirs, of.open[at].amount != amount, -at))
     order = [*own, *(at for at in range(len(of.open)) if at not in own)]
     paid, left = [], dict(enumerate(of.open))
     for at in order:
@@ -130,7 +141,8 @@ def settled(accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.En
                     if owed.amount:
                         of.open.append(owed)
             elif amount < 0:
-                paid, over = _pay(of, -amount, _refunded(entry, card, accounts))
+                refunded = _refunded(entry, card, accounts)
+                paid, over = _pay(of, -amount, refunded, payer(entry.memo) if refunded else "")
                 found[entry.part, card, currency] += paid
                 if over:
                     of.ahead.append(((entry.part, card, currency), over))

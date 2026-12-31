@@ -75,28 +75,33 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
         expenses = lines_of(report(app, "income-statement", **JANUARY)["expenses"])
         return {of["name"]: of["amount"] for of in sheet["assets"]}, expenses
 
-    # Alone they are booked, and the account that paid is not known.
-    assert books() == (
-        {"Receipts": "-88.5000"},
-        [("Expense - Dining", "SGD", 38, 38), ("Expense - Groceries", "SGD", 50.5, 50.5)],
-    )
-    assert not next(of for of in sheet_of(app)["assets"] if of["name"] == "Receipts")["confirmed"]
+    def asked() -> list[tuple]:
+        found = app.get("/to-confirm").json()["items"]
+        return sorted((of["name"], of["amount"]) for of in found if of["kind"] == "receipt")
+
+    # Alone, nobody has said which account paid: each waits to be told, and none is counted.
+    assert books() == ({}, [])
+    assert asked() == [
+        ("CORNER KIOSK", "6.5000"),
+        ("GREENLEAF MARKET", "44.0000"),
+        ("LANTERN NOODLE HOUSE", "19.0000"),
+        ("LANTERN NOODLE HOUSE", "19.0000"),
+    ]
+    accounts = app.get("/accounts").json()["items"]
+    assert not next(of for of in accounts if of["name"] == "Receipts")["confirmed"]
 
     upload(app, "bank.csv", BANK)
     read_files(app)
     booked(app)
 
-    # The bank lists one dinner two days later: it takes one receipt, the other stays a payment of its own, and the
-    # bank still ends at the balance that it prints.
+    # The bank lists one dinner two days later: it takes one receipt, the other stays a payment of its own that waits,
+    # and the bank still ends at the balance that it prints.
     assert books() == (
-        {"0111": "3437.0000", "Receipts": "-69.5000"},
-        [
-            ("Expense - Dining", "SGD", 38, 38),
-            ("Expense - Groceries", "SGD", 50.5, 50.5),
-            ("Expense - Housing", "SGD", 44, 44),
-        ],
+        {"0111": "3437.0000"},
+        [("Expense - Dining", "SGD", 19, 19), ("Expense - Housing", "SGD", 44, 44)],
     )
-    assert figures(sheet_of(app), "total_assets", "net_income") == [3367.5, 2867.5]
+    assert asked() == [("CORNER KIOSK", "6.5000"), ("GREENLEAF MARKET", "44.0000"), ("LANTERN NOODLE HOUSE", "19.0000")]
+    assert figures(sheet_of(app), "total_assets", "net_income") == [3437, 2937]
     headers = app.get("/file-headers").json()["items"]
     assert sorted((of["account"] or "", of["institution"] or "") for of in headers) == [
         *[("", "")] * 4,
@@ -113,7 +118,7 @@ def test_a_receipt_is_booked_and_counts_once_beside_its_statement(start, sign_in
     read_files(app)
     booked(app)
     february = report(app, "balance-sheet", as_of_date="2026-02-28")
-    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000", "Receipts": "-69.5000"}
+    assert {of["name"]: of["amount"] for of in february["assets"]} == {"0111": "3427.0000"}
 
 
 @pytest.mark.uc("UC-11", "UC-12")
@@ -172,7 +177,7 @@ def test_the_open_list_asks_which_account_paid_a_receipt_and_the_answer_is_taken
     assert asked() == [bakery]
     # The statement says all the money of January and lists no 10.00: that receipt waits, and counts nothing.
     held = {of["name"]: of["amount"] for of in sheet_of(app)["assets"]}
-    assert held == {"0111": "3437.0000", "Receipts": "-6.5000"}
+    assert held == {"0111": "3437.0000"}  # nor does the other, of which no account is known
     found = app.get("/to-confirm").json()["items"]
     assert [(of["name"], of["reason"], of["amount"]) for of in found if of["kind"] == "note"] == [
         ("CORNER KIOSK", "covered", "10.0000")
