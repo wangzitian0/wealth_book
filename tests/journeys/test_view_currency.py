@@ -25,7 +25,8 @@ EXPORT = {
     "holdings": {"symbol": 0, "units": 1, "price": 2, "value": 3, "date_cell": [0, 3]},
 }
 END = {"as_of_date": "2026-01-31"}
-RATES = {"2026-01-01": "1.3", "2026-01-10": "1.4", "2026-01-20": "1.5", "2026-01-30": "1.6"}
+# The closes before the days of the movements and of the end of January.
+RATES = {"2025-12-31": "1.3", "2026-01-09": "1.4", "2026-01-19": "1.5", "2026-01-29": "1.6"}
 
 
 def near(found: str, expected: float) -> bool:
@@ -57,11 +58,11 @@ def test_a_report_is_read_in_a_currency_that_is_chosen_for_it(start, sign_in, wo
     # The dollars seen in dollars gained nothing: what is unrealized is what the rate did to the money at home.
     assert near(sheet["unrealized_fx_gain_loss"], 312.5 - (510 / 1.3 - 10 / 1.5))
 
-    mean = (1 / 1.3 + 1 / 1.4 + 1 / 1.5 + 1 / 1.6) / 4
+    # The 10 spent at home on Jan 20 is said at the close before that day.
     income = report(app, "income-statement", currency="usd", **JANUARY)
     assert income["currency"] == "USD" and figures(income, "total_income") == [10]
-    assert near(income["total_expenses"], 30 + 10 * mean)
-    assert near(sheet["net_income"], 10 - 30 - 10 * mean)
+    assert near(income["total_expenses"], 30 + 10 / 1.5)
+    assert near(sheet["net_income"], 10 - 30 - 10 / 1.5)
 
     flow = report(app, "cash-flow", currency="USD", **JANUARY)
     assert flow["currency"] == "USD" and flow["cash_bridge"]["reconciles"]
@@ -106,7 +107,7 @@ def test_a_report_is_read_in_a_currency_that_is_chosen_for_it(start, sign_in, wo
     assert (refused.status_code, refused.json()["error_id"]) == (422, "unprocessable_entity")
 
     # An exchange has three lines. At 7 to one, each rounded by itself would leave the sheet a ten-thousandth off.
-    rates.closes["USDSGD"]["2026-02-10"] = "1.5"
+    rates.closes["USDSGD"]["2026-02-09"] = "1.5"
     rates.closes["CHFSGD"] = "7"
     upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
     upload(app, "home-february.csv", HOME_IN_FEBRUARY)

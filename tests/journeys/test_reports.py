@@ -1,5 +1,5 @@
-"""The reports of an account in another currency: without a rate, with the fetched rates of each day, over an
-exchange, and with a stated rate. The figures are the arithmetic of the exports below."""
+"""The reports of an account in another currency: without a rate, with the fetched closes before each day, over an
+exchange, and with a close that a person set. The figures are the arithmetic of the exports below."""
 
 from decimal import Decimal
 
@@ -122,25 +122,21 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert flow["cash_bridge"]["reconciles"]
 
     # The provider answers: the next report fetches the rates of the days, and the books follow.
-    rates.closes["USDSGD"] = {"2026-01-01": "1.3", "2026-01-10": "1.4", "2026-01-20": "1.5", "2026-01-30": "1.6"}
+    rates.closes["USDSGD"] = {"2025-12-31": "1.3", "2026-01-09": "1.4", "2026-01-19": "1.5", "2026-01-29": "1.6"}
     sheet = sheet_of(app)
     assert sheet["fx_warnings"] == []
-    # Held at the rate of the day; booked at the rate of each day; earned at the mean of the four.
+    # Held at the close before the day; booked and earned at the close before the day of each movement.
     names = ("total_assets", "total_equity", "net_income", "unrealized_fx_gain_loss", "cta_adjustment")
-    assert figures(sheet, *names) == [2068, 1810, -39, 299, -2]
+    assert figures(sheet, *names) == [2068, 1810, -41, 299, 0]
     income = report(app, "income-statement", **JANUARY)
-    assert figures(income, "total_income", "total_expenses", "net_income") == [
-        Decimal("14.5"),
-        Decimal("53.5"),
-        -39,
-    ]
+    assert figures(income, "total_income", "total_expenses", "net_income") == [14, 55, -41]
     flow = report(app, "cash-flow", **JANUARY)
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1810, 2068]
     assert figures(flow["cash_bridge"], "classified_activity", "fx_effect", "discrepancy") == [-41, 299, 0]
     assert (flow["proof_state"], flow["fx_warnings"], flow["unconverted_cash"]) == ("proven", [], [])
 
     # An exchange is no income and no spending: what its two sides differ by is part of the exchange gain.
-    rates.closes["USDSGD"]["2026-02-10"] = "1.5"
+    rates.closes["USDSGD"]["2026-02-09"] = "1.5"
     upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
     upload(app, "home-february.csv", HOME_IN_FEBRUARY)
     read_files(app)
@@ -159,11 +155,11 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [-101, 0]
     assert figures(income, "net_income", "exchange_gain", "net_profit") == [0, -101, -101]
 
-    # A stated rate wins over every fetched one.
-    stated = {"currency": "USD", "day": "2026-01-15", "rate": "2"}
+    # A close that a person sets takes the place of the fetched one of its day: the one that prices Jan 31.
+    stated = {"currency": "USD", "day": "2026-01-29", "rate": "2"}
     assert app.put("/exchange-rates", json=stated).status_code == 204
     sheet = sheet_of(app)
-    assert figures(sheet, *names) == [2460, 2510, -50, 0, 0]
+    assert figures(sheet, *names) == [2460, 1810, -41, 691, 0]
 
 
 @pytest.mark.uc("UC-42")
@@ -250,7 +246,7 @@ def test_a_stated_rate_serves_the_other_way_round_after_the_base_currency_change
     upload(app, "home.csv", HOME)
     read_files(app)
     booked(app)
-    stated = {"currency": "USD", "day": "2026-01-01", "rate": "1.25"}  # in Singapore dollars, the base then
+    stated = {"currency": "USD", "day": "2025-12-31", "rate": "1.25"}  # in Singapore dollars, the base then
     assert app.put("/exchange-rates", json=stated).status_code == 204
     assert figures(sheet_of(app), "total_assets", "total_equity", "net_income") == [1725, 1760, -35]
 
@@ -602,7 +598,7 @@ def test_a_gain_on_money_that_was_changed_back_is_no_longer_unrealized(start, si
     model.says("Home account of", LAYOUT | {"currency": "SGD"})
     app = sign_in(start())
     work(**model.settings)
-    for day, rate in (("2026-01-10", "1.5"), ("2026-01-30", "1.55"), ("2026-02-10", "1.6")):
+    for day, rate in (("2026-01-09", "1.5"), ("2026-01-29", "1.55"), ("2026-02-09", "1.6")):
         assert app.put("/exchange-rates", json={"currency": "USD", "day": day, "rate": rate}).status_code == 204
     for name, content in (("home.csv", HOME_TO_DOLLARS), ("dollars.csv", DOLLARS_IN)):
         upload(app, name, content)

@@ -107,14 +107,6 @@ def closing(books: Books, amount: Decimal, currency: str, day: date) -> Decimal:
     return ZERO if rate is None else to_money(amount * rate)
 
 
-def average(books: Books, amount: Decimal, currency: str, start: date, end: date) -> tuple[Decimal, bool]:
-    """An amount in the base currency at the mean rate of a period. True: it had no rate, and its end stands in."""
-    if currency == books.base:
-        return amount, False
-    rate, stood_in = pricing.average_rate(books.rates.get(currency), start, end)
-    return (ZERO if rate is None else to_money(amount * rate)), stood_in
-
-
 def line(account: ledger.Account, currency: str, amount: Decimal, of: Sum) -> dict:
     """One line of a report: in the base currency, with what it is in its own and the entries that make it."""
     return {

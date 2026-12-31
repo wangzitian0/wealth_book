@@ -6,6 +6,7 @@ import { grouped, ungrouped } from "@/lib/amount";
 import type { Holdings, Price, TradeList } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, plain, signed } from "@/lib/format";
+import { dayBefore } from "@/lib/period";
 
 import { Lots } from "./Lots";
 
@@ -155,7 +156,7 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
             </label>
             <label className="grid gap-1">
               <span className="text-xs text-content-muted">{t("on")}</span>
-              <input type="date" name="day" required defaultValue={report.as_of_date} className="input" />
+              <input type="date" name="day" required defaultValue={dayBefore(report.as_of_date)} className="input" />
             </label>
             <button type="submit" className="btn-secondary">
               {t("save")}

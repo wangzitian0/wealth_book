@@ -87,7 +87,7 @@ def test_each_file_has_its_state_and_one_list_says_what_is_open_most_money_first
     app = sign_in(start(REGISTRATION_OPEN="true"))
     work(**model.settings)
     assert open_points(app) == []
-    rate = {"currency": "USD", "day": "2026-01-01", "rate": "2"}
+    rate = {"currency": "USD", "day": "2025-12-31", "rate": "2"}
     assert app.put("/exchange-rates", json=rate).status_code == 204
 
     files = upload_all(app, read_files, FILES | {"broken.pdf": b"%PDF-1.4 and nothing more"})
@@ -326,7 +326,7 @@ def test_many_answers_are_given_at_once_and_the_list_clears(start, sign_in, work
     a_model_of_these_files(model)
     app = sign_in(start())
     work(**model.settings)
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "2"}).status_code == 204
     upload_all(app, read_files, {"january.csv": JANUARY, "february.csv": FEBRUARY, "dollars.csv": DOLLARS})
     found = {of["name"]: of for of in open_points(app)}
     assert [(name, len(of["movements"])) for name, of in found.items()] == [
@@ -498,7 +498,7 @@ def test_another_base_currency_converts_the_amounts_of_a_file_that_names_no_curr
     assert of_each_account(app) == {"0111": [("SGD", 260)]}  # the base currency of the upload was taken
 
     assert app.patch("/settings", json={"base_currency": "USD"}).status_code == 200
-    rate = {"currency": "SGD", "day": "2026-01-01", "rate": "0.5"}
+    rate = {"currency": "SGD", "day": "2025-12-31", "rate": "0.5"}
     assert app.put("/exchange-rates", json=rate).status_code == 204
 
     assert of_each_account(app) == {"0111": [("SGD", 260)]}

@@ -1,11 +1,11 @@
 """The books seen in another currency than the one that they are kept in. Nothing is stored: a report that is asked
 for in another currency is worked out over this view, so it follows the same rules as in the base currency.
 
-A rate into the viewed currency is the rate into the base currency over that of the viewed currency on the same day.
+A close into the viewed currency is the close into the base currency over that of the viewed currency of the same day.
 """
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -13,6 +13,8 @@ from wealth_book import book, ledger, portfolio, pricing
 from wealth_book.money import Currency, InvalidCurrencyError, to_money
 from wealth_book.platform.errors import Invalid
 from wealth_book.reporting.books import ZERO, Books, load
+
+_ONE_DAY = timedelta(days=1)
 
 
 def _rates(books: Books, view: str) -> dict[str, dict[date, Decimal]]:
@@ -23,9 +25,12 @@ def _rates(books: Books, view: str) -> dict[str, dict[date, Decimal]]:
     found = {books.base: {day: 1 / rate for day, rate in of_view.items()}}
     for currency, days in books.rates.items():
         if currency not in (view, books.base):
-            found[currency] = {
-                day: pricing.rate_of(days, day) / pricing.rate_of(of_view, day) for day in {*days, *of_view}
-            }
+            # Each day on which one of the two closed, by the last close of each up to it: what prices the day after.
+            crossed = (
+                (day, pricing.rate_of(days, day + _ONE_DAY), pricing.rate_of(of_view, day + _ONE_DAY))
+                for day in {*days, *of_view}
+            )
+            found[currency] = {day: rate / viewed for day, rate, viewed in crossed if rate and viewed}
     return found
 
 

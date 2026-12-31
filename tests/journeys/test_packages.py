@@ -22,7 +22,7 @@ FIGURES = {"total_assets": 1725, "total_equity": 1760, "net_income": -35}
 
 
 def state_rate(app, rate: str) -> None:
-    body = {"currency": "USD", "day": "2026-01-01", "rate": rate}
+    body = {"currency": "USD", "day": "2025-12-30", "rate": rate}  # it prices Dec 31 and the days after
     assert app.put("/exchange-rates", json=body).status_code == 204
 
 

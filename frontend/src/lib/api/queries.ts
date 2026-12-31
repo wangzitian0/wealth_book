@@ -47,6 +47,8 @@ export type NetWorth = components["schemas"]["NetWorth"];
 export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
+export type ExchangeRates = components["schemas"]["ExchangeRates"];
+export type NewRate = components["schemas"]["Rate"];
 export type Quality = components["schemas"]["Quality"];
 export type Package = components["schemas"]["Package"];
 export type PackageSummary = components["schemas"]["PackageSummary"];
@@ -750,6 +752,20 @@ export function useDeleteValuation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: removeValuation,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+// --- exchange rates
+
+export function useExchangeRates() {
+  return useQuery({ queryKey: ["reports", "exchange-rates"], queryFn: () => get("/exchange-rates") });
+}
+
+export function useSaveRate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (rate: NewRate) => put("/exchange-rates", rate),
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }

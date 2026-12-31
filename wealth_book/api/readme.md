@@ -55,7 +55,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /payee-rules`, `DELETE /payee-rules/{id}` | what a person said every movement of a payee is (`payee`, `money_in`, `category`, `account`), the latest first; undo one (`204`) |
 | `GET /to-confirm` | the one list of what is open: files that could not be read, what a file does not say of its currency or account, then money that no row explains, payers that nobody knows and notes and receipts that are not counted (`note`, with the line that each may be in `movements`, its `transaction_id`, and `receipt` where it is one), most money first, then accounts of unknown kind and securities without a value |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
-| `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
+| `GET /exchange-rates` | each currency in use: the close that prices today, its closes and who set them, and the accounts and things in it |
+| `PUT /exchange-rates` | set the close of a currency of a day, in the base currency |
 | `GET /prices` | every price of the security `symbol` that was stated or fetched, the newest day first |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
 | `GET /valuations` | the values that the person typed, the newest day first, and the kinds that one can be typed of |

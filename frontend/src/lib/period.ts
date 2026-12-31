@@ -36,7 +36,8 @@ function calendarDay(value: string | null): string {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && iso(local(value)) === value ? value : "";
 }
 
-function dayBefore(value: string): string {
+/** The day whose close prices `value`: the one before it. */
+export function dayBefore(value: string): string {
   const date = local(value);
   date.setDate(date.getDate() - 1);
   return iso(date);

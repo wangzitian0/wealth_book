@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowLeftRight,
   Banknote,
   BarChart3,
   BookOpen,
@@ -50,6 +51,7 @@ export const NAV: NavItem[] = [
   { href: "/accounts", label: "accounts", icon: Landmark, more: "data" },
   { href: "/journal", label: "journal", icon: BookOpen, more: "data" },
   { href: "/portfolio", label: "portfolio", icon: Wallet, more: "data" },
+  { href: "/rates", label: "rates", icon: ArrowLeftRight, more: "data" },
   { href: "/reports", label: "reports", icon: Archive, more: "data" },
   { href: "/classification", label: "classification", icon: Tags, more: "settings" },
   { href: "/settings", label: "settings", icon: SlidersHorizontal, more: "settings" },
