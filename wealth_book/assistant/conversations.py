@@ -23,6 +23,7 @@ class ChatMessage(IdMixin, OwnedMixin, Base):
     role: Mapped[str]  # "user" or "assistant"
     content: Mapped[str] = mapped_column(Text)
     links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # the pages behind an answer
+    proposals: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # changes that a person can confirm
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -32,6 +33,7 @@ class Turn:
     content: str
     created_at: datetime
     links: list[dict[str, str]]
+    proposals: list[dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -50,19 +52,27 @@ async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> 
         .limit(last)
     )
     async with session() as db:
-        found = [Turn(of.role, of.content, of.created_at, of.links) for of in await db.scalars(query)]
+        found = [Turn(of.role, of.content, of.created_at, of.links, of.proposals) for of in await db.scalars(query)]
     if not found:
         raise NotFound("Conversation not found")
     return found[::-1]
 
 
 async def keep(
-    user_id: UUID, session_id: UUID, question: str, asked_at: datetime, answer: str, links: list[dict[str, str]]
+    user_id: UUID,
+    session_id: UUID,
+    question: str,
+    asked_at: datetime,
+    answer: str,
+    links: list[dict[str, str]],
+    proposals: list[dict[str, str]],
 ) -> None:
     said = {"user_id": user_id, "session_id": session_id}
     async with session() as db:
         db.add(ChatMessage(**said, role="user", content=question, created_at=asked_at))
-        db.add(ChatMessage(**said, role="assistant", content=answer, links=links, created_at=now()))
+        reply = ChatMessage(**said, role="assistant", content=answer, links=links, proposals=proposals)
+        reply.created_at = now()
+        db.add(reply)
 
 
 async def conversations(user_id: UUID, *, limit: int, offset: int) -> list[Conversation]:

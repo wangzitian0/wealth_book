@@ -43,6 +43,18 @@ class AnswerLink(BaseModel):
     href: str  # of a page of the app
 
 
+class Proposal(BaseModel):
+    """A change of one transaction that the model proposes. Nothing is changed until a person confirms it: the page
+    sends it to the transaction then, as it sends a change that the person made there."""
+
+    transaction_id: UUID
+    row_id: UUID | None = None
+    aspect: Literal["category", "remark"]
+    category: str | None = None  # of a change of category
+    text: str | None = None  # of a remark
+    about: str  # which movement it is: its day, its amount and its words
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -50,6 +62,7 @@ class MessageOut(BaseModel):
     content: str
     created_at: datetime
     links: list[AnswerLink]  # under an answer: the pages that show what it was made from
+    proposals: list[Proposal]  # under an answer: what a person can confirm
 
 
 class Messages(BaseModel):

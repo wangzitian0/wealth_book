@@ -278,7 +278,11 @@ def test_two_accounts_that_are_one_are_merged_and_can_be_taken_apart(start, sign
         return {of["name"]: int(float(of["amount"])) for of in sheet["assets"] if of["source_currency"] == "SGD"}
 
     found = accounts(app)
-    old, new, dollars = found["2333"]["id"], found["8999"]["id"], next(of["id"] for of in found.values() if of["currency"] == "USD")
+    old, new, dollars = (
+        found["2333"]["id"],
+        found["8999"]["id"],
+        next(of["id"] for of in found.values() if of["currency"] == "USD"),
+    )
     assert cash() == {"2333": 1870, "8999": 1800}  # the money of one account, twice over
 
     merged = app.post(f"/accounts/{new}/merge", json={"into_id": old})
