@@ -95,7 +95,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
         expect(page.get_by_role("region", name=name, exact=True)).to_contain_text(amount)
 
     # What a let property changed by is profit; a home of one's own is other comprehensive income.
-    page.goto("/values")
+    page.goto("/assets")
     for kind, name, was, now in (
         ("Let property", "Quay unit", "500", "600"),
         ("Property", "Harbour flat", "900", "950"),
@@ -110,7 +110,8 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(page.get_by_role("region", name="Net profit", exact=True)).to_contain_text("SGD 2,055.00")
     expect(total(page, "Exchange gain")).to_contain_text("SGD 0.00")
     page.get_by_role("region", name="Fair value change").get_by_role("button", name="Quay unit").click()
-    expect(page).to_have_url("/values")
+    expect(page).to_have_url(re.compile(r"/assets/item\?"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Quay unit")
 
     # The balance sheet under its levels, and the cash flow by label.
     page.goto(f"/balance-sheet?{MARCH}")

@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
+import { thingPage } from "@/components/assets/asset";
 import { Chart } from "@/components/reports/Chart";
 import { incomeLine, type Target } from "@/components/reports/lines";
 import { PeriodHeader, useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
@@ -118,7 +119,7 @@ function useValueItems() {
       parent: null,
       name: line.kind ? t("line.typed", { name: line.name, kind: kind(line.kind) }) : t("securities"),
       amount: line.amount,
-      onOpen: () => router.push(line.kind ? "/values" : "/portfolio"),
+      onOpen: () => router.push(line.kind ? thingPage({ kind: line.kind, name: line.name }) : "/portfolio"),
     }));
 }
 
