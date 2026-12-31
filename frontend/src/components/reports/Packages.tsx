@@ -1,9 +1,10 @@
 // The reports of a period, frozen: they stay as they were made while the books change.
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import type { Package, PackageDocument, PackageReadiness, PackageSummary } from "@/lib/api/queries";
-import { day, moment } from "@/lib/format";
+import { useDates } from "@/lib/dates";
 
 import { Loading } from "../ui";
 import { AnnualizedIncome } from "./AnnualizedIncome";
@@ -22,43 +23,48 @@ const EXPORTS = [
   ["zip", "ZIP"],
 ] as const;
 
-const period = (of: PackageSummary) => `${day(of.start_date)} to ${day(of.end_date)}`;
+function usePeriod() {
+  const t = useTranslations("statements.packages");
+  const { day } = useDates();
+  return (of: PackageSummary) => t("period", { start: day(of.start_date), end: day(of.end_date) });
+}
 
 /** The reports of a package, frozen or looked at before that. */
 function Sections({ document }: { document: PackageDocument }) {
   const { balance_sheet, income_statement, cash_flow, holdings, annualized_income, notes, traceability } = document;
   const performance = document.investment_performance;
+  const t = useTranslations("statements.report");
   return (
     <>
-      <h3 className="text-lg font-semibold">Balance sheet</h3>
+      <h3 className="text-lg font-semibold">{t("balance_sheet")}</h3>
       <BalanceSheet report={balance_sheet} />
-      <h3 className="text-lg font-semibold">Income statement</h3>
+      <h3 className="text-lg font-semibold">{t("income_statement")}</h3>
       <IncomeStatement report={income_statement} />
-      <h3 className="text-lg font-semibold">Cash flow</h3>
+      <h3 className="text-lg font-semibold">{t("cash_flow")}</h3>
       <CashFlow report={cash_flow} />
-      <h3 className="text-lg font-semibold">Holdings</h3>
+      <h3 className="text-lg font-semibold">{t("holdings")}</h3>
       <Holdings report={holdings} />
       {performance && (
         <>
-          <h3 className="text-lg font-semibold">Investment performance</h3>
+          <h3 className="text-lg font-semibold">{t("investment_performance")}</h3>
           <PackagePerformance report={performance} />
         </>
       )}
       {annualized_income && (
         <>
-          <h3 className="text-lg font-semibold">Annualized income schedule</h3>
+          <h3 className="text-lg font-semibold">{t("annualized_income")}</h3>
           <AnnualizedIncome report={annualized_income} />
         </>
       )}
       {notes && (
         <>
-          <h3 className="text-lg font-semibold">Notes and disclosures</h3>
+          <h3 className="text-lg font-semibold">{t("notes")}</h3>
           <PackageNotes notes={notes} />
         </>
       )}
       {traceability && (
         <>
-          <h3 className="text-lg font-semibold">Traceability appendix</h3>
+          <h3 className="text-lg font-semibold">{t("traceability")}</h3>
           <PackageTraceability appendix={traceability} />
         </>
       )}
@@ -68,23 +74,30 @@ function Sections({ document }: { document: PackageDocument }) {
 
 function Frozen({ of }: { of: Package }) {
   const { quality, readiness, open_points } = of.document;
+  const t = useTranslations("statements.packages");
+  const { moment } = useDates();
+  const period = usePeriod();
   return (
-    <article aria-label="Frozen package" className="space-y-4">
+    <article aria-label={t("frozenName")} className="space-y-4">
       <div className="card space-y-2 p-4">
         <h2 className="font-semibold">{period(of)}</h2>
         <p className="text-sm text-content-muted">
-          Frozen {moment(of.created_at)}, in {of.currency}. Data quality then: {quality.score} of 100, grade{" "}
-          {quality.grade}.
+          {t("frozen", {
+            moment: moment(of.created_at),
+            currency: of.currency,
+            score: String(quality.score),
+            grade: quality.grade,
+          })}
         </p>
         <p className="flex flex-wrap gap-2 print:hidden">
           {EXPORTS.map(([format, label]) => (
             <a key={format} href={`/api/reports/packages/${of.id}/export?format=${format}`} download className="btn-secondary">
-              Download {label}
+              {t("download", { format: label })}
             </a>
           ))}
           {/* The browser prints the package alone, and saves it as PDF where the person chooses that. */}
           <button type="button" onClick={() => window.print()} className="btn-secondary">
-            Print / Save as PDF
+            {t("print")}
           </button>
         </p>
       </div>
@@ -97,15 +110,16 @@ function Frozen({ of }: { of: Package }) {
 /** What a package of the period would hold now. Its readiness and open points stand above, so they are not repeated. */
 function Preview({ start, end, document }: { start: string; end: string; document: PackageDocument }) {
   const { quality, balance_sheet } = document;
+  const t = useTranslations("statements.packages");
+  const { day } = useDates();
   return (
-    <article aria-label="Package preview" className="space-y-4">
+    <article aria-label={t("previewName")} className="space-y-4">
       <div className="card space-y-2 p-4">
         <h2 className="font-semibold">
-          {day(start)} to {day(end)}, not frozen
+          {t("notFrozen", { start: day(start), end: day(end) })}
         </h2>
         <p className="text-sm text-content-muted">
-          The reports as they are now, in {balance_sheet.currency}. They change as the books do. Data quality:{" "}
-          {quality.score} of 100, grade {quality.grade}.
+          {t("asNow", { currency: balance_sheet.currency, score: String(quality.score), grade: quality.grade })}
         </p>
       </div>
       <Sections document={document} />
@@ -133,18 +147,19 @@ interface Props {
 export function Packages(props: Props) {
   const { start, end, packages, chosen, freezing, status, address, onFreeze } = props;
   const { previewing, preview, previewAddress } = props;
+  const t = useTranslations("statements.packages");
+  const { day, moment } = useDates();
+  const period = usePeriod();
   return (
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4 print:hidden">
-        <p className="text-sm text-content-muted">
-          A package keeps the reports of a period as they are now, to hand on or to keep for a year.
-        </p>
+        <p className="text-sm text-content-muted">{t("about")}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={previewAddress} aria-current={previewing ? "true" : undefined} className="btn-secondary">
-            Preview
+            {t("preview")}
           </Link>
           <button type="button" onClick={onFreeze} disabled={freezing} className="btn-secondary">
-            {freezing ? "Freezing…" : `Freeze ${day(start)} – ${day(end)}`}
+            {freezing ? t("freezing") : t("freeze", { start: day(start), end: day(end) })}
           </button>
         </div>
       </div>
@@ -153,10 +168,10 @@ export function Packages(props: Props) {
           <PackageStatus readiness={status.readiness} points={status.open_points} />
         </div>
       )}
-      {!packages && <Loading label="Loading the packages" />}
-      {packages?.length === 0 && <p className="text-sm text-content-muted">No package yet.</p>}
+      {!packages && <Loading label={t("loading")} />}
+      {packages?.length === 0 && <p className="text-sm text-content-muted">{t("none")}</p>}
       {packages !== undefined && packages.length > 0 && (
-        <ul aria-label="Packages" className="card divide-y print:hidden">
+        <ul aria-label={t("name")} className="card divide-y print:hidden">
           {packages.map((each) => (
             <li key={each.id}>
               <Link
@@ -165,13 +180,13 @@ export function Packages(props: Props) {
                 className="flex flex-wrap justify-between gap-2 px-4 py-2 text-sm hover:bg-surface-muted aria-[current]:bg-accent-muted"
               >
                 <span className="font-medium">{period(each)}</span>
-                <span className="text-content-muted">Frozen {moment(each.created_at)}</span>
+                <span className="text-content-muted">{t("frozenAt", { moment: moment(each.created_at) })}</span>
               </Link>
             </li>
           ))}
         </ul>
       )}
-      {previewing && !preview && <Loading label="Loading the preview" />}
+      {previewing && !preview && <Loading label={t("loadingPreview")} />}
       {previewing && preview && <Preview start={start} end={end} document={preview} />}
       {chosen && <Frozen of={chosen} />}
     </div>

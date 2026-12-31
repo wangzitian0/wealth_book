@@ -1,19 +1,22 @@
-// 记总数: what a person remembers an account changed by over months that no statement says. What the entries in those
-// months do not say of it is "未说明".
+// A total: what a person remembers an account changed by over months that no statement says. What the entries in those
+// months do not say of it is unexplained.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ErrorAlert } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import { type Account, useNotedTotals, useNoteTotal, useVoidTotal } from "@/lib/api/queries";
+import { useDates } from "@/lib/dates";
 import { signed } from "@/lib/format";
-import { chineseMonth } from "@/lib/words";
 
 /** An account that can hold or owe money, as a total is noted of. */
 const takesTotal = (of: Account) =>
   of.active && (of.type === "asset" || of.type === "liability") && !["in_transit", "outside", "investment", "fund"].includes(of.nature ?? "");
 
 export function Totals({ accounts }: { accounts: Account[] }) {
+  const t = useTranslations("transactions");
+  const dates = useDates();
   const totals = useNotedTotals();
   const noting = useNoteTotal();
   const voiding = useVoidTotal();
@@ -35,18 +38,15 @@ export function Totals({ accounts }: { accounts: Account[] }) {
   }
 
   return (
-    <section aria-label="记总数" className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">记总数</h2>
-      <p className="text-xs text-content-muted">
-        没有账单的月份，记得某个账户一共变了多少就记在这里，比如“现金 11 月到 12 月共少了
-        10,000”。上面记过的几笔算在里面，剩下说不清的部分是“未说明”。
-      </p>
-      <form onSubmit={save} aria-label="记总数" className="flex flex-wrap items-end gap-2">
+    <section aria-label={t("journal.totals.title")} className="card space-y-3 p-4">
+      <h2 className="text-sm font-semibold">{t("journal.totals.title")}</h2>
+      <p className="text-xs text-content-muted">{t("journal.totals.help")}</p>
+      <form onSubmit={save} aria-label={t("journal.totals.title")} className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-1 basis-full flex-col gap-1 text-xs text-content-muted sm:basis-0">
-          账户
+          {t("journal.totals.account")}
           <select required className="input py-1 text-sm" value={account} onChange={(e) => setAccount(e.target.value)}>
             <option value="" disabled>
-              选一个账户
+              {t("journal.totals.chooseAccount")}
             </option>
             {accounts.filter(takesTotal).map((of) => (
               <option key={of.id} value={of.id}>
@@ -56,15 +56,15 @@ export function Totals({ accounts }: { accounts: Account[] }) {
           </select>
         </label>
         <label className="flex flex-col gap-1 text-xs text-content-muted">
-          从
+          {t("journal.totals.first")}
           <input type="month" required className="input py-1 text-sm" value={first} onChange={(e) => setFirst(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-content-muted">
-          到（只有一个月可不填）
+          {t("journal.totals.last")}
           <input type="month" min={first} className="input py-1 text-sm" value={last} onChange={(e) => setLast(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-content-muted">
-          {chosen?.type === "liability" ? "欠款变化（还掉了写负数）" : "变化（少了写负数）"}
+          {chosen?.type === "liability" ? t("journal.totals.owedChange") : t("journal.totals.change")}
           <input
             required
             inputMode="decimal"
@@ -76,19 +76,19 @@ export function Totals({ accounts }: { accounts: Account[] }) {
           />
         </label>
         <button type="submit" disabled={noting.isPending} className="btn-primary py-1 text-sm">
-          记下
+          {t("journal.totals.save")}
         </button>
       </form>
       {failed && <ErrorAlert message={failed.message} />}
       {(totals.data ?? []).length > 0 && (
-        <ul aria-label="记过的总数" className="divide-y border-t">
+        <ul aria-label={t("journal.totals.noted")} className="divide-y border-t">
           {totals.data?.map((of) => (
             <li key={of.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <span className="min-w-0 break-words">
-                {names.get(of.account_id)} · {chineseMonth(of.first_month)}
-                {of.last_month !== of.first_month && `—${chineseMonth(of.last_month)}`}
+                {names.get(of.account_id)} · {dates.month(of.first_month)}
+                {of.last_month !== of.first_month && `—${dates.month(of.last_month)}`}
                 <span className="block text-xs text-content-muted">
-                  {of.used ? `其中未说明 ${signed(of.unexplained, of.currency)}` : "账单已经说明了这几个月，不再用它"}
+                  {of.used ? t("journal.totals.unexplained", { amount: signed(of.unexplained, of.currency) }) : t("journal.totals.unused")}
                 </span>
               </span>
               <span className="flex items-center gap-3">
@@ -99,7 +99,7 @@ export function Totals({ accounts }: { accounts: Account[] }) {
                   className="btn-secondary py-1 text-xs"
                   onClick={() => voiding.mutate(of.id)}
                 >
-                  删掉
+                  {t("journal.totals.delete")}
                 </button>
               </span>
             </li>

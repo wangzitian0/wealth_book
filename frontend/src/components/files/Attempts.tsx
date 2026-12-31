@@ -1,38 +1,46 @@
 // The attempts to read one file, the newest first, with what each was told and what it found.
 
+import { useTranslations } from "next-intl";
+
 import type { components } from "@/lib/api/schema";
-import { money, moment } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
 
 type Attempt = components["schemas"]["AttemptOut"];
 
-const count = (many: number, of: string) => `${many} ${of}${many === 1 ? "" : "s"}`;
-
-function found(account: Attempt["accounts"][number]) {
-  const name = [account.institution, account.account].filter(Boolean).join(" ") || "An account without a name";
-  const parts = [name];
-  if (account.holdings) parts.push(count(account.holdings, "holding"));
-  if (account.difference !== null) {
-    parts.push(
-      Number(account.difference) === 0
-        ? "adds up"
-        : `differs from its printed balances by ${money(account.difference, account.currency ?? "")}`,
-    );
-  }
-  return parts.join(" · ");
-}
-
 export function Attempts({ attempts }: { attempts: Attempt[] }) {
+  const t = useTranslations("files.attempts");
+  const dates = useDates();
+
+  function found(account: Attempt["accounts"][number]) {
+    const name = [account.institution, account.account].filter(Boolean).join(" ") || t("unnamed");
+    const parts = [name];
+    if (account.holdings) parts.push(t("holdings", { count: account.holdings }));
+    if (account.difference !== null) {
+      parts.push(
+        Number(account.difference) === 0
+          ? t("addsUp")
+          : t("differs", { amount: money(account.difference, account.currency ?? "") }),
+      );
+    }
+    return parts.join(" · ");
+  }
   return (
     <section aria-labelledby="attempts" className="card space-y-2 p-4 text-sm">
       <h2 id="attempts" className="font-semibold">
-        Reading attempts
+        {t("title")}
       </h2>
       <ol className="divide-y">
         {attempts.map((attempt, index) => (
           <li key={attempt.started_at} className="space-y-1 py-2 text-xs">
             <p>
-              <span className="font-medium">Attempt {attempts.length - index}</span> · {moment(attempt.started_at)} ·{" "}
-              {attempt.reason ? <span className="text-status-error">Failed</span> : count(attempt.rows, "row")}
+              <span className="font-medium">{t("attempt", { number: attempts.length - index })}</span> ·{" "}
+              {dates.moment(attempt.started_at)} ·{" "}
+              {attempt.reason ? (
+                <span className="text-status-error">{t("failed")}</span>
+              ) : (
+                t("rows", { count: attempt.rows })
+              )}
             </p>
             {attempt.reason && <p className="break-words">{attempt.reason}</p>}
             {attempt.accounts.map((account, place) => (
@@ -41,10 +49,14 @@ export function Attempts({ attempts }: { attempts: Attempt[] }) {
               </p>
             ))}
             {attempt.keywords.length > 0 && (
-              <p className="break-words text-content-muted">Keywords: {attempt.keywords.join(", ")}</p>
+              <p className="break-words text-content-muted">
+                {t("keywords", { words: attempt.keywords.join(t("listSeparator")) })}
+              </p>
             )}
-            {attempt.pages.length > 0 && <p className="text-content-muted">Target pages: {attempt.pages.join(", ")}</p>}
-            {attempt.note && <p className="break-words text-content-muted">Note: {attempt.note}</p>}
+            {attempt.pages.length > 0 && (
+              <p className="text-content-muted">{t("targetPages", { pages: attempt.pages.join(t("listSeparator")) })}</p>
+            )}
+            {attempt.note && <p className="break-words text-content-muted">{t("note", { note: attempt.note })}</p>}
           </li>
         ))}
       </ol>

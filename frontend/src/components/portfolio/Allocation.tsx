@@ -1,9 +1,11 @@
 // What net worth is made of. A liability is below zero, so the rows add up to net worth.
 
+import { useTranslations } from "next-intl";
+
 import { ExcludedHoldings } from "@/components/reports/ExcludedHoldings";
 import type { Target } from "@/components/reports/lines";
 import type { Allocation as Report } from "@/lib/api/queries";
-import { WORDS } from "@/lib/assetClasses";
+import { useAssetWords } from "@/lib/assetClasses";
 import { money } from "@/lib/format";
 
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
 }
 
 export function Allocation({ report, include, onInclude, onOpen }: Props) {
+  const t = useTranslations("wealth.allocation");
+  const { assetClass, liquidity } = useAssetWords();
   const { currency, rows } = report;
   // A thing of a row is a line of the balance sheet of the day: what is behind it there is behind it here.
   const behind = (of: Report["rows"][number]["lines"][number], held: string): Target => ({
@@ -23,30 +27,30 @@ export function Allocation({ report, include, onInclude, onOpen }: Props) {
     query: { account_id: of.account_id, currency: held, holdings: of.holdings, as_of_date: report.as_of_date },
   });
   return (
-    <section aria-label="Allocation" className="card">
+    <section aria-label={t("label")} className="card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm">
-        <h2 className="font-semibold">Allocation, in {currency}</h2>
+        <h2 className="font-semibold">{t("title", { currency })}</h2>
         <label className="flex items-center gap-2 text-content-muted">
           <input type="checkbox" checked={include} onChange={(e) => onInclude(e.target.checked)} />
-          Include restricted and illiquid
+          {t("include")}
         </label>
       </div>
-      {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">Nothing is held or owed.</p>}
+      {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">{t("empty")}</p>}
       <ul className="divide-y">
         {rows.map((row) => (
           <li key={`${row.asset_class} ${row.liquidity} ${row.source_currency}`} className="space-y-1 px-4 py-3 text-sm">
             <p className="flex items-start justify-between gap-3">
               <span className="min-w-0 break-words">
-                <span className="font-medium">{WORDS[row.asset_class] ?? row.asset_class}</span>
+                <span className="font-medium">{assetClass(row.asset_class)}</span>
                 <span className="block text-xs text-content-muted">
-                  {[WORDS[row.liquidity], row.source_currency].filter(Boolean).join(" · ")}
+                  {[liquidity(row.liquidity), row.source_currency].filter(Boolean).join(" · ")}
                   {row.lines.map((of) => (
                     <span key={`${of.account_id} ${of.holdings}`}>
                       {" · "}
                       <button
                         type="button"
                         onClick={() => onOpen(behind(of, row.source_currency))}
-                        aria-label={`What makes up ${of.name}`}
+                        aria-label={t("behind", { name: of.name })}
                         className="text-left text-accent hover:underline"
                       >
                         {of.name}
@@ -72,7 +76,7 @@ export function Allocation({ report, include, onInclude, onOpen }: Props) {
         ))}
       </ul>
       <p className="flex justify-between gap-3 border-t px-4 py-2 text-sm font-semibold">
-        <span>{report.include_restricted ? "Net worth" : "Liquid net worth"}</span>
+        <span>{report.include_restricted ? t("netWorth") : t("liquidNetWorth")}</span>
         <span className="tabular-nums">{money(report.net_worth, currency)}</span>
       </p>
       {!report.include_restricted && !!report.excluded_holdings?.length && (

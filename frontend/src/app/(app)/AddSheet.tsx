@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { FileUploader } from "@/components/files/FileUploader";
@@ -25,28 +26,29 @@ import {
 } from "@/lib/api/queries";
 import { today } from "@/lib/period";
 
-const KINDS = {
-  upload: ["Upload files", "Statements and receipts: PDF, CSV or pictures"],
-  trade: ["Trade", "A purchase or a sale of a security"],
-  value: ["Typed value", "Property, a loan, a pension, restricted stock"],
-  entry: ["Journal entry", "What no file lists"],
-} as const;
+const KINDS = ["upload", "trade", "value", "entry"] as const;
 
-type Kind = keyof typeof KINDS;
+type Kind = (typeof KINDS)[number];
 
 /** Under a form, once it is saved: where what it made can be seen. */
 function Saved({ href, page, onClose }: { href: string; page: string; onClose: () => void }) {
+  const t = useTranslations("home.add");
   return (
     <p role="status" className="mt-3 text-sm">
-      Saved.{" "}
-      <Link href={href} className="text-accent underline" onClick={onClose}>
-        See it on {page}
-      </Link>
+      {t.rich("saved", {
+        page,
+        link: (words) => (
+          <Link href={href} className="text-accent underline" onClick={onClose}>
+            {words}
+          </Link>
+        ),
+      })}
     </p>
   );
 }
 
 function Upload({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("home.add");
   const router = useRouter();
   const { uploads, add, resend, remove } = useUploads();
   const [kept, setKept] = useState(0); // files that were chosen and not taken back
@@ -77,7 +79,7 @@ function Upload({ onClose }: { onClose: () => void }) {
       />
       {sent > 0 && uploads.length > 0 && uploads.every((each) => each.state === "failed") && (
         <button type="button" className="btn-secondary w-full text-sm" onClick={show}>
-          See the sent files
+          {t("sent")}
         </button>
       )}
     </div>
@@ -85,6 +87,8 @@ function Upload({ onClose }: { onClose: () => void }) {
 }
 
 function Trade({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("home.add");
+  const nav = useTranslations("app.nav");
   const trades = useTrades(today());
   const accounts = useAccounts(); // those that can have paid for it
   const save = useSaveTrade();
@@ -100,14 +104,16 @@ function Trade({ onClose }: { onClose: () => void }) {
           onSave={(trade, saved) => save.mutate(trade, { onSuccess: saved })}
         />
       ) : (
-        !error && <Loading label="Loading your accounts" />
+        !error && <Loading label={t("loadingAccounts")} />
       )}
-      {save.isSuccess && <Saved href="/portfolio" page="Portfolio" onClose={onClose} />}
+      {save.isSuccess && <Saved href="/portfolio" page={nav("portfolio")} onClose={onClose} />}
     </>
   );
 }
 
 function Value({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("home.add");
+  const nav = useTranslations("app.nav");
   const values = useValuations();
   const settings = useSettings();
   const save = useSaveValuation();
@@ -123,14 +129,16 @@ function Value({ onClose }: { onClose: () => void }) {
           onSave={(typed, saved) => save.mutate(typed, { onSuccess: saved })}
         />
       ) : (
-        !error && <Loading label="Loading the kinds of value" />
+        !error && <Loading label={t("loadingKinds")} />
       )}
-      {save.isSuccess && <Saved href="/values" page="Values" onClose={onClose} />}
+      {save.isSuccess && <Saved href="/values" page={nav("values")} onClose={onClose} />}
     </>
   );
 }
 
 function Entry({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("home.add");
+  const nav = useTranslations("app.nav");
   const accounts = useAccounts();
   const settings = useSettings();
   const typing = useTypeEntry();
@@ -152,9 +160,9 @@ function Entry({ onClose }: { onClose: () => void }) {
           }
         />
       ) : (
-        !failed && <Loading label="Loading your accounts" />
+        !failed && <Loading label={t("loadingAccounts")} />
       )}
-      {typing.isSuccess && <Saved href="/journal" page="手工记账" onClose={onClose} />}
+      {typing.isSuccess && <Saved href="/journal" page={nav("journal")} onClose={onClose} />}
     </>
   );
 }
@@ -162,25 +170,27 @@ function Entry({ onClose }: { onClose: () => void }) {
 const FORMS = { upload: Upload, trade: Trade, value: Value, entry: Entry };
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
+  const app = useTranslations("app");
+  const t = useTranslations("home.add");
   const [kind, setKind] = useState<Kind>();
   const Form = kind && FORMS[kind];
   return (
     // Anew for each step, so that the keyboard stays inside it.
-    <Sheet key={kind ?? "menu"} title={kind ? KINDS[kind][0] : "Add"} onClose={onClose}>
+    <Sheet key={kind ?? "menu"} title={kind ? t(`${kind}.title`) : app("add")} onClose={onClose}>
       {Form ? (
         <Form onClose={onClose} />
       ) : (
         <ul className="space-y-3">
-          {(Object.keys(KINDS) as Kind[]).map((of) => (
+          {KINDS.map((of) => (
             <li key={of}>
               <button
                 type="button"
-                aria-label={KINDS[of][0]}
+                aria-label={t(`${of}.title`)}
                 className="card w-full p-4 text-left hover:bg-surface-muted"
                 onClick={() => setKind(of)}
               >
-                <span className="block font-medium">{KINDS[of][0]}</span>
-                <span className="block text-xs text-content-muted">{KINDS[of][1]}</span>
+                <span className="block font-medium">{t(`${of}.title`)}</span>
+                <span className="block text-xs text-content-muted">{t(`${of}.about`)}</span>
               </button>
             </li>
           ))}

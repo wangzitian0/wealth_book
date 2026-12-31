@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { Account, JournalEntry } from "@/lib/api/queries";
-import { day, money, month } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
 
 import { accountLabel } from "./accountLabel";
 
@@ -17,12 +19,18 @@ interface Props {
 
 /** Ask why before an entry that a person typed leaves the books. */
 function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: (reason: string) => void }) {
+  const t = useTranslations("transactions");
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   if (!asking) {
     return (
-      <button type="button" className="btn-secondary py-1 text-xs" aria-label={`Void ${memo}`} onClick={() => setAsking(true)}>
-        Void
+      <button
+        type="button"
+        className="btn-secondary py-1 text-xs"
+        aria-label={t("journal.entry.strikeNamed", { memo })}
+        onClick={() => setAsking(true)}
+      >
+        {t("journal.entry.strike")}
       </button>
     );
   }
@@ -38,54 +46,61 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
         required
         autoFocus
         maxLength={500}
-        aria-label={`Why ${memo} is voided`}
-        placeholder="Why"
+        aria-label={t("journal.entry.whyStruck", { memo })}
+        placeholder={t("journal.entry.why")}
         className="input py-1 text-xs"
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
       <button type="submit" disabled={busy} className="btn-primary py-1 text-xs">
-        Void entry
+        {t("journal.entry.strikeEntry")}
       </button>
       <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setAsking(false)}>
-        Keep
+        {t("journal.entry.keep")}
       </button>
     </form>
   );
 }
 
 export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }: Props) {
+  const t = useTranslations("transactions");
+  const dates = useDates();
+  const format = useFormatter();
   const known = new Map(accounts.map((account) => [account.id, account]));
-  if (entries.length === 0) return <p className="card p-4 text-sm text-content-muted">No entries</p>;
+  if (entries.length === 0) return <p className="card p-4 text-sm text-content-muted">{t("journal.entry.none")}</p>;
+  const named = (id: string) => {
+    const account = known.get(id);
+    return account ? accountLabel(account) : t("journal.goneAccount");
+  };
   return (
     <ul className="space-y-2">
       {entries.map((entry) => (
         <li key={`${entry.id} ${entry.day} ${entry.source_id}`} aria-label={entry.memo} className="card space-y-2 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-content-muted">{entry.month_only ? month(entry.day) : day(entry.day)}</span>
+            <span className="text-content-muted">{entry.month_only ? dates.month(entry.day) : dates.day(entry.day)}</span>
             <span className="min-w-0 flex-1 break-words font-medium">{entry.memo}</span>
-            {entry.typed && <span className="badge-muted">Typed</span>}
-            {entry.void_reason && <span className="badge-warning">Voided: {entry.void_reason}</span>}
+            {entry.typed && <span className="badge-muted">{t("journal.entry.typed")}</span>}
+            {entry.void_reason && <span className="badge-warning">{t("journal.entry.struckFor", { reason: entry.void_reason })}</span>}
             {entry.draft && (
               <>
-                <span className="badge-warning">Draft</span>
+                <span className="badge-warning">{t("journal.entry.draft")}</span>
                 <button
                   type="button"
                   disabled={busy}
                   className="btn-secondary py-1 text-xs"
-                  aria-label={`Delete ${entry.memo}`}
-                  onClick={() => window.confirm(`Delete the draft ${entry.memo}?`) && onDelete(entry.id)}
+                  aria-label={t("journal.entry.deleteNamed", { memo: entry.memo })}
+                  onClick={() => window.confirm(t("journal.entry.confirmDelete", { memo: entry.memo })) && onDelete(entry.id)}
                 >
-                  Delete
+                  {t("journal.entry.delete")}
                 </button>
                 <button
                   type="button"
                   disabled={busy}
                   className="btn-primary py-1 text-xs"
-                  aria-label={`Post ${entry.memo}`}
+                  aria-label={t("journal.entry.postNamed", { memo: entry.memo })}
                   onClick={() => onPost(entry.id)}
                 >
-                  Post
+                  {t("journal.entry.post")}
                 </button>
               </>
             )}
@@ -96,16 +111,16 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }:
           <table className="w-full">
             <thead className="sr-only">
               <tr>
-                <th>Account</th>
-                <th>Debit</th>
-                <th>Credit</th>
+                <th>{t("journal.form.account")}</th>
+                <th>{t("journal.form.debit")}</th>
+                <th>{t("journal.form.credit")}</th>
               </tr>
             </thead>
             <tbody>
               {entry.lines.map((line, at) => (
                 <tr key={at}>
                   <td className="break-words pr-2">
-                    {accountLabel(known.get(line.account_id))}
+                    {named(line.account_id)}
                   </td>
                   <td className="w-32 text-right tabular-nums">
                     {line.direction === "debit" ? money(line.amount, line.currency) : ""}
@@ -119,15 +134,15 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }:
           </table>
           {entry.files.length > 0 && (
             <p className="text-xs text-content-muted">
-              From{" "}
-              {entry.files.map((file, at) => (
-                <span key={file.id}>
-                  {at > 0 && ", "}
-                  <Link href={`/files/${file.id}`} className="break-all text-accent hover:underline">
+              {t("journal.entry.from")}{" "}
+              {format.list(
+                entry.files.map((file) => (
+                  <Link key={file.id} href={`/files/${file.id}`} className="break-all text-accent hover:underline">
                     {file.name}
                   </Link>
-                </span>
-              ))}
+                )),
+                { type: "conjunction", style: "narrow" },
+              )}
             </p>
           )}
         </li>

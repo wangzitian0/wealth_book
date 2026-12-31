@@ -1,6 +1,7 @@
 // What a file does not say and a person is asked: the currency of its amounts, and which account it is. The answer
 // books the file anew; nothing is read again.
 
+import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function FileQuestions({ fileId, name, asks }: Props) {
+  const t = useTranslations("files.questions");
   const base = useSettings().data?.base_currency;
   const accounts = useFileTargets();
   const banks = useBanks();
@@ -45,10 +47,10 @@ export function FileQuestions({ fileId, name, asks }: Props) {
     if (Object.keys(said).length) answer.mutate({ fileId, said });
   }
   return (
-    <form aria-label={`Questions on ${name}`} onSubmit={submit} className="alert-warning mt-2 space-y-2 text-xs">
+    <form aria-label={t("form", { name })} onSubmit={submit} className="alert-warning mt-2 space-y-2 text-xs">
       {asks.includes("currency") && (
         <label className="flex flex-wrap items-center gap-2">
-          It names no currency. Its amounts were taken as {taken}:
+          {t("noCurrency", { taken })}
           <select name="currency" defaultValue={taken} className="input py-1 text-xs">
             {[...new Set([taken, base, ...CURRENCIES])].map((code) => (
               <option key={code} value={code}>
@@ -60,15 +62,15 @@ export function FileQuestions({ fileId, name, asks }: Props) {
       )}
       {asks.includes("which_account") && (
         <div className="flex flex-wrap items-center gap-2">
-          <span>It names no account. Which one is it?</span>
+          <span>{t("noAccount")}</span>
           <select
             name="account_id"
             value={chosen}
             onChange={(event) => setPicked(event.target.value)}
-            aria-label={`Which account ${name} is of`}
+            aria-label={t("whichAccount", { name })}
             className="input max-w-full py-1 text-xs"
           >
-            <option value="">Choose an account</option>
+            <option value="">{t("choose")}</option>
             {accounts.data
               // An account that the person made takes a file of its own currency only.
               .filter((of) => !of.made || asks.includes("currency") || !now || of.currency === now.currency)
@@ -77,15 +79,15 @@ export function FileQuestions({ fileId, name, asks }: Props) {
                   {of.name} · {of.currency}
                 </option>
               ))}
-            <option value={NEW_ACCOUNT}>Add a new account…</option>
+            <option value={NEW_ACCOUNT}>{t("addNew")}</option>
           </select>
           {chosen === NEW_ACCOUNT && <NewAccountFields of={name} />}
           <input
             name="institution"
             maxLength={200}
             list={known}
-            aria-label={`Bank that ${name} is from`}
-            placeholder="Or name its bank"
+            aria-label={t("bank", { name })}
+            placeholder={t("bankHint")}
             className="input min-w-0 py-1 text-xs"
           />
           <datalist id={known}>
@@ -96,7 +98,7 @@ export function FileQuestions({ fileId, name, asks }: Props) {
         </div>
       )}
       <button type="submit" disabled={create.isPending || answer.isPending} className="btn-primary py-1 text-xs">
-        Confirm
+        {t("confirm")}
       </button>
       {(create.error ?? answer.error) && <p role="alert">{(create.error ?? answer.error)!.message}</p>}
     </form>

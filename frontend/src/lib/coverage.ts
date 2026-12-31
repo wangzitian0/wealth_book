@@ -1,12 +1,13 @@
 // Which months the files cover, worked out from what each account's files hold. An account is expected from the first
 // month that a file of it holds.
 
+import { useLocale, useTranslations } from "next-intl";
+
+import type { Locale } from "@/i18n/locale";
 import type { Coverage } from "@/lib/api/queries";
 
 export type Held = Coverage["items"][number];
 export type State = "full" | "partial" | "none";
-
-export const MARKS: Record<State, string> = { full: "● 齐", partial: "◐ 不全", none: "○ 没有" };
 
 /** The months from the day `start` to the day `end`, as `2026-01`. */
 export function monthsBetween(start: string, end: string): string[] {
@@ -42,23 +43,43 @@ export function carriedFrom(held: Held[], accountId: string, currency: string, e
   return of.months.filter((month) => month < end.slice(0, 7)).at(-1) ?? null;
 }
 
-/** `2026-02` to `2026-04` and `2026-07`, as `2026年2–4月、7月`. */
-export function monthsText(months: string[], year?: string): string {
+const shortMonth = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString("en-US", { month: "short" });
+
+/** Months in a row as one span. `said`: the year that the reader has been told already. */
+function english(first: string, last: string, said?: string): string {
+  const [from, to] = [first.slice(0, 4), last.slice(0, 4)];
+  if (from !== to) return `${shortMonth(first)} ${from}–${shortMonth(last)} ${to}`;
+  const span = first === last ? shortMonth(first) : `${shortMonth(first)}–${shortMonth(last)}`;
+  return from === said ? span : `${span} ${from}`;
+}
+
+function chinese(first: string, last: string, said?: string): string {
+  const before = first.slice(0, 4) === said ? "" : `${first.slice(0, 4)}年`;
+  if (first === last) return `${before}${Number(first.slice(5))}月`;
+  const after = last.slice(0, 4) === first.slice(0, 4) ? "" : `${last.slice(0, 4)}年`;
+  return `${before}${Number(first.slice(5))}–${after}${Number(last.slice(5))}月`;
+}
+
+/** `2026-02` to `2026-04` and `2026-07`, as `Feb–Apr 2026, Jul 2026` or `2026年2–4月、7月`. */
+export function monthsText(months: string[], locale: Locale, year?: string): string {
   const runs: string[][] = [];
   for (const month of [...months].sort()) {
     const run = runs.at(-1);
     if (run && monthsBetween(`${run.at(-1)}-01`, `${month}-01`).length === 2) run.push(month);
     else runs.push([month]);
   }
-  let said = year;
-  return runs
-    .map((run) => {
-      const [first, last] = [run[0], run.at(-1) as string];
-      const before = first.slice(0, 4) === said ? "" : `${first.slice(0, 4)}年`;
-      said = last.slice(0, 4);
-      if (first === last) return `${before}${Number(first.slice(5))}月`;
-      const after = last.slice(0, 4) === first.slice(0, 4) ? "" : `${last.slice(0, 4)}年`;
-      return `${before}${Number(first.slice(5))}–${after}${Number(last.slice(5))}月`;
-    })
-    .join("、");
+  const ends = runs.map((run) => [run[0], run.at(-1) as string]);
+  if (locale === "en") return ends.map(([first, last]) => english(first, last, year)).join(", ");
+  // Chinese says a year before its months, once: what follows is of that year until another one is said.
+  return ends.map(([first, last], at) => chinese(first, last, at ? ends[at - 1][1].slice(0, 4) : year)).join("、");
+}
+
+/** The months and the marks of their states, in the language of the page. */
+export function useCoverageText() {
+  const locale = useLocale();
+  const t = useTranslations("files");
+  return {
+    months: (months: string[], year?: string) => monthsText(months, locale, year),
+    mark: (state: State) => t(`mark.${state}`),
+  };
 }

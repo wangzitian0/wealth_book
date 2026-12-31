@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { accountLabel } from "@/components/journal/accountLabel";
@@ -23,6 +24,7 @@ interface Props {
 
 /** What many accounts held at the start of one day. An account that is left empty is not spoken of. */
 export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: Props) {
+  const t = useTranslations("wealth.opening");
   const [day, setDay] = useState("");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [zero, setZero] = useState(false); // the last try to record had a zero in a box
@@ -39,23 +41,21 @@ export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: 
   }
 
   return (
-    <form onSubmit={save} aria-label="Opening balances" className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">Opening balances</h2>
-      <p className="text-sm text-content-muted">
-        What was in each account, or owed on it, at the start of one day. One that is typed again replaces the one before.
-      </p>
+    <form onSubmit={save} aria-label={t("title")} className="card space-y-3 p-4">
+      <h2 className="text-sm font-semibold">{t("title")}</h2>
+      <p className="text-sm text-content-muted">{t("explain")}</p>
       <label className="flex w-48 flex-col gap-1 text-xs text-content-muted">
-        Date
+        {t("date")}
         <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
       </label>
-      {offered.length === 0 && <p className="text-sm">Add an account first.</p>}
+      {offered.length === 0 && <p className="text-sm">{t("addFirst")}</p>}
       <ul className="space-y-1">
         {offered.map((account) => (
           <li key={account.id}>
             <label className="flex items-center gap-3 text-sm">
               <span className="min-w-0 flex-1 break-words">{accountLabel(account)}</span>
               <input
-                aria-label={`Opening balance of ${account.name}`}
+                aria-label={t("of", { name: account.name })}
                 inputMode="decimal"
                 pattern={grouped(4)}
                 className="input w-32 py-1 text-right text-sm"
@@ -70,14 +70,14 @@ export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: 
           </li>
         ))}
       </ul>
-      {zero && <ErrorAlert message="Balances must be positive amounts. Leave an account empty if nothing was there." />}
+      {zero && <ErrorAlert message={t("positive")} />}
       {error && !zero && <ErrorAlert message={error.message} />}
       <div className="flex gap-2">
         <button type="submit" disabled={saving || Object.keys(balances).length === 0} className="btn-primary py-1 text-sm">
-          {saving ? "Recording…" : "Record"}
+          {saving ? t("recording") : t("record")}
         </button>
         <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
-          Cancel
+          {t("cancel")}
         </button>
       </div>
     </form>

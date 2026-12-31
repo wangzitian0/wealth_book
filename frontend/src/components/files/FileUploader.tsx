@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { SaidFields, saidIn } from "@/components/files/SaidFields";
@@ -13,9 +14,8 @@ interface Props {
   onRemove: (key: number) => void;
 }
 
-const STATES = { waiting: "Waiting to be sent", sending: "Sending…", failed: "Not sent" };
-
 export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
+  const t = useTranslations("files.upload");
   const [dragging, setDragging] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const hint = useRef<HTMLFormElement>(null);
@@ -48,41 +48,42 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
           accept=".pdf,.csv,.png,.jpg,.jpeg"
           onChange={choose}
           className="sr-only"
-          aria-label="Statement files"
+          aria-label={t("input")}
         />
-        <span className="block font-medium">Drop statement files here, or click to choose</span>
-        <span className="mt-1 block text-xs text-content-muted">PDF, CSV, PNG or JPEG, up to 10 MB each</span>
+        <span className="block font-medium">{t("drop")}</span>
+        <span className="mt-1 block text-xs text-content-muted">{t("formats")}</span>
       </label>
       <input ref={camera} type="file" accept="image/*" capture="environment" onChange={choose} className="hidden" />
       <button type="button" onClick={() => camera.current?.click()} className="btn-secondary w-full text-sm md:hidden">
-        Take a picture
+        {t("camera")}
       </button>
 
       <details className="text-sm">
-        <summary className="cursor-pointer text-content-muted">Say what the next files are</summary>
+        <summary className="cursor-pointer text-content-muted">{t("sayNext")}</summary>
         <form ref={hint} onSubmit={(event) => event.preventDefault()} className="card mt-2 p-3">
-          <SaidFields of="the next files" />
+          <SaidFields of={t("nextFiles")} />
         </form>
       </details>
 
       {uploads.length > 0 && (
-        <ul aria-label="Files being sent" className="card divide-y">
+        <ul aria-label={t("sent")} className="card divide-y">
           {uploads.map((each) => (
             <li key={each.key} className="flex items-center gap-3 px-4 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="break-words font-medium">{each.file.name}</p>
                 <p className={`text-xs ${each.state === "failed" ? "text-status-error" : "text-content-muted"}`}>
-                  {STATES[each.state]}
-                  {each.reason && `: ${each.reason}`}
+                  {each.reason
+                    ? t("stateWithReason", { state: t(`state.${each.state}`), reason: each.reason })
+                    : t(`state.${each.state}`)}
                 </p>
               </div>
               {each.state === "failed" && (
                 <>
                   <button type="button" onClick={() => onResend(each)} className="btn-secondary py-1">
-                    Send again
+                    {t("sendAgain")}
                   </button>
                   <button type="button" onClick={() => onRemove(each.key)} className="btn-secondary py-1">
-                    Remove
+                    {t("remove")}
                   </button>
                 </>
               )}

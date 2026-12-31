@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
@@ -19,6 +20,7 @@ import { todoCount } from "@/lib/todo";
 import { AddSheet } from "./AddSheet";
 
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {
+  const t = useTranslations("app");
   const pathname = usePathname();
   const user = useUser(); // a visitor without a session is sent to /login by the client
   const signOut = useSignOut();
@@ -32,7 +34,7 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   if (!user.data) {
     return (
       <div className="p-8">
-        {user.error ? <ErrorAlert message={user.error.message} /> : <Loading label="Loading" />}
+        {user.error ? <ErrorAlert message={user.error.message} /> : <Loading label={t("loading")} />}
       </div>
     );
   }

@@ -23,15 +23,15 @@ export function balanceLine(line: BalanceSheet["assets"][number], day: string): 
 }
 
 /** What keeps a balance sheet that is off from adding up. */
-export function causes(day: string): Target {
-  return { name: "the difference", path: "/reports/balance-sheet/causes", query: { as_of_date: day } };
+export function causes(day: string, name: string): Target {
+  return { name, path: "/reports/balance-sheet/causes", query: { as_of_date: day } };
 }
 
 /** One security of an account: what is behind it alone, not behind all that the account holds. */
-export function holdingLine(of: Holdings["holdings"][number], day: string): Target {
+export function holdingLine(of: Holdings["holdings"][number], day: string, named: (security: string) => string): Target {
   const security = of.symbol ?? of.name ?? "";
   return {
-    name: `${security} in ${of.account}`,
+    name: named(security),
     path: "/reports/holdings/entries",
     query: { account_id: of.account_id, currency: of.currency, security, as_of_date: day },
   };

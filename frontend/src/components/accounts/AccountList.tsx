@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { Account, AccountChanges } from "@/lib/api/queries";
@@ -7,13 +8,7 @@ import { nested } from "@/lib/nested";
 import { EditAccountForm } from "./AccountForm";
 import { AccountSheet } from "./AccountSheet";
 
-const GROUPS = [
-  ["asset", "Assets"],
-  ["liability", "Liabilities"],
-  ["equity", "Equity"],
-  ["income", "Income"],
-  ["expense", "Expenses"],
-] as const;
+const GROUPS = ["asset", "liability", "equity", "income", "expense"] as const;
 
 interface Props {
   accounts: Account[];
@@ -25,6 +20,8 @@ interface Props {
 
 /** The accounts by their type, each under the one that it is part of. */
 export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
+  const t = useTranslations("wealth.accountList");
+  const titles = useTranslations("wealth.accounts.group");
   const [editing, setEditing] = useState<string>();
   const [opened, setOpened] = useState<string>();
   const shown = accounts.find((of) => of.id === opened);
@@ -42,9 +39,10 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
   }
   return (
     <div className="space-y-4">
-      {GROUPS.map(([type, title]) => {
+      {GROUPS.map((type) => {
         const listed = rows.filter(([account]) => groupOf.get(account.id) === type);
         if (listed.length === 0) return null;
+        const title = titles(type);
         return (
           <section key={type} aria-label={title} className="card">
             <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
@@ -72,15 +70,15 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                         <button
                           type="button"
                           className="text-left hover:underline"
-                          aria-label={`Open ${account.name}`}
+                          aria-label={t("open", { name: account.name })}
                           onClick={() => setOpened(account.id)}
                         >
                           {account.name}
                         </button>
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
-                        {!account.active && <span className="badge-muted ml-2">Inactive</span>}
-                        {!account.confirmed && <span className="badge-warning ml-2">To confirm</span>}
-                        {account.kind_guessed && <span className="badge-muted ml-2">Kind guessed by AI</span>}
+                        {!account.active && <span className="badge-muted ml-2">{t("inactive")}</span>}
+                        {!account.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
+                        {account.kind_guessed && <span className="badge-muted ml-2">{t("guessed")}</span>}
                         {account.description && (
                           <span className="block text-xs text-content-muted">{account.description}</span>
                         )}
@@ -94,19 +92,19 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                         <button
                           type="button"
                           className="btn-secondary py-1 text-xs"
-                          aria-label={`Edit ${account.name}`}
+                          aria-label={t("editOf", { name: account.name })}
                           onClick={() => setEditing(account.id)}
                         >
-                          Edit
+                          {t("edit")}
                         </button>
                         {account.made && (
                           <button
                             type="button"
                             className="btn-secondary py-1 text-xs"
-                            aria-label={`Delete ${account.name}`}
+                            aria-label={t("deleteOf", { name: account.name })}
                             onClick={() => onDelete(account)}
                           >
-                            Delete
+                            {t("delete")}
                           </button>
                         )}
                       </span>

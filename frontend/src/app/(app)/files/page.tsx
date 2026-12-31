@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Coverage } from "@/components/files/Coverage";
 import { FileList } from "@/components/files/FileList";
 import { FileUploader } from "@/components/files/FileUploader";
@@ -17,6 +19,7 @@ import {
 } from "@/lib/api/queries";
 
 export default function FilesPage() {
+  const t = useTranslations("files.page");
   const files = useFiles();
   const coverage = useCoverage();
   const headers = useFileHeaders(files.data);
@@ -28,11 +31,11 @@ export default function FilesPage() {
   const failed = deletion.error ?? reading.error ?? headers.error;
 
   function confirmDelete(file: FileState) {
-    if (window.confirm(`Delete ${file.name}? What it brought leaves your books and reports.`)) deletion.mutate(file);
+    if (window.confirm(t("confirmDelete", { name: file.name }))) deletion.mutate(file);
   }
   return (
     <div className="space-y-6">
-      <PageHeader title="Files" description="Statements of your banks and cards. Each one is read and booked by itself." />
+      <PageHeader title={t("title")} description={t("description")} />
       <FileUploader uploads={uploads} onFiles={add} onResend={resend} onRemove={remove} />
       {files.error && <ErrorAlert message={files.error.message} />}
       {coverage.error && <ErrorAlert message={coverage.error.message} />}
@@ -48,7 +51,7 @@ export default function FilesPage() {
           onDelete={confirmDelete}
         />
       ) : (
-        !files.error && <Loading label="Loading files" />
+        !files.error && <Loading label={t("loading")} />
       )}
       {coverage.data && <Coverage report={coverage.data} />}
     </div>

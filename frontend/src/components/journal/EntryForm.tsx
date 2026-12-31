@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ErrorAlert } from "@/components/ui";
@@ -36,6 +37,7 @@ interface Props {
 
 /** The form of one entry of the journal: a day, what it was, and the lines. The server says whether it balances. */
 export function EntryForm({ accounts, base, saving, error, onType }: Props) {
+  const t = useTranslations("transactions");
   const [day, setDay] = useState(today);
   const [memo, setMemo] = useState("");
   const [lines, setLines] = useState<Line[]>([line(1, "debit"), line(2, "credit")]);
@@ -65,11 +67,11 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
   }
 
   return (
-    <form onSubmit={save} aria-label="New entry" className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">New entry</h2>
+    <form onSubmit={save} aria-label={t("journal.form.title")} className="card space-y-3 p-4">
+      <h2 className="text-sm font-semibold">{t("journal.form.title")}</h2>
       <div className="flex flex-wrap gap-2">
         <label className="flex flex-col gap-1 text-xs text-content-muted">
-          Date
+          {t("common.date")}
           {monthOnly ? (
             <input
               type="month"
@@ -84,15 +86,15 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
         </label>
         <label className="flex items-center gap-1.5 self-end py-1.5 text-xs text-content-muted">
           <input type="checkbox" checked={monthOnly} onChange={(e) => setMonthOnly(e.target.checked)} />
-          只记到月
+          {t("journal.form.monthOnly")}
         </label>
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
-          Memo
+          {t("journal.form.memo")}
           <input
             required
             maxLength={500}
             className="input py-1 text-sm"
-            placeholder="What it was"
+            placeholder={t("journal.form.memoHint")}
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
           />
@@ -102,16 +104,16 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
         const chosen = accounts.find((of) => of.id === each.account);
         return (
           <fieldset key={each.key} className="flex min-w-0 flex-wrap gap-2">
-            <legend className="sr-only">Line {at + 1}</legend>
+            <legend className="sr-only">{t("journal.form.line", { line: at + 1 })}</legend>
             <select
-              aria-label={`Account of line ${at + 1}`}
+              aria-label={t("journal.form.lineAccount", { line: at + 1 })}
               required
               className="input min-w-0 flex-1 basis-full py-1 text-sm sm:basis-0"
               value={each.account}
               onChange={(e) => change(each.key, { account: e.target.value })}
             >
               <option value="" disabled>
-                Account
+                {t("journal.form.account")}
               </option>
               {/* What is unexplained is worked out: nobody types on it. */}
               {accounts.filter((of) => of.active && of.nature !== "unexplained").map((account) => (
@@ -121,16 +123,16 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               ))}
             </select>
             <select
-              aria-label={`Debit or credit of line ${at + 1}`}
+              aria-label={t("journal.form.lineDirection", { line: at + 1 })}
               className="input py-1 text-sm"
               value={each.direction}
               onChange={(e) => change(each.key, { direction: e.target.value as Line["direction"] })}
             >
-              <option value="debit">Debit</option>
-              <option value="credit">Credit</option>
+              <option value="debit">{t("journal.form.debit")}</option>
+              <option value="credit">{t("journal.form.credit")}</option>
             </select>
             <input
-              aria-label={`Amount of line ${at + 1}`}
+              aria-label={t("journal.form.lineAmount", { line: at + 1 })}
               required
               inputMode="decimal"
               pattern={grouped(4)}
@@ -141,11 +143,11 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
             />
             {chosen && chosen.currency !== base && (
               <input
-                aria-label={`Exchange rate of line ${at + 1}`}
+                aria-label={t("journal.form.lineRate", { line: at + 1 })}
                 inputMode="decimal"
                 pattern="\d+(\.\d{1,6})?"
                 className="input w-32 py-1 text-right text-sm"
-                placeholder={`${base} for 1 ${chosen.currency}`}
+                placeholder={t("journal.form.rateHint", { base, currency: chosen.currency })}
                 value={each.rate}
                 onChange={(e) => change(each.key, { rate: e.target.value })}
               />
@@ -154,7 +156,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               <button
                 type="button"
                 className="btn-secondary py-1 text-sm"
-                aria-label={`Remove line ${at + 1}`}
+                aria-label={t("journal.form.removeLine", { line: at + 1 })}
                 onClick={() => setLines((all) => all.filter((of) => of.key !== each.key))}
               >
                 ×
@@ -170,14 +172,14 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
           className="btn-secondary py-1 text-sm"
           onClick={() => setLines((all) => [...all, line(Math.max(...all.map((of) => of.key)) + 1, "debit")])}
         >
-          Add line
+          {t("journal.form.addLine")}
         </button>
         <label className="ml-auto flex items-center gap-2 text-sm">
           <input type="checkbox" checked={posts} onChange={(e) => setPosts(e.target.checked)} />
-          Post immediately
+          {t("journal.form.postNow")}
         </label>
         <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
-          {saving ? "Booking…" : posts ? "Book entry" : "Save draft"}
+          {saving ? t("journal.form.booking") : posts ? t("journal.form.book") : t("journal.form.saveDraft")}
         </button>
       </div>
     </form>

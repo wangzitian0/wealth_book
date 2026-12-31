@@ -1,3 +1,173 @@
-const home = {};
+// Home, what is to do, the panel that adds things, and what the books ask of a person. The names of the screens are
+// in `app.nav`.
+
+const home = {
+  netWorth: "Net worth",
+  change: "{change} since the start",
+  changeWithAdded: "{change} since the start (includes items recorded late)",
+  group: {
+    property: "Property",
+    investments: "Investments",
+    cash: "Cash and deposits",
+    other: "Other assets",
+    transit: "In transit",
+    liabilities: "Liabilities",
+  },
+  carried: "{name} · carried forward",
+  income: {
+    income: "Income",
+    expenses: "Expenses",
+    net: "Net income",
+  },
+  cash: {
+    net: "Net {amount}",
+    none: "No cash moved in this period.",
+    unexplained: "Unexplained",
+  },
+  coverage: {
+    title: "Statement coverage",
+    view: "View",
+    fill: "Fill the gaps",
+    year: "Statement coverage of {year}",
+    month: "{month}: {state, select, full {complete} partial {incomplete} other {missing}}",
+    full: "{full}/12 months complete",
+    missing: "Missing in {period}: {accounts}",
+    account: "{name} {months}",
+    separator: "; ",
+  },
+  reading:
+    "<link>{count, plural, one {# file is still being read} other {# files are still being read}}</link>. The reports will update when {count, plural, one {it is} other {they are}} done.",
+  start: {
+    title: "Get started",
+    text: "Upload two months of statements to fill the three reports.",
+    upload: "Upload statements",
+  },
+  fxMissing: "Exchange rates are missing, so the totals are incomplete.",
+  add: {
+    upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
+    trade: { title: "Trade", about: "A purchase or a sale of a security" },
+    value: { title: "Typed value", about: "Property, a loan, a pension, restricted stock" },
+    entry: { title: "Journal entry", about: "What no file lists" },
+    saved: "Saved. <link>See it on {page}</link>",
+    sent: "See the sent files",
+    loadingAccounts: "Loading your accounts",
+    loadingKinds: "Loading the kinds of value",
+  },
+  // The question to the chat about one figure of a report.
+  figure: {
+    onDay: 'What makes up "{name}", {amount} on {day}?',
+    between: 'What makes up "{name}", {amount} from {start} to {end}?',
+  },
+  todo: {
+    description: "Largest amounts first. What is dealt with disappears, and the reports are there either way.",
+    reading: "Files are still being read, so this list may change.",
+    nothing: "There is nothing for you to do.",
+    missing: "Missing statements",
+    missingCount: "{count, plural, one {# statement is missing} other {# statements are missing}}",
+    missingLine: "{name}: {months}",
+    missingHelp: "In months without a statement, money that does not add up is shown as Unexplained.",
+    addStatements: "Add statements",
+    allPayers: "All payers ({count})",
+    payers: "All payers",
+  },
+  judge: {
+    again: "Judge the payers again",
+    running: "The model is judging the payers. This takes a few minutes.",
+    nothing: "The model gave no answer. Nothing changed.",
+    judged: "{count, plural, one {Judged # payer again.} other {Judged # payers again.}}",
+    offer: "Have the model judge again what each payer is. What you said stays.",
+  },
+  // What is said about one thing that waits for the person, and what can be answered.
+  point: {
+    note: "{kind, select, receipt {This receipt} other {What you recorded}}{dated, select, yes { ({day})} other {}}: {reason, select, covered {the statement lists all the money of that day, and no line matches} other {a line of the statement looks like it}}. Until you answer, it is in no report.",
+    account: "Say what this account is.",
+    holding: "It has no price, so it is not in the total.",
+    currency: "The file names no currency, so the amounts are taken as {currency} for now.",
+    whichAccount: "It does not show which account it is of.",
+    receipt:
+      "{dated, select, yes {A receipt of {day}} other {A receipt}}: no statement has this payment. Say which account paid it.",
+    gap: "No statement covers {from} to {to}.",
+    difference: "The lines of the statements do not add up to the balance printed on {day}.",
+    transfer:
+      "{way, select, in {Received} other {Paid}} {count, plural, one {once} other {# times}}, between your own accounts.",
+    unsaid:
+      "{way, select, in {Received} other {Paid}} {count, plural, one {once} other {# times}}. No file says what it was for.",
+    said: "{way, select, in {Received} other {Paid}} {count, plural, one {once} other {# times}}.{byPerson, select, yes { You said what it is.} other {}}{filed, select, yes { Booked to your account {account}.} other {}}",
+    toConfirm: "To confirm",
+    givenBack: "Spending that came back",
+    takeBack: "Take back my answer",
+    accountOf: "Account for {about}",
+    accountName: "Account name",
+    ownAccount: "Book to my own account",
+    paidBy: "Account that paid {name}",
+    whichPaid: "Which account paid?",
+    newAccount: "New account…",
+    confirm: "Confirm",
+    voidReceipt: "Strike out this receipt",
+    otherPayment: "It is another payment",
+    thisLine: "It is this line",
+    onStatement: "On the statement: {day} · {text} · {amount}",
+    open: "Open",
+    each: "See each one",
+    eachOf: "Each payment of {name}",
+    categoryOf: "Category of {name}",
+    discard: "Discard",
+    save: "{count, plural, one {Save # answer} other {Save # answers}}",
+    ask: "Ask",
+    askAbout: "Ask about {about}",
+  },
+  // The question to the chat about one point, or about one payment of a payer.
+  question: {
+    file: 'What is wrong with the file "{name}", and what should I do? {reason}',
+    account: 'What kind of account is "{name}"?',
+    holding: 'Why is "{name}" not in the total, and what should I do?',
+    note: 'Why is "{name}" not in the reports, and what should I do? {says}',
+    currency: 'What currency are the amounts of "{name}" in? {says}',
+    whichAccount: 'Which account is the file "{name}" of? {says}',
+    receipt: 'Which account paid the receipt "{name}"? {says}',
+    difference: 'Why does "{name}" not add up ({amount})? {says}',
+    payer:
+      'What is the {amount} {way, select, in {received from} other {paid to}} "{name}"? {says} Which category fits it?',
+    payment: 'What is the {amount} "{text}" {way, select, in {received} other {paid}} on {day}? Which category fits it?',
+  },
+  brief: {
+    title: "Advisor brief",
+    askAi: "Ask AI",
+    summary: "What needs my attention now, and what is the safest next step?",
+    open: "Open",
+    askThis: "Ask about this",
+    explain: "Explain this from my books: {says} What should I do next?",
+    package: {
+      title: "Package not ready",
+      says: "The report package is not ready. {reasons}",
+      limit: "Do not rely on a report package as complete until this is resolved.",
+    },
+    review: {
+      title: "Needs review",
+      says: "{count, plural, one {# point is open} other {# points are open}}. First: {name}: {says}",
+      limit: "Open points do not stop a report. What no file says is booked and marked to confirm.",
+    },
+    prices: {
+      title: "Refresh market data",
+      says: "Market prices are out of date for {count} of your holdings.",
+      limit: "Refresh them before you rely on what the holdings are worth.",
+    },
+    holdings: {
+      title: "Holdings",
+      says: "Securities held: {count}. Market value: {value}.",
+      limit: "What you hold, as the files say it. It is not trading, tax or legal advice.",
+    },
+    cash: {
+      title: "Cash flow",
+      says: "{count, plural, one {# movement of money has} other {# movements of money have}} no category.",
+      limit: "Spending and income by category are not complete while money waits in To confirm.",
+    },
+    clear: {
+      title: "All clear",
+      says: "Nothing needs your attention right now.",
+      limit: "The assistant only reads your books.",
+    },
+  },
+};
 
 export default home;

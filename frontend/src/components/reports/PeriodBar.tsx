@@ -1,4 +1,6 @@
-import { day } from "@/lib/format";
+import { useTranslations } from "next-intl";
+
+import { useDates } from "@/lib/dates";
 import { PRESETS, type Period } from "@/lib/period";
 
 import { PeriodForm } from "./PeriodForm";
@@ -22,38 +24,40 @@ const STEP = "h-8 w-8 rounded border text-content-muted hover:text-content disab
 /** The period of every report: a preset, a step to the one before or after, or two days of one's own. */
 export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
   const { preset, start, end, previousEnd, nextEnd } = period;
+  const t = useTranslations("statements.period");
+  const { day } = useDates();
   return (
     <div className="space-y-2">
-      <div role="group" aria-label="Reporting period" className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label={t("reporting")} className="flex flex-wrap items-center gap-2">
         <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-surface-muted p-1">
           {PRESETS.map((each) => (
             <button
               key={each}
               type="button"
-              aria-label={`Period ${each}`}
+              aria-label={t("preset", { name: t(`presets.${each}`) })}
               aria-pressed={preset === each}
               className={pressed(preset === each)}
               onClick={() => onChange({ period: each === "All" ? undefined : each, start: undefined, end: undefined })}
             >
-              {each}
+              {t(`presets.${each}`)}
             </button>
           ))}
           <button
             type="button"
-            aria-label="Custom period"
+            aria-label={t("customPeriod")}
             aria-pressed={preset === null}
             className={pressed(preset === null)}
             disabled={!ready} // it starts from the days that are shown
             onClick={() => onChange({ period: undefined, start, end })}
           >
-            Custom
+            {t("custom")}
           </button>
         </div>
         {preset !== null && (
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
-              aria-label="Previous period"
+              aria-label={t("previous")}
               className={STEP}
               disabled={previousEnd === null}
               onClick={() => onChange({ end: previousEnd ?? undefined })}
@@ -61,11 +65,11 @@ export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
               ‹
             </button>
             <span data-testid="period-range" aria-live="polite" className="min-w-44 text-center text-xs tabular-nums">
-              {ready ? `${day(start)} – ${day(end)}` : "…"}
+              {ready ? t("range", { start: day(start), end: day(end) }) : "…"}
             </span>
             <button
               type="button"
-              aria-label="Next period"
+              aria-label={t("next")}
               className={STEP}
               disabled={nextEnd === null}
               onClick={() => onChange({ end: nextEnd || undefined })}

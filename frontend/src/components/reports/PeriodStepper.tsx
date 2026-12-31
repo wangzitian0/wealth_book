@@ -1,23 +1,29 @@
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Sheet } from "@/components/Sheet";
-import { type Held, MARKS, monthsBetween, stateOf } from "@/lib/coverage";
-import { type By, type Span, spanOf } from "@/lib/span";
+import { type Held, monthsBetween, stateOf, useCoverageText } from "@/lib/coverage";
+import { type By, type Days, quarterOf, type Span, spanOf } from "@/lib/span";
 
-const KINDS = [
-  ["m", "月"],
-  ["q", "季"],
-  ["y", "年"],
-] as const;
+const KINDS = ["m", "q", "y"] as const;
 
 /** Every period of one year, each with what the files cover of it. */
-function Periods({ year, held, onChoose }: { year: number; held: Held[]; onChoose: (to: Span) => void }) {
+function Periods({ year, held, onChoose }: { year: number; held: Held[]; onChoose: (to: Days) => void }) {
+  const t = useTranslations("statements.period");
+  const format = useFormatter();
+  const { mark } = useCoverageText();
   const first = `${year}-01-01`;
   const groups = [
-    ["按月", Array.from({ length: 12 }, (_, at) => spanOf("m", first, at))],
-    ["按季", Array.from({ length: 4 }, (_, at) => spanOf("q", first, at))],
-    ["按年", [spanOf("y", first)]],
+    [t("groups.m"), Array.from({ length: 12 }, (_, at) => spanOf("m", first, at))],
+    [t("groups.q"), Array.from({ length: 4 }, (_, at) => spanOf("q", first, at))],
+    [t("groups.y"), [spanOf("y", first)]],
   ] as const;
+  // Within one year a period is named without it: `Mar`, `Q1`.
+  const short = ({ by, start }: Days) => {
+    if (by === "y") return t("wholeYear");
+    if (by === "q") return t("quarter", { quarter: quarterOf(start) });
+    return format.dateTime(new Date(`${start}T00:00:00Z`), { month: "short" });
+  };
   return (
     <div className="space-y-4">
       {groups.map(([title, spans]) => (
@@ -27,9 +33,9 @@ function Periods({ year, held, onChoose }: { year: number; held: Held[]; onChoos
             {spans.map((of) => (
               <li key={of.start}>
                 <button type="button" className="btn-secondary w-full flex-col py-2 text-sm" onClick={() => onChoose(of)}>
-                  <span className="block">{of.by === "y" ? "全年" : of.label.replace(`${year}年`, "")}</span>
+                  <span className="block">{short(of)}</span>
                   <span className="block text-xs text-content-muted">
-                    {MARKS[stateOf(held, monthsBetween(of.start, of.end))]}
+                    {mark(stateOf(held, monthsBetween(of.start, of.end)))}
                   </span>
                 </button>
               </li>
@@ -43,7 +49,7 @@ function Periods({ year, held, onChoose }: { year: number; held: Held[]; onChoos
 
 interface Props {
   span: Span;
-  onChange: (to: Span) => void;
+  onChange: (to: Days) => void;
   /** What the files cover; with it the period opens a list to choose from. */
   held?: Held[];
 }
@@ -53,10 +59,11 @@ export function PeriodStepper({ span, onChange, held }: Props) {
   const [choosing, setChoosing] = useState(false);
   const by: By = span.by ?? "m";
   const year = Number(span.start.slice(0, 4));
+  const t = useTranslations("statements.period");
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="时间粒度" className="inline-flex gap-0.5 rounded-md bg-surface-muted p-0.5">
-        {KINDS.map(([key, label]) => (
+      <div role="group" aria-label={t("length")} className="inline-flex gap-0.5 rounded-md bg-surface-muted p-0.5">
+        {KINDS.map((key) => (
           <button
             key={key}
             type="button"
@@ -64,11 +71,11 @@ export function PeriodStepper({ span, onChange, held }: Props) {
             className={`rounded px-3 py-1.5 text-sm ${span.by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
             onClick={() => onChange(spanOf(key, span.end))}
           >
-            {label}
+            {t(`by.${key}`)}
           </button>
         ))}
       </div>
-      <button type="button" aria-label="上一段" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, -1))}>
+      <button type="button" aria-label={t("previous")} className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, -1))}>
         ‹
       </button>
       {held ? (
@@ -78,11 +85,11 @@ export function PeriodStepper({ span, onChange, held }: Props) {
       ) : (
         <span className="min-w-28 text-center text-sm font-medium">{span.label}</span>
       )}
-      <button type="button" aria-label="下一段" className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, 1))}>
+      <button type="button" aria-label={t("next")} className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, 1))}>
         ›
       </button>
       {choosing && held && (
-        <Sheet title={`选时间 · ${year}`} onClose={() => setChoosing(false)}>
+        <Sheet title={t("choose", { year: String(year) })} onClose={() => setChoosing(false)}>
           <Periods
             year={year}
             held={held}

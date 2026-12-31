@@ -5,14 +5,13 @@
 // together, what is open, old prices, what is held, and money without a category.
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import type { Brief } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 import { iso } from "@/lib/period";
 
-import { says } from "./ToConfirm";
-
-const SUMMARY = "What needs my attention now, and what is the safest next step?";
+import { useSays } from "./ToConfirm";
 
 /** A price is of a week at most: the market is asked for the last close of the week. */
 const PRICE_DAYS = 7;
@@ -25,25 +24,26 @@ interface Card {
   href?: string;
 }
 
-function cardsOf(of: Brief): Card[] {
+function useCards(of: Brief): Card[] {
+  const t = useTranslations("home.brief");
+  const says = useSays();
   const { points, held, readiness, quality } = of;
   const cards: Card[] = [];
   // As the server says it of a package of this year so far: no book yet is a draft, and no warning.
   if (readiness.state === "blocked") {
     cards.push({
-      title: "Package not ready",
-      says: `The report package is not ready. ${readiness.blockers.map((each) => each.reason).join(" ")}`,
-      limit: "Do not rely on a report package as complete until this is resolved.",
+      title: t("package.title"),
+      says: t("package.says", { reasons: readiness.blockers.map((each) => each.reason).join(" ") }),
+      limit: t("package.limit"),
       href: "/reports?report=packages",
     });
   }
   const [first] = points;
   if (first) {
-    const count = points.length === 1 ? "1 point is open" : `${points.length} points are open`;
     cards.push({
-      title: "Needs review",
-      says: `${count}. First: ${first.name}: ${says(first)}`,
-      limit: "Open points do not stop a report. What no file says is booked and marked to confirm.",
+      title: t("review.title"),
+      says: t("review.says", { count: points.length, name: first.name, says: says(first) ?? "" }),
+      limit: t("review.limit"),
       href: "/todo",
     });
   }
@@ -54,34 +54,34 @@ function cardsOf(of: Brief): Card[] {
   const old = holdings.filter((each) => each.value !== null && each.price_date < iso(since)).length;
   if (old) {
     cards.push({
-      title: "Refresh market data",
-      says: `Market prices are out of date for ${old} of your holdings.`,
-      limit: "Refresh them before you rely on what the holdings are worth.",
+      title: t("prices.title"),
+      says: t("prices.says", { count: old }),
+      limit: t("prices.limit"),
       href: "/portfolio",
     });
   }
   if (holdings.length) {
     cards.push({
-      title: "Holdings",
-      says: `Securities held: ${holdings.length}. Market value: ${money(total, currency)}.`,
-      limit: "What you hold, as the files say it. It is not trading, tax or legal advice.",
+      title: t("holdings.title"),
+      says: t("holdings.says", { count: holdings.length, value: money(total, currency) }),
+      limit: t("holdings.limit"),
       href: "/reports?report=holdings",
     });
   }
   const unnamed = quality.parts.find((part) => part.part === "categories")?.open ?? 0;
   if (unnamed) {
     cards.push({
-      title: "Cash flow",
-      says: `${unnamed === 1 ? "1 movement of money has" : `${unnamed} movements of money have`} no category.`,
-      limit: "Spending and income by category are not complete while money waits in To confirm.",
+      title: t("cash.title"),
+      says: t("cash.says", { count: unnamed }),
+      limit: t("cash.limit"),
       href: "/todo",
     });
   }
   if (!cards.length) {
     cards.push({
-      title: "All clear",
-      says: "Nothing needs your attention right now.",
-      limit: "The assistant only reads your books.",
+      title: t("clear.title"),
+      says: t("clear.says"),
+      limit: t("clear.limit"),
     });
   }
   return cards;
@@ -94,14 +94,15 @@ interface Props {
 }
 
 export function AdvisorBrief({ books, onAsk }: Props) {
-  const cards = cardsOf(books);
+  const t = useTranslations("home.brief");
+  const cards = useCards(books);
 
   return (
-    <section aria-label="Advisor brief" className="space-y-3">
+    <section aria-label={t("title")} className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Advisor brief</h2>
-        <button type="button" className="btn-secondary text-sm" onClick={() => onAsk(SUMMARY)}>
-          Ask AI
+        <h2 className="text-base font-semibold">{t("title")}</h2>
+        <button type="button" className="btn-secondary text-sm" onClick={() => onAsk(t("summary"))}>
+          {t("askAi")}
         </button>
       </div>
       <ul className="grid gap-3 md:grid-cols-2">
@@ -113,14 +114,14 @@ export function AdvisorBrief({ books, onAsk }: Props) {
             {card.href && (
               <div className="flex flex-wrap gap-2">
                 <Link href={card.href} className="btn-primary text-sm">
-                  Open
+                  {t("open")}
                 </Link>
                 <button
                   type="button"
                   className="btn-secondary text-sm"
-                  onClick={() => onAsk(`Explain this from my books: ${card.says} What should I do next?`)}
+                  onClick={() => onAsk(t("explain", { says: card.says }))}
                 >
-                  Ask about this
+                  {t("askThis")}
                 </button>
               </div>
             )}

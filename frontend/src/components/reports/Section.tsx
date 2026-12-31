@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { money } from "@/lib/format";
 
 export interface Row {
@@ -30,18 +32,19 @@ interface Props {
 
 /** One part of a report: its lines and what the server says they add up to. */
 export function Section({ title, currency, rows, total }: Props) {
+  const t = useTranslations("statements");
   return (
     <section aria-label={title} className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
-      {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">Nothing</p>}
+      {rows.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">{t("section.nothing")}</p>}
       <ul>
         {rows.map((row) => {
           const content = (
             <>
               <span className="min-w-0 break-words" style={{ paddingLeft: `${(row.depth ?? 0) * 1.25}rem` }}>
                 {row.label}
-                {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
-                {row.restricted && <span className="badge-muted ml-2">Restricted</span>}
+                {row.toConfirm && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
+                {row.restricted && <span className="badge-muted ml-2">{t("section.restricted")}</span>}
                 {row.note && <span className="block text-xs text-content-muted">{row.note}</span>}
               </span>
               <span className="shrink-0 text-right tabular-nums">
@@ -49,8 +52,8 @@ export function Section({ title, currency, rows, total }: Props) {
                 {row.native && (
                   <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
                 )}
-                {row.unrated && <span className="block text-xs text-status-warning">No exchange rate</span>}
-                {row.unvalued && <span className="block text-xs text-status-warning">No value</span>}
+                {row.unrated && <span className="block text-xs text-status-warning">{t("section.noRate")}</span>}
+                {row.unvalued && <span className="block text-xs text-status-warning">{t("section.noValue")}</span>}
               </span>
             </>
           );
@@ -78,31 +81,34 @@ export function Section({ title, currency, rows, total }: Props) {
   );
 }
 
+interface AccountLine {
+  account_id: string;
+  name: string;
+  amount: string;
+  source_currency: string;
+  native_amount: string;
+  confirmed: boolean;
+  liquidity?: string | null;
+  unexplained?: string;
+}
+
 /** A line of the balance sheet or of the income statement, as a row. */
-export function accountRow(
-  line: {
-    account_id: string;
-    name: string;
-    amount: string;
-    source_currency: string;
-    native_amount: string;
-    confirmed: boolean;
-    liquidity?: string | null;
-    unexplained?: string;
-  },
-  base: string,
-  warnings: Record<string, string>[],
-): Row {
-  const foreign = line.source_currency !== base;
-  return {
-    key: `${line.account_id} ${line.name} ${line.source_currency}`,
-    label: line.name,
-    amount: line.amount,
-    native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
-    unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
-    toConfirm: !line.confirmed,
-    restricted: line.liquidity === "restricted",
-    note: Number(line.unexplained ?? 0) ? `Unexplained in it: ${money(line.unexplained as string, base)}` : undefined,
+export function useAccountRow(base: string, warnings: Record<string, string>[]) {
+  const t = useTranslations("statements.section");
+  return (line: AccountLine): Row => {
+    const foreign = line.source_currency !== base;
+    return {
+      key: `${line.account_id} ${line.name} ${line.source_currency}`,
+      label: line.name,
+      amount: line.amount,
+      native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
+      unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
+      toConfirm: !line.confirmed,
+      restricted: line.liquidity === "restricted",
+      note: Number(line.unexplained ?? 0)
+        ? t("unexplained", { amount: money(line.unexplained as string, base) })
+        : undefined,
+    };
   };
 }
 

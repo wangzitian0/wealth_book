@@ -2,9 +2,11 @@
 
 // Money by label: a label opens to those under it, and the last one to what it is made of.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { signed } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 export interface Amount {
   tag_id: string | null;
@@ -29,6 +31,8 @@ interface Props {
 
 export function LabelTree({ labels, currency, madeOf }: Props) {
   const [turned, setTurned] = useState<Set<string>>(new Set()); // those that a person opened or closed
+  const t = useTranslations("statements");
+  const { label } = useNames();
   const turn = (key: string) =>
     setTurned((all) => {
       const next = new Set(all);
@@ -65,13 +69,13 @@ export function LabelTree({ labels, currency, madeOf }: Props) {
       const children = labels.filter((each) => each.tag_id !== null && each.parent_id === of.tag_id);
       const branch = of.tag_id !== null && children.length > 0;
       const open = turned.has(key) !== (branch && large(of, beside));
-      return row(key, of.name, of.total, depth, open, () =>
+      return row(key, label(of.name), of.total, depth, open, () =>
         branch ? (
           <ul>
             {level(of.tag_id, depth + 1)}
             {/* What is filed under a label that has labels under it, but under none of those. */}
             {Number(of.own) !== 0 &&
-              row(`${key} own`, "没细分", of.own, depth + 1, turned.has(`${key} own`), () => madeOf(of.tag_id))}
+              row(`${key} own`, t("notBrokenDown"), of.own, depth + 1, turned.has(`${key} own`), () => madeOf(of.tag_id))}
           </ul>
         ) : (
           madeOf(of.tag_id)

@@ -1,70 +1,84 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
 import { type Account, type Category, type Point, useCreateAccount, useSayOfTransaction, type Word } from "@/lib/api/queries";
+import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
-import { categoryName, chineseDay as day } from "@/lib/words";
+import { useNames } from "@/lib/names";
 
 const TAKE_BACK = "take back";
 
 /** What is said about one thing, in words. */
-export function says(point: Point) {
-  if (point.kind === "note") {
-    const what = point.receipt ? "这张收据" : "你记的这一笔";
-    const noted = point.day ? `${what}（${day(point.day)}）` : what;
-    const why = point.reason === "covered" ? "账单列全了那天的钱，没有一行对得上" : "账单里有一行很像它";
-    return `${noted}：${why}。你回答之前它不计入任何报表。`;
-  }
-  // A file that could not be read, or a list of holdings that does not add up, says why itself.
-  if (point.reason) return point.reason;
-  if (point.kind === "account") return "说一下这是什么账户。";
-  if (point.kind === "holding") return "没有价格，所以不在合计里。";
-  if (point.kind === "currency") return `文件里没写币种，金额先按 ${point.currency} 算。`;
-  if (point.kind === "which_account") return "看不出它是哪个账户的。";
-  if (point.kind === "receipt") {
-    const paid = point.day ? `${day(point.day)}的一张收据` : "一张收据";
-    return `${paid}，账单里没有这笔付款。说一下是哪个账户付的。`;
-  }
-  if (point.kind === "difference") {
-    if (point.gap_from && point.gap_to) return `${day(point.gap_from)}到${day(point.gap_to)}没有账单覆盖。`;
-    return point.day ? `账单里的流水加起来对不上${day(point.day)}印的余额。` : null;
-  }
-  const moved = `${point.money_in ? "收到" : "付出"} ${point.movements.length} 次`;
-  if (point.transfer) return `${moved}，是自己账户之间的。`;
-  if (point.category === "TO_CONFIRM") return `${moved}，没有文件说是干什么的。`;
-  const where = point.account ? `记在你的账户 ${point.account}。` : "";
-  return `${moved}。${point.by_person ? "你定过它是什么。" : ""}${where}`;
+export function useSays() {
+  const t = useTranslations("home.point");
+  const { day } = useDates();
+  return (point: Point) => {
+    const dated = point.day ? "yes" : "no";
+    const on = point.day ? day(point.day) : "";
+    if (point.kind === "note") {
+      const kind = point.receipt ? "receipt" : "record";
+      return t("note", { kind, dated, day: on, reason: point.reason === "covered" ? "covered" : "alike" });
+    }
+    // A file that could not be read, or a list of holdings that does not add up, says why itself.
+    if (point.reason) return point.reason;
+    if (point.kind === "account") return t("account");
+    if (point.kind === "holding") return t("holding");
+    if (point.kind === "currency") return t("currency", { currency: point.currency! });
+    if (point.kind === "which_account") return t("whichAccount");
+    if (point.kind === "receipt") return t("receipt", { dated, day: on });
+    if (point.kind === "difference") {
+      if (point.gap_from && point.gap_to) return t("gap", { from: day(point.gap_from), to: day(point.gap_to) });
+      return point.day ? t("difference", { day: on }) : null;
+    }
+    const moved = { way: point.money_in ? "in" : "out", count: point.movements.length };
+    if (point.transfer) return t("transfer", moved);
+    if (point.category === "TO_CONFIRM") return t("unsaid", moved);
+    return t("said", {
+      ...moved,
+      byPerson: point.by_person ? "yes" : "no",
+      filed: point.account ? "yes" : "no",
+      account: point.account ?? "",
+    });
+  };
 }
 
-/** The question to the chat about one point: what the page shows of it, and what a person wants to know. */
-function questionOfPoint(point: Point) {
-  if (point.kind === "file") return `文件“${point.name}”出了什么问题，我该怎么办？${point.reason}`;
-  if (point.kind === "account") return `账户“${point.name}”是什么账户？`;
-  if (point.kind === "holding") return `“${point.name}”为什么不在合计里，我该怎么办？`;
-  if (point.kind === "note") return `“${point.name}”为什么不在报表里，我该怎么办？${says(point)}`;
-  if (point.kind === "currency") return `“${point.name}”的金额是什么币种？${says(point)}`;
-  if (point.kind === "which_account") return `文件“${point.name}”是哪个账户的？${says(point)}`;
-  if (point.kind === "receipt") return `“${point.name}”这张收据是哪个账户付的？${says(point)}`;
-  const amount = money(point.amount!, point.currency!);
-  if (point.kind === "difference") return `“${point.name}”为什么对不平（${amount}）？${says(point)}`;
-  const way = point.money_in ? "从" : "给";
-  return `${way}“${point.name}”的钱一共 ${amount}，是什么？${says(point)}该归哪一类？`;
-}
-
-/** The same about one payment of a payer. */
-function questionOfPayment(point: Point, movement: Point["movements"][number]) {
-  const amount = money(movement.amount, point.currency!);
-  const moved = point.money_in ? "收到" : "付出";
-  return `${day(movement.day)}${moved}的 ${amount}“${movement.text}”是什么？该归哪一类？`;
+/** The questions to the chat about one point, and about one payment of a payer: what the page shows of it, and what a
+ * person wants to know. */
+function useQuestions() {
+  const t = useTranslations("home.question");
+  const says = useSays();
+  const { day } = useDates();
+  return {
+    ofPoint(point: Point) {
+      const { name } = point;
+      const said = says(point) ?? "";
+      if (point.kind === "file") return t("file", { name, reason: point.reason ?? "" });
+      if (point.kind === "account") return t("account", { name });
+      if (point.kind === "holding") return t("holding", { name });
+      if (point.kind === "note") return t("note", { name, says: said });
+      if (point.kind === "currency") return t("currency", { name, says: said });
+      if (point.kind === "which_account") return t("whichAccount", { name, says: said });
+      if (point.kind === "receipt") return t("receipt", { name, says: said });
+      const amount = money(point.amount!, point.currency!);
+      if (point.kind === "difference") return t("difference", { name, amount, says: said });
+      return t("payer", { way: point.money_in ? "in" : "out", name, amount, says: said });
+    },
+    ofPayment(point: Point, movement: Point["movements"][number]) {
+      const amount = money(movement.amount, point.currency!);
+      return t("payment", { way: point.money_in ? "in" : "out", amount, text: movement.text, day: day(movement.day) });
+    },
+  };
 }
 
 /** The way from a thing on the page to the chat. */
 function Ask({ about, onAsk }: { about: string; onAsk: () => void }) {
+  const t = useTranslations("home.point");
   return (
-    <button type="button" className="text-xs text-accent" aria-label={`问一下 ${about}`} onClick={onAsk}>
-      问一下
+    <button type="button" className="text-xs text-accent" aria-label={t("askAbout", { about })} onClick={onAsk}>
+      {t("ask")}
     </button>
   );
 }
@@ -92,7 +106,9 @@ interface ChoiceProps {
 /** What the money was: the categories that fit the way it went, and if wanted an account of one's own under it. */
 export function CategoryChoice(props: ChoiceProps) {
   const { label, about, moneyIn, value, account, byPerson, categories, disabled, onChoose, onName } = props;
-  const { onNamed, unsaid = "待确认" } = props;
+  const t = useTranslations("home.point");
+  const names = useNames();
+  const { onNamed, unsaid = t("toConfirm") } = props;
   const side = moneyIn ? "in" : "out";
   const [naming, setNaming] = useState(false);
   const known = useId();
@@ -102,7 +118,7 @@ export function CategoryChoice(props: ChoiceProps) {
   const givenBack = moneyIn ? categories.filter((of) => of.side === "out" && of.code !== value) : [];
   const option = (of: Category) => (
     <option key={of.code} value={of.code} title={of.meaning}>
-      {categoryName(of.code)}
+      {names.category(of.code)}
     </option>
   );
   const select = (
@@ -117,8 +133,8 @@ export function CategoryChoice(props: ChoiceProps) {
         {unsaid}
       </option>
       {fitting.map(option)}
-      {givenBack.length > 0 && <optgroup label="退回的支出">{givenBack.map(option)}</optgroup>}
-      {byPerson && <option value={TAKE_BACK}>撤销我的回答</option>}
+      {givenBack.length > 0 && <optgroup label={t("givenBack")}>{givenBack.map(option)}</optgroup>}
+      {byPerson && <option value={TAKE_BACK}>{t("takeBack")}</option>}
     </select>
   );
   return (
@@ -128,9 +144,9 @@ export function CategoryChoice(props: ChoiceProps) {
         (naming || account ? (
           <>
             <input
-              aria-label={`${about} 的账户`}
+              aria-label={t("accountOf", { about })}
               className="input min-w-0 py-1 text-xs"
-              placeholder="账户名"
+              placeholder={t("accountName")}
               list={known}
               value={account}
               disabled={disabled}
@@ -146,7 +162,7 @@ export function CategoryChoice(props: ChoiceProps) {
           </>
         ) : (
           <button type="button" className="text-xs text-accent" onClick={() => setNaming(true)}>
-            记到我自己的账户
+            {t("ownAccount")}
           </button>
         ))}
     </div>
@@ -160,6 +176,7 @@ export interface PaidFrom {
 }
 
 function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
+  const t = useTranslations("home.point");
   const create = useCreateAccount();
   const [adding, setAdding] = useState(false);
   // The account that holds the receipt itself is not one that paid it.
@@ -177,7 +194,7 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
   return (
     <form onSubmit={addAndPay} className="flex flex-wrap items-center gap-2 text-xs">
       <select
-        aria-label={`${point.name} 是哪个账户付的`}
+        aria-label={t("paidBy", { name: point.name })}
         className="input max-w-full py-1 text-xs"
         value={adding ? NEW_ACCOUNT : ""}
         onChange={(event) => {
@@ -186,20 +203,20 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
         }}
       >
         <option value="" disabled>
-          哪个账户付的？
+          {t("whichPaid")}
         </option>
         {offered.map((of) => (
           <option key={of.id} value={of.id}>
             {of.name}
           </option>
         ))}
-        <option value={NEW_ACCOUNT}>新建账户…</option>
+        <option value={NEW_ACCOUNT}>{t("newAccount")}</option>
       </select>
       {adding && (
         <>
           <NewAccountFields of={point.name} />
           <button type="submit" disabled={create.isPending} className="btn-primary py-1 text-xs">
-            确定
+            {t("confirm")}
           </button>
         </>
       )}
@@ -209,6 +226,8 @@ function PaidBy({ point, paidFrom }: { point: Point; paidFrom: PaidFrom }) {
 }
 
 interface ListProps {
+  /** Names the list in the tab: the answers that are chosen in it are kept under this, in either language. */
+  id: string;
   label: string;
   points: Point[];
   categories: Category[];
@@ -224,26 +243,28 @@ interface ListProps {
 /** What a person can answer of a record that waits, and the way to the record itself. A receipt is a row itself: it is
  * struck out, or said to be another payment than the line that looks like it. */
 function LineAnswer({ point }: { point: Point }) {
+  const t = useTranslations("home.point");
+  const { day } = useDates();
   const say = useSayOfTransaction(point.transaction_id!);
   const [line] = point.movements;
   const answers: [string, Parameters<typeof say.mutate>[0]][] = point.receipt
     ? [
-        ["作废这张收据", { aspect: "void", restore: false }],
+        [t("voidReceipt"), { aspect: "void", restore: false }],
         ...(point.reason === "alike"
-          ? [["是另一笔付款", { aspect: "alone" }] as [string, Parameters<typeof say.mutate>[0]]]
+          ? [[t("otherPayment"), { aspect: "alone" }] as [string, Parameters<typeof say.mutate>[0]]]
           : []),
       ]
     : line
       ? [
-          ["就是这一行", { aspect: "pair", row_id: line.row_id, same: true }],
-          ["是另一笔付款", { aspect: "pair", row_id: line.row_id, same: false }],
+          [t("thisLine"), { aspect: "pair", row_id: line.row_id, same: true }],
+          [t("otherPayment"), { aspect: "pair", row_id: line.row_id, same: false }],
         ]
       : [];
   return (
     <div className="space-y-1 text-xs">
       {line && (
         <p className="break-words">
-          账单上：{day(line.day)} · {line.text} · {money(line.amount, point.currency!)}
+          {t("onStatement", { day: day(line.day), text: line.text, amount: money(line.amount, point.currency!) })}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -259,7 +280,7 @@ function LineAnswer({ point }: { point: Point }) {
           </button>
         ))}
         <Link href={`/transactions/${point.transaction_id}`} className="text-accent">
-          打开
+          {t("open")}
         </Link>
       </div>
       {say.error && <p role="alert">{say.error.message}</p>}
@@ -296,9 +317,13 @@ function pending(words: Record<string, Word>, points: Point[]): Record<string, W
 }
 
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
-export function PointList({ label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
+export function PointList({ id, label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
+  const t = useTranslations("home.point");
+  const says = useSays();
+  const questions = useQuestions();
+  const { day } = useDates();
   // Kept with the tab until they are saved or discarded: a look at another page, or a reload, loses none.
-  const kept = `chosen ${label}`;
+  const kept = `chosen ${id}`;
   const [words, setChosen] = useState<Record<string, Word>>(() => JSON.parse(sessionStorage.getItem(kept) ?? "{}"));
   useEffect(() => sessionStorage.setItem(kept, JSON.stringify(words)), [kept, words]);
   const chosen = pending(words, points); // one kept from before may no longer be an answer
@@ -352,7 +377,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
               )}
             </div>
             <p className="break-words text-xs text-content-muted">
-              {says(point)} <Ask about={point.name} onAsk={() => onAsk(questionOfPoint(point))} />
+              {says(point)} <Ask about={point.name} onAsk={() => onAsk(questions.ofPoint(point))} />
             </p>
             {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
             {(point.kind === "currency" || point.kind === "which_account") && (
@@ -362,7 +387,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
             {point.kind !== "note" && point.row_id && (
               <CategoryChoice
                 {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
-                label={`${point.name} 的分类`}
+                label={t("categoryOf", { name: point.name })}
                 about={point.name}
                 moneyIn={Boolean(point.money_in)}
                 byPerson={point.by_person}
@@ -370,8 +395,8 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
             )}
             {point.kind !== "note" && point.movements.length > 0 && (
               <details>
-                <summary className="cursor-pointer text-xs text-accent">逐笔看</summary>
-                <ul aria-label={`${point.name} 的每一笔`} className="mt-1 space-y-2">
+                <summary className="cursor-pointer text-xs text-accent">{t("each")}</summary>
+                <ul aria-label={t("eachOf", { name: point.name })} className="mt-1 space-y-2">
                   {point.movements.map((movement) => (
                     <li key={movement.row_id} className="space-y-1 text-xs">
                       <div className="flex items-start justify-between gap-3">
@@ -380,14 +405,14 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
                           {movement.picture && ` · ${movement.picture}`}{" "}
                           <Ask
                             about={`${day(movement.day)} ${movement.text}`}
-                            onAsk={() => onAsk(questionOfPayment(point, movement))}
+                            onAsk={() => onAsk(questions.ofPayment(point, movement))}
                           />
                         </span>
                         <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
                       </div>
                       <CategoryChoice
                         {...choice(movement.row_id, false, { category: point.category!, account: point.account ?? "" })}
-                        label={`${day(movement.day)} ${movement.text} 的分类`}
+                        label={t("categoryOf", { name: `${day(movement.day)} ${movement.text}` })}
                         about={`${day(movement.day)} ${movement.text}`}
                         moneyIn={Boolean(point.money_in)}
                         byPerson={movement.by_person}
@@ -403,7 +428,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
       {count > 0 && (
         <div className="card sticky bottom-14 flex items-center justify-end gap-2 p-3 md:bottom-3">
           <button type="button" className="btn-secondary text-sm" onClick={() => setChosen({})}>
-            放弃
+            {t("discard")}
           </button>
           <button
             type="button"
@@ -411,7 +436,7 @@ export function PointList({ label, points, categories, disabled, onSay, onAsk, p
             disabled={disabled}
             onClick={() => onSay(Object.values(chosen), () => setChosen({}))}
           >
-            保存 {count} 个回答
+            {t("save", { count })}
           </button>
         </div>
       )}

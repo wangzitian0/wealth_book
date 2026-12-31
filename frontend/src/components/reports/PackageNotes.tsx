@@ -1,8 +1,11 @@
+import { useTranslations } from "next-intl";
+
 import type { Package } from "@/lib/api/queries";
 
 export function PackageNotes({ notes }: { notes: NonNullable<Package["document"]["notes"]> }) {
+  const t = useTranslations("statements.report");
   return (
-    <section aria-label="Notes and disclosures" className="card space-y-3 p-4 text-sm">
+    <section aria-label={t("notes")} className="card space-y-3 p-4 text-sm">
       <p className="text-content-muted">{notes.non_compliance_statement}</p>
       <dl className="space-y-2">
         {notes.items.map((note) => (

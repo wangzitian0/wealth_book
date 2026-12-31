@@ -1,57 +1,40 @@
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { accountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import type { Account, AccountChanges, NewAccount } from "@/lib/api/queries";
 
-const TYPES = [
-  ["asset", "Asset: what you have"],
-  ["liability", "Liability: what you owe"],
-  ["equity", "Equity"],
-  ["income", "Income"],
-  ["expense", "Expense"],
-] as const;
-
-/** What a person can say an account is, by its type. */
-const KINDS: Record<string, [Kind, string][]> = {
-  asset: [
-    ["bank", "Bank account or cash"],
-    ["investment", "Shares, ETFs or bonds"],
-    ["fund", "Investment fund"],
-    ["restricted_compensation", "Shares or options from your employer"],
-    ["property", "Property you use yourself"],
-    ["investment_property", "Property you rent out or hold to sell"],
-    ["retirement_and_insurance", "Retirement savings or insurance with cash value"],
-    ["receivable", "Money someone owes you"],
-    ["other_asset", "Something else you own"],
-    ["tax_receivable", "Tax refund due to you"],
-  ],
-  liability: [
-    ["card", "Credit card"],
-    ["loan", "Loan, not for a home"],
-    ["mortgage", "Home loan (mortgage)"],
-    ["tax_payable", "Tax you owe"],
-    ["other_liability", "Something else you owe"],
-  ],
-  equity: [["owner_equity", "Your own capital"]],
-  income: [
-    ["operating_income", "Salary and other everyday income"],
-    ["interest_income", "Interest earned"],
-    ["dividend_income", "Dividends"],
-    ["investment_gain", "Gains on investments"],
-    ["fx_gain", "Gains from currency exchange"],
-  ],
-  expense: [
-    ["operating_expense", "Everyday spending"],
-    ["interest_expense", "Interest paid"],
-    ["investment_fee", "Investment fees"],
-    ["withholding_tax", "Tax withheld from investment income"],
-    ["investment_loss", "Losses on investments"],
-    ["fx_loss", "Losses from currency exchange"],
-  ],
-};
+const TYPES = ["asset", "liability", "equity", "income", "expense"] as const;
 
 type Kind = NonNullable<NewAccount["kind"]>;
+
+/** What a person can say an account is, by its type. */
+const KINDS = {
+  asset: [
+    "bank",
+    "investment",
+    "fund",
+    "restricted_compensation",
+    "property",
+    "investment_property",
+    "retirement_and_insurance",
+    "receivable",
+    "other_asset",
+    "tax_receivable",
+  ],
+  liability: ["card", "loan", "mortgage", "tax_payable", "other_liability"],
+  equity: ["owner_equity"],
+  income: ["operating_income", "interest_income", "dividend_income", "investment_gain", "fx_gain"],
+  expense: [
+    "operating_expense",
+    "interest_expense",
+    "investment_fee",
+    "withholding_tax",
+    "investment_loss",
+    "fx_loss",
+  ],
+} as const satisfies Record<(typeof TYPES)[number], readonly Kind[]>;
 
 /** The account itself and everything that is part of it: none of them can hold it. */
 function within(accounts: Account[], id: string): Set<string> {
@@ -75,10 +58,11 @@ function Details(props: {
   description: string;
   onDescription: (description: string) => void;
 }) {
+  const t = useTranslations("wealth.accountForm");
   return (
     <>
       <label className="flex w-28 flex-col gap-1 text-xs text-content-muted">
-        Code
+        {t("code")}
         <input
           maxLength={50}
           className="input py-1 text-sm"
@@ -87,7 +71,7 @@ function Details(props: {
         />
       </label>
       <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
-        Description
+        {t("description")}
         <input
           maxLength={500}
           className="input py-1 text-sm"
@@ -100,7 +84,7 @@ function Details(props: {
 }
 
 interface FieldsProps {
-  type: string;
+  type: Account["type"];
   kind: string;
   onKind: (kind: string) => void;
   parent: string;
@@ -110,25 +94,27 @@ interface FieldsProps {
 
 /** What a person says of any account: what it is, and what it is part of. */
 function Fields({ type, kind, onKind, parent, onParent, holders }: FieldsProps) {
+  const t = useTranslations("wealth.accountForm");
+  const accounts = useTranslations("wealth.accounts");
   return (
     <>
       {KINDS[type] && (
         <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs text-content-muted">
-          What is this account?
+          {t("what")}
           <select className="input w-full py-1 text-sm" value={kind} onChange={(e) => onKind(e.target.value)}>
-            <option value="">Not sure yet</option>
-            {KINDS[type].map(([value, label]) => (
+            <option value="">{t("notSure")}</option>
+            {KINDS[type].map((value) => (
               <option key={value} value={value}>
-                {label}
+                {accounts(`kind.${value}`)}
               </option>
             ))}
           </select>
         </label>
       )}
       <label className="flex min-w-40 flex-col gap-1 text-xs text-content-muted">
-        Part of
+        {t("partOf")}
         <select className="input py-1 text-sm" value={parent} onChange={(e) => onParent(e.target.value)}>
-          <option value="">No other account</option>
+          <option value="">{t("noParent")}</option>
           {holders.map((account) => (
             <option key={account.id} value={account.id}>
               {accountLabel(account)}
@@ -150,6 +136,8 @@ interface NewProps {
 }
 
 export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewProps) {
+  const t = useTranslations("wealth.accountForm");
+  const types = useTranslations("wealth.accounts.type");
   const [name, setName] = useState("");
   const [type, setType] = useState<NewAccount["type"]>("asset");
   const [currency, setCurrency] = useState(base);
@@ -177,11 +165,11 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
   }
 
   return (
-    <form onSubmit={save} aria-label="New account" className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">New account</h2>
+    <form onSubmit={save} aria-label={t("newTitle")} className="card space-y-3 p-4">
+      <h2 className="text-sm font-semibold">{t("newTitle")}</h2>
       <div className="flex flex-wrap gap-2">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
-          Name
+          {t("name")}
           <input
             required
             maxLength={200}
@@ -191,7 +179,7 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-content-muted">
-          Type
+          {t("type")}
           <select
             className="input py-1 text-sm"
             value={type}
@@ -200,15 +188,15 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
               setKind("");
             }}
           >
-            {TYPES.map(([value, label]) => (
+            {TYPES.map((value) => (
               <option key={value} value={value}>
-                {label}
+                {types(value)}
               </option>
             ))}
           </select>
         </label>
         <label className="flex w-24 flex-col gap-1 text-xs text-content-muted">
-          Currency
+          {t("currency")}
           <input
             required
             maxLength={3}
@@ -230,7 +218,7 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
       </div>
       {error && <ErrorAlert message={error.message} />}
       <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
-        Add account
+        {t("add")}
       </button>
     </form>
   );
@@ -245,8 +233,9 @@ interface EditProps {
 }
 
 export function EditAccountForm({ account, accounts, saving, onSave, onCancel }: EditProps) {
+  const t = useTranslations("wealth.accountForm");
   const [name, setName] = useState(account.name);
-  const was = account.nature && KINDS[account.type]?.some(([value]) => value === account.nature) ? account.nature : "";
+  const was = account.nature && KINDS[account.type]?.some((value) => value === account.nature) ? account.nature : "";
   const [kind, setKind] = useState<string>(was);
   const [parent, setParent] = useState(account.parent_id ?? "");
   const [code, setCode] = useState(account.code ?? "");
@@ -268,9 +257,9 @@ export function EditAccountForm({ account, accounts, saving, onSave, onCancel }:
   }
 
   return (
-    <form onSubmit={save} aria-label={`Edit ${account.name}`} className="flex w-full flex-wrap items-end gap-2">
+    <form onSubmit={save} aria-label={t("edit", { name: account.name })} className="flex w-full flex-wrap items-end gap-2">
       <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
-        Name
+        {t("name")}
         <input
           required
           maxLength={200}
@@ -290,13 +279,13 @@ export function EditAccountForm({ account, accounts, saving, onSave, onCancel }:
       <Details code={code} onCode={setCode} description={description} onDescription={setDescription} />
       <label className="flex items-center gap-2 py-1 text-sm">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-        Active
+        {t("active")}
       </label>
       <button type="submit" disabled={saving} className="btn-primary py-1 text-sm">
-        Save
+        {t("save")}
       </button>
       <button type="button" className="btn-secondary py-1 text-sm" onClick={onCancel}>
-        Cancel
+        {t("cancel")}
       </button>
     </form>
   );

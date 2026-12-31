@@ -1,9 +1,12 @@
 // The dividends of the books. A statement lists what arrived; what was withheld before is typed here, and which
 // security paid where the statement does not say.
 
+import { useTranslations } from "next-intl";
+
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, Dividend, RecordedDividend, Withheld } from "@/lib/api/queries";
-import { day, money } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
 
 import { DividendForm } from "./DividendForm";
 
@@ -19,46 +22,45 @@ interface Props {
 }
 
 export function Dividends({ items, securities, accounts, disabled, onRecord, onSave, onDelete }: Props) {
+  const t = useTranslations("wealth.dividends");
+  const dates = useDates();
   return (
-    <section aria-label="Dividends" className="card">
-      <h2 className="border-b px-4 py-2 text-sm font-semibold">Dividends</h2>
-      {items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">There is no dividend yet.</p>}
+    <section aria-label={t("title")} className="card">
+      <h2 className="border-b px-4 py-2 text-sm font-semibold">{t("title")}</h2>
+      {items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">{t("empty")}</p>}
       <ul className="divide-y">
         {items.map((of) => {
-          const name = of.security || of.memo || "A dividend";
+          const name = of.security || of.memo || t("unnamed");
           const untaxed = Number(of.tax) === 0;
+          const named = t("named", { name, day: dates.day(of.day) });
           return (
             <li key={of.id ?? `${of.day} ${of.memo} ${of.net}`} className="space-y-2 px-4 py-3 text-sm">
               <p className="flex items-start justify-between gap-3">
                 <span className="min-w-0 break-words">
                   <span className="font-medium">{of.memo ?? name}</span>
                   <span className="block text-xs text-content-muted">
-                    {day(of.day)}
-                    {of.security ? ` · of ${of.security}` : ""}
-                    {of.memo === null ? " · the books have no such payment" : ""}
+                    {dates.day(of.day)}
+                    {of.security ? ` · ${t("ofSecurity", { security: of.security })}` : ""}
+                    {of.memo === null ? ` · ${t("noPayment")}` : ""}
                   </span>
                 </span>
-                <span className="shrink-0 tabular-nums">{money(of.net, of.currency)} arrived</span>
+                <span className="shrink-0 tabular-nums">{t("arrived", { amount: money(of.net, of.currency) })}</span>
               </p>
               {of.id && (
                 <p className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-content-muted">
                     {untaxed
-                      ? "No tax is said of it."
-                      : `Gross ${money(of.gross, of.currency)}, tax withheld ${money(of.tax, of.currency)}`}
+                      ? t("untaxed")
+                      : t("gross", { gross: money(of.gross, of.currency), tax: money(of.tax, of.currency) })}
                   </span>
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => onDelete(of.id!, `${name} of ${day(of.day)}`, of.recorded)}
-                    aria-label={
-                      of.recorded
-                        ? `Delete the dividend of ${name} of ${day(of.day)}`
-                        : `Remove what was said of ${name} of ${day(of.day)}`
-                    }
+                    onClick={() => onDelete(of.id!, named, of.recorded)}
+                    aria-label={t(of.recorded ? "deleteOf" : "removeOf", { of: named })}
                     className="text-status-error hover:underline"
                   >
-                    {of.recorded ? "Delete" : "Remove"}
+                    {of.recorded ? t("delete") : t("remove")}
                   </button>
                 </p>
               )}
@@ -78,10 +80,10 @@ export function Dividends({ items, securities, accounts, disabled, onRecord, onS
                     <select
                       name="security"
                       required={!untaxed}
-                      aria-label={`Security that paid ${name} of ${day(of.day)}`}
+                      aria-label={t("security", { of: named })}
                       className="input w-44 py-1 text-sm"
                     >
-                      <option value="">Which security?</option>
+                      <option value="">{t("which")}</option>
                       {securities.map((security) => (
                         <option key={security} value={security}>
                           {security}
@@ -94,13 +96,13 @@ export function Dividends({ items, securities, accounts, disabled, onRecord, onS
                       name="tax"
                       inputMode="decimal"
                       pattern={grouped(4)}
-                      aria-label={`Tax withheld from ${name} of ${day(of.day)}`}
-                      placeholder={`Tax withheld (${of.currency})`}
+                      aria-label={t("tax", { of: named })}
+                      placeholder={t("taxHint", { currency: of.currency })}
                       className="input w-44 py-1 text-sm"
                     />
                   )}
                   <button type="submit" disabled={disabled} className="btn-secondary py-1 text-sm">
-                    {!untaxed ? "Save security" : of.security ? "Save tax" : "Save tax or security"}
+                    {!untaxed ? t("saveSecurity") : of.security ? t("saveTax") : t("saveBoth")}
                   </button>
                 </form>
               )}

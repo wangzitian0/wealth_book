@@ -1,8 +1,10 @@
 // A transaction as a person reads it. The server says what moved and between which accounts; these are its words.
 
+import { useFormatter, useTranslations } from "next-intl";
+
 import type { Account, TransactionSummary } from "@/lib/api/queries";
 
-import { categoryName } from "./words";
+import { useNames } from "./names";
 
 export interface Movement {
   /** What the money was for. */
@@ -11,18 +13,26 @@ export interface Movement {
   where: string;
 }
 
-export function movement(
-  of: Pick<TransactionSummary, "lines" | "paid_from" | "paid_to" | "transfer">,
-  accounts: Map<string, Account>,
-): Movement {
-  const own = new Set([...of.paid_from, ...of.paid_to]);
-  const names = (ids: Iterable<string>) => [...new Set(ids)].map((id) => accounts.get(id)?.name ?? "").join("、");
-  const categories = [...new Set(of.lines.flatMap((line) => (line.category ? [categoryName(line.category)] : [])))];
-  return {
-    what:
-      categories.length > 2
-        ? `拆了 ${categories.length} 个科目`
-        : categories.join("、") || (of.transfer ? "账户间转账" : of.lines.length === 0 ? "已废弃" : ""),
-    where: of.transfer ? `${names(of.paid_from)} → ${names(of.paid_to)}` : names(own),
+/** The words of a movement, in the language of the page. */
+export function useMovement() {
+  const t = useTranslations("transactions");
+  const format = useFormatter();
+  const { category } = useNames();
+  const listed = (items: string[]) => format.list(items, { type: "conjunction", style: "narrow" });
+
+  return (
+    of: Pick<TransactionSummary, "lines" | "paid_from" | "paid_to" | "transfer">,
+    accounts: Map<string, Account>,
+  ): Movement => {
+    const own = new Set([...of.paid_from, ...of.paid_to]);
+    const names = (ids: Iterable<string>) => listed([...new Set(ids)].map((id) => accounts.get(id)?.name ?? ""));
+    const categories = [...new Set(of.lines.flatMap((line) => (line.category ? [category(line.category)] : [])))];
+    return {
+      what:
+        categories.length > 2
+          ? t("movement.split", { count: categories.length })
+          : listed(categories) || (of.transfer ? category("TRANSFER") : of.lines.length === 0 ? t("common.struck") : ""),
+      where: of.transfer ? `${names(of.paid_from)} → ${names(of.paid_to)}` : names(own),
+    };
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
@@ -27,10 +28,12 @@ import {
   useSetMethod,
   useTrades,
 } from "@/lib/api/queries";
-import { day } from "@/lib/format";
+import { useDates } from "@/lib/dates";
 import { iso } from "@/lib/period";
 
 export default function PortfolioPage() {
+  const t = useTranslations("wealth.portfolio");
+  const dates = useDates();
   const [include, setInclude] = useState(true);
   // The thing of the allocation whose entries are looked at.
   const [target, setTarget] = useState<Target>();
@@ -68,50 +71,47 @@ export default function PortfolioPage() {
     record.error;
 
   function confirmTradeDelete(trade: { id: string; symbol: string; day: string }) {
-    const of = `${trade.symbol} of ${day(trade.day)}`;
-    if (window.confirm(`Delete the trade of ${of}? The lots and the gains are worked out again without it.`))
+    if (window.confirm(t("confirmTradeDelete", { symbol: trade.symbol, day: dates.day(trade.day) })))
       removeTrade.mutate(trade.id);
   }
   function confirmWithheldRemoval(id: string, of: string, recorded: boolean) {
-    const asked = recorded ? `Delete the dividend of ${of}?` : `Remove what you said of ${of}?`;
-    if (window.confirm(`${asked} Your books and reports are worked out again without it.`)) remove.mutate(id);
+    if (window.confirm(t(recorded ? "confirmDividendDelete" : "confirmSaidRemoval", { of }))) remove.mutate(id);
   }
   return (
     <>
       <div className="space-y-4">
-        <PageHeader title="Portfolio" description="What you have is made of, what your investments have gained and returned, and what they pay." />
+        <PageHeader title={t("title")} description={t("description")} />
         {error && <ErrorAlert message={error.message} />}
         <div className="flex flex-wrap items-end gap-3 text-sm">
           <label className="grid gap-1">
-            <span className="text-xs text-content-muted">As of</span>
+            <span className="text-xs text-content-muted">{t("asOf")}</span>
             <input type="date" className="input py-1" value={asOf} onChange={(event) => setChosen(event.target.value)} />
           </label>
           {chosen && (
             <button type="button" className="btn-secondary py-1" onClick={() => setChosen("")}>
-              Today
+              {t("today")}
             </button>
           )}
           <label className="flex items-center gap-2 py-1">
             <input type="checkbox" checked={showDisposed} onChange={(event) => setShowDisposed(event.target.checked)} />
-            Show disposed
+            {t("showDisposed")}
           </label>
           {!!holdings.data?.holdings.length && (
             <button type="button" className="btn-secondary py-1" disabled={fetching.isPending} onClick={() => fetching.mutate()}>
-              {fetching.isPending ? "Asking the market…" : "Refresh market prices"}
+              {fetching.isPending ? t("asking") : t("refresh")}
             </button>
           )}
         </div>
         {fetching.data && (
           <p role="status" className="text-sm text-content-muted">
-            Prices fetched: {fetching.data.items.length}.
-            {fetching.data.not_found.length > 0 &&
-              ` The market gave none for ${fetching.data.not_found.join(", ")}: state one under Unrealized gain.`}
+            {t("fetched", { count: fetching.data.items.length })}
+            {fetching.data.not_found.length > 0 && t("notFound", { symbols: fetching.data.not_found.join(", ") })}
           </p>
         )}
         {allocation.data ? (
           <Allocation report={allocation.data} include={include} onInclude={setInclude} onOpen={setTarget} />
         ) : (
-          !error && <Loading label="Loading the allocation" />
+          !error && <Loading label={t("loadingAllocation")} />
         )}
         {holdings.data ? (
           <Gains
@@ -123,19 +123,19 @@ export default function PortfolioPage() {
             onPrice={(said, saved) => price.mutate(said, { onSuccess: saved })}
           />
         ) : (
-          !error && <Loading label="Loading the holdings" />
+          !error && <Loading label={t("loadingHoldings")} />
         )}
         {holdings.data && (
           <div className="grid gap-4 md:grid-cols-2">
             <Shares
-              title="Holdings by sector"
-              unnamed="Unclassified sector"
+              title={t("bySector")}
+              unnamed={t("noSector")}
               shares={holdings.data.by_sector}
               currency={holdings.data.currency}
             />
             <Shares
-              title="Holdings by geography"
-              unnamed="Unclassified geography"
+              title={t("byGeography")}
+              unnamed={t("noGeography")}
               shares={holdings.data.by_geography}
               currency={holdings.data.currency}
             />
@@ -144,7 +144,7 @@ export default function PortfolioPage() {
         {performance.data ? (
           <Performance report={performance.data} />
         ) : (
-          !error && <Loading label="Loading the performance" />
+          !error && <Loading label={t("loadingPerformance")} />
         )}
         {trades.data ? (
           <Trades
@@ -156,7 +156,7 @@ export default function PortfolioPage() {
             onMethod={(symbol, chosen) => method.mutate({ symbol, method: chosen })}
           />
         ) : (
-          !error && <Loading label="Loading the trades" />
+          !error && <Loading label={t("loadingTrades")} />
         )}
         {dividends.data ? (
           <Dividends
@@ -176,7 +176,7 @@ export default function PortfolioPage() {
             onDelete={confirmWithheldRemoval}
           />
         ) : (
-          !error && <Loading label="Loading the dividends" />
+          !error && <Loading label={t("loadingDividends")} />
         )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}

@@ -1,16 +1,18 @@
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Valuations, Valuation } from "@/lib/api/queries";
+import { useNames } from "@/lib/names";
 
-const BASES: [NonNullable<Valuation["basis"]>, string][] = [
-  ["market_appraisal", "Market appraisal"],
-  ["broker_statement", "Broker statement"],
-  ["employer_grant_document", "Employer grant document"],
-  ["bank_statement", "Bank statement"],
-  ["government_statement", "Government statement"],
-  ["insurer_statement", "Insurer statement"],
-  ["self_estimate", "Own estimate"],
+const BASES: NonNullable<Valuation["basis"]>[] = [
+  "market_appraisal",
+  "broker_statement",
+  "employer_grant_document",
+  "bank_statement",
+  "government_statement",
+  "insurer_statement",
+  "self_estimate",
 ];
 
 interface Props {
@@ -29,11 +31,13 @@ async function sha256(file: File): Promise<string> {
 
 /** What a thing is worth on a day, as a person types it, with what says so. The document itself is not sent. */
 export function ValueForm({ kinds, base, disabled, onSave }: Props) {
+  const t = useTranslations("wealth.values");
+  const names = useNames();
   const [document, setDocument] = useState<{ sha256?: string; failed?: boolean }>({});
   const [anchor, setAnchor] = useState("");
   return (
     <form
-      aria-label="Add a value"
+      aria-label={t("add")}
       className="card grid grid-cols-1 gap-3 p-4 text-sm sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
@@ -61,26 +65,32 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
       {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
       <fieldset disabled={disabled} className="contents">
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Kind</span>
+          <span className="text-xs text-content-muted">{t("kind")}</span>
           <select name="kind" required className="input">
-            {kinds.map((of) => (
-              <option key={of.kind} value={of.kind}>
-                {of.label}
-                {of.liquidity === "restricted" ? " (restricted)" : of.liquidity === "liability" ? " (owed)" : ""}
-              </option>
-            ))}
+            {kinds.map((of) => {
+              const kind = names.kind(of.kind);
+              return (
+                <option key={of.kind} value={of.kind}>
+                  {of.liquidity === "restricted"
+                    ? t("restricted", { kind })
+                    : of.liquidity === "liability"
+                      ? t("owed", { kind })
+                      : kind}
+                </option>
+              );
+            })}
           </select>
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Name</span>
-          <input name="name" required maxLength={200} placeholder="Which thing it is" className="input" />
+          <span className="text-xs text-content-muted">{t("name")}</span>
+          <input name="name" required maxLength={200} placeholder={t("nameHint")} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Worth on</span>
+          <span className="text-xs text-content-muted">{t("worthOn")}</span>
           <input type="date" name="day" required className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Value or amount owed (0: it is gone)</span>
+          <span className="text-xs text-content-muted">{t("amount")}</span>
           <span className="flex gap-2">
             <input
               name="value"
@@ -93,43 +103,43 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
               name="currency"
               required
               maxLength={3}
-              aria-label="Currency"
+              aria-label={t("currency")}
               defaultValue={base}
               className="input w-20 uppercase"
             />
           </span>
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Worked out from</span>
+          <span className="text-xs text-content-muted">{t("basis")}</span>
           <select name="basis" className="input">
-            <option value="">Not said</option>
-            {BASES.map(([value, label]) => (
+            <option value="">{t("notSaid")}</option>
+            {BASES.map((value) => (
               <option key={value} value={value}>
-                {label}
+                {t(`bases.${value}`)}
               </option>
             ))}
           </select>
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Note</span>
+          <span className="text-xs text-content-muted">{t("note")}</span>
           <input name="note" maxLength={500} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Source</span>
-          <input name="source" required={anchor !== ""} maxLength={80} placeholder="Who or what says it" className="input" />
+          <span className="text-xs text-content-muted">{t("source")}</span>
+          <input name="source" required={anchor !== ""} maxLength={80} placeholder={t("sourceHint")} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Where in the source</span>
+          <span className="text-xs text-content-muted">{t("anchor")}</span>
           <input
             value={anchor}
             onChange={(event) => setAnchor(event.target.value)}
             maxLength={37}
-            placeholder="Page, line or file name"
+            placeholder={t("anchorHint")}
             className="input"
           />
         </label>
         <label className="grid grid-cols-1 gap-1 sm:col-span-2">
-          <span className="text-xs text-content-muted">Document (only its SHA-256 is kept)</span>
+          <span className="text-xs text-content-muted">{t("document")}</span>
           <input
             type="file"
             accept="application/pdf,image/*"
@@ -145,13 +155,11 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
               }
             }}
           />
-          {document.sha256 && <span className="break-all font-mono text-xs">SHA-256: {document.sha256}</span>}
-          {document.failed && (
-            <span className="text-xs text-status-error">This page cannot work out the SHA-256: open it over https.</span>
-          )}
+          {document.sha256 && <span className="break-all font-mono text-xs">{t("sha", { hash: document.sha256 })}</span>}
+          {document.failed && <span className="text-xs text-status-error">{t("shaFailed")}</span>}
         </label>
         <button type="submit" className="btn-primary sm:col-span-2">
-          Save value
+          {t("save")}
         </button>
       </fieldset>
     </form>
