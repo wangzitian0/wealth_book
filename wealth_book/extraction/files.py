@@ -165,6 +165,14 @@ async def delete_file(user_id: UUID, file_id: UUID) -> None:
         (await _of_user(db, file_id, user_id)).deleted_at = now()
 
 
+async def set_aside(user_id: UUID, file_id: UUID) -> str:
+    """The first step of a purge: the file, deleted before or not, is counted no more. It gives its name."""
+    async with session() as db:
+        row = await owned(db, File, file_id, user_id, for_update=True)
+        row.deleted_at = row.deleted_at or now()
+        return row.name
+
+
 async def restore_file(user_id: UUID, file_id: UUID) -> None:
     """Take a deleted file back: it is listed, read and counted again. The books follow when they are worked out."""
     async with session() as db:
@@ -177,7 +185,7 @@ async def restore_file(user_id: UUID, file_id: UUID) -> None:
 
 
 async def purge_file(user_id: UUID, file_id: UUID) -> None:
-    """Take a file away for good, deleted before or not: the original, its readings and its rows are gone."""
+    """The last step of a purge: the original, the record of the file and, with it, its readings and rows are gone."""
     async with session() as db:
         row = await owned(db, File, file_id, user_id)
     # The bytes go first: should the store fail, the record stays and the person can ask again. An unlocked PDF has a

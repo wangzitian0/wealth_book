@@ -1,12 +1,13 @@
 """Every action of a person works on every transaction, whether a file or the person's own note says it, and each can
 be done from a screen. The exports, names and figures are invented."""
 
+import re
 from decimal import Decimal
 
 import pytest
 from chat_client import answered, ask
 from household_books import booked, report
-from infra2_sdk.storage import S3, S3NotFoundError
+from infra2_sdk.storage import S3, Postgres, S3NotFoundError
 from test_acceptance import expense, note, spending
 from test_csv import upload
 from test_person_words import read_again, say, undo
@@ -341,6 +342,60 @@ def test_a_purged_file_is_gone_with_its_original(start, sign_in, work, model, re
         store.get_bytes(key)
     assert app.get("/source-rows").json()["items"] == []
     upload(app, "january.csv", HOUSEHOLD)  # the same bytes are welcome again
+
+
+def stored(database) -> str:
+    """Every row of every table, as text."""
+    with Postgres(url=database["DATABASE_URL"], statement_timeout=60.0).connect(autocommit=True) as connection:
+        tables = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        found = [connection.execute(f'SELECT t::text FROM "{name}" t').fetchall() for (name,) in tables]
+    return "\n".join(line for rows in found for (line,) in rows)
+
+
+@pytest.mark.uc("UC-51")
+def test_a_purge_leaves_nothing_of_the_file_and_keeps_what_another_file_says(
+    start, sign_in, work, model, read_files, database
+):
+    app = household(start, sign_in, work, model, read_files, **model.settings)
+    upload_all(app, read_files, {"december.csv": DECEMBER})
+    files = {of["name"]: of["id"] for of in app.get("/files").json()["items"]}
+    qr, xk = of_memo(app, "QR 7F3K"), of_memo(app, "XK 4471")
+    december = {"start": "2025-12-01", "end": "2025-12-31"}
+    (kept,) = [of["id"] for of in app.get("/transactions", params=december).json()["items"] if of["memo"] == "QQ 2201"]
+    say(app, qr, aspect="remark", kind="remark", text="Lent to a neighbour")
+    pictured = app.post(f"/transactions/{qr}/photos", files={"file": ("slip.png", PNG)}, data={"text": "The slip"})
+    assert pictured.status_code == 204, pictured.text
+    say(app, xk, aspect="split", shares=[{"category": "DINING", "amount": "10"}])
+    say(app, kept, aspect="remark", kind="remark", text="The old locker")
+    made_package = {}
+    for name, period in (("january", {"start_date": "2026-01-01", "end_date": "2026-01-31"}),
+                         ("december", {"start_date": "2025-12-01", "end_date": "2025-12-31"})):  # fmt: skip
+        found = app.post("/reports/packages", json=period)
+        assert found.status_code == 201, found.text
+        made_package[name] = found.json()["id"]
+    model.turns = ["The largest was ATM 0001, then XK 4471.", "You asked about nothing in particular."]
+    about_it, apart = answered(ask(app, "What did I pay?")), answered(ask(app, "Hello."))
+    of_january = ("QR 7F3K", "XK 4471", "ATM 0001", "ZB 1180", "Lent to a neighbour", "The slip", "january.csv")
+    before = stored(database)
+    assert all(text in before for text in of_january)
+    store = S3.from_env(database)
+    (photo,) = [key for key in re.findall(r'photos/[^"\\]+', before)][:1]
+    assert store.get_bytes(photo) == PNG
+
+    purged = app.delete(f"/files/{files['january.csv']}", params={"purge": True})
+
+    assert purged.status_code == 204, purged.text
+    assert [app.get(f"/transactions/{of}").status_code for of in (qr, xk)] == [404, 404]
+    after = stored(database)
+    assert [text for text in of_january if text.casefold() in after.casefold()] == []
+    with pytest.raises(S3NotFoundError):
+        store.get_bytes(photo)
+    assert [of["text"] for of in transaction(app, kept)["remarks"]] == ["The old locker"]
+    assert transaction(app, kept)["memo"] == "QQ 2201"
+    assert app.get(f"/reports/packages/{made_package['january']}").status_code == 404
+    assert app.get(f"/reports/packages/{made_package['december']}").status_code == 200
+    assert app.get(f"/chat/sessions/{about_it}").status_code == 404
+    assert app.get(f"/chat/sessions/{apart}").status_code == 200
 
 
 @pytest.mark.uc("UC-50", "UC-52")

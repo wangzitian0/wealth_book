@@ -244,7 +244,8 @@ export interface paths {
         /**
          * Delete File
          * @description Delete a file: it is counted no more, and can be restored. With `purge` it is gone for good, the original
-         *     included; the page asks the person first.
+         *     included, with all that was read from it, what was said on it, and each chat and report package that names it; the
+         *     page asks the person first.
          */
         delete: operations["delete_file_files__file_id__delete"];
         options?: never;

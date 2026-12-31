@@ -7,7 +7,7 @@ import csv
 import hashlib
 import json
 import zipfile
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO, StringIO
@@ -98,6 +98,15 @@ async def keep(user_id: UUID, start: date, end: date, currency: str, document: M
     async with session() as db:
         db.add(package)
     return package
+
+
+async def forget(user_id: UUID, mentions: Callable[[str], bool]) -> None:
+    """Remove each package that names what a purge takes away: a package is never rewritten."""
+    async with session() as db:
+        found = await db.scalars(select(ReportPackage).where(ReportPackage.user_id == user_id))
+        for of in found:
+            if mentions(json.dumps(of.document, ensure_ascii=False, default=str)):
+                await db.delete(of)
 
 
 async def packages(user_id: UUID, *, limit: int, offset: int) -> list[ReportPackage]:

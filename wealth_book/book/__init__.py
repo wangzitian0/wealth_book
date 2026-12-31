@@ -104,6 +104,7 @@ from wealth_book.book.on_transaction import (
     to_cash,
     undo,
 )
+from wealth_book.book.purge import Gone, purge
 from wealth_book.book.questions import Question, questions
 from wealth_book.book.resolution import ALIKE_DAYS, ALIKE_SHARE, NEAR, payer
 from wealth_book.book.tags import (
@@ -183,6 +184,8 @@ __all__ = [
     "void_total",
     "NewLine",
     "Point",
+    "Gone",
+    "purge",
     "Question",
     "Resolution",
     "RowSaid",

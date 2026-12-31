@@ -4,14 +4,14 @@ A word is added and never changed. The latest of its subject and aspect holds, a
 So what was said before is always there, and taking a change back is one more word.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, Identity, func, insert, or_, select
+from sqlalchemy import BigInteger, DateTime, Identity, delete, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -164,6 +164,17 @@ async def of_subjects(user_id: UUID, subjects: Sequence[str]) -> list[Said]:
     query = select(WordRow).where(WordRow.user_id == user_id, WordRow.subject.in_(subjects))
     async with session() as db:
         return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]
+
+
+async def forget(db: AsyncSession, user_id: UUID, goes: Callable[[Said], bool]) -> list[Any]:
+    """Remove for good every word of each subject and aspect of which one word `goes`: only a purge does. Gives the
+    values that they had."""
+    found = [_said(row) for row in await db.scalars(select(WordRow).where(WordRow.user_id == user_id))]
+    keys = {(of.subject, of.aspect) for of in found if goes(of)}
+    gone = [of for of in found if (of.subject, of.aspect) in keys]
+    if gone:
+        await db.execute(delete(WordRow).where(WordRow.id.in_([of.id for of in gone])))
+    return [of.value for of in gone if of.value is not None]
 
 
 def changes(holding: Sequence[Said], said: Sequence[New]) -> list[New]:

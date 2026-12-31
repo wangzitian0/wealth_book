@@ -20,7 +20,7 @@ const files: typeof en = {
     restoreOf: "恢复 {name}",
     purge: "彻底删除",
     purgeOf: "彻底删除 {name}",
-    confirmPurge: "彻底删除 {name} 和它的原件？删了就找不回来。",
+    confirmPurge: "彻底删除 {name} 和它的原件？从中读出的内容、你在这些交易上写过的话、提到它的对话和报表包都会一起删掉。删了就找不回来。",
   },
   detail: {
     all: "全部账单",

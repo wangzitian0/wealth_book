@@ -19,7 +19,7 @@ const files = {
     restoreOf: "Restore {name}",
     purge: "Delete for good",
     purgeOf: "Delete {name} for good",
-    confirmPurge: "Delete {name} and its original for good? This cannot be undone.",
+    confirmPurge: "Delete {name} and its original for good? What was read from it, what you said on those transactions, and each chat and report package that names it go too. This cannot be undone.",
   },
   detail: {
     all: "All files",
