@@ -717,6 +717,9 @@ def twins(
     found: defaultdict[str, list[tuple[tuple, Event]]] = defaultdict(list)
     records: dict[str, Event] = {}
     for group in alike.values():
+        files = {event.id: frozenset(row.file_id for row in event.rows) for event in group}
+        if len(frozenset().union(*files.values())) < 2:  # thousands of rows of one file are pairs of nothing
+            continue
         group.sort(key=lambda event: (event.first.on, _named(event, subjects)))
         for at, one in enumerate(group):
             for after in range(at + 1, len(group)):
@@ -727,7 +730,7 @@ def twins(
                 apart = abs(one.first.amount - other.first.amount)
                 if apart > ALIKE_SHARE * max(one.first.amount, other.first.amount):
                     continue
-                if {row.file_id for row in one.rows} & {row.file_id for row in other.rows}:
+                if files[one.id] & files[other.id]:
                     continue
                 if any(_of_other_days(a, b, periods) for a in one.rows for b in other.rows):
                     continue
