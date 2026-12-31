@@ -3,7 +3,6 @@
 const pages = {
   record: {
     title: "Record one",
-    description: "Money that left or reached an account. A statement line of the same money is not counted twice.",
     out: "Money out",
     in: "Money in",
     way: "Direction",

@@ -1,26 +1,16 @@
-import { LogOut, type LucideIcon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { Bell as BellIcon, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { MoreMenu } from "@/components/MoreMenu";
+import { type NavItem, screenOf } from "@/components/navigation";
 import { OpenTabs } from "@/components/OpenTabs";
+import { Levels } from "@/components/statements/Levels";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
-import type en from "@/i18n/messages/en/app";
 
-export interface NavItem {
-  href: string;
-  /** Its name, a key of `app.nav` of the messages. */
-  label: keyof typeof en.nav;
-  /** Beside the label on a wide screen, and alone in its folded sidebar. */
-  icon: LucideIcon;
-  /** How many things wait there. */
-  count?: number;
-  /** A tab of the bar of a phone. The others are under More there. */
-  tab?: boolean;
-}
-
-// The way of a phone to the screens that its bar has no room for.
+// The way to the screens that the sidebar and the bar of a phone leave to the menu.
 const MORE: NavItem = { href: "/more", label: "more", icon: MoreHorizontal };
 
 interface Props {
@@ -29,6 +19,8 @@ interface Props {
   email: string;
   onSignOut: () => void;
   onAdd: () => void;
+  /** How many things are to do. */
+  toDo: number;
   error?: string;
   /** The files by their id, to name the tab of the page of each. */
   files?: { id: string; name: string }[];
@@ -44,13 +36,43 @@ function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], f
   return files?.find((of) => href === `/files/${of.id}`)?.name ?? t("tabs.file");
 }
 
-/** The frame of every screen: on a wide screen a sidebar that folds to its icons, and tabs of the opened pages above
- * the page; on a phone one row of tabs at the bottom. */
-export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, children }: Props) {
+/** The way to what is to do, with how much of it there is: on every page. */
+function Bell({ count, className = "" }: { count: number; className?: string }) {
+  const t = useTranslations("statements");
+  return (
+    <Link href="/todo" aria-label={t("todo", { count })} className={`relative shrink-0 rounded-md p-2 hover:bg-surface-muted ${className}`}>
+      <BellIcon className="h-5 w-5" aria-hidden="true" />
+      {count > 0 && <span className="badge-warning absolute right-0 top-0 px-1 py-0">{count}</span>}
+    </Link>
+  );
+}
+
+/** The statements: each has a second column, for the level under a line. */
+const STATEMENTS = ["/balance-sheet", "/income-statement", "/cash-flow"];
+
+/** How wide a page may be: those that stand in several columns take more room than a column of text. */
+function widthOf(current: string, menu: boolean) {
+  if (menu || current === "/" || current.startsWith("/files/")) return "max-w-7xl";
+  return STATEMENTS.includes(current) ? "max-w-6xl" : "max-w-4xl";
+}
+
+/** The frame of every screen: on a wide screen a sidebar that folds to its icons, tabs of the opened pages above the
+ * page, and the menu under More beside each page of it; on a phone one row of tabs at the bottom. */
+export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, files, children }: Props) {
   const t = useTranslations("app");
-  const beforeAdd = nav.filter((item) => item.tab)[1]?.href;
-  // On a phone the screens under More have no tab, so More says how much waits on them.
-  const waitingUnderMore = nav.filter((item) => !item.tab).reduce((sum, item) => sum + (item.count ?? 0), 0);
+  const tabs = nav.filter((item) => item.tab);
+  const beforeAdd = tabs[1]?.href;
+  const screen = screenOf(current);
+  // A part of Home and a page of the menu are of those.
+  const section = current === MORE.href || screen?.more ? MORE.href : screen?.fromHome ? "/" : screen?.href;
+  // The page of one file takes the whole width: its pages stand beside its rows.
+  const menu = section === MORE.href && !current.startsWith("/files/");
+  const links = [
+    ...tabs.map((item) => ({ ...item, to: item.href, shown: "md:flex" })),
+    // A screen with room for the menu beside its pages opens the first of them; a narrower one opens the menu.
+    { ...MORE, to: MORE.href, shown: "md:flex lg:hidden" },
+    { ...MORE, to: nav.find((item) => item.more)!.href, shown: "hidden lg:flex" },
+  ];
   const [folded, setFolded] = useState(false);
   // What only a wide screen folds away: the words stay for one who hears the page.
   const words = folded ? "md:sr-only" : "";
@@ -77,38 +99,28 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
           aria-label={t("mainNav")}
           className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:border-t-0"
         >
-          {[...nav, { ...MORE, count: waitingUnderMore }].map(({ href, label, icon: Icon, count, tab }) => {
-            // A page under a screen, as that of one file, is of that screen.
-            const here = current === href || current.startsWith(`${href}/`);
-            const shown = href === MORE.href ? "md:hidden" : tab ? "" : "hidden md:flex";
+          {links.map(({ href, to, label, icon: Icon, shown }) => {
+            const here = href === section;
             return (
-              <Fragment key={href}>
+              <Fragment key={to}>
                 <Link
-                  href={href}
+                  href={to}
                   aria-current={here ? "page" : undefined}
                   title={folded ? t(`nav.${label}`) : undefined}
-                  className={`relative min-w-0 grow basis-auto px-0.5 py-4 text-center text-xs md:flex md:flex-none md:items-center md:gap-2 md:rounded-md md:px-3 md:py-2 md:text-left md:text-sm ${shown} ${
+                  className={`min-w-0 grow basis-auto px-0.5 py-4 text-center text-xs md:flex-none md:items-center md:gap-2 md:rounded-md md:px-3 md:py-2 md:text-left md:text-sm ${shown} ${
                     here ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
                   }`}
                 >
                   <Icon className="hidden h-4 w-4 shrink-0 md:block" />
                   <span className={words}>{t(`nav.${label}`)}</span>
-                  {count ? (
-                    <span
-                      className={`badge-warning absolute right-1 top-0 px-1 py-0 ${folded ? "" : "md:static md:px-1.5 md:py-0.5"}`}
-                    >
-                      {count}
-                    </span>
-                  ) : null}
                 </Link>
                 {href === beforeAdd && (
-                  // In the middle of the row of a phone, and above the pages of a wide screen.
                   <button
                     type="button"
                     aria-label={t("add")}
                     onClick={onAdd}
                     title={folded ? t("add") : undefined}
-                    className="flex flex-none basis-11 items-center justify-center gap-2 py-4 text-sm font-medium text-accent hover:bg-accent-muted md:order-first md:basis-auto md:justify-start md:rounded-md md:px-3 md:py-2"
+                    className="flex flex-none basis-11 items-center justify-center gap-2 py-4 text-sm font-medium text-accent hover:bg-accent-muted md:basis-auto md:justify-start md:rounded-md md:px-3 md:py-2"
                   >
                     <Plus className="h-4 w-4 shrink-0" />
                     {/* On a phone the sign alone: the row has no room for a word more. */}
@@ -120,7 +132,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
           })}
         </nav>
         <div className="flex min-w-0 items-center gap-2 md:flex-col md:items-stretch">
-          <span className={`truncate text-xs text-content-muted ${words}`}>{email}</span>
+          <Bell count={toDo} className="md:hidden" />
+          <span className={`truncate text-xs text-content-muted max-md:sr-only ${words}`}>{email}</span>
           <ThemeSwitch folded={folded} />
           <button type="button" onClick={onSignOut} className="btn-secondary shrink-0 py-1 text-sm">
             {folded && <LogOut className="mx-auto hidden h-4 w-4 md:block" />}
@@ -130,12 +143,14 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
       </header>
       {/* Paper holds the report alone: no tabs and no offer to install. */}
       <div className="print:hidden">
-        <OpenTabs current={current} name={(href) => tabName(t, nav, files, href)} />
+        <div className="hidden items-center gap-2 border-b bg-surface-card pr-4 md:flex">
+          <div className="min-w-0 flex-1">
+            <OpenTabs current={current} name={(href) => tabName(t, nav, files, href)} />
+          </div>
+          <Bell count={toDo} />
+        </div>
       </div>
-      {/* The page of a file shows its pages beside its rows, so it is wider. */}
-      <main
-        className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 print:max-w-none print:p-0 ${current.startsWith("/files/") ? "max-w-7xl" : "max-w-4xl"}`}
-      >
+      <main className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
         <div className="print:hidden">
           <InstallPrompt />
         </div>
@@ -144,7 +159,18 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
             {error}
           </p>
         )}
-        {children}
+        {menu ? (
+          <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-6 print:block">
+            <div className="hidden lg:sticky lg:top-4 lg:block print:hidden">
+              <MoreMenu current={current} />
+            </div>
+            <div className="min-w-0 max-w-4xl">{children}</div>
+          </div>
+        ) : STATEMENTS.includes(current) ? (
+          <Levels key={current}>{children}</Levels>
+        ) : (
+          children
+        )}
       </main>
     </div>
   );

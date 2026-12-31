@@ -23,14 +23,13 @@ const app = {
     classification: "Classification",
     journal: "Journal",
     accounts: "Accounts",
-    record: "Record one",
     coverage: "Coverage",
     rows: "Rows",
     assets: "Other assets",
     export: "Export",
     portfolio: "Portfolio",
     reports: "Reports",
-    settings: "Settings",
+    settings: "Preferences",
     more: "More",
   },
   tabs: {
@@ -84,6 +83,8 @@ const app = {
     standards: { HK: "Hong Kong", US: "United States" },
     standardHelp: "The upper levels of the statements, their names and their order. Your own categories stay where they are.",
   },
+  // The two groups of the menu under More.
+  moreGroups: { data: "Data", settings: "Settings" },
 };
 
 export default app;

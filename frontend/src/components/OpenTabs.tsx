@@ -26,7 +26,7 @@ export function OpenTabs({ current, name }: Props) {
   }
 
   return (
-    <nav aria-label={t("label")} onKeyDown={arrows} className="hidden overflow-x-auto border-b bg-surface-card md:block">
+    <nav aria-label={t("label")} onKeyDown={arrows} className="overflow-x-auto">
       <ul className="flex min-h-11 items-center gap-1 px-2">
         {tabs.length === 0 && <li className="px-2 text-sm text-content-muted">{t("none")}</li>}
         {tabs.map((href) => (

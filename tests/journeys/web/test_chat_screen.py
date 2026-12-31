@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 from conftest import Breaks
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (fixtures)
+from test_screens import PHONE, assert_no_sideways_scroll, bell, drop, page, sign_up, web  # noqa: F401 (fixtures)
 from test_to_confirm import FILES, a_model_of_these_files
 
 
@@ -104,9 +104,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
-    nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="More").click()  # a phone has the screens beside its tabs here
-    page.get_by_role("main").get_by_role("link", name="To do").click()
+    bell(page).click()
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
@@ -139,8 +137,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    nav.get_by_role("link", name="More").click()
-    page.get_by_role("main").get_by_role("link", name="To do").click()
+    bell(page).click()
     page.get_by_text("All payers", exact=False).click()
     xk = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("See each one").click()

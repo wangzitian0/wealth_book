@@ -14,10 +14,12 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     STATEMENTS,
     assert_no_sideways_scroll,
     drop,
+    go,
     money,
     page,
     show,
     sign_up,
+    total,
     web,
 )
 from test_statements import reader, reading_of
@@ -74,7 +76,9 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     income = page.get_by_role("region", name="Income statement")
     expect(figure(income, "Income")).to_have_text(money(truth["income statement", "total income"]))
     expect(figure(income, "Expenses")).to_have_text(money(truth["income statement", "total expenses"]))
-    expect(figure(income, "Operating profit")).to_have_text(money(truth["income statement", "net income"]))
+    # With them, what the change of value adds and the profit that follows, as the income statement below has them.
+    change = figure(income, "Fair value change").inner_text()
+    profit = figure(income, "Net profit").inner_text()
     cash = page.get_by_role("region", name="Cash flow")
     expect(cash).to_contain_text(f"Net {signed(truth['cash flow', 'net change in cash'])}")
     expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("/12 months complete")
@@ -93,6 +97,8 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     # From a line of the income statement to its entries, their source rows, and a file as it was sent.
     page.goto(f"/income-statement?{quarter}")
+    expect(total(page, "Fair value change")).to_have_text(change)
+    expect(page.get_by_role("region", name="Net profit", exact=True)).to_contain_text(profit.lstrip("+"))
     spent = [row for row in LEDGER.rows if row.category == "GROCERIES"]
     paid = money(-sum(row.amount for row in spent))
     # Each side stands under the upper levels of the standard; the one with most of the side is open.
@@ -163,7 +169,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(flow.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
 
     # A newer price is no longer out of date.
-    nav.get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     price = page.get_by_role("form", name="State a price")
     price.get_by_label("Price of").select_option("QZX")
     price.get_by_label("One unit").fill("600")

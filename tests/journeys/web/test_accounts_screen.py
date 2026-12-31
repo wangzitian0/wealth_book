@@ -6,7 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from test_accounts import REISSUED
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 
@@ -19,7 +19,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Accounts").click()
+    go(page, "Accounts")
     assets = page.get_by_role("region", name="Assets")
     expect(assets.get_by_role("listitem", name="2333")).to_contain_text("SGD 1,870.00")
     # An account opens on its latest transactions.
@@ -70,14 +70,13 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     page.set_viewport_size(wide)
 
     # One that holds nothing but what was typed is deleted once that is struck out.
-    nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Journal").click()
+    go(page, "Journal")
     jars = page.get_by_role("listitem", name="Opening balance").filter(has_text="Rainy day jar")
     jars.get_by_role("button", name="Strike out Opening balance").click()
     jars.get_by_label("Why Opening balance is struck out").fill("The jar was empty")
     jars.get_by_role("button", name="Strike out entry").click()
     expect(jars).to_have_count(0)
-    nav.get_by_role("link", name="Accounts").click()
+    go(page, "Accounts")
     page.once("dialog", lambda dialog: dialog.accept())
     jar.get_by_role("button", name="Delete Rainy day jar").click()
     expect(jar).to_have_count(0)
@@ -91,8 +90,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     expect(held.get_by_role("button", name=re.compile("^Everyday"))).to_contain_text("SGD 400.00")
 
     # Money on an account of which nobody said what kind it is, is open: counted, listed, and said on Accounts.
-    nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="Accounts").click()
+    go(page, "Accounts")
     form.get_by_label("Name").fill("Flat deposit")
     form.get_by_role("button", name="Add account").click()
     page.get_by_role("button", name="Set opening balances").click()
@@ -101,7 +99,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     before.get_by_label("Opening balance of Flat deposit").fill("800")
     before.get_by_role("button", name="Record").click()
     expect(before).to_have_count(0)
-    nav.get_by_role("link", name="To do").click()
+    go(page, "To do")
     point = page.get_by_role("list", name="To do").locator(":scope > li").filter(has_text="Flat deposit")
     expect(point).to_contain_text("Say what this account is.")
     point.get_by_role("link", name="Flat deposit").click()
@@ -109,12 +107,12 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     edit = page.get_by_role("form", name="Edit Flat deposit")
     edit.get_by_label("What is this account?").select_option("bank")
     edit.get_by_role("button", name="Save").click()
-    nav.get_by_role("link", name="To do").click()
+    go(page, "To do")
     expect(page.get_by_role("heading", level=1)).to_have_text("To do")
     expect(point).to_have_count(0)
 
     # A code and a description of one's own, and an account that is no longer in use is offered for nothing new.
-    nav.get_by_role("link", name="Accounts").click()
+    go(page, "Accounts")
     assets.get_by_role("button", name="Edit Flat deposit").click()
     edit = page.get_by_role("form", name="Edit Flat deposit")
     edit.get_by_label("Code").fill("1500")
@@ -127,24 +125,24 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     page.get_by_role("button", name="Set opening balances").click()
     expect(before.get_by_label("Opening balance of Everyday")).to_be_visible()
     expect(before.get_by_label("Opening balance of Flat deposit")).to_have_count(0)
-    nav.get_by_role("link", name="Journal").click()
+    go(page, "Journal")
     offered = page.get_by_label("Account of line 1").locator("option")
     expect(offered.filter(has_text="Everyday (SGD)")).to_have_count(1)
     expect(offered.filter(has_text="Flat deposit")).to_have_count(0)
 
     # The kind of an account that nobody knows is suggested by the AI, and the person can change it.
-    nav.get_by_role("link", name="Accounts").click()
+    go(page, "Accounts")
     form.get_by_label("Name").fill("Holiday fund")
     form.get_by_role("button", name="Add account").click()
     unknown = page.get_by_role("region", name="Unknown kinds")
     expect(unknown).to_contain_text("2 accounts are of no known kind.")
 
     def classification(on: bool) -> None:
-        nav.get_by_role("link", name="Settings").click()
+        go(page, "Preferences")
         page.get_by_label("Enable AI classification").set_checked(on)
         page.get_by_role("button", name="Save AI settings").click()
         expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
-        nav.get_by_role("link", name="Accounts").click()
+        go(page, "Accounts")
 
     # With the classification of the AI off, it is not offered.
     classification(False)

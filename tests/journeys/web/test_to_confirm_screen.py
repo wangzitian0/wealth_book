@@ -11,7 +11,9 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     AREA,
     PHONE,
     assert_above_the_bar,
+    bell,
     drop,
+    go,
     page,
     sign_up,
     web,
@@ -53,11 +55,10 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(everyday).to_contain_text("Balance SGD 2,485.00.")
     expect(accounts.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
 
-    # What is to do is counted in the navigation on every page and on the bell of Home: the six points, and the
-    # statements that are missing.
+    # What is to do is counted on the bell, which every page has: the six points, and the statements that are missing.
     nav = page.get_by_role("navigation", name="Main")
-    waiting = nav.get_by_role("link", name="To do")
-    expect(waiting).to_have_text("To do7")
+    waiting = bell(page)
+    expect(waiting).to_have_text("7")
     nav.get_by_role("link", name="Home").click()
     page.get_by_role("link", name="7 items to do").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("To do")
@@ -94,11 +95,12 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
     assert_above_the_bar(page, open_points.last)
     bar = page.get_by_role("navigation", name="Main")
-    expect(bar.get_by_role("link")).to_have_text(["Home", "Audit", "Chat", "More7"])
+    expect(bar.get_by_role("link")).to_have_text(["Home", "Audit", "Chat", "More"])
+    expect(waiting).to_have_text("7")  # the bell stands at the head of the phone's page
     page.set_viewport_size(wide)
     # What is chosen and not saved is still there after a look at another page, and after a reload.
     waiting.click()
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Journal").click()
+    go(page, "Journal")
     expect(page.get_by_role("heading", level=1)).to_have_text("Journal")
     waiting.click()
     expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
@@ -109,7 +111,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
-    expect(waiting).to_have_text("To do4")
+    expect(waiting).to_have_text("4")
     # Every payer is listed below, with its answer to change or to take back.
     page.get_by_text("All payers", exact=False).click()
     payers = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li")
@@ -125,7 +127,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
 
     # A statement names no payee for a cheque; the picture in the file does, and the list says so.
     a_model_of_the_cheques(model)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Files").click()
+    go(page, "Files")
     drop(page, {"march.pdf": pdf("March")})
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES) + 1, timeout=120_000)
     waiting.click()
@@ -175,11 +177,11 @@ def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, 
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    # Nothing is counted in the navigation, the list is empty, and the reports say that nothing is open.
-    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="To do")
+    # The bell counts nothing, the list is empty, and the reports say that nothing is open.
+    waiting = bell(page)
     waiting.click()
     expect(page.get_by_text("There is nothing for you to do.")).to_be_visible()
-    expect(waiting).to_have_text("To do")
+    expect(waiting).to_have_text("")
     page.goto("/reports?report=quality&end=2026-04-30")
     expect(page.get_by_test_id("quality-score")).to_have_text("100 of 100")
     page.goto("/reports?report=packages&start=2026-04-01&end=2026-04-30")

@@ -4,13 +4,15 @@
 // of it, and why net worth changed.
 
 import { useTranslations } from "next-intl";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { balanceLine, causes, type Target } from "@/components/reports/lines";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
 import { NetWorth } from "@/components/reports/NetWorth";
-import { PeriodHeader, useLineName, useSpan, Views } from "@/components/statements/Frame";
+import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { useLineName, useSpan, Views } from "@/components/statements/Frame";
+import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useNetWorth, useOverview } from "@/lib/api/queries";
@@ -19,6 +21,7 @@ import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } fro
 import { useDates } from "@/lib/dates";
 import { add, isZero, negate } from "@/lib/decimal";
 import { money, signed } from "@/lib/format";
+import { useWide } from "@/lib/wide";
 
 type Sheet = Overview["balance_sheet"];
 type Line = Sheet["assets"][number];
@@ -159,7 +162,8 @@ function Statement() {
   const { span, view, go, see, held, ready, error } = useSpan("/balance-sheet");
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
   const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
-  const [target, setTarget] = useState<Target>();
+  const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency} ${view.restricted}`);
+  const wide = useWide();
   const t = useTranslations("statements");
   const { month } = useDates();
   const { months } = useCoverageText();
@@ -174,7 +178,7 @@ function Statement() {
         title={t("report.balance_sheet")}
         description={sheet ? t("balanceSheet.description", { month: month(sheet.as_of_date) }) : undefined}
       />
-      <PeriodHeader span={span} go={go} held={held} />
+      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {!found || !sheet ? (
         !failed && <Loading label={t("loading")} />
@@ -246,7 +250,7 @@ function Statement() {
           </a>
         </div>
       )}
-      {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
+      {target && <Behind target={target} beside={wide} onClose={() => setTarget(undefined)} />}
     </div>
   );
 }

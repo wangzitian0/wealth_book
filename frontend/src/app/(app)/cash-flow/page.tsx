@@ -7,7 +7,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
-import { PeriodHeader } from "@/components/statements/Frame";
+import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { Sheet } from "@/components/Sheet";
+import { useLevel } from "@/components/statements/Levels";
 import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type CashFlow, useCashFlow, useCashFlowEntries, useCoverage, useTags, useTransactions } from "@/lib/api/queries";
@@ -17,6 +19,7 @@ import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
 import { readSpan, useNamedSpan } from "@/lib/span";
+import { useWide } from "@/lib/wide";
 
 /** Why the figures are not proven, and what is left out of them. */
 function useWarnings() {
@@ -116,20 +119,29 @@ function Figures({ report }: { report: CashFlow }) {
   );
 }
 
-/** The labels as a tree: a label with none under it opens to the transactions that make it up. */
-function ByLabel({ report }: { report: CashFlow }) {
+type Label = CashFlow["by_label"][number];
+
+const idOf = (of: Label) => of.tag_id ?? "none";
+
+const linesOf = (report: CashFlow, of: Label) =>
+  report.lines.filter((line) => line.tag_id === of.tag_id).map((line) => line.line_id);
+
+/** The labels as a tree: a label with none under it opens to the transactions that make it up, under its row or, with
+ * `onChoose`, beside the tree. */
+function ByLabel({ report, onChoose }: { report: CashFlow; onChoose?: (id: string) => void }) {
   const { label } = useNames();
   const labels = report.by_label;
   const items: Item[] = labels.map((of) => {
     const branch = of.tag_id !== null && labels.some((each) => each.tag_id !== null && each.parent_id === of.tag_id);
-    const lineIds = report.lines.filter((line) => line.tag_id === of.tag_id).map((line) => line.line_id);
     return {
-      id: of.tag_id ?? "none",
+      id: idOf(of),
       parent: of.parent_id,
       name: label(of.name),
       // What is filed under a label that has labels under it, but under none of those, stands as its own part.
       amount: branch ? of.own : of.total,
-      under: () => <Movements report={report} lineIds={lineIds} />,
+      ...(onChoose
+        ? { onOpen: () => onChoose(idOf(of)) }
+        : { under: () => <Movements report={report} lineIds={linesOf(report, of)} /> }),
     };
   });
   return (
@@ -165,10 +177,13 @@ function Statement() {
   }
 
   const found = report.data;
+  const wide = useWide();
+  const [level, setLevel] = useLevel<string>(`${span.start} ${span.end} ${group}`);
+  const chosen = found?.by_label.find((of) => idOf(of) === level);
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.cash_flow")} />
-      <PeriodHeader span={span} go={(to) => go({ start: to.start, end: to.end })} held={held} />
+      <PeriodStepper span={span} onChange={(to) => go({ start: to.start, end: to.end })} held={held} />
       {groups.length > 1 && (
         <div role="group" aria-label={t("cashFlow.groups")} className="flex flex-wrap gap-1.5">
           {groups.map((of) => (
@@ -198,7 +213,7 @@ function Statement() {
             <p className="card p-6 text-center text-sm text-content-muted">{t("cashFlow.empty")}</p>
           ) : (
             <section aria-label={t("cashFlow.byLabel")} className="space-y-1.5">
-              <ByLabel report={found} />
+              <ByLabel report={found} onChoose={wide ? setLevel : undefined} />
               <p className="px-1 text-xs text-content-muted">{t("cashFlow.basis")}</p>
             </section>
           )}
@@ -211,6 +226,11 @@ function Statement() {
             {t("downloadCsv")}
           </a>
         </div>
+      )}
+      {wide && found && chosen && (
+        <Sheet beside title={t("behind.title", { name: label(chosen.name) })} onClose={() => setLevel(undefined)}>
+          <Movements report={found} lineIds={linesOf(found, chosen)} />
+        </Sheet>
       )}
     </div>
   );

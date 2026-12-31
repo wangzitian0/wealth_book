@@ -1,5 +1,5 @@
-"""Record one, Files, Coverage, Rows, Other assets, Export and the price switch in a browser: each page is opened from
-the menu and used. Every name, number and amount is invented."""
+"""Record one, Files, Coverage, Rows, Other assets, Export and the price switch in a browser: each is opened as a person
+opens it, and used. Every name, number and amount is invented."""
 
 import re
 import zipfile
@@ -15,6 +15,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
     drop,
+    go,
     page,
     sign_up,
     web,
@@ -28,9 +29,12 @@ FEBRUARY = export(
 )  # fmt: skip
 
 
-def open_page(screen: Page, name: str) -> None:
-    screen.get_by_role("navigation", name="Main").get_by_role("link", name=name, exact=True).click()
-    expect(screen.get_by_role("heading", level=1)).to_be_visible()
+def open_coverage(screen: Page) -> None:
+    """Coverage is a part of Home: its card leads to it."""
+    screen.get_by_role("navigation", name="Main").get_by_role("link", name="Home").click()
+    card = screen.get_by_role("region", name="Statement coverage")
+    card.get_by_role("link", name=re.compile("^(View|Fill the gaps)")).click()
+    expect(screen).to_have_url("/coverage")
 
 
 def downloaded(screen: Page, link: str) -> bytes:
@@ -77,7 +81,8 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     fits_a_phone(page)
 
     # Record one: the line of a statement that it is of is shown before it is saved, and the money is not added again.
-    open_page(page, "Record one")
+    page.get_by_role("navigation", name="Main").get_by_role("button", name="Add").click()
+    page.get_by_role("dialog").get_by_role("button", name="Record one").click()
     form = page.get_by_role("form", name="Record one")
     form.get_by_label("Date").fill("2026-01-09")
     form.get_by_label("Amount").fill("40")
@@ -99,7 +104,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(page.get_by_role("region", name="Labels")).to_contain_text("Groceries")
 
     # Coverage: an account by month grid. The month that is missing opens the upload.
-    open_page(page, "Coverage")
+    open_coverage(page)
     covered = page.get_by_role("region", name="Statement coverage")
     expect(covered).to_contain_text("1 month is missing · 4 of 5 held")
     expect(covered.get_by_role("img", name="2333 SGD, Jan 2026: held")).to_be_visible()
@@ -110,11 +115,11 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     drop(page, {"february.csv": FEBRUARY})
     expect(page).to_have_url("/files")
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(5, timeout=120_000)
-    open_page(page, "Coverage")
+    open_coverage(page)
     expect(covered).to_contain_text("No month is missing · 5 of 5 held")
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
-    open_page(page, "Rows")
+    go(page, "Rows")
     by = page.get_by_role("group", name="Group by")
     expect(page.get_by_role("region", name="Salary")).to_contain_text("2 rows")
     by.get_by_role("button", name="Account").click()
@@ -128,7 +133,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     fits_a_phone(page)
 
     # Other assets: a security has its value, records and prices, and a price can be typed.
-    open_page(page, "Other assets")
+    go(page, "Other assets")
     securities = page.get_by_role("region", name="Securities")
     expect(securities.get_by_role("listitem")).to_have_count(3)
     securities.get_by_role("link", name=re.compile("QZM")).click()
@@ -157,21 +162,21 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     fits_a_phone(page)
 
     # Export: all of the data as one file, and the three statements.
-    open_page(page, "Export")
+    go(page, "Export")
     with page.expect_download() as found:
         page.get_by_role("link", name="Download all data").click()
     with zipfile.ZipFile(found.value.path()) as made:
         names = made.namelist()
     assert "data/typed_entries.json" in names and any(of.endswith("/february.csv") for of in names)
     page.get_by_label("From").fill("2026-01-01")
-    page.get_by_label("To").fill("2026-03-31")
+    page.get_by_label("To", exact=True).fill("2026-03-31")
     assert b"Total assets" in downloaded(page, "Balance sheet CSV")
     assert downloaded(page, "Income statement CSV")
     assert downloaded(page, "Cash flow CSV")
     fits_a_phone(page)
 
     # The switch for fetching prices is kept.
-    open_page(page, "Settings")
+    go(page, "Preferences")
     switch = page.get_by_role("switch", name="Fetch prices and exchange rates automatically")
     expect(switch).to_be_checked()
     switch.click()

@@ -1,27 +1,17 @@
-import Link from "next/link";
+"use client";
+
 import { useTranslations } from "next-intl";
 
-import { NAV } from "@/components/navigation";
+import { MoreMenu } from "@/components/MoreMenu";
 import { PageHeader } from "@/components/ui";
 
-/** The screens that the bar of a phone has no room for. */
+/** The menu as a page of a narrow screen. A wide one has it beside each of its pages, so this shows nothing there. */
 export default function MorePage() {
   const t = useTranslations("app.nav");
   return (
-    <div className="space-y-4">
+    <div className="lg:hidden">
       <PageHeader title={t("more")} />
-      <ul className="card divide-y">
-        {NAV.filter((of) => !of.tab).map(({ href, label }) => (
-          <li key={href}>
-            <Link href={href} className="flex justify-between gap-3 px-4 py-3 text-sm font-medium">
-              {t(label)}
-              <span aria-hidden="true" className="text-content-muted">
-                ›
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <MoreMenu current="/more" />
     </div>
   );
 }

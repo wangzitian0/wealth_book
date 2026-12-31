@@ -14,6 +14,7 @@ from test_screens import (  # noqa: F401 (the journeys' fixtures)
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
     drop,
+    go,
     page,
     sign_up,
     web,
@@ -32,7 +33,7 @@ def test_a_person_types_the_tax_withheld_from_a_dividend(page, work, model, rate
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     dividends = page.get_by_role("region", name="Dividends")
     dividends.get_by_label("Tax withheld from DIVIDEND QZX FUND of Jan 20, 2026").fill("1,030")
     dividends.get_by_role("button", name="Save tax").click()
@@ -69,7 +70,7 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     gains = page.get_by_role("region", name="Unrealized gain")
     fund = gains.get_by_role("listitem").filter(has_text="QZX")
     expect(fund).to_contain_text("Cost SGD 4,000.00")
@@ -94,11 +95,11 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
 @pytest.mark.uc("UC-38")
 def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricted(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Other assets").click()
+    go(page, "Other assets")
     type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
     type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "9000")
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     allocation = page.get_by_role("region", name="Allocation")
     grant = allocation.get_by_role("listitem").filter(has_text="Restricted compensation")
     expect(grant).to_contain_text("Orchard grant")
@@ -129,7 +130,7 @@ def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricte
 @pytest.mark.uc("UC-33")
 def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     trades = page.get_by_role("region", name="Trades")
     form = trades.get_by_role("form", name="Record a trade")
     typed = trades.get_by_role("list", name="Typed trades").get_by_role("listitem")
@@ -236,7 +237,7 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     performance = page.get_by_role("region", name="Performance")
     expect(performance).to_contain_text("A return needs the trades that bought what is held.")
 
@@ -259,10 +260,10 @@ def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F81
     )
     a_model(model)
     model.says("Everyday account of", LAYOUT | {"currency": "SGD"})
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Files").click()
+    go(page, "Files")
     drop(page, {"bank.csv": bank.encode()})
     expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     dividends = page.get_by_role("region", name="Dividends")
     dividends.get_by_label("Security that paid DIVIDEND PAYMENT 0001").select_option("QZK")
     dividends.get_by_role("button", name="Save tax or security").click()
@@ -280,7 +281,7 @@ def test_a_person_reads_the_holdings_by_sector_and_by_country(page, work, model)
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     sectors = page.get_by_role("region", name="Holdings by sector")
     expect(sectors.get_by_role("listitem").filter(has_text="Technology")).to_contain_text("85.71%")
     expect(sectors.get_by_role("listitem").filter(has_text="Unclassified sector")).to_contain_text("SGD 1,000.00")
@@ -305,7 +306,7 @@ def test_a_person_says_which_account_sold_what_two_accounts_hold(page, work, mod
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
     form.get_by_label("Side").select_option("SELL")
     form.get_by_label("Security").fill("qzm")
@@ -337,7 +338,7 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
     typed = page.get_by_role("list", name="Typed trades").get_by_role("listitem")
 
@@ -376,7 +377,7 @@ def test_a_person_reads_a_holdings_lots_as_of_a_day_and_what_is_disposed(page, w
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
     typed = page.get_by_role("list", name="Typed trades").get_by_role("listitem")
     for count, (side, day, price) in enumerate([("BUY", "2026-01-05", "100"), ("SELL", "2026-03-10", "150")], start=1):
@@ -410,7 +411,7 @@ def test_a_person_reads_a_holdings_lots_as_of_a_day_and_what_is_disposed(page, w
 @pytest.mark.uc("UC-34")
 def test_a_person_records_a_dividend_that_no_file_lists(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a dividend")
     form.get_by_label("Security that paid").fill("qzx")
     form.get_by_label("Paid on").fill("2026-02-10")
@@ -429,7 +430,7 @@ def test_a_person_records_a_dividend_that_no_file_lists(page):  # noqa: F811
 @pytest.mark.uc("UC-39")
 def test_a_person_reads_the_years_realized_gain_and_dividend_income(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     performance = page.get_by_role("region", name="Performance")
     expect(performance).to_contain_text(f"Realized gain in {date.today().year}")
     expect(performance).to_contain_text(f"Dividend income in {date.today().year}")
@@ -445,7 +446,7 @@ def test_a_person_reads_a_stale_price_and_what_the_figures_are_from(page, work, 
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     fund = page.get_by_role("region", name="Unrealized gain").get_by_role("listitem").filter(has_text="QZM")
     expect(fund).to_contain_text("of Jan 31, 2026, from a list")
     expect(fund).to_contain_text("Stale price")
