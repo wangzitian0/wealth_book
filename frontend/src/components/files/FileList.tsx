@@ -8,6 +8,41 @@ import type { FileHeader, FileState } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 
+/** The amount by which something does not add up: how far, not which way. */
+const apart = (difference: string, currency: string) => money(difference.replace(/^-/, ""), currency);
+
+const isOff = (check: { difference: string }) => Number(check.difference) !== 0;
+
+export type FileGroup = "reading" | "act" | "done";
+
+/** Where a file stands: the books do not have it yet, it asks for something of a person, or there is nothing to do. */
+export function groupOf(file: FileState, headers: FileHeader[]): FileGroup {
+  const off = headers.some((of) => of.file_id === file.id && [...of.checks, ...of.holding_checks].some(isOff));
+  if (file.stage === "failed" || file.locked || file.asks?.length || off) return "act";
+  return file.stage === "read" && file.booked ? "done" : "reading";
+}
+
+/** The last day that the file says anything of; none: it was not read, or it prints no day. */
+export function lastDayOf(file: FileState, headers: FileHeader[]): string {
+  const days = headers.filter((of) => of.file_id === file.id).flatMap((of) => [of.end, of.listed?.on ?? null]);
+  return days.filter(Boolean).sort().at(-1) ?? "";
+}
+
+/** What was read out of the file, and the days that it is of. */
+function Read({ file, headers }: { file: FileState; headers: FileHeader[] }) {
+  const t = useTranslations("files.list");
+  const dates = useDates();
+  const holdings = headers.reduce((sum, of) => sum + (of.listed?.holdings.length ?? 0), 0);
+  const starts = headers.flatMap((of) => of.start ?? []).sort();
+  const end = lastDayOf(file, headers);
+  const said = [
+    (file.rows > 0 || holdings === 0) && t("rows", { count: file.rows }),
+    holdings > 0 && t("holdings", { count: holdings }),
+    end && (starts[0] && starts[0] !== end ? `${dates.day(starts[0])} – ${dates.day(end)}` : dates.day(end)),
+  ];
+  return <p className="text-xs text-content-muted">{said.filter(Boolean).join(" · ")}</p>;
+}
+
 /** The stage that the server names. A file that is read is not yet in the reports until the books have it. */
 function stage({ stage, booked }: FileState) {
   if (stage === "failed") return { name: "failed", tone: "badge-error" } as const;
@@ -93,7 +128,8 @@ function balancesOf(header: FileHeader, base: string) {
       currency,
       opening: of.find((balance) => balance.kind === "opening")?.amount,
       closing: of.findLast((balance) => balance.kind === "closing")?.amount,
-      adds: check === undefined ? undefined : Number(check.difference) === 0,
+      adds: check === undefined ? undefined : !isOff(check),
+      off: check !== undefined && isOff(check) ? check.difference : undefined,
     };
   });
 }
@@ -101,7 +137,7 @@ function balancesOf(header: FileHeader, base: string) {
 function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
   const t = useTranslations("files.list");
   const lines = headers.flatMap((header) => balancesOf(header, base).map((of) => ({ header, ...of })));
-  return lines.map(({ header, currency, opening, closing, adds }) => (
+  return lines.map(({ header, currency, opening, closing, adds, off }) => (
     <p key={`${header.account_id} ${currency}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
       {lines.length > 1 && (
         <span className="font-medium">
@@ -121,6 +157,7 @@ function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
       ) : (
         <span className={adds ? "badge-success" : "badge-warning"}>{adds ? t("addsUp") : t("doesNotAddUp")}</span>
       )}
+      {off !== undefined && <span className="text-status-warning">{t("off", { amount: apart(off, currency) })}</span>}
     </p>
   ));
 }
@@ -164,6 +201,7 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
   const t = useTranslations("files.list");
   const dates = useDates();
   if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>;
+  const of = (file: FileState) => headers?.filter((each) => each.file_id === file.id) ?? [];
   return (
     <ul aria-label={t("label")} className="card divide-y">
       {files.map((file) => (
@@ -176,9 +214,16 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
             </p>
             <p className="text-xs text-content-muted">{t("since", { moment: dates.moment(file.stage_at) })}</p>
             <Original file={file} />
-            {file.stage === "read" && base && (
-              <Balances headers={headers?.filter((of) => of.file_id === file.id) ?? []} base={base} />
-            )}
+            {file.stage === "read" && headers && <Read file={file} headers={of(file)} />}
+            {file.stage === "read" && base && <Balances headers={of(file)} base={base} />}
+            {base &&
+              of(file)
+                .flatMap((header) => header.holding_checks.filter(isOff))
+                .map((check) => (
+                  <p key={check.currency ?? base} className="text-xs text-status-warning">
+                    {t("holdingsOff", { amount: apart(check.difference, check.currency ?? base) })}
+                  </p>
+                ))}
             {file.reason && <p className="mt-1 break-words text-xs text-status-error">{file.reason}</p>}
             {file.locked && (
               <PasswordForm

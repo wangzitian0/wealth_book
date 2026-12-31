@@ -45,7 +45,7 @@ const home: typeof en = {
     upload: { title: "上传账单", about: "账单和收据：PDF、CSV 或图片" },
     trade: { title: "证券买卖", about: "买入或卖出一只证券" },
     value: { title: "手工估值", about: "房产、贷款、养老金、限制性股票" },
-    entry: { title: "手工记账", about: "账单里没有的账" },
+    record: { title: "记一笔", about: "付出或收到的一笔钱" },
     saved: "已保存。<link>到“{page}”查看</link>",
     sent: "查看已传的账单",
     loadingAccounts: "正在读取账户",

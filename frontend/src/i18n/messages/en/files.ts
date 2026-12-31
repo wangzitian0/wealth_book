@@ -6,6 +6,11 @@ const files = {
     description: "Statements of your banks and cards. Each one is read and booked by itself.",
     loading: "Loading files",
     confirmDelete: "Delete {name}? What it brought leaves your books and reports.",
+    show: "Show",
+    groups: { all: "All ({count})", reading: "In progress ({count})", act: "To act on ({count})", done: "Done ({count})" },
+    sort: "Sort",
+    orders: { upload: "Newest upload", period: "Latest period" },
+    noneShown: "No file is in this group.",
   },
   deleted: {
     title: "Deleted files",
@@ -25,6 +30,10 @@ const files = {
   list: {
     label: "Files",
     empty: "No files yet.",
+    rows: "{count, plural, one {# row} other {# rows}}",
+    holdings: "{count, plural, one {# holding} other {# holdings}}",
+    off: "Off by {amount}",
+    holdingsOff: "Holdings are off by {amount}",
     since: "since {moment}",
     stage: {
       failed: "Failed",
@@ -174,9 +183,6 @@ const files = {
     upToDate: "Up to date",
     latest: "The latest file reaches {day}{days, plural, =0 {} one {, # day ago} other {, # days ago}}.",
     latestBalance: " Balance {amount}.",
-    months: "Months of {name}",
-    missing: " missing · ",
-    upload: "Upload",
     uploadOf: "Upload {month} of {name}",
     gap: "No file covers {span}.",
     overlap: "Two files both show {span}. What both list is counted once.",

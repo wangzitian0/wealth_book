@@ -571,6 +571,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/journal-entries/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Entry
+         * @description What would happen if this note were kept. Nothing is written.
+         */
+        post: operations["preview_entry_journal_entries_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/noted-totals": {
         parameters: {
             query?: never;
@@ -709,7 +729,8 @@ export interface paths {
         };
         /**
          * Book Rows
-         * @description What the books say of each row of a file. A row that they have not taken in is not in the list.
+         * @description What the books say of each row of a file, or of every file without `file_id`. A row that they have not taken in
+         *     is not in the list.
          */
         get: operations["book_rows_book_rows_get"];
         put?: never;
@@ -836,7 +857,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Prices
+         * @description Every price of one security that was stated or fetched, the newest day first. What a file prints is in
+         *     `/file-headers`.
+         */
+        get: operations["prices_prices_get"];
         /** Put Price */
         put: operations["put_price_prices_put"];
         post?: never;
@@ -1328,6 +1354,26 @@ export interface paths {
         };
         /** Cash Flow */
         get: operations["cash_flow_reports_cash_flow_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything
+         * @description The rows of each table that are the user's, the files that they uploaded and the photos that they added.
+         */
+        get: operations["everything_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2145,6 +2191,20 @@ export interface components {
             transfer: components["schemas"]["OtherSideOut"] | null;
             /** Typed */
             typed: boolean;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Own Account */
+            own_account: string;
+            /** Counterparty */
+            counterparty: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "counted" | "duplicate" | "evidence" | "struck" | "read_wrong";
         };
         /** CashBridge */
         CashBridge: {
@@ -2790,6 +2850,16 @@ export interface components {
             /** Locked */
             locked: boolean;
             /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /**
+             * Rows
+             * @default 0
+             */
+            rows: number;
+            /**
              * Booked
              * @default false
              */
@@ -2824,6 +2894,24 @@ export interface components {
              * @enum {string}
              */
             by: "person" | "model" | "category" | "";
+        };
+        /**
+         * Foreseen
+         * @description What the books would make of a note that is not kept yet. `line`: it is a line of a file, and only says what
+         *     that money was for. `waits`: it is counted nowhere until the person answers. `counted`: it counts as typed.
+         */
+        Foreseen: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "line" | "waits" | "counted";
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "" | "covered" | "alike";
+            line: components["schemas"]["LineOfFile"] | null;
         };
         /**
          * FoundAccount
@@ -3556,6 +3644,29 @@ export interface components {
             asked: number;
             /** Suggested */
             suggested: number;
+        };
+        /** LineOfFile */
+        LineOfFile: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Money In */
+            money_in: boolean;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Text */
+            text: string;
         };
         /** LineOut */
         LineOut: {
@@ -4460,6 +4571,8 @@ export interface components {
             look_budget_tokens: number;
             /** Ai Classification */
             ai_classification: boolean;
+            /** Fetch Prices */
+            fetch_prices: boolean;
         };
         /** SettingsChanges */
         SettingsChanges: {
@@ -4469,6 +4582,8 @@ export interface components {
             look_budget_tokens?: number | null;
             /** Ai Classification */
             ai_classification?: boolean | null;
+            /** Fetch Prices */
+            fetch_prices?: boolean | null;
         };
         /** SettledOut */
         SettledOut: {
@@ -4621,6 +4736,25 @@ export interface components {
             readiness: components["schemas"]["Readiness"];
             /** Open Points */
             open_points: components["schemas"]["OpenPoint"][];
+        };
+        /** StoredPrice */
+        StoredPrice: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: string;
+            /** Stated */
+            stated: boolean;
+        };
+        /** StoredPriceList */
+        StoredPriceList: {
+            /** Items */
+            items: components["schemas"]["StoredPrice"][];
         };
         /** TagChange */
         TagChange: {
@@ -5029,6 +5163,24 @@ export interface components {
             unexplained: string;
             /** Net Income */
             net_income: string;
+        };
+        /**
+         * TriedEntry
+         * @description A note that is not kept yet: what of a `TypedEntry` decides where it goes.
+         */
+        TriedEntry: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Lines */
+            lines: components["schemas"]["TypedLine"][];
+            /**
+             * Month Only
+             * @default false
+             */
+            month_only: boolean;
         };
         /** TypedEntry */
         TypedEntry: {
@@ -6593,6 +6745,39 @@ export interface operations {
             };
         };
     };
+    preview_entry_journal_entries_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriedEntry"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Foreseen"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     noted_totals_noted_totals_get: {
         parameters: {
             query?: never;
@@ -6829,8 +7014,8 @@ export interface operations {
     };
     book_rows_book_rows_get: {
         parameters: {
-            query: {
-                file_id: string;
+            query?: {
+                file_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -7008,6 +7193,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prices_prices_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPriceList"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -7975,6 +8191,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    everything_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
                 };
             };
         };

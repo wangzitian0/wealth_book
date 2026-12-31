@@ -293,9 +293,6 @@ const wealth: typeof en = {
     deleteOf: "删除 {day}的 {symbol} 买卖记录",
   },
   values: {
-    title: "资产价值",
-    description: "账单里看不到的东西：房产、贷款、养老金、限制性股票。每条估值从它的日期起生效，直到有同名的新估值。",
-    loading: "正在加载估值",
     confirmDelete: "删除 {day}的 {name}？它会从账本和报表里去掉。",
     add: "添加估值",
     kind: "类型",

@@ -47,7 +47,7 @@ const home = {
     upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
     trade: { title: "Trade", about: "A purchase or a sale of a security" },
     value: { title: "Typed value", about: "Property, a loan, a pension, restricted stock" },
-    entry: { title: "Journal entry", about: "What no file lists" },
+    record: { title: "Record one", about: "Money that you paid or got" },
     saved: "Saved. <link>See it on {page}</link>",
     sent: "See the sent files",
     loadingAccounts: "Loading your accounts",

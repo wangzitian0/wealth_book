@@ -1,32 +1,22 @@
 "use client";
 
-// Add, from any page: files, a trade, the value of a thing or an entry of the journal, in a panel at the side. The
-// forms are those of the pages that list what they make.
+// Add, from any page: files, a trade, the value of a thing or a record of money paid or got, in a panel at the side.
+// The forms are those of the pages that list what they make.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { FileUploader } from "@/components/files/FileUploader";
-import { EntryForm } from "@/components/journal/EntryForm";
+import { SendFiles } from "@/components/files/SendFiles";
 import { TradeForm } from "@/components/portfolio/Trades";
+import { RecordForm } from "@/components/record/RecordForm";
 import { Sheet } from "@/components/Sheet";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { ValueForm } from "@/components/values/ValueForm";
-import {
-  useAccounts,
-  useSaveTrade,
-  useSaveValuation,
-  useSettings,
-  useTrades,
-  useTypeEntry,
-  useUploads,
-  useValuations,
-} from "@/lib/api/queries";
+import { useAccounts, useSaveTrade, useSaveValuation, useSettings, useTrades, useValuations } from "@/lib/api/queries";
 import { today } from "@/lib/period";
 
-const KINDS = ["upload", "trade", "value", "entry"] as const;
+const KINDS = ["upload", "trade", "value", "record"] as const;
 
 type Kind = (typeof KINDS)[number];
 
@@ -44,45 +34,6 @@ function Saved({ href, page, onClose }: { href: string; page: string; onClose: (
         ),
       })}
     </p>
-  );
-}
-
-function Upload({ onClose }: { onClose: () => void }) {
-  const t = useTranslations("home.add");
-  const router = useRouter();
-  const { uploads, add, resend, remove } = useUploads();
-  const [kept, setKept] = useState(0); // files that were chosen and not taken back
-  const sent = kept - uploads.length;
-
-  const show = useCallback(() => {
-    onClose();
-    router.push("/files");
-  }, [onClose, router]);
-  // All arrived: the files say how each one goes. One that did not arrive stays here, with its reason.
-  const arrived = kept > 0 && uploads.length === 0;
-  useEffect(() => {
-    if (arrived) show();
-  }, [arrived, show]);
-  return (
-    <div className="space-y-3">
-      <FileUploader
-        uploads={uploads}
-        onFiles={(files, said) => {
-          setKept((all) => all + files.length);
-          add(files, said);
-        }}
-        onResend={resend}
-        onRemove={(key) => {
-          setKept((all) => all - 1);
-          remove(key);
-        }}
-      />
-      {sent > 0 && uploads.length > 0 && uploads.every((each) => each.state === "failed") && (
-        <button type="button" className="btn-secondary w-full text-sm" onClick={show}>
-          {t("sent")}
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -131,43 +82,16 @@ function Value({ onClose }: { onClose: () => void }) {
       ) : (
         !error && <Loading label={t("loadingKinds")} />
       )}
-      {save.isSuccess && <Saved href="/values" page={nav("values")} onClose={onClose} />}
+      {save.isSuccess && <Saved href="/assets" page={nav("assets")} onClose={onClose} />}
     </>
   );
 }
 
-function Entry({ onClose }: { onClose: () => void }) {
-  const t = useTranslations("home.add");
-  const nav = useTranslations("app.nav");
-  const accounts = useAccounts();
-  const settings = useSettings();
-  const typing = useTypeEntry();
-  const failed = accounts.error ?? settings.error;
-  return (
-    <>
-      {failed && <ErrorAlert message={failed.message} />}
-      {accounts.data && settings.data ? (
-        <EntryForm
-          accounts={accounts.data}
-          base={settings.data.base_currency}
-          saving={typing.isPending}
-          error={typing.error}
-          onType={(entry) =>
-            typing.mutateAsync(entry).then(
-              () => true,
-              () => false,
-            )
-          }
-        />
-      ) : (
-        !failed && <Loading label={t("loadingAccounts")} />
-      )}
-      {typing.isSuccess && <Saved href="/journal" page={nav("journal")} onClose={onClose} />}
-    </>
-  );
+function Note({ onClose }: { onClose: () => void }) {
+  return <RecordForm onLeave={onClose} />;
 }
 
-const FORMS = { upload: Upload, trade: Trade, value: Value, entry: Entry };
+const FORMS = { upload: SendFiles, trade: Trade, value: Value, record: Note };
 
 export function AddSheet({ onClose }: { onClose: () => void }) {
   const app = useTranslations("app");

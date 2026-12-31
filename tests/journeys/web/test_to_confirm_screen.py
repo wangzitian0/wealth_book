@@ -1,7 +1,6 @@
 """The open list in a browser: after an upload a person sees what no file says, the most money first, and says
 what it was."""
 
-import re
 from datetime import datetime
 
 import pytest
@@ -35,20 +34,24 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     # The list of files says which of them do not add up.
     expect(listed.get_by_text("Does not add up", exact=True).first).to_be_visible()
     expect(listed.get_by_text("Adds up", exact=True).first).to_be_visible()
-    # Under the files: which months of each account they hold. February of the one is in no file.
+    # Which months of each account the files hold, on a page of its own. February of the one is in no file.
+    page.get_by_role("link", name="See which months are missing").click()
     covered = page.get_by_role("region", name="Statement coverage")
-    everyday = covered.get_by_role("listitem", name="2333", exact=True)
-    expect(everyday.get_by_role("list", name="Months of 2333").get_by_role("listitem")).to_have_text(
-        ["Jan 2026", "Feb 2026 missing · Upload", "Mar 2026"]
-    )
-    # A month that no file holds leads to where files are dropped.
-    everyday.get_by_role("link", name="Upload Feb 2026 of 2333").click()
-    expect(page).to_have_url(re.compile("/files#upload$"))
-    expect(page.get_by_text(AREA)).to_be_in_viewport()
+    months = covered.get_by_role("row").filter(has_text="2333").get_by_role("cell")
+    expect(months).to_have_count(3)
+    for cell, month in zip((months.nth(0), months.nth(2)), ("Jan 2026", "Mar 2026"), strict=True):
+        expect(cell.get_by_role("img", name=f"2333 SGD, {month}: held")).to_be_visible()
+    # A month that no file holds opens where files are dropped.
+    months.nth(1).get_by_role("button", name="Upload Feb 2026 of 2333").click()
+    sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
+    expect(sheet.get_by_text(AREA)).to_be_in_viewport()
+    sheet.get_by_role("button", name="Close").click()
+    accounts = page.get_by_role("list", name="Accounts")
+    everyday = accounts.get_by_role("listitem", name="2333", exact=True)
     expect(everyday).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
     expect(everyday).to_contain_text("The latest file reaches Mar 31, 2026")
     expect(everyday).to_contain_text("Balance SGD 2,485.00.")
-    expect(covered.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
+    expect(accounts.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
 
     # What is to do is counted in the navigation on every page and on the bell of Home: the six points, and the
     # statements that are missing.
