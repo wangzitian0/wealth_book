@@ -30,6 +30,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     trade = {"day": "2026-01-05", "side": "BUY", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     trade_id = owner.post("/trades", json=trade).json()["id"]
     api_key_id = owner.post("/auth/api-keys", json={"name": "Owner key", "password": PASSWORD}).json()["id"]
+    watches = {"name": "Watches", "unit": "piece", "price_source": "typed"}
+    kind_id = owner.post("/asset-kinds", json=watches).json()["id"]
     gone_id = owner.post("/files", files={"file": ("gone.csv", b"date,amount\n\n")}).json()["id"]
     assert owner.delete(f"/files/{gone_id}").status_code == 204
     node_id = owner.post("/category-nodes", json={"parent": "GROCERIES", "name": "Hidden shelf"}).json()["ref"]
@@ -55,14 +57,13 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/trades/{trade_id}/payment"}
     # Asked below, on a transaction of the owner's.
     only_changes |= {"/transactions/{transaction_id}/exchange", "/transactions/{transaction_id}/refunds"}
-    only_changes |= {"/asset-kinds/{kind_id}"}  # answers 501: not built yet
     # These two need rows and a judging: the next journey asks them.
     only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
     only_changes |= {"/accounts/{account_id}/omitted", "/accounts/{account_id}/filing"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
-    typed |= {"/journal-entries/{entry_id}/restore"}
+    typed |= {"/journal-entries/{entry_id}/restore", "/assets/{account_id}/records"}
     of_photo = {"/transactions/{transaction_id}/photos/{photo_id}"}
     of_page = {"/files/{file_id}/pages/{page}"}
     of_reading = {"/files/{file_id}/readings", "/files/{file_id}/pages"}
@@ -71,6 +72,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     taken_back["/trades/{trade_id}"] = trade_id
     taken_back["/auth/api-keys/{key_id}"] = api_key_id
     taken_back["/category-nodes/{node_id}"] = node_id
+    taken_back["/asset-kinds/{kind_id}"] = kind_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
     of_every |= of_page | of_reading | of_photo
     of_every.add("/transactions/{transaction_id}")
@@ -82,6 +84,11 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
     assert len(owner.get("/trades").json()["items"]) == 1
     assert len(owner.get("/auth/api-keys").json()) == 1
+    assert [of["id"] for of in owner.get("/asset-kinds").json()["items"]] == [kind_id]
+    assert other.get("/asset-kinds").json() == {"items": []}
+    of_theirs = {"kind": "other", "custom_kind_id": kind_id, "name": "Dial", "currency": "SGD"}
+    of_theirs |= {"quantity": "1", "price": "1", "day": "2026-01-05"}
+    assert other.post("/assets", json=of_theirs).status_code == 404
     assert "Hidden shelf" in owner.get("/categories").text and "Hidden shelf" not in other.get("/categories").text
     # Nor is a node of theirs one to put a node under.
     assert other.post("/category-nodes", json={"parent": node_id, "name": "Under theirs"}).status_code == 404
@@ -167,6 +174,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("POST", "/accounts/{account_id}/filing", {"name": "Jar", "answer": "apart"}, first),
         ("DELETE", "/noted-totals/{total_id}", None, noted.json()["id"]),
         ("POST", "/journal-entries/{entry_id}/restore", None, entry.json()["id"]),
+        ("POST", "/assets/{account_id}/records", {"side": "BUY", "day": "2026-01-05", "quantity": "1"}, first),
     ):
         theirs = other.request(method, path.format(entry_id=of, account_id=of, total_id=of), json=body)
         anyones = {key: uuid.uuid4() for key in ("entry_id", "account_id", "total_id")}
