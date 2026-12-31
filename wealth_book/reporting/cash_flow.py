@@ -21,7 +21,7 @@ from wealth_book.reporting.settlement import settled
 from wealth_book.reporting.unexplained import months_between
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
-NO_LABEL = "未打标签"
+NO_LABEL = "No label"
 
 
 def _delta(each: ledger.Line, amount: Decimal) -> Decimal:

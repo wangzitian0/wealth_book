@@ -111,9 +111,9 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [510, 500]
     # Cash is laid out by the label of what it was for. Two lines of one label say their currencies.
     assert lines_of(flow["lines"], "description") == [
-        ("投资理财 › 利息分红", "USD", 0, 10),
-        ("生活开销 › 其他支出 (SGD)", "SGD", -10, -10),
-        ("生活开销 › 其他支出 (USD)", "USD", 0, -30),
+        ("Investing › Interest and dividends", "USD", 0, 10),
+        ("Living › Other spending (SGD)", "SGD", -10, -10),
+        ("Living › Other spending (USD)", "USD", 0, -30),
     ]
     assert [(of["currency"], *figures(of, "beginning_cash", "ending_cash")) for of in flow["unconverted_cash"]] == [
         ("USD", 1000, 980)
@@ -424,18 +424,18 @@ def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, si
 
     flow = report(app, "cash-flow", **JANUARY)
     assert flows(flow) == [
-        ("借贷还款 › 利息支出", -80),
-        ("借贷还款 › 贷款本金", -1000),
-        ("借贷还款 › 贷款本金", 20000),
-        ("工作收入 › 工资", 5000),
-        ("投资理财 › 买卖投资", -8000),
-        ("投资理财 › 买卖投资", 3000),
-        ("投资理财 › 利息分红", 123),  # the interest and the dividend
-        ("生活开销 › 居住", -1500),
+        ("Borrowing and repayment › Loan interest", -80),
+        ("Borrowing and repayment › Loan principal", -1000),
+        ("Borrowing and repayment › Loan principal", 20000),
+        ("Work income › Salary", 5000),
+        ("Investing › Investment trades", -8000),
+        ("Investing › Investment trades", 3000),
+        ("Investing › Interest and dividends", 123),  # the interest and the dividend
+        ("Living › Home", -1500),
     ]
     # A label comes to what is under it: what came in less what went out.
     top = {of["name"]: Decimal(of["total"]) for of in flow["by_label"] if of["parent_id"] is None}
-    assert top == {"工作收入": 5000, "生活开销": -1500, "投资理财": -4877, "借贷还款": 18920}
+    assert top == {"Work income": 5000, "Living": -1500, "Investing": -4877, "Borrowing and repayment": 18920}
     assert figures(flow["summary"], "net_cash_flow") == [17543]
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [10000, 27543]
     bridge = flow["cash_bridge"]
@@ -550,7 +550,7 @@ def test_a_card_refund_lowers_the_spending_and_its_payment_clears_the_card(start
     assert figures(sheet, "total_assets", "total_liabilities", "net_income") == [935, 85, -150]
     flow = report(app, "cash-flow", **JANUARY)
     # What the payment paid: the oldest debt first, so it is all of the shoes.
-    assert flows(flow) == [("生活开销 › 购物", -65)]
+    assert flows(flow) == [("Living › Shopping", -65)]
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [1000, 935]
     assert flow["cash_bridge"]["reconciles"]
 

@@ -465,19 +465,19 @@ def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(s
 
     # The 400 paid the oldest first, and what came back paid off its own purchase. What was owed before the first file
     # has no label.
-    cash = {"未打标签": -60, "生活开销 › 餐饮": -300, "生活开销 › 购物": -40}
+    cash = {"No label": -60, "Living › Dining": -300, "Living › Shopping": -40}
     assert moved(app, *december) == cash
     by_label = report(app, "cash-flow", start_date=december[0], end_date=december[1])["by_label"]
     assert [(of["name"], Decimal(of["total"])) for of in by_label if of["parent_id"] is None] == [
-        ("生活开销", -340),
-        ("未打标签", -60),
+        ("Living", -340),
+        ("No label", -60),
     ]
 
     # A line of the statement opens to the payment, and says which purchases of its label it paid.
     (meal,) = [
         of
         for of in report(app, "cash-flow", start_date=december[0], end_date=december[1])["lines"]
-        if of["description"] == "生活开销 › 餐饮"
+        if of["description"] == "Living › Dining"
     ]
     params = {"start_date": december[0], "end_date": december[1], "line_id": meal["line_id"]}
     (behind,) = app.get("/reports/cash-flow/entries", params=params).json()["items"]
@@ -493,8 +493,8 @@ def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(s
 
     # It is worked out when it is read: another label on November's meal moves December's money with it.
     labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
-    say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["用途"]["id"], tag_id=labels["居住"]["id"])
-    assert moved(app, *december) == {"未打标签": -60, "生活开销 › 居住": -300, "生活开销 › 购物": -40}
+    say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["Use"]["id"], tag_id=labels["Home"]["id"])
+    assert moved(app, *december) == {"No label": -60, "Living › Home": -300, "Living › Shopping": -40}
 
 
 def unexplained(app, start: str = "2026-01-01", end: str = "2026-01-31") -> tuple:
@@ -546,7 +546,7 @@ def test_two_notes_and_a_total_of_a_month_without_a_statement_count_once_when_it
     typed = typed.json()["id"]
     note(app, "2026-01-21", "Cash for the market", "1000.00", pocket, bank)
     labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
-    say(app, typed, aspect="tag", group_id=labels["用途"]["id"], tag_id=labels["医疗"]["id"])
+    say(app, typed, aspect="tag", group_id=labels["Use"]["id"], tag_id=labels["Health"]["id"])
     note_total(app, bank, "2026-01", "-6000.00")
 
     found = transaction(app, typed)
@@ -565,8 +565,8 @@ def test_two_notes_and_a_total_of_a_month_without_a_statement_count_once_when_it
         False,
         ["RIVERSIDE GYM"],
     )
-    assert [of["tag_ids"][-1:] for of in found["tags"] if of["group_id"] == labels["用途"]["id"]] == [
-        [labels["医疗"]["id"]]
+    assert [of["tag_ids"][-1:] for of in found["tags"] if of["group_id"] == labels["Use"]["id"]] == [
+        [labels["Health"]["id"]]
     ]
     assert spending(app) == {"Gym": 4980, "Pocket money": 1000}
     assert unexplained(app) == (0, 0, {})

@@ -302,7 +302,7 @@ def assert_the_reports(app) -> None:
 
     # What no file says shows as such.
     assert {line["name"] for line in income["expenses"] if not line["confirmed"]} == {"Expense - To Confirm"}
-    assert {line["description"] for line in flow["lines"] if not line["confirmed"]} == {"未打标签"}
+    assert {line["description"] for line in flow["lines"] if not line["confirmed"]} == {"No label"}
 
     # The cash flow starts and ends on the ledger's cash and says all that lies between, month by month too.
     bridge = flow["cash_bridge"]
