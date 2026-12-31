@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -64,7 +65,7 @@ export function PeriodStepper({ span, onChange, held, all }: Props) {
   const t = useTranslations("statements.period");
   const on = all?.on ?? false;
   const label = on ? t("all") : span.label;
-  const step = "rounded-xl px-0 py-1 text-2xl leading-none text-accent hover:bg-accent-muted disabled:text-content-faint disabled:opacity-50";
+  const step = "flex shrink-0 items-center justify-center rounded-xl px-0 py-1 text-accent hover:bg-accent-muted disabled:text-content-faint disabled:opacity-50";
   return (
     <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:flex-none sm:gap-2">
       <div role="group" aria-label={t("length")} className="seg">
@@ -73,24 +74,24 @@ export function PeriodStepper({ span, onChange, held, all }: Props) {
             key={key}
             type="button"
             aria-pressed={!on && span.by === key}
-                        onClick={() => onChange(spanOf(key, span.end))}
+            onClick={() => onChange(spanOf(key, span.end))}
           >
             {t(`by.${key}`)}
           </button>
         ))}
       </div>
       <button type="button" aria-label={t("previous")} disabled={on} className={step} onClick={() => onChange(spanOf(by, span.start, -1))}>
-        ‹
+        <ChevronLeft aria-hidden="true" className="h-5 w-5" />
       </button>
       {held ? (
-        <button type="button" className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card px-0 py-1.5 text-center text-xs font-bold sm:text-sm sm:min-w-36 sm:flex-none hover:border-accent" onClick={() => setChoosing(true)}>
+        <button type="button" className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card period px-0 py-1.5 text-center text-xs font-bold sm:min-w-36 sm:flex-none hover:border-accent" onClick={() => setChoosing(true)}>
           {label}
         </button>
       ) : (
-        <span className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card px-0 py-1.5 text-center text-xs font-bold sm:text-sm sm:min-w-36 sm:flex-none">{label}</span>
+        <span className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card period px-0 py-1.5 text-center text-xs font-bold sm:min-w-36 sm:flex-none">{label}</span>
       )}
       <button type="button" aria-label={t("next")} disabled={on} className={step} onClick={() => onChange(spanOf(by, span.start, 1))}>
-        ›
+        <ChevronRight aria-hidden="true" className="h-5 w-5" />
       </button>
       {choosing && held && (
         <Sheet title={t("choose", { year: String(year) })} onClose={() => setChoosing(false)}>

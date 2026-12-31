@@ -15,7 +15,16 @@ export function useNames() {
     return t.has(key) ? t(key) : code;
   };
   const label = (name: string) => (PRESET.has(name) ? named("label")(PRESET.get(name)!) : name);
+  // The server names an account that no file names, and the accounts that the books open themselves, in English.
+  const account = (name: string) => {
+    if (name === "Money in transit") return t("account.transit");
+    if (name === "Opening balances") return t("account.opening");
+    const held = /^(.*) holdings$/.exec(name);
+    const said = held ? t("account.holdings", { name: held[1] }) : name;
+    return said.replace(/Unnamed (account|card)/g, (_, kind: "account" | "card") => t(`account.unnamed.${kind}`));
+  };
   return {
+    account,
     // The names of the labels down to one, with the currency that a line is told apart by: `Living › Dining (USD)`.
     path: (description: string) => {
       const [, names, currency = ""] = /^(.*?)( \([A-Z]{3}\))?$/.exec(description)!;

@@ -2,8 +2,8 @@ import type en from "../en/home";
 
 const home: typeof en = {
   netWorth: "净资产",
-  change: "比期初 {change}",
-  changeWithAdded: "比期初 {change}（含补记）",
+  change: "比{base, select, year {年初} other { {base} 月底}} {change}",
+  changeWithAdded: "比{base, select, year {年初} other { {base} 月底}} {change}（含补记）",
   group: {
     property: "房产",
     investments: "投资",
@@ -18,10 +18,11 @@ const home: typeof en = {
     expenses: "支出",
   },
   cash: {
-    net: "净额 {amount}",
+    net: "净额 <strong>{amount}</strong>",
+    rest: "未归类",
     none: "这段时间没有现金进出。",
     unexplained: "未解释",
-    exchange: "净额另含汇率变动影响 {amount}。",
+    exchange: "净额另含汇率变动影响 {amount}",
     statementDifference: "账单对不平",
   },
   coverage: {
@@ -31,9 +32,7 @@ const home: typeof en = {
     year: "{year} 年账单覆盖",
     month: "{month} {state, select, full {齐} partial {不全} other {没有}}",
     full: "{full}/12 个月账单齐",
-    missing: "{period}缺 {accounts}",
-    account: "{name} {months}",
-    separator: "、",
+    missing: "还缺 {missing} 份",
   },
   reading: "<link>{count} 份账单还在识别</link>，识别完报表会更新。",
   start: {
@@ -176,8 +175,8 @@ const home: typeof en = {
   },
   // Beside the figures of Home.
   trend: "每月底的净资产：{from} {first}，{to} {last}",
-  exchange: "净利润另含汇兑损益 {amount}。",
-  spending: { title: "支出科目", none: "这段时间没有支出。" },
+  exchange: "净利润另含汇兑损益 {amount}",
+  spending: { title: "支出分类", none: "这段时间没有支出。" },
   latest: { title: "最近几笔", none: "这段时间没有进出。" },
 };
 

@@ -15,12 +15,13 @@ import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useLatest } from "@/lib/api/home";
 import { type Overview, useAccounts, useFiles, useNetWorth, useOverview } from "@/lib/api/queries";
-import { carriedFrom, type Held, missingIn, monthsBetween, stateOf, useCoverageText } from "@/lib/coverage";
+import { carriedFrom, type Held, stateOf } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
-import { money, signed } from "@/lib/format";
+import { signedSummary, summary } from "@/lib/format";
 import { useNames } from "@/lib/names";
 import { type Span, spanOf } from "@/lib/span";
+import { missingStatements } from "@/lib/todo";
 
 type Line = Overview["balance_sheet"]["assets"][number];
 
@@ -39,7 +40,8 @@ function groupOf(line: Line): (typeof GROUPS)[number] {
 interface CardProps {
   title: string;
   href: string;
-  aside: string;
+  /** What stands at the right of the title. */
+  aside?: React.ReactNode;
   /** Net worth stands white on navy. */
   hero?: boolean;
   children: React.ReactNode;
@@ -48,25 +50,38 @@ interface CardProps {
 function Card({ title, href, aside, hero, children }: CardProps) {
   return (
     <section aria-label={title} className={`card p-3.5 ${hero ? "hero" : ""}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[13px] font-bold text-content-muted">{title}</h2>
-        <Link href={href} className="tap shrink-0 text-xs font-semibold text-accent">
-          {aside} ›
-        </Link>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="shrink-0 text-[13px] font-bold text-content-muted">
+          <Link href={href} className="tap">
+            {title} <span aria-hidden="true">›</span>
+          </Link>
+        </h2>
+        {aside}
       </div>
       {children}
     </section>
   );
 }
 
-function Figure({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+function Figure({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
   return (
     <div>
       <p className="text-xs text-content-muted">{label}</p>
-      <p className={`text-base font-bold tabular-nums ${warn ? "text-status-error" : ""}`}>{value}</p>
+      <p className={`whitespace-nowrap text-[15px] font-bold tabular-nums ${tone}`}>{value}</p>
     </div>
   );
 }
+
+/** The figures of a card side by side, a thin line between them. Those that find no room go to a second row. */
+function Row({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-y-2 [&>*]:flex-1 [&>*+*]:ml-1 [&>*+*]:border-l [&>*+*]:pl-1.5">
+      {children}
+    </div>
+  );
+}
+
+const toneOf = (amount: string) => (isNegative(amount) ? "text-status-error" : "text-status-success");
 
 /** The way that net worth went over the year up to the end of the period. */
 function Way({ span, held }: { span: Span; held: Held[] }) {
@@ -88,36 +103,48 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
     group.carried ||= carriedFrom(held, line.account_id, line.source_currency, sheet.as_of_date) !== null;
     groups.set(name, group);
   }
+  // Property, investments, cash and debts always stand there; other groups only where something is in them.
   const cells = GROUPS.flatMap((of) => {
     const group = groups.get(of);
-    if (!group || isZero(group.total)) return [];
+    if ((of === "other" || of === "transit") && (!group || isZero(group.total))) return [];
     const name = t(`group.${of}`);
-    return [[group.carried ? t("carried", { name }) : name, money(group.total, currency)]];
+    return [{ label: group?.carried ? t("carried", { name }) : name, amount: group?.total ?? "0" }];
   });
-  if (!isZero(sheet.total_liabilities)) cells.push([t("group.liabilities"), money(negate(sheet.total_liabilities), currency)]);
+  cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities) });
   const change = report.change_in_net_assets;
+  // What the change is measured from: the end of the month before the period, or the start of the year.
+  const first = Number(span.start.slice(5, 7));
   return (
-    <Card title={nav("balanceSheet")} href={statement("/balance-sheet", span)} aside={monthEnd(sheet.as_of_date)} hero>
+    <Card
+      title={nav("balanceSheet")}
+      href={statement("/balance-sheet", span)}
+      hero
+      aside={
+        change !== null &&
+        change !== undefined && (
+          <Link href={statement("/income-statement", span)} className="tap text-right text-[13px] font-semibold text-status-success">
+            {t(report.change_parts && !isZero(report.change_parts.added) ? "changeWithAdded" : "change", {
+              change: signedSummary(change, currency),
+              base: first === 1 ? "year" : String(first - 1),
+            })}
+          </Link>
+        )
+      }
+    >
       <div className="flex flex-wrap items-end justify-between gap-x-3">
-        <p className="text-[32px] font-bold leading-tight tracking-tight tabular-nums">{money(sheet.net_assets, currency)}</p>
+        <p className="text-[32px] font-bold leading-tight tracking-tight tabular-nums">
+          {summary(sheet.net_assets, currency)}
+        </p>
         <Way span={span} held={held} />
       </div>
-      <p className="text-xs text-content-muted">
-        {t("netWorth")}
-        {change !== null && change !== undefined && (
-          <>
-            {" · "}
-            {t(report.change_parts && !isZero(report.change_parts.added) ? "changeWithAdded" : "change", {
-              change: signed(change, currency),
-            })}
-          </>
-        )}
+      <p className="sr-only">
+        {t("netWorth")} · {monthEnd(sheet.as_of_date)}
       </p>
       <ToReconcile count={sheet.trades_to_reconcile} />
       <div className="mt-2 grid grid-cols-2 gap-1.5">
-        {cells.map(([label, value]) => (
+        {cells.map(({ label, amount }) => (
           <div key={label} className="rounded-[10px] border bg-white/[0.07] px-2.5 py-1">
-            <Figure label={label} value={value} />
+            <Figure label={label} value={summary(amount, currency)} tone={isNegative(amount) ? "text-status-error" : ""} />
           </div>
         ))}
       </div>
@@ -136,15 +163,15 @@ function Income({ report, span }: { report: Overview; span: Span }) {
   const went = isNegative(unexplained) ? negate(unexplained) : "0";
   const exchange = found.exchange_gain ?? "0";
   return (
-    <Card title={nav("incomeStatement")} href={statement("/income-statement", span)} aside={span.label}>
-      <div className="mt-2 grid grid-cols-2 gap-y-2 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:pl-3">
-        <Figure label={t("income")} value={money(add(total_income, came), currency)} />
-        <Figure label={t("expenses")} value={money(add(total_expenses, went), currency)} />
-        <Figure label={statements("fairValueChange")} value={signed(found.fair_value_change ?? "0", currency)} />
-        <Figure label={statements("netProfit")} value={signed(net_profit, currency)} warn={isNegative(net_profit)} />
-      </div>
+    <Card title={nav("incomeStatement")} href={statement("/income-statement", span)}>
+      <Row>
+        <Figure label={t("income")} value={summary(add(total_income, came), currency)} />
+        <Figure label={t("expenses")} value={summary(add(total_expenses, went), currency)} />
+        <Figure label={statements("fairValueChange")} value={signedSummary(found.fair_value_change ?? "0", currency)} />
+        <Figure label={statements("netProfit")} value={signedSummary(net_profit, currency)} tone={toneOf(net_profit)} />
+      </Row>
       {!isZero(exchange) && (
-        <p className="mt-2 text-xs text-content-muted">{home("exchange", { amount: signed(exchange, currency) })}</p>
+        <p className="mt-2 text-xs text-content-muted">{home("exchange", { amount: signedSummary(exchange, currency) })}</p>
       )}
     </Card>
   );
@@ -156,28 +183,40 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   const names = useNames();
   const flow = report.cash_flow;
   const { currency } = flow;
-  const rows = flow.by_label.filter((of) => of.parent_id === null).map((of) => [names.label(of.name), of.total]);
-  if (!isZero(flow.cash_bridge.unexplained)) rows.push([t("unexplained"), flow.cash_bridge.unexplained]);
+  const labels = flow.by_label.filter((of) => of.parent_id === null);
+  // The labels of the first level stand by name. What has no label shares one column where it is of several sorts.
+  const rows = labels.filter((of) => of.tag_id !== null).map((of) => [names.label(of.name), of.total]);
+  const rest = labels.filter((of) => of.tag_id === null).map((of) => [names.label(of.name), of.total]);
+  if (!isZero(flow.cash_bridge.unexplained)) rest.push([t("unexplained"), flow.cash_bridge.unexplained]);
   const difference = flow.cash_bridge.statement_difference ?? "0";
-  if (!isZero(difference)) rows.push([t("statementDifference"), difference]);
+  if (!isZero(difference)) rest.push([t("statementDifference"), difference]);
+  if (rest.length > 1) rows.push([t("rest"), rest.reduce((sum, [, amount]) => add(sum, amount), "0")]);
+  else rows.push(...rest);
   return (
     <Card
       title={nav("cashFlow")}
       href={statement("/cash-flow", span)}
-      aside={t("net", { amount: signed(flow.summary.net_cash_flow, currency) })}
+      aside={
+        <p className="min-w-0 text-xs text-content-muted">
+          {t.rich("net", {
+            amount: signedSummary(flow.summary.net_cash_flow, currency),
+            strong: (words) => <strong className="text-[17px] tabular-nums text-content">{words}</strong>,
+          })}
+        </p>
+      }
     >
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-content-muted">{t("none")}</p>
       ) : (
-        <div className="mt-2 grid grid-cols-2 gap-y-2 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:pl-3">
+        <Row>
           {rows.map(([label, value]) => (
-            <Figure key={label} label={label} value={signed(value, currency)} />
+            <Figure key={label} label={label} value={signedSummary(value, currency)} />
           ))}
-        </div>
+        </Row>
       )}
       {!isZero(flow.cash_bridge.fx_effect) && (
         <p className="mt-2 text-xs text-content-muted">
-          {t("exchange", { amount: signed(flow.cash_bridge.fx_effect, currency) })}
+          {t("exchange", { amount: signedSummary(flow.cash_bridge.fx_effect, currency) })}
         </p>
       )}
     </Card>
@@ -187,13 +226,12 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
 /** Which months of the year of the period the files cover. */
 function Coverage({ held, span }: { held: Held[]; span: Span }) {
   const t = useTranslations("home.coverage");
-  const covered = useCoverageText();
   const dates = useDates();
   const year = span.end.slice(0, 4);
   const months = Array.from({ length: 12 }, (_, at) => spanOf("m", `${year}-01-01`, at));
   const states = months.map((of) => stateOf(held, [of.start.slice(0, 7)]));
-  const inPeriod = monthsBetween(span.start, span.end);
-  const lacking = missingIn(held, inPeriod);
+  // The files that the to-do list and the coverage page count as missing.
+  const missing = missingStatements(held).reduce((sum, of) => sum + of.months.length, 0);
   const full = states.filter((of) => of === "full").length;
   const look = {
     full: "bg-accent",
@@ -201,7 +239,15 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
     none: "border border-dashed border-content-muted",
   };
   return (
-    <Card title={t("title")} href="/coverage" aside={full === 12 ? t("view") : t("fill")}>
+    <Card
+      title={t("title")}
+      href="/coverage"
+      aside={
+        <Link href="/coverage" className="tap shrink-0 text-xs font-semibold text-accent">
+          {missing > 0 ? t("fill") : t("view")} ›
+        </Link>
+      }
+    >
       <ol aria-label={t("year", { year })} className="mt-3 grid grid-cols-12 gap-1">
         {states.map((state, at) => (
           <li
@@ -212,14 +258,8 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
         ))}
       </ol>
       <p className="mt-2 text-sm">
-        {t("full", { full })}
-        {lacking.length > 0 &&
-          ` · ${t("missing", {
-            period: span.label,
-            accounts: lacking
-              .map((of) => t("account", { name: of.name, months: covered.months(of.months, year) }))
-              .join(t("separator")),
-          })}`}
+        <strong>{t("full", { full })}</strong>
+        {missing > 0 && <span className="text-content-muted"> · {t("missing", { missing })}</span>}
       </p>
     </Card>
   );

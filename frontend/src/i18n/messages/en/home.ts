@@ -19,7 +19,8 @@ const home = {
     expenses: "Expenses",
   },
   cash: {
-    net: "Net {amount}",
+    net: "Net <strong>{amount}</strong>",
+    rest: "Other",
     none: "No cash moved in this period.",
     unexplained: "Unexplained",
     exchange: "Net also includes {amount} of exchange rate effect.",
@@ -32,9 +33,7 @@ const home = {
     year: "Statement coverage of {year}",
     month: "{month}: {state, select, full {complete} partial {incomplete} other {missing}}",
     full: "{full}/12 months complete",
-    missing: "Missing in {period}: {accounts}",
-    account: "{name} {months}",
-    separator: "; ",
+    missing: "{missing, plural, one {# statement missing} other {# statements missing}}",
   },
   reading:
     "<link>{count, plural, one {# file is still being read} other {# files are still being read}}</link>. The reports will update when {count, plural, one {it is} other {they are}} done.",

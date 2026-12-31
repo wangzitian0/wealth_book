@@ -112,6 +112,12 @@ const words: typeof en = {
     "loan-interest": "利息支出",
     project: "专项",
   },
+  account: {
+    transit: "在途",
+    opening: "期初余额",
+    holdings: "{name} 持仓",
+    unnamed: { account: "未命名账户", card: "未命名信用卡" },
+  },
   assetClass: {
     cash: "现金",
     public_equity: "股票基金",
