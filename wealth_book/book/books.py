@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
@@ -128,6 +128,7 @@ class Read:
     listings: list[Listing]
     rows: list[Row]  # without their own accounts
     subjects: dict[UUID, str]  # by row: what a word on its movement is kept under
+    merged: Mapping[UUID, UUID] = field(default_factory=dict)  # by an account that a person merged: into which one
 
 
 async def _read(user_id: UUID) -> Read:
@@ -148,6 +149,11 @@ def put_right(read: Read, holding: Sequence[Said]) -> Read:
     put: defaultdict[str, dict[Aspect, Said]] = defaultdict(dict)
     for of in holding:
         put[of.subject][of.aspect] = of
+    merged = {
+        UUID(of.subject.removeprefix("account ")): UUID(of.value)
+        for of in holding
+        if of.aspect is Aspect.MERGED_ACCOUNT
+    }
     rows = []
     for row in read.rows:
         said = put.get(read.subjects[row.id])
@@ -165,7 +171,7 @@ def put_right(read: Read, holding: Sequence[Said]) -> Read:
                 )
             row = replace(row, **changes)
         rows.append(row)
-    return replace(read, rows=rows)
+    return replace(read, rows=rows, merged=merged)
 
 
 def _can_be_booked(of: extraction.RowState) -> bool:
@@ -342,7 +348,8 @@ def _name(account: OwnAccount) -> str:
     if account.receipts:
         return "Receipts"
     kind = "card" if account.card else "account"
-    return " ".join(filter(None, (account.institution, account.number))) or f"Unnamed {kind}"
+    name = " ".join(filter(None, (account.institution, account.number))) or f"Unnamed {kind}"
+    return f"{name} (also {', '.join(account.also)})" if account.also else name
 
 
 def _ledger_id(user_id: UUID, key: str) -> UUID:
@@ -506,8 +513,8 @@ async def said_of_totals(user_id: UUID, totals: Sequence[typed.Total]) -> dict[U
     read, _ = await _read_as_said(user_id)
     async with session() as db:
         by_hand = await typed.load(db, user_id)
-    own, of_ledger, files = _own_of(user_id, read, by_hand)
-    now = locate(by_hand.known, of_ledger, files)
+    own, of_ledger, files, merged = _own_of(user_id, read, by_hand)
+    now = _now(by_hand.known, of_ledger, files, merged)
     found = {}
     for total in totals:
         account_id = now.get(total.account_id, total.account_id)
@@ -763,14 +770,19 @@ def _told_of(listings: Sequence[Listing], made: Mapping[UUID, typed.Known]) -> l
 
 def _own_of(
     user_id: UUID, read: Read, by_hand: typed.Typed
-) -> tuple[dict[UUID, OwnAccount], dict[UUID, ledger.Account], dict[tuple[UUID, str], list[UUID]]]:
-    """The own accounts that the files are of, by the id of each: as sorted, as the ledger takes them, and which of
-    them each file is of, by currency."""
+) -> tuple[dict[UUID, OwnAccount], dict[UUID, ledger.Account], dict[tuple[UUID, str], list[UUID]], dict[UUID, UUID]]:
+    """The own accounts that the files are of, by the id of each: as sorted, as the ledger takes them, which of them
+    each file is of, by currency, and which of them a person merged into which."""
     made = {of.account_id: of for of in by_hand.known if of.made}
     own = {
         account.said or _ledger_id(user_id, account.key): account
         for account in own_accounts(_told_of(read.listings, made))
     }
+    merged = _merged(own, read.merged)
+    for old, into in merged.items():
+        account = own.pop(old)
+        own[into].listings.extend(account.listings)
+        own[into].also.extend([*filter(None, [account.number]), *account.also])
     of_ledger: dict[UUID, ledger.Account] = {}
     files: defaultdict[tuple[UUID, str], list[UUID]] = defaultdict(list)
     for key, account in own.items():
@@ -780,7 +792,33 @@ def _own_of(
         of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
         for listing in account.listings:
             files[(listing.file_id, listing.currency)].append(key)
-    return own, of_ledger, files
+    return own, of_ledger, files, merged
+
+
+def _merged(own: Mapping[UUID, OwnAccount], said: Mapping[UUID, UUID]) -> dict[UUID, UUID]:
+    """Of what a person merged, what holds: both accounts are there, in one currency, and of one kind. One merged into
+    an account that was merged in turn goes to the last of them."""
+    found = {}
+    for old, into in said.items():
+        seen = {old}
+        while into in said and into not in seen:
+            seen.add(into)
+            into = said[into]
+        if old in own and into in own and old != into and into not in seen:
+            if (own[old].currency, own[old].card) == (own[into].currency, own[into].card):
+                found[old] = into
+    return found
+
+
+def _now(
+    known: Sequence[typed.Known],
+    of_ledger: Mapping[UUID, ledger.Account],
+    files: Mapping[tuple[UUID, str], Sequence[UUID]],
+    merged: Mapping[UUID, UUID],
+) -> dict[UUID, UUID]:
+    """Where each account that a person spoke of, or that they merged, is now."""
+    spoken = {old: merged.get(now, now) for old, now in locate(known, of_ledger, files).items()}
+    return {**merged, **spoken}
 
 
 def books_of(
@@ -796,7 +834,7 @@ def books_of(
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
-    own, of_ledger, files = _own_of(user_id, read, by_hand)
+    own, of_ledger, files, merged = _own_of(user_id, read, by_hand)
     of_listing = {
         (listing.reading_account_id, listing.currency): key
         for key, account in own.items()
@@ -816,7 +854,7 @@ def books_of(
     _drop_listed_receipts(own, events)
     of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
     files = {of_file: [key for key in keys if key in own] for of_file, keys in files.items()}
-    now = locate(by_hand.known, of_ledger, files)
+    now = _now(by_hand.known, of_ledger, files, merged)
     moves = []
     for of in by_hand.entries:
         on = {now.get(line.account_id, line.account_id) for line in of.lines}

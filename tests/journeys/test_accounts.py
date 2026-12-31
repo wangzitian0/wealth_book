@@ -3,7 +3,13 @@
 import pytest
 from household_books import report
 from test_journal import account, bank_account, journal, type_entry
-from test_to_confirm import JANUARY, MARCH, a_model_of_these_files, upload_all
+from test_to_confirm import DOLLARS, JANUARY, MARCH, a_model_of_these_files, export, upload_all
+
+# The same account a month on, printed under the number that it was issued anew with.
+REISSUED = export(
+    "Everyday account of", "777-888-999", "2026-02-01", "2026-02-28", "1870.00", "1800.00",
+    "2026-02-10,QR 7F3K,-70.00",
+)  # fmt: skip
 
 
 def accounts(app) -> dict[str, dict]:
@@ -258,3 +264,34 @@ def test_an_account_shows_its_latest_entries(start, sign_in, work, model, read_f
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/journal-entries", params={"account_id": bank}).status_code == 404
+
+
+@pytest.mark.uc("UC-03")
+def test_two_accounts_that_are_one_are_merged_and_can_be_taken_apart(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY, "february.csv": REISSUED, "dollars.csv": DOLLARS})
+
+    def cash() -> dict[str, int]:
+        sheet = report(app, "balance-sheet", as_of_date="2026-02-28")
+        return {of["name"]: int(float(of["amount"])) for of in sheet["assets"] if of["source_currency"] == "SGD"}
+
+    found = accounts(app)
+    old, new, dollars = found["2333"]["id"], found["8999"]["id"], next(of["id"] for of in found.values() if of["currency"] == "USD")
+    assert cash() == {"2333": 1870, "8999": 1800}  # the money of one account, twice over
+
+    merged = app.post(f"/accounts/{new}/merge", json={"into_id": old})
+
+    assert merged.status_code == 204, merged.text
+    assert cash() == {"2333 (also 8999)": 1800}
+    one = accounts(app)["2333 (also 8999)"]
+    assert (one["id"], one["merged_ids"], len(one["file_ids"])) == (old, [new], 2)
+    assert new not in {of["id"] for of in accounts(app).values()}
+
+    assert app.post(f"/accounts/{new}/unmerge").status_code == 204
+    assert cash() == {"2333": 1870, "8999": 1800}
+
+    for account_id, into in ((old, old), (dollars, old), (new, "00000000-0000-0000-0000-000000000001")):
+        assert app.post(f"/accounts/{account_id}/merge", json={"into_id": into}).status_code in (404, 422)
+    assert app.post(f"/accounts/{old}/unmerge").status_code == 404
