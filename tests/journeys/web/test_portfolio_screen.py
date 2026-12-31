@@ -20,7 +20,7 @@ from test_screens import (  # noqa: F401 (the journeys' fixtures)
     web,
 )
 from test_trades import JANUARY_BANK, TEN, meadow, of_account
-from test_values_screen import type_value
+from test_values_screen import add_asset, type_value
 
 
 @pytest.mark.uc("UC-34")
@@ -96,8 +96,8 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
 def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricted(page):  # noqa: F811
     sign_up(page)
     go(page, "Other assets")
-    type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
-    type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "9000")
+    add_asset(page, "Something else", "Coin collection", "3000", "2026-02-01")
+    type_value(page, "Restricted stock units", "Orchard grant", "2026-02-01", "9000")
 
     go(page, "Portfolio")
     allocation = page.get_by_role("region", name="Allocation")

@@ -12,6 +12,7 @@ import {
   answerFile,
   ask,
   changeAccount,
+  changeTrade,
   get,
   patch,
   post,
@@ -49,6 +50,10 @@ export type NetWorth = components["schemas"]["NetWorth"];
 export type Behind = components["schemas"]["Behind"];
 export type Point = components["schemas"]["PointOut"];
 export type Holdings = components["schemas"]["Holdings"];
+export type AssetRow = components["schemas"]["AssetRow"];
+export type Asset = components["schemas"]["Asset"];
+/** Which thing: the symbol of a security, or the kind and name of anything else. */
+export type AssetAsked = { symbol: string } | { kind: string; name: string };
 export type ExchangeRates = components["schemas"]["ExchangeRates"];
 export type NewRate = components["schemas"]["Rate"];
 export type Quality = components["schemas"]["Quality"];
@@ -860,15 +865,38 @@ export function useTrades(asOf: string) {
   });
 }
 
+/** Type a trade, or with the id of one, say it anew. */
 export function useSaveTrade() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (trade: NewTrade) => post("/trades", trade),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useBooksChange(({ id, ...trade }: NewTrade & { id?: string }) =>
+    id ? changeTrade(id, trade) : post("/trades", trade),
+  );
+}
+
+// --- assets: each thing beside the money, once. The server says what each is worth.
+
+export function useAssets() {
+  return useQuery({ queryKey: ["reports", "assets"], queryFn: () => get("/assets") });
+}
+
+export function useAsset(asked: AssetAsked) {
+  return useQuery({ queryKey: ["reports", "asset", asked], queryFn: () => get("/assets/item", asked) });
+}
+
+/** Say whether a property is let or lived in. */
+export function useSetUse() {
+  return useBooksChange((said: { name: string; let: boolean }) => put("/assets/use", said));
 }
 
 export type NewAsset = components["schemas"]["NewAsset"];
+
+/** What adding this asset would do with its payment; asked once there is one to try. Nothing is written. */
+export function useForeseenPayment(asset: NewAsset | undefined) {
+  return useQuery({
+    queryKey: ["reports", "asset-preview", asset],
+    queryFn: () => post("/assets/preview", asset!),
+    enabled: asset !== undefined,
+  });
+}
 
 export function useAddAsset() {
   const client = useQueryClient();

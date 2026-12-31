@@ -47,12 +47,8 @@ const home = {
   add: {
     upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
     asset: { title: "Add an asset", about: "Shares, a fund, property, a car, gold or money lent" },
-    value: { title: "Typed value", about: "Property, a loan, a pension, restricted stock" },
     record: { title: "Record one", about: "Money that you paid or got" },
-    saved: "Saved. <link>See it on {page}</link>",
     sent: "See the sent files",
-    loadingAccounts: "Loading your accounts",
-    loadingKinds: "Loading the kinds of value",
   },
   // The question to the chat about one figure of a report.
   figure: {

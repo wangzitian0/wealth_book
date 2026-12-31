@@ -171,6 +171,14 @@ export function removeTrade(id: string) {
   return send<undefined>(`/trades/${id}`, { method: "DELETE" });
 }
 
+export function changeTrade(id: string, trade: components["schemas"]["TradeIn"]) {
+  return send<undefined>(`/trades/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(trade),
+  });
+}
+
 export function removeRate(currency: string, day: string) {
   return send<undefined>(`/exchange-rates?${new URLSearchParams({ currency, day })}`, { method: "DELETE" });
 }

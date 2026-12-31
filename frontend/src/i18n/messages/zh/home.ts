@@ -45,12 +45,8 @@ const home: typeof en = {
   add: {
     upload: { title: "上传账单", about: "账单和收据：PDF、CSV 或图片" },
     asset: { title: "添加资产", about: "股票、基金、房产、车、黄金或借出的钱" },
-    value: { title: "手工估值", about: "房产、贷款、养老金、限制性股票" },
     record: { title: "记一笔", about: "付出或收到的一笔钱" },
-    saved: "已保存。<link>到“{page}”查看</link>",
     sent: "查看已传的账单",
-    loadingAccounts: "正在读取账户",
-    loadingKinds: "正在读取价值类型",
   },
   figure: {
     onDay: "{day}的“{name}”（{amount}）是由什么构成的？",

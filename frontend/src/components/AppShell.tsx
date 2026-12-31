@@ -149,7 +149,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
       <div className="sticky top-0 z-20 border-b bg-surface-card print:hidden lg:static">
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
-            <OpenTabs current={current} name={(href) => tabName(t, nav, files, href)} />
+            {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
+            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href)} />
           </div>
           <Bell count={toDo} />
         </div>

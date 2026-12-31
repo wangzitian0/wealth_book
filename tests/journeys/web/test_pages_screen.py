@@ -21,6 +21,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     web,
 )
 from test_to_confirm import FILES, a_model_of_these_files, export
+from test_values_screen import add_asset
 
 # The month that the other files leave out: 1870 at the end of January, 1500 at the start of March.
 FEBRUARY = export(
@@ -134,31 +135,28 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
 
     # Other assets: a security has its value, records and prices, and a price can be typed.
     go(page, "Other assets")
-    securities = page.get_by_role("region", name="Securities")
-    expect(securities.get_by_role("listitem")).to_have_count(3)
-    securities.get_by_role("link", name=re.compile("QZM")).click()
+    securities = page.get_by_role("main").get_by_role("link", name=re.compile("^Quartz"))
+    expect(securities).to_have_count(3)
+    securities.filter(has_text="QZM").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Quartz Meadow Fund")
     expect(page.get_by_role("region", name="Records")).to_contain_text("A statement lists 10 units")
+    page.get_by_role("button", name="Prices", exact=True).click()
+    page.get_by_role("button", name="＋ Record a price").click()
     typed = page.get_by_role("form", name="Record a price")
-    typed.get_by_label("Day of the price").fill("2026-04-10")
+    typed.get_by_label("Day of the close").fill("2026-04-10")
     typed.get_by_label("Price of one unit").fill("130")
-    typed.get_by_role("button", name="Save price").click()
+    typed.get_by_role("button", name="Save").click()
     prices = page.get_by_role("region", name="Prices")
-    expect(prices.get_by_role("listitem").filter(has_text="Apr 10, 2026")).to_contain_text("SGD 130")
-    expect(page.get_by_role("region", name="Value")).to_contain_text("SGD 1,300.00")
+    expect(prices.get_by_role("row").filter(has_text="Apr 10, 2026")).to_contain_text("SGD 130")
+    expect(page.get_by_role("region", name="Value", exact=True)).to_contain_text("SGD 1,300.00")
     fits_a_phone(page)
 
-    # A thing that no statement says is typed, and has its own page.
+    # A home is added where the list is, and has its own page.
     page.get_by_role("link", name="All assets").click()
-    value = page.get_by_role("form", name="Add a value")
-    value.get_by_label("Kind").select_option(label="Property")
-    value.get_by_label("Name").fill("Harbour flat")
-    value.get_by_label("Worth on").fill("2026-01-15")
-    value.get_by_role("textbox", name="Value or amount owed").fill("500,000")
-    value.get_by_role("button", name="Save value").click()
-    page.get_by_role("list", name="Property").get_by_role("link", name=re.compile("Harbour flat")).click()
-    expect(page.get_by_role("region", name="Value")).to_contain_text("SGD 500,000.00")
-    expect(page.get_by_role("list", name="Typed values").get_by_role("listitem")).to_have_count(1)
+    add_asset(page, "Property", "Harbour flat", "500,000", "2026-01-15")
+    page.get_by_role("region", name="Property").get_by_role("link", name=re.compile("Harbour flat")).click()
+    expect(page.get_by_role("region", name="Value", exact=True)).to_contain_text("SGD 500,000.00")
+    expect(page.get_by_role("region", name="Records").get_by_role("listitem")).to_have_count(1)
     fits_a_phone(page)
 
     # Export: all of the data as one file, and the three statements.

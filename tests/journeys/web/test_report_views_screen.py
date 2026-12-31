@@ -115,7 +115,7 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
 def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model):  # noqa: F811
     book(page, work, model)
     go(page, "Other assets")
-    type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
+    type_value(page, "Restricted stock units", "Pelican grant", "2026-01-15", "625")
 
     page.goto(f"/balance-sheet?{MARCH}")
     assets = page.get_by_role("region", name="Total assets")
@@ -224,7 +224,7 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     expect(page.get_by_role("navigation", name="Open tabs").get_by_role("link", name="second.csv")).to_be_visible()
 
     go(page, "Other assets")
-    type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-03-15", "300000")
+    type_value(page, "Mortgage balance", "Flat loan", "2026-03-15", "300000")
 
     # A debt stands among what is owed.
     page.goto("/balance-sheet?start=2026-04-01&end=2026-04-30")
