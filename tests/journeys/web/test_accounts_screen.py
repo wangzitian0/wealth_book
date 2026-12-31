@@ -167,6 +167,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
         page.get_by_label("Enable AI classification").set_checked(on)
         page.get_by_role("button", name="Save AI settings").click()
         expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
+        page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
         go(page, "Accounts")
 
     # With the classification of the AI off, it is not offered.

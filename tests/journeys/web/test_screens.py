@@ -639,16 +639,16 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     add, sheet = nav.get_by_role("button", name="Add"), page.get_by_role("dialog")
     bell(page).click()
 
-    # A file: the sheet takes it and leads to the files.
+    # A file: the sheet leads to the page that takes it, and that one to the files.
     add.click()
     sheet.get_by_role("button", name="Upload files").click()
+    expect(page).to_have_url("/upload")
     with page.expect_file_chooser() as chooser:
-        sheet.get_by_text(AREA).click()
+        page.get_by_text(AREA).click()
     chooser.value.set_files(payloads({"january.csv": JANUARY, "notes.txt": b"not a statement"}))
     # One that is refused stays with its reason; the others are sent.
-    expect(sheet.get_by_role("list", name="Files being sent")).to_contain_text("Upload a PDF, CSV, PNG or JPEG file")
-    sheet.get_by_role("button", name="See the sent files").click()
-    expect(sheet).to_have_count(0)
+    expect(page.get_by_role("list", name="Files being sent")).to_contain_text("Upload a PDF, CSV, PNG or JPEG file")
+    page.get_by_role("main").get_by_role("link", name="Files ›").click()
     expect(page).to_have_url("/files")
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(booked(listed)).to_have_count(1, timeout=120_000)
@@ -756,7 +756,6 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
 def test_the_pages_are_in_the_language_that_is_chosen(page):
     """A person picks Chinese on the sign-in page, and the pages stay so until English is picked again."""
     page.goto("/login")
-    preference(page, "Language")
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     page.get_by_role("button", name="我是新用户").click()
