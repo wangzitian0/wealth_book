@@ -635,3 +635,73 @@ def test_a_fund_bought_and_a_loan_repaid_without_statements_show_the_change_of_p
     assert gain("2026-02-28") - at_first == 300  # 600 units at 10.50, less 100 at 10.00 and the 5000 paid
     # Of the loan's total all is unexplained still; the savings' total is not used any more.
     assert sorted(totals(app)) == [(False, -8000, 0), (True, -3000, -3000)]
+
+
+def of_january(app, memo: str) -> list[str]:
+    """The transactions of January that the list names so."""
+    found = app.get("/transactions", params={"start": "2026-01-01", "end": "2026-01-31"})
+    assert found.status_code == 200, found.text
+    return [of["id"] for of in found.json()["items"] if of["memo"] == memo]
+
+
+@pytest.mark.uc("UC-12", "UC-26")
+def test_a_receipt_of_a_line_that_a_statement_has_changes_no_figure(start, sign_in, work, model, read_files):
+    """S1: spending is unchanged, and the line has one more piece of evidence."""
+    a_model(model)
+    model.sees = lambda pictures: receipt("RIVERSIDE GYM", "2026-01-11", "4980.00")
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"december.csv": DECEMBER, "january.csv": JANUARY})
+    before = spending(app)
+    (bought,) = of_january(app, "RIVERSIDE GYM")
+    assert len(transaction(app, bought)["evidence"]) == 1
+
+    sent = app.post("/files", files={"file": ("receipt.png", photo(300))})
+    assert sent.status_code == 201, sent.text
+    read_files(app)
+    booked(app)
+
+    assert spending(app) == before
+    assert of_january(app, "RIVERSIDE GYM") == [bought]
+    assert len(transaction(app, bought)["evidence"]) == 2
+
+
+@pytest.mark.uc("UC-26")
+def test_two_equal_purchases_on_a_day_that_two_statements_share_are_two(start, sign_in, work, model, read_files):
+    """S7: not one, and not four."""
+    a_model(model)
+    app = sign_in(start())
+    work(**model.settings)
+    twice = ("2026-01-15,KIOSK 7,-10.00", "2026-01-15,KIOSK 7,-10.00")
+    first = export(*ACCOUNT, "2026-01-01", "2026-01-15", "100.00", "80.00", *twice)
+    second = export(*ACCOUNT, "2026-01-15", "2026-01-31", "100.00", "80.00", *twice)
+
+    upload_all(app, read_files, {"first.csv": first, "second.csv": second})
+
+    assert len(of_january(app, "KIOSK 7")) == 2
+    assert sum(spending(app).values()) == 20
+    assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"]) == 80
+
+
+@pytest.mark.uc("UC-26", "UC-52")
+def test_the_first_change_is_taken_back_and_the_split_and_the_evidence_stay(start, sign_in, work, model, read_files):
+    """S11: change the category, split, add evidence, then undo the first step."""
+    a_model(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"december.csv": DECEMBER, "january.csv": JANUARY})
+    (bought,) = of_january(app, "RIVERSIDE GYM")
+    say(app, bought, aspect="category", category="DINING")
+    say(app, bought, aspect="split", shares=[{"category": "OFFICE", "amount": "980"}])
+    say(app, bought, aspect="remark", kind="receipt", text="Two chairs", amount="4980")
+    split, spent = transaction(app, bought)["lines"], spending(app)
+    first = [of for of in transaction(app, bought)["changes"] if of["aspect"] == "category"][0]["id"]
+
+    undone = app.post(f"/transactions/{bought}/undo", json={"act": first})
+
+    assert undone.status_code == 204, undone.text
+    booked(app)
+    one = transaction(app, bought)
+    assert spending(app) == spent
+    assert [of["account_id"] for of in one["lines"]] == [of["account_id"] for of in split]
+    assert [(of["kind"], of["text"]) for of in one["remarks"]] == [("receipt", "Two chairs")]

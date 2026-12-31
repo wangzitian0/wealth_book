@@ -28,6 +28,7 @@ def a_model_of_the_transfer(model) -> None:
 
 @pytest.mark.uc("UC-28")
 def test_money_on_its_way_at_the_end_of_a_period_is_on_the_reports_of_that_day(start, sign_in, work, model, read_files):
+    """S9: out in one month and in in the next is in transit at the month's end, and net worth does not change."""
     a_model_of_the_transfer(model)
     app = sign_in(start())
     work(**model.settings)
