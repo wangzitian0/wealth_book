@@ -29,20 +29,19 @@ function Payee({ point, categories, busy, onSay }: {
   const suggested = point.category !== "TO_CONFIRM";
   const name = point.account ?? category(point.category!);
   return (
-    <li className="space-y-2 px-3 py-3 text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 break-words font-medium">{point.name}</p>
-        <span className="shrink-0 tabular-nums">{money(point.amount!, point.currency!)}</span>
+    <li className="space-y-1.5 py-2 text-sm">
+      <div className="flex items-baseline justify-between gap-3">
+        <b className="min-w-0 break-words">{point.name}</b>
+        <span className="shrink-0 text-xs tabular-nums text-content-muted">
+          {t("payments", { way: point.money_in ? "in" : "out", count: point.movements.length })} · {money(point.amount!, point.currency!)}
+        </span>
       </div>
-      <p className="text-xs text-content-muted">
-        {t("payments", { way: point.money_in ? "in" : "out", count: point.movements.length })}
-      </p>
       <div className="flex flex-wrap gap-2">
         {suggested && (
           <button
             type="button"
             disabled={busy}
-            className="btn-secondary flex-1 border-accent py-1 text-sm font-medium text-accent"
+            className="chip flex-1 border-accent font-semibold text-accent"
             aria-label={t("acceptFor", { category: name, name: point.name })}
             onClick={() => onSay({ category: point.category as Word["category"], account: point.account })}
           >
@@ -52,7 +51,7 @@ function Payee({ point, categories, busy, onSay }: {
         {!changing && (
           <button
             type="button"
-            className={`btn-secondary py-1 text-sm ${suggested ? "" : "flex-1"}`}
+            className={`chip ${suggested ? "" : "flex-1"}`}
             aria-label={t(suggested ? "changeFor" : "chooseFor", { name: point.name })}
             onClick={() => setChanging(true)}
           >
@@ -104,15 +103,13 @@ export function ToSort() {
     </ul>
   );
   return (
-    <section aria-label={t("toSort")} className="card divide-y">
-      <div className="px-3 py-2">
-        <h2 className="font-medium">
+    <section aria-label={t("toSort")} className="card divide-y px-3.5">
+      <div className="flex items-baseline justify-between gap-3 py-2 text-xs font-semibold text-content-muted">
+        <h2>
           {t("toSort")}{" "}
-          {waiting.length > 0 && (
-            <span className="text-sm font-normal text-content-muted">{t("payees", { count: waiting.length })}</span>
-          )}
+          {waiting.length > 0 && <span className="font-normal">{t("payees", { count: waiting.length })}</span>}
         </h2>
-        <p className="text-sm text-content-muted">{t("toSortHelp")}</p>
+        {unsaid.length > 0 && <span className="font-normal">{t("blue")}</span>}
       </div>
       {failed && <ErrorAlert message={failed.message} />}
       {!payers.data || !categories.data ? (
@@ -120,16 +117,15 @@ export function ToSort() {
       ) : (
         <>
           {waiting.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-content-muted">{t("sorted")}</p>
+            <p className="py-3 text-sm text-content-muted">{t("sorted")}</p>
           ) : (
             list(waiting, categories.data)
           )}
           {guessed.length > 0 && (
             <>
-              <div className="bg-surface-muted/50 px-3 py-2">
-                <h3 className="text-sm font-medium">
-                  {t("byModel")}{" "}
-                  <span className="font-normal text-content-muted">{t("payees", { count: guessed.length })}</span>
+              <div className="py-2">
+                <h3 className="text-xs font-semibold text-content-muted">
+                  {t("byModel")} <span className="font-normal">{t("payees", { count: guessed.length })}</span>
                 </h3>
                 <p className="text-xs text-content-muted">{t("byModelHelp")}</p>
               </div>
