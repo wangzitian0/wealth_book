@@ -108,6 +108,10 @@ def test_a_posting_on_a_node_of_ones_own_counts_into_every_node_above_it(start, 
     assert {vegetables["ref"], leafy["ref"]}.isdisjoint(tree(app))
     statement = report(app, "income-statement", **JANUARY_DAYS)
     assert [of["node"] for of in statement["expenses"] if Decimal(of["amount"]) == 40] == ["GROCERIES"]
+    # Its name goes with it: no line and no choice is left under it.
+    assert not {of["name"] for of in statement["expenses"]} & {"Leafy", "Vegetables"}
+    offered = [name for of in app.get("/categories").json()["items"] for name in of["accounts"]]
+    assert not {"Leafy", "Vegetables"} & set(offered), offered
 
 
 @pytest.mark.uc("UC-31")

@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from wealth_book.book import words
+from wealth_book.book import books, words
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.words import Aspect, New
+from wealth_book.book.words import Aspect, New, Said
 from wealth_book.ledger import AccountType
 from wealth_book.platform.database import session
 from wealth_book.platform.errors import Invalid, NotFound
@@ -159,8 +159,19 @@ async def add_node(user_id: UUID, parent: str, name: str) -> Node:
     return node
 
 
+def _without(said: Said, gone: set[tuple[str, str]]) -> New:
+    """A word on what a posting is, said again without the accounts that are gone."""
+
+    def part(of: dict) -> dict:
+        return of | {"account": None} if (of["category"], of["account"]) in gone else of
+
+    value = [part(of) for of in said.value] if said.aspect is Aspect.SPLIT else part(said.value)
+    return New(said.subject, said.aspect, value, said.reason)
+
+
 async def remove_node(user_id: UUID, ref: str) -> None:
-    """Take a node away, with what is under it. A posting that was on one of them stays in its category."""
+    """Take a node away, with what is under it. A posting that was on one of them stays in its category, and no longer
+    under a name."""
     own = await own_nodes(user_id)
     if ref not in {of.ref for of in own}:
         raise NotFound("There is no such category")
@@ -168,4 +179,9 @@ async def remove_node(user_id: UUID, ref: str) -> None:
     for of in own:  # in the order that they were added in: a node comes after its parent
         if of.parent in gone:
             gone.add(of.ref)
-    await _say(user_id, [New(_subject(each), Aspect.CATEGORY_NODE, None) for each in gone])
+    names = {(of.category.value, of.name) for of in own if of.ref in gone}
+    said = [New(_subject(each), Aspect.CATEGORY_NODE, None) for each in gone]
+    holding = await words.holding(user_id)
+    said += [_without(of, names) for of in holding if of.aspect in (Aspect.CATEGORY, Aspect.SPLIT) and of.value]
+    await _say(user_id, said)
+    await books.rebuild(user_id, "answer")
