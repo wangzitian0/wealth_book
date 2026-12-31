@@ -393,7 +393,6 @@ const wealth = {
     setFor: "Set a close for {currency}",
     oneUnit: "1 {currency} in {base}",
     closes: "Closes",
-    all: "‹ All exchange rates",
     titleOf: "{currency} exchange rate",
     add: "Change the close of a day",
     rate: "Rate",

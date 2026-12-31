@@ -386,7 +386,6 @@ const wealth: typeof en = {
     setFor: "填写 {currency} 的收盘价",
     oneUnit: "1 {currency} 合多少 {base}",
     closes: "历史收盘价",
-    all: "‹ 全部汇率",
     titleOf: "{currency} 汇率",
     add: "改某天的收盘价",
     rate: "汇率",
