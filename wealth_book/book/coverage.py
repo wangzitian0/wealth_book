@@ -52,6 +52,8 @@ class Coverage:
     days_old: int
     stale: bool
     balance: Decimal | None  # what the latest file says the account ends with: none where it says none
+    institution: str | None = None  # of the latest file that names one
+    number_ending: str | None = None  # the last four of the account's number, likewise
 
 
 def _months(span: Span) -> list[str]:
@@ -92,7 +94,7 @@ def _covered(files: Sequence[Shown]) -> tuple[list[Span], tuple[Span, ...], tupl
     return held, tuple(gaps), _joined(overlaps)
 
 
-def _of_account(account: ledger.Account, files: Sequence[Shown], on: date) -> Coverage:
+def _of_account(account: ledger.Account, files: Sequence[Shown], on: date, named: tuple) -> Coverage:
     held, gaps, overlaps = _covered(files)
     months = sorted({month for span in held for month in _months(span)})
     latest = max(of.end for of in files)
@@ -110,6 +112,8 @@ def _of_account(account: ledger.Account, files: Sequence[Shown], on: date) -> Co
         days_old=(on - latest).days,
         stale=(on - latest).days > STALE_AFTER_DAYS,
         balance=closings[-1] if closings else None,
+        institution=named[0],
+        number_ending=named[1],
     )
 
 
@@ -123,12 +127,15 @@ async def coverage(user_id: UUID, on: date) -> list[Coverage]:
     read = read_of(headers, await extraction.rows(user_id, limit=None, offset=0))
     days = {header.account_id: (header.start, header.end) for header in headers}
     files: defaultdict[UUID, list[Shown]] = defaultdict(list)
+    said = {header.account_id: header for header in sorted(headers, key=lambda of: of.end or date.min)}
+    named: defaultdict[UUID, dict] = defaultdict(dict)  # the reading accounts of each account, the latest last
     for listing in read.listings:
         key = (listing.reading_account_id, listing.currency)
         start, end = days[listing.reading_account_id]
         if listing.receipt or key not in of_listing or start is None or end is None:
             continue
         printed = listing.printed
+        named[of_listing[key]][listing.reading_account_id] = said[listing.reading_account_id]
         files[of_listing[key]].append(
             Shown(
                 start,
@@ -139,4 +146,13 @@ async def coverage(user_id: UUID, on: date) -> list[Coverage]:
             )
         )
     accounts = [account for account in await ledger.accounts(user_id) if account.id in files]
-    return [_of_account(account, files[account.id], on) for account in accounts]
+    return [_of_account(account, files[account.id], on, _named(named[account.id].values())) for account in accounts]
+
+
+def _named(headers) -> tuple[str | None, str | None]:
+    """The institution and the last four of the number, each as the latest file that says it says it."""
+    latest = sorted(headers, key=lambda of: of.end or date.min, reverse=True)
+    return (
+        next((of.institution for of in latest if of.institution), None),
+        next((of.account for of in latest if of.account), None),
+    )

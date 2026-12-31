@@ -3,6 +3,7 @@
 from wealth_book.api import (
     books,
     chat,
+    contract,
     exports,
     files,
     packages,
@@ -29,4 +30,5 @@ routers = [
     chat.router,
     valuations.router,
     portfolio.router,
+    contract.router,
 ]

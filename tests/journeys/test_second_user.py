@@ -52,6 +52,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
     only_changes |= {"/trades/{trade_id}/payment"}
+    only_changes |= {"/transactions/{transaction_id}/exchange"}  # answers 501: not built yet
     # These two need rows and a judging: the next journey asks them.
     only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
     only_changes |= {"/accounts/{account_id}/omitted", "/accounts/{account_id}/filing"}
