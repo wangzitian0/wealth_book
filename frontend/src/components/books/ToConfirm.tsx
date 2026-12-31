@@ -385,7 +385,7 @@ function Answers({ point, folded, unsaved, ask, children }: AnswersProps) {
     const to = place(point);
     return (
       to && (
-        <Link href={to} className="btn-secondary inline-block py-1 text-sm">
+        <Link href={to} className="btn-secondary inline-flex items-center py-1 text-sm">
           {t("go")}
         </Link>
       )
