@@ -23,7 +23,7 @@ WIDE = {"width": 1440, "height": 900}
 FILED = {"PAY ACME": "SALARY", "QR 7F3K": "DINING", "XK 4471": "UTILITIES", "ZB TRADING": "SHOPPING"}
 TREND = re.compile(r"^Net worth at the end of each month: Jan 2026 SGD\s[\d,]+\.\d\d, Mar 2026 SGD\s[\d,]+\.\d\d$")
 GROUPS = {
-    "Data": ("Files", "Rows", "Other assets", "Accounts", "Journal", "Portfolio", "Reports"),
+    "Data": ("Files", "Rows", "Other assets", "Accounts", "Journal", "Portfolio", "Exchange rates", "Reports"),
     "Settings": ("Classification", "Preferences", "Export"),
 }
 # Every page of the app: the bell is on each.
