@@ -549,6 +549,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/omitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Omitted
+         * @description Say of a balance that a later statement leaves out whether it is still there or closed.
+         */
+        post: operations["answer_omitted_accounts__account_id__omitted_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Filing
+         * @description Say whether a name that statements give a balance is of this one, or of one of its own.
+         */
+        post: operations["answer_filing_accounts__account_id__filing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/journal-entries": {
         parameters: {
             query?: never;
@@ -1747,6 +1787,11 @@ export interface components {
             merged_ids: string[];
             /** Balances */
             balances: components["schemas"]["wealth_book__api__books__BalanceOut"][];
+            /** Holder Id */
+            holder_id: string | null;
+            /** Statements */
+            statements: components["schemas"]["OnStatementOut"][];
+            left_out: components["schemas"]["LeftOutOut"] | null;
         };
         /**
          * AccountType
@@ -1965,7 +2010,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "filed" | "omitted";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2927,6 +2972,13 @@ export interface components {
              */
             by: "person" | "model" | "category" | "";
         };
+        /** FilingAnswer */
+        FilingAnswer: {
+            /** Name */
+            name: string;
+            /** Answer */
+            answer: ("same" | "apart") | null;
+        };
         /**
          * FoundAccount
          * @description One account that an attempt read. `difference`: the first that its printed balances leave unexplained.
@@ -3221,6 +3273,8 @@ export interface components {
             rate?: string | null;
             /** Rate Day */
             rate_day?: string | null;
+            /** Carried From */
+            carried_from?: string | null;
             /** Category */
             category: string | null;
             /**
@@ -3353,6 +3407,8 @@ export interface components {
             rate?: string | null;
             /** Rate Day */
             rate_day?: string | null;
+            /** Carried From */
+            carried_from?: string | null;
             /** Files */
             files: string[];
         };
@@ -3587,6 +3643,8 @@ export interface components {
             rate?: string | null;
             /** Rate Day */
             rate_day?: string | null;
+            /** Carried From */
+            carried_from?: string | null;
             /** Category */
             category: string | null;
             /**
@@ -3757,6 +3815,36 @@ export interface components {
             asked: number;
             /** Suggested */
             suggested: number;
+        };
+        /**
+         * LeftOutOut
+         * @description A later statement of the number does not list the balance.
+         */
+        LeftOutOut: {
+            /** Balance */
+            balance: string;
+            /**
+             * Listed Until
+             * Format: date
+             */
+            listed_until: string;
+            /**
+             * Statement End
+             * Format: date
+             */
+            statement_end: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ask" | "still" | "closed";
+            /** By Total */
+            by_total: boolean;
         };
         /** LineOut */
         LineOut: {
@@ -4020,6 +4108,28 @@ export interface components {
             /** Items */
             items: components["schemas"]["Note"][];
         };
+        /** OmittedAnswer */
+        OmittedAnswer: {
+            /** Answer */
+            answer: ("still" | "closed") | null;
+        };
+        /**
+         * OnStatementOut
+         * @description What one statement called a balance of an account number, and on what basis it was filed there.
+         */
+        OnStatementOut: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Name */
+            name: string;
+            /** How */
+            how: string;
+            /** End */
+            end: string | null;
+        };
         /** OpenLot */
         OpenLot: {
             /** Symbol */
@@ -4058,7 +4168,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing";
             /** Says */
             says: string;
             /** Amount */
@@ -4264,7 +4374,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing";
             /** Name */
             name: string;
             /** File Id */
@@ -4302,6 +4412,8 @@ export interface components {
             transaction_id: string | null;
             /** Receipt */
             receipt: boolean;
+            /** Balance Name */
+            balance_name: string | null;
         };
         /** Price */
         Price: {
@@ -4568,6 +4680,8 @@ export interface components {
             rate?: string | null;
             /** Rate Day */
             rate_day?: string | null;
+            /** Carried From */
+            carried_from?: string | null;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -6767,6 +6881,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_omitted_accounts__account_id__omitted_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OmittedAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_filing_accounts__account_id__filing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilingAnswer"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

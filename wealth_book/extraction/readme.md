@@ -86,6 +86,10 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
   of the account that paid. A screen of a banking app is read as a statement.
 - A file fails when it cannot be opened, shows no transaction, no balance and no holding, or when the model cannot
   be used.
+- A balance that one number keeps apart under a name of its own is an account of the reading with that name, and the
+  total that the pages print over the number goes with it. The model is told the names that the user's earlier
+  statements gave, so that a balance keeps its name. A long number inside a name is cut to its last four. A CSV export
+  names none.
 
 ## Reading again
 
@@ -146,6 +150,7 @@ header says of an account:
 
 - the last four letters or digits of its number, or nothing. No more of the number is kept in the database or
   given by the API. The uploaded file itself is kept as it is, and so is what a description prints.
+- the name that the file gives the balance, and the total that it prints over the whole number, or nothing.
 - the institution as the file names it, or nothing;
 - its printed balances, each with its currency: the one that it names, else the one that every movement of the
   account names;

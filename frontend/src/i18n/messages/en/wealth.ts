@@ -95,6 +95,27 @@ const wealth = {
     loading: "Loading the transactions",
     side: { debit: "debit", credit: "credit" },
     view: "View in Audit",
+    onStatements: "On the statements",
+    unnamed: "No name of its own",
+    basis:
+      "{how, select, name {The name matches} only {The only balance of the number that it can be} continues {New name; it opens where the last statement closed. Not confirmed yet} new {Listed for the first time} opens {Opens with money that no balance here closed with. Not confirmed yet} same {You confirmed it} apart {You made it a balance of its own} said {You said so} history {Its balances follow on} unsure {Not sure} other {The account number matches}}",
+    siblings: "Other balances of this account number:",
+    leftOut: "Not on the latest statement",
+    gone: {
+      ask: "The statement of {day} does not list this balance. {amount}, its balance of {since}, is carried. Is it still there?",
+      still:
+        "{by, select, total {The total of the statement of {day} still includes it} other {You said it is still there}}: {amount}, its balance of {since}, is carried.",
+      closed:
+        "{by, select, total {The total of the statement of {day} no longer includes it} other {Closed}}: its balance of {since}, {amount}, ends on {day}.",
+    },
+  },
+  balanceAnswer: {
+    still: "Still there",
+    closed: "Closed",
+    same: "Same balance",
+    another: "No, open another one",
+    own: "Yes, its own balance",
+    undo: "Undo",
   },
   opening: {
     title: "Opening balances",

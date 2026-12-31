@@ -19,7 +19,7 @@ from wealth_book import llm
 from wealth_book.extraction import checks, statement
 from wealth_book.extraction.cells import amount_of, last4, side_of
 from wealth_book.extraction.pages import CLOSER, pictures_of
-from wealth_book.extraction.table import Account, Row
+from wealth_book.extraction.table import Account, Row, name_key
 from wealth_book.platform.config import config
 from wealth_book.platform.errors import Invalid
 
@@ -67,7 +67,9 @@ class _Kept:
 def _of_known_accounts(reply: statement.Reply, accounts: list[Account]) -> statement.Reply:
     """What a reading of the balances alone says of the balances of the accounts that the rows were read of. Whose
     statement it is, of which days and whether of a card, the pages of the rows say."""
-    of_number = {account.number: account for account in accounts}
+    of_number: dict[str | None, list[Account]] = {}
+    for account in accounts:
+        of_number.setdefault(account.number, []).append(account)
     entries = []
     for entry in reply.accounts:
         number = last4(str(entry.account_number or ""))
@@ -75,7 +77,8 @@ def _of_known_accounts(reply: statement.Reply, accounts: list[Account]) -> state
             number = accounts[0].number
         elif number is None or number not in of_number:
             continue
-        rows = of_number[number].rows
+        named = [of for of in of_number[number] if name_key(of.name) == name_key(entry.name)]
+        rows = (named or of_number[number])[0].rows
         said = {
             "account_number": number,
             "card": None,
@@ -157,14 +160,16 @@ async def _read_again(kept: _Kept, calls: list, places: list[int], wrong: list[c
     return kept.offer([again.get(at, part) for at, part in enumerate(kept.parts)]) or better
 
 
-async def _look_again(kept: _Kept, content: bytes, content_type: str, pictures: list, note: str | None) -> None:
+async def _look_again(
+    kept: _Kept, content: bytes, content_type: str, pictures: list, note: str | None, known: str
+) -> None:
     if checks.unproven(kept.accounts):
         _hear(kept, await statement.ask(statement.balances_prompt(pictures, note)))
     if not (wrong := checks.findings(kept.accounts)):
         return
     picture = content_type.startswith("image/")  # an uploaded picture has no larger one
     closer = pictures if picture else await pictures_of(content, CLOSER)
-    calls = statement.prompts(closer, note, picture)
+    calls = statement.prompts(closer, note, picture, known)
     places = _pointed_at(kept.parts, wrong)
     better = await _read_again(kept, calls, places, wrong)
     if wrong := checks.findings(kept.accounts):
@@ -174,19 +179,19 @@ async def _look_again(kept: _Kept, content: bytes, content_type: str, pictures: 
 
 
 async def read_statement(
-    content: bytes, content_type: str, note: str | None, closer: Sequence[int] = ()
+    content: bytes, content_type: str, note: str | None, closer: Sequence[int] = (), known: str = ""
 ) -> list[Account]:
     """The accounts of a PDF or a picture, each with a row for each transaction. What could not be read is `None`.
     `closer`: the pages of a PDF that a person asked to have looked at closely, drawn larger from the first read on."""
     started = asyncio.get_running_loop().time()
     pictures = await pictures_of(content, content_type, closer)
-    calls = statement.prompts(pictures, note, picture=content_type.startswith("image/"))
+    calls = statement.prompts(pictures, note, content_type.startswith("image/"), known)
     kept = _Kept([await statement.ask(call) for call in calls])
     if not (checks.unproven(kept.accounts) or checks.findings(kept.accounts)):
         return kept.accounts
     try:
         async with asyncio.timeout_at(started + config().read_time_limit_seconds * _SHARE_OF_TIME):
-            await _look_again(kept, content, content_type, pictures, note)
+            await _look_again(kept, content, content_type, pictures, note, known)
     except (TimeoutError, llm.ModelCallFailed) as error:  # the first reading is complete, and it stands
         logger.info("statement not read again: %s", type(error).__name__)
     return kept.accounts

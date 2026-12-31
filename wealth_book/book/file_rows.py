@@ -10,8 +10,9 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import ledger
-from wealth_book.book.books import READ_WRONG, ResolutionRow, _payer_words, _read_as_said, _row_words
+from wealth_book.book.books import READ_WRONG, OmittedRow, ResolutionRow, _payer_words, _read_as_said, _row_words
 from wealth_book.book.categories import Category
+from wealth_book.book.omitted import closed_id
 from wealth_book.book.resolution import Event, Row, judge, payer_of, speaks
 from wealth_book.platform.database import session
 
@@ -63,6 +64,11 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
             of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id, of.reason)
             for of in await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id))
         }
+        # A balance that was closed left by no row of a file: the other side is the balance itself.
+        closed = {
+            closed_id(of.account_id, of.listed_until): of
+            for of in await db.scalars(select(OmittedRow).where(OmittedRow.user_id == user_id))
+        }
     read, holding = await _read_as_said(user_id)
     words, said = _payer_words(holding), _row_words(holding, read)
     of_event = defaultdict(list)
@@ -87,6 +93,8 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
         transfer = None
         if other := next(iter(sorted(of_event.get(other_id, []), key=lambda of: str(of.file_id))), None):
             transfer = OtherSide(other.file_id, accounts.get(found[other.id][2], ""), other.on)
+        elif of := closed.get(other_id):
+            transfer = OtherSide(of.file_id, accounts.get(of.account_id, ""), row.on)
         items.append(
             RowSaid(
                 row.id,

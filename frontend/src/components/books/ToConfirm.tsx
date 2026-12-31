@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
+import { FilingAnswer, OmittedAnswer } from "@/components/accounts/BalanceAnswers";
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
 import {
@@ -32,6 +33,8 @@ export function useSays() {
       const kind = point.receipt ? "receipt" : "record";
       return t("note", { kind, dated, day: on, reason: point.reason ?? "alike" });
     }
+    if (point.kind === "omitted") return t("omitted", { day: on });
+    if (point.kind === "filing") return t("filing", { how: point.reason!, name: point.balance_name! });
     // A file that could not be read, or a list of holdings that does not add up, says why itself.
     if (point.reason) return point.reason;
     if (point.kind === "account") return t("account");
@@ -72,6 +75,7 @@ function useQuestions() {
       if (point.kind === "currency") return t("currency", { name, says: said });
       if (point.kind === "which_account") return t("whichAccount", { name, says: said });
       if (point.kind === "receipt") return t("receipt", { name, says: said });
+      if (point.kind === "omitted" || point.kind === "filing") return t("balance", { name, says: said });
       const amount = money(point.amount!, point.currency!);
       if (point.kind === "difference") return t("difference", { name, amount, says: said });
       return t("payer", { way: point.money_in ? "in" : "out", name, amount, says: said });
@@ -428,7 +432,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
           );
           return (
             <li
-              key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason].join(" ")}
+              key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason, point.balance_name].join(" ")}
               className="space-y-1 px-4 py-3 text-sm"
             >
               <div className="flex items-start justify-between gap-3">
@@ -454,6 +458,10 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                   <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
                 )}
                 {point.kind === "note" && <LineAnswer point={point} />}
+                {point.kind === "omitted" && <OmittedAnswer accountId={point.account_id!} answered={false} />}
+                {point.kind === "filing" && (
+                  <FilingAnswer accountId={point.account_id!} name={point.balance_name!} how={point.reason!} />
+                )}
                 {point.kind !== "note" && point.row_id && (
                   <CategoryChoice
                     {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}

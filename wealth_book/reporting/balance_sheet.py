@@ -122,6 +122,9 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
                 each["unexplained"] = each.get("unexplained", ZERO) + value
     for each in typed.lines:
         lines[each["type"]].append(each)
+    for each in [each for of in lines.values() for each in of]:
+        if (gone := books.carried.get(each["account_id"])) and day >= gone.statement_end:
+            each["carried_from"] = gone.listed_until
     # What prices a line in another currency: the rate, and the day that it closed on.
     for each in [each for of in lines.values() for each in of]:
         foreign = each["source_currency"] != books.base

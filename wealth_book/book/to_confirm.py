@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import extraction, ledger, pricing
+from wealth_book.book.balances import ASKED, balances
 from wealth_book.book.books import (
     ResolutionRow,
     _ledger_id,
@@ -62,7 +63,21 @@ class Point:
     # "holding": a security without a value, which `reporting.open_points` adds.
     # "currency" and "which_account": what a file does not say, a `Question`.
     # "note": a note or a receipt that no line stands for, on days whose money the statements already say.
-    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding", "note"]
+    # "omitted": a balance that a later statement of its number leaves out. "filing": a balance that a statement calls
+    # something new and that was filed by its figures.
+    kind: Literal[
+        "file",
+        "currency",
+        "which_account",
+        "difference",
+        "payer",
+        "receipt",
+        "account",
+        "holding",
+        "note",
+        "omitted",
+        "filing",
+    ]
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
     account_id: UUID | None = None  # the account of which nobody knows what kind it is
@@ -84,6 +99,7 @@ class Point:
     unread: int = 0  # the rows of a file that was read and that are in no report
     transaction_id: UUID | None = None  # that waits: of a note, or of a receipt
     receipt: bool = False  # what waits is a receipt, not something that a person typed
+    balance_name: str | None = None  # of a "filing": the name that the statement writes
 
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
@@ -350,6 +366,45 @@ async def payer_list(user_id: UUID) -> list[Point]:
     return _most_money_first(await _payers(user_id, base, rates))
 
 
+async def _balances(user_id: UUID) -> list[Point]:
+    """What a person is asked about the balances of their account numbers, once each."""
+    names = {of.id: of.name for of in await ledger.accounts(user_id)}
+    of_accounts = {key: of for key, of in (await balances(user_id)).items() if key in names}
+    found = []
+    for account_id, of in sorted(of_accounts.items(), key=lambda of: (names[of[0]], str(of[0]))):
+        name, gone = names[account_id], of.left_out
+        if gone and gone.state == "ask":
+            found.append(
+                Point(
+                    "omitted",
+                    name,
+                    file_id=gone.file_id,
+                    account_id=account_id,
+                    currency=of.currency,
+                    amount=gone.balance,
+                    day=gone.statement_end,
+                )
+            )
+        first: dict[str, object] = {}  # by name: the earliest statement that was filed under it by its figures
+        for on in reversed(of.statements):
+            if on.how in ASKED:
+                first.setdefault(on.name, on)
+        found += [
+            Point(
+                "filing",
+                name,
+                file_id=on.file_id,
+                account_id=account_id,
+                reason=on.how,
+                currency=of.currency,
+                day=on.end,
+                balance_name=written,
+            )
+            for written, on in first.items()
+        ]
+    return found
+
+
 async def to_confirm(user_id: UUID) -> list[Point]:
     """What is open: the files that could not be read and those with rows that could not be, what the others do not say,
     then by the money, most first, then the accounts of unknown kind."""
@@ -380,4 +435,5 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts, *notes])
     rows = await extraction.rows(user_id, limit=None, offset=0)
     partly = unread(rows, [(of.id, of.name) for of in files])
-    return [*failed, *partly, *unsaid, *money, *await _unsorted(user_id)]
+    of_balances = [] if sorting else await _balances(user_id)  # a statement to come may list what one leaves out
+    return [*failed, *partly, *unsaid, *of_balances, *money, *await _unsorted(user_id)]

@@ -17,6 +17,7 @@ from wealth_book import extraction, ledger, llm, pricing
 from wealth_book.book import matches, payers, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
+from wealth_book.book.omitted import Omitted, closed_out, omitted
 from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, cash_of, evidence_of
 from wealth_book.book.resolution import (
     NAMESPACE,
@@ -44,6 +45,7 @@ from wealth_book.book.resolution import (
     word_on,
 )
 from wealth_book.book.words import Aspect, New, Said
+from wealth_book.extraction.table import name_key
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
@@ -85,6 +87,21 @@ class HeldRow(IdMixin, OwnedMixin, Base):
     row_id: Mapped[UUID | None]  # the line that it may be
 
 
+class OmittedRow(IdMixin, OwnedMixin, Base):
+    """A balance that a later statement of its number leaves out (`omitted`). Worked out again each time."""
+
+    __tablename__ = "omitted_balances"
+
+    account_id: Mapped[UUID]
+    currency: Mapped[str] = mapped_column(String(3))
+    balance: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    listed_until: Mapped[date]
+    statement_end: Mapped[date]
+    file_id: Mapped[UUID]  # of the statement that leaves it out
+    state: Mapped[str]  # "ask", "still" or "closed"
+    by_total: Mapped[bool]
+
+
 class FileAccountRow(IdMixin, OwnedMixin, Base):
     """Which own account a file is of, and how that is known. Worked out again each time."""
 
@@ -96,6 +113,7 @@ class FileAccountRow(IdMixin, OwnedMixin, Base):
     holder_id: Mapped[UUID]  # the account whatever its currency
     currency: Mapped[str] = mapped_column(String(3))
     how: Mapped[str]
+    name: Mapped[str]  # that the file gives the balance; empty where it names none
 
 
 class BookedFile(OwnedMixin, Base):
@@ -136,6 +154,9 @@ class Read:
     rows: list[Row]  # without their own accounts
     subjects: dict[UUID, str]  # by row: what a word on its movement is kept under
     merged: Mapping[UUID, UUID] = field(default_factory=dict)  # by an account that a person merged: into which one
+    # What a person said of the name that a file gives a balance (`Aspect.FILED`), by file id, currency and name.
+    filed: Mapping[tuple[str, str, str], str] = field(default_factory=dict)
+    answers: Mapping[UUID, str] = field(default_factory=dict)  # by account: "still" or "closed" (`Aspect.OMITTED`)
 
 
 async def _read(user_id: UUID) -> Read:
@@ -181,7 +202,11 @@ def put_right(read: Read, holding: Sequence[Said]) -> Read:
                 )
             row = replace(row, **changes)
         rows.append(row)
-    return replace(read, rows=rows, merged=merged)
+    filed = {
+        tuple(of.subject.removeprefix("filed ").split("|", 2)): of.value for of in holding if of.aspect is Aspect.FILED
+    }
+    answers = {UUID(of.subject.removeprefix("account ")): of.value for of in holding if of.aspect is Aspect.OMITTED}
+    return replace(read, rows=rows, merged=merged, filed=filed, answers=answers)
 
 
 def _can_be_booked(of: extraction.RowState) -> bool:
@@ -321,6 +346,10 @@ def read_of(
                     currency_said=header.account_id not in unsaid,
                     holds=header.listed is not None,
                     receipt=header.receipt,
+                    name=header.name or "",
+                    total=header.total,
+                    total_currency=header.total_currency,
+                    export=header.export,
                 )
             )
     return Read(listings, rows, _subjects(rows, _first_read(found, earlier)))
@@ -396,11 +425,14 @@ def _walk(
     return agree, steps, sign, opening, last + since
 
 
-def _name(account: OwnAccount) -> str:
+def _name(account: OwnAccount, several: bool) -> str:
+    """`several`: its number keeps more than one balance, so the name of this one is said too."""
     if account.receipts:
         return "Receipts"
     kind = "card" if account.card else "account"
     name = " ".join(filter(None, (account.institution, account.number))) or f"Unnamed {kind}"
+    if several and (written := next((of.name for of in reversed(account.listings) if of.name), "")):
+        name = f"{name} · {written}"
     return f"{name} (also {', '.join(account.also)})" if account.also else name
 
 
@@ -837,6 +869,7 @@ class Books:
     held: list[Held]  # the notes and receipts that are not counted until a person answers
     joined: dict[UUID, UUID]  # by the id of an entry that a person put into another transaction: the id of that one
     judged: dict[UUID, str]  # by a row that the model attached to a record: why
+    omitted: list[Omitted] = field(default_factory=list)  # the balances that a later statement leaves out
 
 
 def _joined(
@@ -922,22 +955,30 @@ def _own_of(
     """The own accounts that the files are of, by the id of each: as sorted, as the ledger takes them, which of them
     each file is of, by currency, and which of them a person merged into which."""
     made = {of.account_id: of for of in by_hand.known if of.made}
+
+    def filed(listing: Listing) -> str | None:
+        return read.filed.get((str(listing.file_id), listing.currency, name_key(listing.name)))
+
     own = {
         account.said or _ledger_id(user_id, account.key): account
-        for account in own_accounts(_told_of(read.listings, made))
+        for account in own_accounts(_told_of(read.listings, made), filed)
     }
+    balances_of = Counter(account.holder for account in own.values())
     merged = _merged(own, read.merged)
     for old, into in merged.items():
         account = own.pop(old)
         own[into].listings.extend(account.listings)
-        own[into].also.extend([*filter(None, [account.number]), *account.also])
+        own[into].basis.update(account.basis)
+        if account.holder != own[into].holder:  # else the number is the same, and the name shows it
+            own[into].also.extend([*filter(None, [account.number]), *account.also])
     of_ledger: dict[UUID, ledger.Account] = {}
     files: defaultdict[tuple[UUID, str], list[UUID]] = defaultdict(list)
     for key, account in own.items():
         kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
         if account.securities_only:
             nature = Nature.INVESTMENT  # no file shows money on it
-        of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
+        name = _name(account, balances_of[account.holder] > 1)
+        of_ledger[key] = ledger.Account(key, kind, nature, name, account.currency, account.confirmed)
         for listing in account.listings:
             files[(listing.file_id, listing.currency)].append(key)
     return own, of_ledger, files, merged
@@ -1064,16 +1105,19 @@ def books_of(
             accounts[row.cash] = _spoken_of(next(of for key, of in cash.items() if where[key] == row.cash), row.cash)
     apart = [move for move in moves if (move.entry_id, move.line) not in stands.not_counted]
     of_event = {event_id: entry_id for event_id, (entry_id, _) in {**stands.lines, **stands.backing}.items()}
+    gone = omitted({key: (account.holder, account.listings) for key, account in own.items()}, read.answers)
+    printed, left = closed_out(gone, events, printed, of_event.keys())
+    of_closing = {event.id for event in left}
     waiting = {of.note.entry_id for of in stands.held}
     # What gets no line: a receipt that waits by itself, and a receipt of a note that waits.
     held_events = {event.id for event in events if event.id in waiting}
     held_events |= {event_id for event_id, (entry_id, _) in stands.backing.items() if entry_id in waiting}
-    entries = _derived(
-        user_id,
-        base,
-        accounts,
-        book.entries(events, printed, of_event, apart, stands.amounts, held_events, stands.spent),
-    )
+    booked = book.entries([*events, *left], printed, of_event, apart, stands.amounts, held_events, stands.spent)
+    # The movement that a closed balance left by is no row of a file, and no evidence of anything.
+    booked = [
+        replace(entry, evidence=tuple(of for of in entry.evidence if of.row_id not in of_closing)) for entry in booked
+    ]
+    entries = _derived(user_id, base, accounts, booked)
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
@@ -1110,6 +1154,7 @@ def books_of(
         stands.held,
         joined,
         {row.id: attached[event.id] for event in events if event.id in attached for row in event.rows},
+        gone,
     )
 
 
@@ -1434,7 +1479,10 @@ def file_accounts_of(user_id: UUID, books: Books) -> list[dict]:
             "account_id": key,
             "holder_id": _ledger_id(user_id, f"holder {account.holder}"),
             "currency": listing.currency,
-            "how": "unsure" if listing.file_id in account.guessed else account.how,
+            "how": "unsure"
+            if listing.file_id in account.guessed
+            else account.basis.get((listing.reading_account_id, listing.currency), account.how),
+            "name": listing.name,
         }
         for key, account in books.own.items()
         for listing in account.listings
@@ -1602,6 +1650,21 @@ async def rebuild(user_id: UUID, cause: str) -> None:
                     for row in event.rows
                 ],
             )
+        await db.execute(delete(OmittedRow).where(OmittedRow.user_id == user_id))
+        db.add_all(
+            OmittedRow(
+                user_id=user_id,
+                account_id=of.account_id,
+                currency=of.currency,
+                balance=of.balance,
+                listed_until=of.listed_until,
+                statement_end=of.statement.printed.end,
+                file_id=of.statement.file_id,
+                state=of.state,
+                by_total=of.by_total,
+            )
+            for of in books.omitted
+        )
         await db.execute(delete(HeldRow).where(HeldRow.user_id == user_id))
         if waiting := _held_rows(user_id, books, ids):
             await db.execute(insert(HeldRow), waiting)

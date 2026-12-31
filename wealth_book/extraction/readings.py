@@ -96,6 +96,9 @@ class ReadingAccount(IdMixin, Base):
     holdings_on: Mapped[date | None]  # the day that the list is of
     holdings_total: Mapped[Decimal | None] = mapped_column(_AMOUNT)  # as the file prints it under the list
     receipt: Mapped[bool] = mapped_column(server_default=false())
+    name: Mapped[str | None]  # of a balance that the number keeps apart, as printed
+    total: Mapped[Decimal | None] = mapped_column(_AMOUNT)  # over the whole number, as printed
+    total_currency: Mapped[str | None] = mapped_column(String(3))
 
 
 def _account_id() -> Mapped[UUID]:
@@ -226,16 +229,25 @@ class FileHeader:
     start: date | None = None
     end: date | None = None
     holding_checks: list[HoldingCheck] = field(default_factory=list)  # what of the list of holdings does not add up
+    name: str | None = None  # of a balance that the number keeps apart
+    total: Decimal | None = None  # that the file prints over the whole number, in `total_currency`
+    total_currency: str | None = None
+    export: bool = False  # a CSV export, not a statement
 
 
 async def accounts_in(
-    content: bytes, content_type: str, note: str | None = None, closer: Sequence[int] = ()
+    content: bytes,
+    content_type: str,
+    note: str | None = None,
+    closer: Sequence[int] = (),
+    known: Sequence[tuple[str, str, str]] = (),
 ) -> tuple[list[Account], str, str]:
     """What the bytes of a file say, with the model and the prompt that read them. `note`: what a person said of it.
-    `closer`: the pages that they asked to have looked at closely."""
+    `closer`: the pages that they asked to have looked at closely. `known`: the balances that their earlier statements
+    named, each by the last four of its number, its currency and its name."""
     if content_type == "text/csv":
         return await csv_table.read_csv(content, note), config().llm_small_model, csv_table.PROMPT_VERSION
-    accounts = await reread.read_statement(content, content_type, note, closer)
+    accounts = await reread.read_statement(content, content_type, note, closer, statement.known_balances(known))
     return accounts, config().llm_multimodal_model, statement.PROMPT_VERSION
 
 
@@ -263,6 +275,9 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
                 holdings_on=account.listed.on if account.listed else None,
                 holdings_total=account.listed.total if account.listed else None,
                 receipt=account.receipt,
+                name=account.name,
+                total=account.total,
+                total_currency=account.total_currency,
             )
         )
     await db.flush()  # the rows, the balances and the holdings name them
@@ -274,6 +289,23 @@ async def _save(db: AsyncSession, file: File, accounts: list[Account], model: st
             SourceHolding(**of, **asdict(holding)) for holding in (account.listed or HoldingList(None, [])).holdings
         )
     return reading.id
+
+
+async def _known_balances(user_id: UUID) -> list[tuple[str, str, str]]:
+    """The balances that the user's statements name, for a new one to be filed under the same names."""
+    query = (
+        select(ReadingAccount.number, PrintedBalance.currency, ReadingAccount.name)
+        .join(PrintedBalance, PrintedBalance.account_id == ReadingAccount.id)
+        .where(
+            ReadingAccount.reading_id.in_(_latest_readings(user_id)),
+            ReadingAccount.number.is_not(None),
+            ReadingAccount.name.is_not(None),
+        )
+        .distinct()
+        .order_by(ReadingAccount.number, ReadingAccount.name, PrintedBalance.currency)
+    )
+    async with session() as db:
+        return [(number, currency or "", name) for number, currency, name in await db.execute(query)]
 
 
 async def _failed(file: File, reason: str) -> None:
@@ -300,6 +332,7 @@ async def read(file_id: UUID) -> bool:
                 content_type_of(file.name),
                 hinted(file.said_note, file.said_keywords, file.said_pages),
                 file.said_pages or (),
+                await _known_balances(file.user_id),
             )
             async with session() as db:
                 reading_id = await _save(db, file, accounts, model, prompt_version)
@@ -580,6 +613,10 @@ async def headers(user_id: UUID, *, file_id: UUID | None = None, reading_id: UUI
                 end=end,
                 # What the model read is checked. A CSV export is copied by code, and names no bond priced per 100.
                 holding_checks=holding_checks(listed) if listed and content_type_of(name) != "text/csv" else [],
+                name=account.name,
+                total=account.total,
+                total_currency=account.total_currency,
+                export=content_type_of(name) == "text/csv",
             )
         )
     return found

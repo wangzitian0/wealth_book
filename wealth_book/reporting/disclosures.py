@@ -61,6 +61,15 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
         says = f"The {what} {point.name} of {_money(amount, currency)} waits for an answer: it is in no report."
     elif point.kind == "holding":
         says = f"{point.name} has no value: it is in no total."
+    elif point.kind == "omitted":
+        if point.day > until:
+            return
+        kept = f"its balance of {_money(amount, currency)} is carried until somebody says whether it is still there"
+        says = f"The statement of {point.day.isoformat()} does not list {point.name}: {kept}."
+    elif point.kind == "filing":
+        if point.day and point.day > until:
+            return
+        says = f"{point.name}: filed by its balances, not by its name, and nobody has confirmed it."
     else:  # an account of which nobody knows the kind
         says = f"Nobody has said what kind of account {point.name} is."
     yield {"kind": point.kind, "says": says, "amount": amount, "currency": currency}

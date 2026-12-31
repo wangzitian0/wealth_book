@@ -26,6 +26,22 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
   waits in the list of what is open and is counted nowhere; `Receipts` of its currency holds it meanwhile. No statement
   of another account takes it, as that account would no longer end at the balance that its statement prints.
 
+## Balances of one number
+
+A number may keep several balances apart under names of their own, as a time deposit beside the demand money: each is
+an own account of one holder, and is named after its number and its name. The name that a statement writes says which
+one it shows (`accounts._by_name`). A new name that opens where a balance closed, which the same file does not list, is
+filed there; one that opens with money that no balance closed with is a new account. Both are asked about (`filing`),
+and are not `confirmed` until a person says "same" or "apart" (`answer_filing`).
+
+A later statement of the number that does not list a balance (`omitted.py`; an export of one balance says nothing of
+the others) is judged by the total that it prints over the number, where the total and all balances are of one currency.
+Else the last balance is carried, and a person is asked once (`answer_omitted`): still there, or closed. Closed, the
+balance is nothing from the end of that statement. Money of exactly its amount that came in on another own account
+meanwhile is a transfer from it; where there is none, it is unexplained. It stays closed for those days when the name is
+listed again later, which by itself asks nothing. Both answers are words and can be taken back.
+No row of a file changes.
+
 ## Balances of a file
 
 Of a file that lists holdings, the printed balances of a currency are money only when both are printed, the rows lead
@@ -307,14 +323,15 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 ## Tables and interface
 
-Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`
+Tables: `resolutions`, `held_records`, `file_accounts`, `omitted_balances`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`
 (one for each time that the model judged labels), and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
-`put_together`, `restore_entry`, `merge_account`, `unmerge_account`, `payee_rules`, `forget_rule`, `tag_tree`,
+`put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
+`balances`, `left_out`, `answer_omitted`, `answer_filing`, `payee_rules`, `forget_rule`, `tag_tree`,
 `tagging`, `file_under`, `judge_labels`, `judged`, `undo_judged`,
 `merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `investments_account`, `judge_matches`, `ask_matches`, `keep_matches`,
