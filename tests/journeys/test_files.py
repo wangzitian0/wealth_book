@@ -103,11 +103,25 @@ def test_a_deleted_file_leaves_the_books_and_the_same_bytes_come_back(start, sig
 
     # As if it had never been deleted, and what the person said holds.
     second = upload(app, "savings.csv", SAVINGS)
-    assert second != first
+    assert second == first  # the deleted file is back: no second record, and none left under the deleted ones
     booked(app)
     assert [item["id"] for item in app.get("/files").json()["items"]] == [second]
+    assert app.get("/files", params={"deleted": True}).json() == {"items": []}
+    assert app.post(f"/files/{second}/restore").status_code == 204
     assert money(app) == (500, 50, 1450)
     assert expenses(app) == said
+
+
+def test_a_deleted_file_that_was_never_read_is_read_when_it_is_uploaded_again(start, sign_in, work, reader, read_files):
+    work(**reader.settings)
+    app = sign_in(start())
+    broken = b"%PDF-1.4 and nothing more"
+    first = upload(app, "broken.pdf", broken)
+    read_files(app)
+    assert app.delete(f"/files/{first}").status_code == 204
+    assert upload(app, "broken.pdf", broken) == first
+    assert read_files(app)["broken.pdf"]["stage"] == "failed"
+    assert app.get("/files", params={"deleted": True}).json() == {"items": []}
 
 
 def read_again(app, file_id: str) -> dict:

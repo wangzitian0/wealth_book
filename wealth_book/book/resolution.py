@@ -87,6 +87,7 @@ class Event:
     stated: bool = False  # a person said what this one is
     other: "Event | None" = field(default=None, repr=False)  # the same money on another own account
     exchanged: bool = False  # the two sides are in two currencies
+    told: bool = False  # a person said that rows of two files, which differ, are this one payment
 
     @property
     def first(self) -> Row:
@@ -673,6 +674,126 @@ def events_of(
 def _alike(row: Row) -> tuple:
     """What two files say the same of."""
     return row.account_id, row.currency, row.on, row.money_in, row.amount
+
+
+# Two files can give one payment another day, or an amount that differs by a little: a payment booked late, a fee that
+# one of them adds. Such a pair is never joined by a rule, as two payments can be just as alike: the model judges it,
+# else a person says.
+Periods = Mapping[UUID, tuple[date, date]]  # by the reading of an account: the days of its printed balances
+Said = Mapping[frozenset[str], bool]  # by what two rows are kept under: a person said they are one payment, or two
+
+
+def twin_subject(one: str, other: str) -> str:
+    """What a person's word on whether two rows are one payment is kept under."""
+    return "same " + "\n".join(sorted((one, other)))
+
+
+def _named(event: Event, subjects: Mapping[UUID, str]) -> str:
+    return min(subjects[row.id] for row in event.rows)
+
+
+def _pairs(one: Iterable[Event], other: Iterable[Event], subjects: Mapping[UUID, str]) -> list[tuple[str, str]]:
+    ours = [subjects[row.id] for event in one for row in event.rows]
+    return [(a, subjects[row.id]) for event in other for row in event.rows for a in ours]
+
+
+def _strength(event: Event, periods: Periods) -> tuple:
+    """Which of two readings of a payment says its day and amount: a statement that prints its balances, else the
+    earlier day. The same in any order of upload."""
+    first = event.first
+    return first.reading_account_id not in periods, first.on, first.amount, first.text, str(first.file_id)
+
+
+def twins(
+    events: Iterable[Event], subjects: Mapping[UUID, str], of_receipt: Collection[UUID], periods: Periods, said: Said
+) -> list[tuple[Event, list[Event]]]:
+    """The movements of different files of one account that may be one payment, though their days or amounts differ:
+    at most `NEAR` and `ALIKE_SHARE` apart, and no file lists both. Each pair is given once, under the one of the two
+    whose name comes first. Not those that a person said are two."""
+    alike: defaultdict[tuple, list[Event]] = defaultdict(list)
+    for event in events:
+        if not (event.void or event.alone) and all(row.reading_account_id not in of_receipt for row in event.rows):
+            alike[(event.first.account_id, event.first.currency, event.first.money_in)].append(event)
+    found: defaultdict[str, list[tuple[tuple, Event]]] = defaultdict(list)
+    records: dict[str, Event] = {}
+    for group in alike.values():
+        group.sort(key=lambda event: (event.first.on, _named(event, subjects)))
+        for at, one in enumerate(group):
+            for after in range(at + 1, len(group)):
+                other = group[after]
+                days = other.first.on - one.first.on
+                if days > NEAR:
+                    break
+                apart = abs(one.first.amount - other.first.amount)
+                if apart > ALIKE_SHARE * max(one.first.amount, other.first.amount):
+                    continue
+                if {row.file_id for row in one.rows} & {row.file_id for row in other.rows}:
+                    continue
+                if any(_of_other_days(a, b, periods) for a in one.rows for b in other.rows):
+                    continue
+                if any(said.get(frozenset(pair)) is False for pair in _pairs([one], [other], subjects)):
+                    continue
+                record, line = sorted((one, other), key=lambda event: _named(event, subjects))
+                name = _named(record, subjects)
+                records[name] = record
+                found[name].append(((apart, days, _named(line, subjects)), line))
+    return [
+        (records[name], [line for _, line in sorted(found[name], key=lambda each: each[0])]) for name in sorted(found)
+    ]
+
+
+def one_payment(
+    events: Sequence[Event],
+    subjects: Mapping[UUID, str],
+    of_receipt: Collection[UUID],
+    periods: Periods,
+    judged: Mapping[tuple[str, str], str],  # by what two rows are kept under: the model is sure they are one, and why
+    said: Said,
+) -> tuple[list[Event], dict[UUID, str]]:
+    """The events with those that are one payment put together: what a person said first, then what the model is sure
+    of, the nearest first. The model never puts two rows of one file into one. With them, why the model did."""
+    part: dict[UUID, list[Event]] = {event.id: [event] for event in events}
+    told, why = set[UUID](), {}
+
+    def join(one: Event, other: Event, by_model: bool) -> bool:
+        ours, theirs = part[one.id], part[other.id]
+        files = [{row.file_id for event in group for row in event.rows} for group in (ours, theirs)]
+        refused = any(said.get(frozenset(pair)) is False for pair in _pairs(ours, theirs, subjects))
+        if ours is theirs or by_model and (files[0] & files[1] or refused):
+            return False
+        ours.extend(theirs)
+        part.update((event.id, ours) for event in theirs)
+        return True
+
+    of_subject = {subjects[row.id]: event for event in events for row in event.rows}
+    for key, same in sorted(said.items(), key=lambda each: sorted(each[0])):
+        found = [of_subject[subject] for subject in sorted(key) if subject in of_subject]
+        if same and len(found) == 2 and not any(event.void for event in found):
+            one, other = found
+            way = [(of.first.account_id, of.first.currency, of.first.money_in) for of in found]
+            if way[0] == way[1] and join(one, other, False):
+                told.add(one.id)
+    sure = []
+    for record, lines in twins(events, subjects, of_receipt, periods, said):
+        for line in lines:
+            pairs = _pairs([record], [line], subjects)
+            reason = next((judged[key] for a, b in pairs for key in ((a, b), (b, a)) if key in judged), None)
+            if reason is not None:
+                days, apart = abs(line.first.on - record.first.on), abs(line.first.amount - record.first.amount)
+                sure.append(((days, apart, _named(record, subjects), _named(line, subjects)), record, line, reason))
+    modelled = [(record, reason) for _, record, line, reason in sorted(sure, key=lambda each: each[0])
+                if join(record, line, True)]  # fmt: skip
+    whole = []
+    for event in events:
+        group = part[event.id]
+        if len(group) == 1:
+            whole.append(event)
+        elif event is min(group, key=lambda of: _strength(of, periods)):
+            rest = sorted((of for of in group if of is not event), key=lambda of: _strength(of, periods))
+            rows = [row for of in (event, *rest) for row in of.rows]
+            whole.append(replace(event, rows=rows, told=any(of.id in told for of in group)))
+            why.update((event.id, reason) for record, reason in modelled if part[record.id] is group)
+    return whole, why
 
 
 def judge(events: Iterable[Event], payers: Mapping[tuple[str, bool], Word], said: Mapping[UUID, Word]) -> None:

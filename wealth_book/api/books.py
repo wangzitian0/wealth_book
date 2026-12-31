@@ -241,6 +241,7 @@ class PointOut(BaseModel):
         "note",
         "omitted",
         "filing",
+        "same",
     ]
     name: str
     file_id: UUID | None
@@ -259,7 +260,7 @@ class PointOut(BaseModel):
     by_person: bool
     transfer: bool
     movements: list[MovementOut]
-    transaction_id: UUID | None  # of a "note": the transaction that waits
+    transaction_id: UUID | None  # of a "note": the transaction that waits; of a "same": the one that is asked about
     receipt: bool  # of a "note": it is a receipt, not something that a person typed
     balance_name: str | None  # of a "filing": the name that the statement writes
 

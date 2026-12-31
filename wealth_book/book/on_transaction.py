@@ -28,7 +28,7 @@ from wealth_book.book.books import (
     waiting,
 )
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.resolution import Row, payer_of, speaker, speaks
+from wealth_book.book.resolution import Row, payer_of, speaker, speaks, twin_subject
 from wealth_book.book.words import OF_ROW, Aspect, New
 from wealth_book.platform import files
 from wealth_book.platform.database import session
@@ -547,13 +547,20 @@ async def merge(user_id: UUID, transaction_id: UUID, other_id: UUID) -> None:
 
 
 async def pair(user_id: UUID, transaction_id: UUID, row_id: UUID, same: bool) -> None:
-    """Say whether the note is the line, however far apart the two are."""
-    if not (await ledger.transaction(user_id, transaction_id)).typed:
-        raise Invalid("Only a note can be said to be a line of a statement")
+    """Say whether the note is the line, however far apart the two are. Of a payment that files list: whether a line
+    of another file is the same payment."""
+    found = await ledger.transaction(user_id, transaction_id)
     subjects = (await _read(user_id)).subjects
     if row_id not in subjects:
         raise NotFound("Row not found")
-    await _add(user_id, transaction_id, [New(pair_subject(transaction_id, subjects[row_id]), Aspect.PAIR, same)])
+    if found.typed:
+        said = [New(pair_subject(transaction_id, subjects[row_id]), Aspect.PAIR, same)]
+    else:
+        mine = [subjects[of.row_id] for of in found.evidence if of.row_id in subjects and of.row_id != row_id]
+        if not mine:
+            raise Invalid("This transaction rests on no other row of a file")
+        said = [New(twin_subject(each, subjects[row_id]), Aspect.PAIR, same) for each in mine]
+    await _add(user_id, transaction_id, said)
 
 
 async def correct(

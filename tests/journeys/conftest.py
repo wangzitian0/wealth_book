@@ -305,7 +305,8 @@ class _StandIn:
             labels = [line.split(". ", 1)[1] for line in prompt.splitlines() if line.split(". ", 1)[0].isdigit()]
             payers = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
             return self._to_reply(self.labels(labels, payers))
-        if prompt.startswith("These are records that"):  # which line each uncertain record is
+        # Which line each uncertain record is: of a note, or of a row that another file may list too.
+        if prompt.startswith(("These are records that", "These are lines that")):
             self.match_questions.append(prompt)
             records = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
             return self._to_reply(self.matches(records))

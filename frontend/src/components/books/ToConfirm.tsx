@@ -35,6 +35,7 @@ export function useSays() {
       const kind = point.receipt ? "receipt" : "record";
       return t("note", { kind, dated, day: on, reason: point.reason ?? "alike" });
     }
+    if (point.kind === "same") return t("same", { day: on, text: point.name });
     if (point.kind === "omitted") return t("omitted", { day: on });
     if (point.kind === "filing") return t("filing", { how: point.reason!, name: point.balance_name! });
     // A file that could not be read, or a list of holdings that does not add up, says why itself.
@@ -73,7 +74,7 @@ function useQuestions() {
       if (point.kind === "file") return t("file", { name, reason: point.reason ?? "" });
       if (point.kind === "account") return t("account", { name });
       if (point.kind === "holding") return t("holding", { name });
-      if (point.kind === "note") return t("note", { name, says: said });
+      if (point.kind === "note" || point.kind === "same") return t("note", { name, says: said });
       if (point.kind === "currency") return t("currency", { name, says: said });
       if (point.kind === "which_account") return t("whichAccount", { name, says: said });
       if (point.kind === "receipt") return t("receipt", { name, says: said });
@@ -318,7 +319,7 @@ function LineAnswer({ point }: { point: Point }) {
             {label}
           </button>
         ))}
-        {!point.receipt && !correcting && (
+        {point.kind === "note" && !point.receipt && !correcting && (
           <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setCorrecting(true)}>
             {note("correct")}
           </button>
@@ -334,7 +335,7 @@ function LineAnswer({ point }: { point: Point }) {
 
 /** The page on which a person acts on a point, where that is another one. */
 function place(point: Point) {
-  if (point.kind === "note") return `/transactions/${point.transaction_id}`;
+  if (point.kind === "note" || point.kind === "same") return `/transactions/${point.transaction_id}`;
   if (point.account_id) return "/accounts";
   return point.file_id ? `/files/${point.file_id}` : null;
 }
@@ -344,7 +345,7 @@ function pending(words: Record<string, Word>, points: Point[]): Record<string, W
   const listed = new Map<string, { category: string; account: string; byPerson: boolean }>();
   for (const point of points) {
     const said = { category: point.category!, account: point.account ?? "" };
-    if (point.kind === "note") continue; // no payer is judged there
+    if (point.kind === "note" || point.kind === "same") continue; // no payer is judged there
     if (point.row_id) listed.set(`true ${point.row_id}`, { ...said, byPerson: point.by_person });
     for (const movement of point.movements) {
       listed.set(`false ${movement.row_id}`, { ...said, byPerson: movement.by_person });
@@ -479,7 +480,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                 {(point.kind === "currency" || point.kind === "which_account") && (
                   <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
                 )}
-                {point.kind === "note" && <LineAnswer point={point} />}
+                {(point.kind === "note" || point.kind === "same") && <LineAnswer point={point} />}
                 {point.kind === "omitted" && <OmittedAnswer accountId={point.account_id!} answered={false} />}
                 {point.kind === "filing" && (
                   <FilingAnswer accountId={point.account_id!} name={point.balance_name!} how={point.reason!} />
@@ -493,7 +494,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                     byPerson={point.by_person}
                   />
                 )}
-                {point.kind !== "note" && point.movements.length > 0 && (
+                {point.kind !== "note" && point.kind !== "same" && point.movements.length > 0 && (
                   <details>
                     <summary className="cursor-pointer text-xs text-accent">{t("each")}</summary>
                     <ul aria-label={t("eachOf", { name: point.name })} className="mt-1 space-y-2">

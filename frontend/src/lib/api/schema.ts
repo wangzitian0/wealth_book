@@ -5401,7 +5401,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing" | "same";
             /** Says */
             says: string;
             /** Amount */
@@ -5530,7 +5530,8 @@ export interface components {
         };
         /**
          * PairChange
-         * @description Of a note: whether it is the line of this row.
+         * @description Of a note: whether it is the line of this row. Of rows of files: whether this row of another file is the same
+         *     payment.
          */
         PairChange: {
             /**
@@ -5662,7 +5663,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing";
+            kind: "file" | "currency" | "which_account" | "difference" | "payer" | "receipt" | "account" | "holding" | "note" | "omitted" | "filing" | "same";
             /** Name */
             name: string;
             /** File Id */

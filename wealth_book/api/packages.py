@@ -114,6 +114,7 @@ class OpenPoint(BaseModel):
         "note",
         "omitted",
         "filing",
+        "same",
     ]
     says: str
     amount: Decimal | None
