@@ -58,7 +58,8 @@ export function Labels({ tags, filed, busy, onSay, share }: Props) {
           className={share ? "btn-secondary py-0.5 text-xs" : "flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-sm"}
           onClick={() => setOpen(each.group_id)}
         >
-          <span className={share ? "" : "flex min-w-0 grow items-center gap-3"}>
+          {/* Inline, so that the name of the button reads "Group: value". */}
+          <span className={share ? "" : "min-w-0 grow break-words"}>
             {t.rich("labels.group", {
               group: names.get(each.group_id) ?? "",
               value:
@@ -66,9 +67,9 @@ export function Labels({ tags, filed, busy, onSay, share }: Props) {
                   each.tag_ids.map((id) => names.get(id) ?? ""),
                   { type: "conjunction", style: "narrow" },
                 ) || words("label.none"),
-              muted: (chunks) => <span className={share ? "text-content-muted" : "min-w-10 shrink-0 text-content-muted"}>{chunks}</span>,
-              colon: (chunks) => <span className={share ? "" : "sr-only"}>{chunks}</span>,
-              strong: (chunks) => <span className={share ? "" : "min-w-0 break-words font-semibold"}>{chunks}</span>,
+              muted: (chunks) => <span className="text-content-muted">{chunks}</span>,
+              colon: (chunks) => <span className={share ? "" : "mr-3 text-[0px]"}>{chunks}</span>,
+              strong: (chunks) => <span className={share ? "" : "font-semibold"}>{chunks}</span>,
             })}
           </span>
           {each.by === "model" && <span className="ml-1 text-xs text-content-muted">{t("labels.model")}</span>}
