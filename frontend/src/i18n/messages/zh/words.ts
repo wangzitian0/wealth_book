@@ -54,6 +54,7 @@ const words: typeof en = {
     pair: "对账单",
     merge: "合并",
     remark: "补充凭证",
+    cash: "转入现金",
   },
   waiting: {
     covered: "这天的账单已经列出了全部进出，里面没有对上的一笔，所以这条记录暂不计入。",

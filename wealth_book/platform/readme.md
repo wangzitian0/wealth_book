@@ -7,7 +7,7 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 | `config` | `config()`: the settings from the environment |
 | `database` | `session()`, `Base` and the table mixins, `owned()`: the one place that refuses another user's row |
 | `users` | `User` (with SDK `Auth` columns and `api_keys` table), `get_user`, `every_id`, `settings_of`, `update_settings` |
-| `files` | `put` and `get` of stored bytes under a key; nothing deletes them |
+| `files` | `put`, `get` and `delete` of stored bytes under a key; only a person's purge of a file deletes |
 | `errors` | `AppError` and its kinds; `api` maps each kind to a status |
 
 The app does not start unless these are set: `ENVIRONMENT`, `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `S3_BUCKET`,

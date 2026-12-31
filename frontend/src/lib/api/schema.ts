@@ -241,7 +241,11 @@ export interface paths {
         get: operations["get_file_files__file_id__get"];
         put?: never;
         post?: never;
-        /** Delete File */
+        /**
+         * Delete File
+         * @description Delete a file: it is counted no more, and can be restored. With `purge` it is gone for good, the original
+         *     included; the page asks the person first.
+         */
         delete: operations["delete_file_files__file_id__delete"];
         options?: never;
         head?: never;
@@ -281,6 +285,23 @@ export interface paths {
         put?: never;
         /** Unlock */
         post: operations["unlock_files__file_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/{file_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore File */
+        post: operations["restore_file_files__file_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -642,6 +663,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/journal-entries/{entry_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Entry
+         * @description Take a voided entry into the books again.
+         */
+        post: operations["restore_entry_journal_entries__entry_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/resolutions": {
         parameters: {
             query?: never;
@@ -860,6 +901,44 @@ export interface paths {
          * @description Say one thing of a transaction. It is kept with when it was said, and can be taken back.
          */
         post: operations["say_of_transactions__transaction_id__words_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Photo
+         * @description Add a photo to a transaction, as of a receipt or of the thing bought. No money changes. Taking it back is undoing
+         *     the change.
+         */
+        post: operations["add_photo_transactions__transaction_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photo */
+        get: operations["photo_transactions__transaction_id__photos__photo_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1845,7 +1924,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -1965,6 +2044,21 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Body_add_photo_transactions__transaction_id__photos_post */
+        Body_add_photo_transactions__transaction_id__photos_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Row Id */
+            row_id?: string | null;
+        };
         /** Body_auth_bearer_login_auth_bearer_login_post */
         Body_auth_bearer_login_auth_bearer_login_post: {
             /** Grant Type */
@@ -2073,6 +2167,24 @@ export interface components {
             discrepancy: string;
             /** Reconciles */
             reconciles: boolean;
+        };
+        /**
+         * CashChange
+         * @description The money of a line went to a cash account of the person, as that of a withdrawal does.
+         */
+        CashChange: {
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "cash";
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
         };
         /** CashFlow */
         CashFlow: {
@@ -4014,11 +4126,17 @@ export interface components {
              * Aspect
              * @enum {string}
              */
-            aspect: "category" | "remark";
+            aspect: "category" | "remark" | "split" | "merge" | "void" | "undo";
             /** Category */
             category?: string | null;
             /** Text */
             text?: string | null;
+            /** Shares */
+            shares?: components["schemas"]["ProposedShare"][] | null;
+            /** Other Id */
+            other_id?: string | null;
+            /** Act */
+            act?: string | null;
             /** About */
             about: string;
             /** Answer */
@@ -4031,6 +4149,13 @@ export interface components {
              * @enum {string}
              */
             answer: "done" | "left";
+        };
+        /** ProposedShare */
+        ProposedShare: {
+            /** Category */
+            category: string;
+            /** Amount */
+            amount: string;
         };
         /** Quality */
         Quality: {
@@ -4175,11 +4300,8 @@ export interface components {
          * @description What a person added to a line: it counts no money.
          */
         RemarkOut: {
-            /**
-             * Row Id
-             * Format: uuid
-             */
-            row_id: string;
+            /** Row Id */
+            row_id: string | null;
             /** Kind */
             kind: string;
             /** Text */
@@ -4191,6 +4313,8 @@ export interface components {
              * Format: date-time
              */
             at: string;
+            /** Photo Id */
+            photo_id: string | null;
         };
         /** Renamed */
         Renamed: {
@@ -4930,11 +5054,8 @@ export interface components {
         };
         /** TypedLine */
         TypedLine: {
-            /**
-             * Account Id
-             * Format: uuid
-             */
-            account_id: string;
+            /** Account Id */
+            account_id?: string | null;
             direction: components["schemas"]["Direction"];
             /** Amount */
             amount: number | string;
@@ -5693,6 +5814,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -5786,7 +5908,9 @@ export interface operations {
     };
     delete_file_files__file_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                purge?: boolean;
+            };
             header?: never;
             path: {
                 file_id: string;
@@ -5904,6 +6028,35 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_file_files__file_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -6613,6 +6766,35 @@ export interface operations {
             };
         };
     };
+    restore_entry_journal_entries__entry_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resolutions_resolutions_get: {
         parameters: {
             query?: {
@@ -6945,12 +7127,75 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["RemarkChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["RemarkChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["CashChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_photo_transactions__transaction_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_photo_transactions__transaction_id__photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    photo_transactions__transaction_id__photos__photo_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

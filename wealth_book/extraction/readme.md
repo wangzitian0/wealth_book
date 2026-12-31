@@ -10,7 +10,8 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - A file whose reading takes longer than `READ_TIME_LIMIT_SECONDS` (900) fails and says so.
 - The same bytes uploaded again by the same user are a conflict, under any name, also when the file failed.
 - A file that its user deletes is listed, shown, given back and counted no more, and its bytes can be uploaded again.
-  What was read from it is kept, as nothing read is removed.
+  What was read from it is kept, and it can be restored. Only a person's purge removes a file: its bytes and all that
+  was read from it.
 - A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
   the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
   is `failed`. Asking while the file waits to be read or is being read is a conflict.
@@ -165,6 +166,6 @@ Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source
 with it.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`,
-`list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
-`sources`, `Source`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
+`restore_file`, `purge_file`, `list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
+`sources`, `Source`, `earlier_rows`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
 run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

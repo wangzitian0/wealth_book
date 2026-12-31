@@ -7,6 +7,15 @@ const files = {
     loading: "Loading files",
     confirmDelete: "Delete {name}? What it brought leaves your books and reports.",
   },
+  deleted: {
+    title: "Deleted files",
+    note: "They are in no report. One that you delete for good is gone, its original too.",
+    restore: "Restore",
+    restoreOf: "Restore {name}",
+    purge: "Delete for good",
+    purgeOf: "Delete {name} for good",
+    confirmPurge: "Delete {name} and its original for good? This cannot be undone.",
+  },
   detail: {
     all: "All files",
     title: "File",

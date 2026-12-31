@@ -8,6 +8,15 @@ const files: typeof en = {
     loading: "正在加载账单",
     confirmDelete: "删除 {name}？它带来的内容会从账本和报表里去掉。",
   },
+  deleted: {
+    title: "删掉的文件",
+    note: "它们不在任何报表里。彻底删除后，连原件也没有了。",
+    restore: "恢复",
+    restoreOf: "恢复 {name}",
+    purge: "彻底删除",
+    purgeOf: "彻底删除 {name}",
+    confirmPurge: "彻底删除 {name} 和它的原件？删了就找不回来。",
+  },
   detail: {
     all: "全部账单",
     title: "账单",
