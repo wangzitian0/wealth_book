@@ -375,6 +375,10 @@ const wealth = {
     deleteOf: "Delete the trade of {symbol} of {day}",
   },
   rates: {
+    named: "{code} · {name}",
+    rule: "A day takes the close of the day before it",
+    history: "History",
+    using: "In use by",
     title: "Exchange rates",
     description:
       "What one unit of another currency is in {currency}. Closes are fetched, and you can set a day's close. A day uses the close of the day before it, or the latest earlier one.",
