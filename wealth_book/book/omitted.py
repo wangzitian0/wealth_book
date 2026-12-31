@@ -113,6 +113,7 @@ def closed_out(
                 order=of.statement.order,
                 rows=(),
                 printed=Printed(start, day, of.balance, Decimal(0)),
+                closes=True,
             )
         )
         arrived = min(

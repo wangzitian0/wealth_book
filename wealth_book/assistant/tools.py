@@ -97,6 +97,7 @@ async def get_income_statement(context: Context, start_date: date | None = None,
         "total_income": found["total_income"],
         "total_expenses": found["total_expenses"],
         "unexplained": found["unexplained"],
+        "statement_difference_in_no_profit": found["statement_difference"],
         **{
             name: found[name]
             for name in ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
@@ -130,6 +131,7 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
             "lines": _lines(flow["lines"], "description"),
             "effect_of_exchange_rates": flow["cash_bridge"]["fx_effect"],
             "unexplained": flow["cash_bridge"]["unexplained"],
+            "statement_difference": flow["cash_bridge"]["statement_difference"],
             "balances_of_accounts_new_in_the_period": flow["cash_bridge"]["opening_stock_adjustment"],
             "warnings": _warnings(flow),
         }

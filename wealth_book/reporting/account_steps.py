@@ -14,8 +14,7 @@ from wealth_book.ledger import SECURITIES, AccountType, Nature
 from wealth_book.platform.errors import NotFound
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, closing
-from wealth_book.reporting.unexplained import of_securities
-from wealth_book.reporting.unsaid import on_statement
+from wealth_book.reporting.unexplained import of_securities, on_statement
 
 _ONE_DAY = timedelta(days=1)
 _VALUED = (*SECURITIES, Nature.RESTRICTED_COMPENSATION)
@@ -65,7 +64,6 @@ def _rate(books: Books, currency: str, day: date) -> tuple[Decimal | None, date 
 
 def account_statement(
     books: Books,
-    user_id: UUID,
     account_id: UUID,
     start: date,
     end: date,
@@ -142,7 +140,7 @@ def account_statement(
             if any(of.nature is Nature.OPENING for of in others):
                 kind = "opening"
             elif any(of.nature is Nature.UNEXPLAINED for of in others):
-                kind = "statement_gap" if on_statement(books, user_id, entry) else "unexplained"
+                kind = "statement_gap" if on_statement(books, entry) else "unexplained"
                 amount = closing(books, native, key[1], end)
             else:
                 kind = "movement"

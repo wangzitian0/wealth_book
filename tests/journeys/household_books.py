@@ -433,7 +433,8 @@ def assert_what_no_file_explains_is_to_confirm(app, read_files) -> None:
     bridge = flow["cash_bridge"]
     assert bridge["reconciles"] and bridge["opening_gap_months"] == ["2026-04"], bridge
     # 512.40 left in the days without a file, and 6.00 came in that a statement does not add up to.
-    assert Decimal(bridge["unexplained"]) == Decimal("-506.40"), bridge
+    assert Decimal(bridge["unexplained"]) == Decimal("-512.40"), bridge
+    assert Decimal(bridge["statement_difference"]) == Decimal("6"), bridge
     assert Decimal(bridge["opening_stock_adjustment"]) == 0, bridge
 
 

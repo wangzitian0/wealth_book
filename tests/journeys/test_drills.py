@@ -140,7 +140,8 @@ def test_each_breakdown_of_months_with_gaps_adds_up_to_its_figure(start, sign_in
     assert Decimal(days["total"]) == total(days["unexplained"]) == total(gaps["items"]) == -370 - 40 * 3
     assert Decimal(statements["total"]) == 10
     income = report(app, "income-statement", **PERIOD)
-    assert Decimal(income["unexplained"]) == Decimal(days["total"]) + Decimal(statements["total"])
+    apart = Decimal(income["unexplained"]), Decimal(income["statement_difference"])
+    assert apart == (Decimal(days["total"]), Decimal(statements["total"]))
 
     check_categories(app, PERIOD)
     items = check_exchange(app, PERIOD)

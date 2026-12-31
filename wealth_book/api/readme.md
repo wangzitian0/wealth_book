@@ -89,8 +89,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it, and `excluded_holdings` names it by class |
 | `GET /reports/balance-sheet/causes` | the entries that keep the sheet of `as_of_date` from adding up, each with its part of the difference, rows and files; none for a sheet that adds up |
-| `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today). `account_type` (`income`, `expense`) keeps one side and `tags`, once for each, the lines of those categories; so does its CSV |
-| `GET /reports/cash-flow` | the same period, by the labels of one group (`group_id`, of a group that takes one label): `lines`, and their sums `by_label` up the tree of labels |
+| `GET /reports/income-statement` | from `start_date` (1 January) to `end_date` (today). `account_type` (`income`, `expense`) keeps one side and `tags`, once for each, the lines of those categories; so does its CSV. What statements do not add up to is in no profit (`statement_difference`), and `realized_gain` is the income of sales, on its own node `REALIZED_GAIN` |
+| `GET /reports/cash-flow` | the same period, by the labels of one group (`group_id`, of a group that takes one label): `lines`, and their sums `by_label` up the tree of labels; what a statement does not add up to is apart from what no record says |
 | `GET /reports/net-worth` | total assets, total liabilities and net assets over `start_date` (1 January) to `end_date` (today): for each day, or for each month of a period longer than 92 days |
 | `GET /reports/performance` | how the investments did from `start_date` (1 January) to `end_date` (today): the money-weighted return (`xirr`), the return of the period, the dividend yield, the realized gain and dividend income of the year, what each figure is from, and why one is not there |
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
@@ -101,6 +101,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/gaps` | the months that no statement holds, a card for each stretch of an account number, with the balances around it and what of it no record says; the amounts add up to the unexplained of days that no file covers |
 | `GET /reports/income-statement/category` | every entry of one `category` of the period, of all accounts and currencies; `UNEXPLAINED` and `UNEXPLAINED_ON_STATEMENTS` list what no record says by account |
 | `GET /reports/income-statement/exchange` | what the exchange gain is made of: each balance of money or debt in another currency, each typed one and each exchange of currencies |
+| `GET /reports/tag` | one label (`tag_id`) with what is under it, over `start_date` to `end_date`: the cash that moved (`paid`), what is dated in the period (`incurred`), what a card still owes (`owed`) and its `children` |
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /export` | all that is stored of the user as a ZIP: the settings, the rows of each table as JSON, the uploaded files and the photos. Passwords, keys and tokens are not in it |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
@@ -112,7 +113,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/holdings/entries` | what one line of the holdings is from: `account_id`, `currency` and `security` (its symbol, or its name); the lists that hold it |
 | `GET /reports/balance-sheet/entries` | the entries of the line `account_id` in `currency`, with their source rows and files |
 | `GET /reports/income-statement/entries` | the same, of a line of the period |
-| `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period; `stated` is the difference to the stated balances (`cash_bridge.opening_stock_adjustment`) |
+| `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period; `stated` is the difference to the stated balances (`cash_bridge.opening_stock_adjustment`); `line_id` may also be `unexplained` or `statement_difference` |
 | `POST /chat` | a question about the books (`message`, and `session_id` of the conversation that it goes on); the reply comes as server-sent events: `delta` with a piece of its `text`, then `done` with the `session_id`, or `error` with a `detail`, and then nothing is kept |
 | `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` | the conversations, the one with the newest message first (`limit`, `offset`), the messages of one, and its end. An answer has `links` (`label`, `href`) to the pages that show what it was made from, and `proposals` of changes; `POST /chat/messages/{id}/proposals/{n}` keeps whether the person confirmed one or left it |
 
@@ -133,7 +134,7 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | one category | `GET /reports/income-statement/category` | served |
 | exchange gain | `GET /reports/income-statement/exchange` | served |
 | profit to cash | `GET /reports/cash-flow/bridge` | contract |
-| one label | `GET /reports/tag` | contract |
+| one label | `GET /reports/tag` | served |
 | audit list and its filters | `GET /transactions` (`status`, `tag_id`) | served |
 | transaction and its menu | `GET /transactions/{id}`, `words`, `photos`, `undo` | served |
 | exchange card of a transaction | `GET /transactions/{id}/exchange` | served |

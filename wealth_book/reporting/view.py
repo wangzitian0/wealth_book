@@ -65,10 +65,13 @@ def in_currency(books: Books, view: str) -> Books:
         return books
     entries = [_entry(books, view, entry) for entry in books.entries]
     seen = {entry.part: entry for entry in entries}
-    booked = {
-        trade: portfolio.Booked(seen[of.entry.part], _line(books, view, of.line, of.entry.day))
-        for trade, of in books.holdings.booked.items()
-    }
+    booked = {}
+    for trade, of in books.holdings.booked.items():
+        entry = seen[of.entry.part]
+        # By their places: the line that took what rounding left is not the one that `_line` alone would give.
+        line = entry.lines[of.entry.lines.index(of.line)]
+        gain = entry.lines[of.entry.lines.index(of.gain)] if of.gain else None
+        booked[trade] = portfolio.Booked(entry, line, gain=gain)
     return replace(
         books, base=view, rates=_rates(books, view), entries=entries, holdings=replace(books.holdings, booked=booked)
     )

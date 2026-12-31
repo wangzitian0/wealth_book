@@ -1,6 +1,7 @@
 """Income and spending of a period, each at the rate of its day, month by month too, and what lies between them and net
 profit: the change of value and the exchange gain. What no record says is in its own currency, and is said at the rate
-of the end. Of one side or of some categories where the person asks: every figure is then of those alone."""
+of the end. Of one side or of some categories where the person asks: every figure is then of those alone. What a statement does not
+add up to is in no income, spending or profit; it is said apart, as net worth moves by it."""
 
 from calendar import monthrange
 from collections.abc import Collection
@@ -12,7 +13,7 @@ from wealth_book.reporting import tree
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, by_name, closing, line, missing_rates, rated, sums, unrated
 from wealth_book.reporting.changes import value_changes
-from wealth_book.reporting.unexplained import Found, of_balances, of_securities, per_account
+from wealth_book.reporting.unexplained import Found, of_balances, of_securities, of_statements, per_account
 
 _SIDES = (AccountType.INCOME, AccountType.EXPENSE)
 # The exchange differences that the books make are no income and no spending: they are part of the exchange gain.
@@ -30,7 +31,7 @@ def _totals(income: object, expenses: object, unexplained: object) -> dict:
 
 
 def _unexplained(books: Books, found: list[Found], end: date) -> list[dict]:
-    """What is unexplained of the days up to one, a line for each account that it is of, at the rate of that day."""
+    """What no record says of the days up to one, a line for each account that it is of, at the rate of that day."""
     return [
         {
             "account_id": account_id,
@@ -49,7 +50,8 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
     with. `categories` names all that the period has, whatever is asked for, to choose from."""
     held = [entry for entry in books.entries if start <= entry.day <= end]
     found = [*of_balances(books, held), *(of for of in of_securities(books, end) if of.day >= start)]
-    missing = unrated(books, held) | {of.currency for of in found if not rated(books, of.currency, end)}
+    stated = list(of_statements(books, held))
+    missing = unrated(books, held) | {of.currency for of in [*found, *stated] if not rated(books, of.currency, end)}
     lines: dict[AccountType, list[dict]] = {side: [] for side in _SIDES}
     exchanged: list[dict] = []
     categories = set[str]()
@@ -93,9 +95,11 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
     income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     # It is of no side and has no category, so a statement of one of either leaves it out.
     unexplained = [] if account_type or wanted else _unexplained(books, found, end)
+    differences = [] if account_type or wanted else _unexplained(books, stated, end)
     # What rounding leaves of an exchange is in the totals and is no line of its own: it would read 0.00.
     listed = {side: [of for of in lines[side] if abs(of["native_amount"]) >= _HALF_CENT] for side in _SIDES}
     nodes = tree.earned(books, [*listed[AccountType.INCOME], *listed[AccountType.EXPENSE]])
+    gains = tree.gain_accounts(books)
     return {
         "start_date": start,
         "end_date": end,
@@ -106,6 +110,9 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
         "expenses": by_name(listed[AccountType.EXPENSE]),
         **_totals(income, expenses, sum((each["amount"] for each in unexplained), ZERO)),
         "unexplained_of": unexplained,
+        "realized_gain": sum((of["amount"] for of in lines[AccountType.INCOME] if of["account_id"] in gains), ZERO),
+        "statement_difference": sum((each["amount"] for each in differences), ZERO),
+        "statement_difference_of": differences,
         "fx_warnings": missing_rates(books, missing),
         "trends": trends,
         "categories": sorted(categories),
@@ -116,7 +123,8 @@ def income_statement(
     books: Books, start: date, end: date, account_type: str | None = None, tags: Collection[str] = ()
 ) -> dict:
     """The statement down to net profit, with the other comprehensive income. The exchange gain is what net worth
-    changed by that no other figure says: what the rates did, and the exchange differences that are booked. A statement
+    changed by that no other figure says: what the rates did, and the exchange differences that are booked. What statements
+    do not add up to is one of those figures. A statement
     of one side or of some categories has nothing below the operating profit."""
     found = earned(books, start, end, account_type, tags)
     profit: list[dict] = []
@@ -130,7 +138,8 @@ def income_statement(
         profit, other, recorded = value_changes(books, before, after)
         added = after["total_equity"] - before["total_equity"] + recorded
         valued = sum((each["amount"] for each in [*profit, *other]), ZERO)
-        exchange = after["net_assets"] - before["net_assets"] - found["net_income"] - valued - added
+        moved = after["net_assets"] - before["net_assets"]
+        exchange = moved - found["net_income"] - valued - added - found["statement_difference"]
     fair = sum((each["amount"] for each in profit), ZERO)
     return found | {
         "fair_value_lines": profit,

@@ -79,6 +79,7 @@ export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (tar
         currency={currency}
         rows={[
           { key: "income", label: t("netProfit"), amount: report.net_income },
+          { key: "statements", label: t("sheet.statementDifference"), amount: report.statement_difference ?? "0" },
           { key: "investment", label: t("sheet.investment"), amount: report.investment_gain_loss },
           {
             key: "typed",

@@ -22,6 +22,7 @@ const home = {
     net: "Net {amount}",
     none: "No cash moved in this period.",
     unexplained: "Unexplained",
+    statementDifference: "Does not add up",
   },
   coverage: {
     title: "Statement coverage",
