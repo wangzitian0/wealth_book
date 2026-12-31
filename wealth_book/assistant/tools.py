@@ -688,8 +688,9 @@ async def read_skill(name: Skill) -> str:
 
 
 # `max_retries`: an argument that does not fit, as a day that does not exist, is told back to the model once.
+# `sequential`: a proposal runs alone, so the cards are in the order of the calls, not of which finished first.
 TOOLS = tuple(
-    llm.Tool(tool, max_retries=1)
+    llm.Tool(tool, max_retries=1, sequential=tool is propose_change)
     for tool in (
         get_balance_sheet,
         get_income_statement,
