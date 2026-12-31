@@ -25,6 +25,7 @@ from wealth_book.reporting.package import (
 from wealth_book.reporting.performance import performance
 from wealth_book.reporting.quality import quality
 from wealth_book.reporting.settlement import Settled, of_transaction, repayments
+from wealth_book.reporting.tag import tag_statement
 from wealth_book.reporting.trace import behind
 from wealth_book.reporting.view import books_for, view_currencies
 
@@ -65,6 +66,7 @@ __all__ = [
     "report_csv",
     "security_lines",
     "sums",
+    "tag_statement",
     "unbalanced",
     "view_currencies",
 ]

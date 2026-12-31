@@ -4,7 +4,7 @@ Cash is what the bank accounts hold and the money on its way between two of them
 other side: under the label of what was bought or received, each posting of a split under its own, and a repayment of a
 card under the labels of what it paid.
 What no record says of a balance is a figure of its own (`unexplained`), worked out in its currency and said at the
-rate of the last day. The first balance of an account that a file states is no movement: on the first day it is part of
+rate of the last day. What a statement does not add up to is apart from it (`statement_difference`). The first balance of an account that a file states is no movement: on the first day it is part of
 the cash at the beginning, later it is an adjustment. A movement is taken at the rate of its day and the two ends at the
 rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by. A card
 paid with money of another currency takes what was paid, and no rate is in it.
@@ -22,10 +22,10 @@ from wealth_book.money import to_money
 from wealth_book.platform.errors import Invalid, NotFound
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
 from wealth_book.reporting.settlement import settled
-from wealth_book.reporting.unexplained import months_between
+from wealth_book.reporting.unexplained import months_between, on_statement
 
-_CASH = (Nature.BANK, Nature.IN_TRANSIT)
-_EXCHANGE = (Nature.FX_GAIN, Nature.FX_LOSS)
+CASH = (Nature.BANK, Nature.IN_TRANSIT)
+EXCHANGE = (Nature.FX_GAIN, Nature.FX_LOSS)
 NO_LABEL = "No label"
 
 
@@ -45,7 +45,7 @@ def _shares(amounts: list[Decimal], value: Decimal, native: Decimal) -> list[tup
     return found
 
 
-def _as_received(entry: ledger.Entry, sale: portfolio.Booked) -> ledger.Entry:
+def as_received(entry: ledger.Entry, sale: portfolio.Booked) -> ledger.Entry:
     """A sale as its money moved: what it gained or lost is in what the investments gave for it, so the cash flow has
     all of it as that trade. The income statement reads the two lines."""
     cost, gain = sale.line, sale.gain
@@ -93,6 +93,21 @@ def _by_label(tree: book.Tree, lines: list[dict]) -> list[dict]:
     return found
 
 
+def _unsaid_line(books: Books, account_id: UUID, currency: str) -> dict:
+    name = books.accounts[account_id].name
+    line = {"account_id": account_id, "name": name, "amount": ZERO, "source_currency": currency}
+    return line | {"native_amount": ZERO, "months": set()}
+
+
+def _said_at(books: Books, found: dict[tuple, dict], missing: set[str], end: date) -> tuple[list[dict], Decimal]:
+    """The lines of what no record says, each at the rate of the last day, and what they come to."""
+    for row in found.values():
+        if row["source_currency"] not in missing:
+            row["amount"] = closing(books, row["native_amount"], row["source_currency"], end)
+    lines = sorted(found.values(), key=lambda row: (row["name"], row["source_currency"]))
+    return [row | {"months": sorted(row["months"])} for row in lines], sum((row["amount"] for row in lines), ZERO)
+
+
 def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None) -> dict:
     """`group_id`: the group of labels that the movements are filed by; without one, the first of them. A group that
     takes several labels of a transaction would add the same money up more than once: it cannot head the statement."""
@@ -102,6 +117,14 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         raise NotFound("There is no such group of labels")
     if tree.tags[group_id].several:
         raise Invalid("A group that takes several labels of a transaction cannot head the cash flow statement")
+    return flow_of(books, start, end, group_id)
+
+
+def flow_of(books: Books, start: date, end: date, group_id: UUID) -> dict:
+    """The statement by the labels of any group. `moves`: each part of the money that the lines add up, with what was
+    bought with it (`bought`, None: no purchase is known), its category and posting, the entry that paid, and whether it
+    paid a card for what no record says (`no_detail`)."""
+    tree = books.labels.tree
     held = [entry for entry in books.entries if entry.day <= end]  # day by day
     paid = settled(books.accounts, held)
     missing = unrated(books, held)
@@ -117,16 +140,19 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
     moved: dict[tuple, dict] = {}  # by label, currency and direction: the line of the report
     unsaid: dict[tuple, dict] = {}  # by cash account and currency: what moved and no record says
+    stated: dict[tuple, dict] = {}  # by the same: what moved and the statement of the days does not add up to
+    behind_stated: list[tuple[ledger.Entry, Decimal]] = []
+    moves: list[dict] = []
     gaps, reasons = set[str](), set[str]()
     late = set[str]()  # the accounts of which the first balance is inside the period
     first_day: dict[UUID, date] = {}  # of each cash account
     sales = {of.entry.part: of for of in books.holdings.booked.values() if of.gain}
     for entry in held:
         if sale := sales.get(entry.part):
-            entry = _as_received(entry, sale)
+            entry = as_received(entry, sale)
         cash, others = [], []
         for each in entry.lines:
-            (cash if books.accounts[each.account_id].nature in _CASH else others).append(each)
+            (cash if books.accounts[each.account_id].nature in CASH else others).append(each)
         if not cash:
             continue
         for each in cash:
@@ -144,6 +170,8 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         if entry.day < start or not others:
             continue
         if any(books.accounts[each.account_id].nature is Nature.UNEXPLAINED for each in others):
+            differs = on_statement(books, entry)
+            found, seen = (stated, behind_stated) if differs else (unsaid, behind)
             months = months_between(entry.gap_from, entry.gap_to)
             gaps.update(months)
             at_end = ZERO
@@ -151,20 +179,11 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 if each.currency not in missing:
                     said_booked += _delta(each, ledger.base_amount(each, books.base))
                     at_end += closing(books, _delta(each, each.amount), each.currency, end)
-                row = unsaid.setdefault(
-                    (each.account_id, each.currency),
-                    {
-                        "account_id": each.account_id,
-                        "name": books.accounts[each.account_id].name,
-                        "amount": ZERO,
-                        "source_currency": each.currency,
-                        "native_amount": ZERO,
-                        "months": set(),
-                    },
-                )
+                key = (each.account_id, each.currency)
+                row = found.setdefault(key, _unsaid_line(books, *key))
                 row["native_amount"] += _delta(each, each.amount)
                 row["months"].update(months or [f"{entry.day:%Y-%m}"])
-            behind.append((entry, at_end))
+            seen.append((entry, at_end))
             continue
         kinds = {books.accounts[each.account_id].type for each in others}
         opening = any(books.accounts[each.account_id].nature is Nature.OPENING for each in others)
@@ -183,17 +202,17 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
             continue
         across = _paid_across(books, entry, cash, others, paid)
         if across:  # what the two currencies differ by at the rates of the day is part of what was paid
-            others = [each for each in others if books.accounts[each.account_id].nature not in _EXCHANGE]
+            others = [each for each in others if books.accounts[each.account_id].nature not in EXCHANGE]
         moved_by = value  # in the base currency
         # The sides that are not cash say where it went. In the base currency they add up to what the cash moved by.
         for other, posting in zip(entry.lines, book.postings(entry.lines), strict=True):
             account = books.accounts[other.account_id]
-            if account.nature in _CASH or across and account.nature in _EXCHANGE:
+            if account.nature in CASH or across and account.nature in EXCHANGE:
                 continue
             currency = other.currency
             value = -_delta(other, ledger.base_amount(other, books.base) or ZERO)
             native = -_delta(other, other.amount)
-            if account.nature in _EXCHANGE:
+            if account.nature in EXCHANGE:
                 spread += value  # what two sides of an exchange differ by is an effect of the rates
                 continue
             debts = paid.get((entry.part, account.id, currency)) if other.direction is Direction.DEBIT else None
@@ -240,6 +259,17 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 row["amount"] += value
                 row["native_amount"] += native
                 row["entries"].append((entry, native))
+                moves.append(
+                    {
+                        "bought": bought,
+                        "category": category,
+                        "posting": split_on,
+                        "paid": entry,
+                        "amount": value,
+                        "tag_id": tag_id,
+                        "no_detail": bool(debts) and bought is None,
+                    }
+                )
                 if debts:
                     row["paid_for"].setdefault(entry.part, []).append(
                         {
@@ -267,13 +297,10 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
 
     lines = told_apart(sorted(moved.values(), key=lambda row: (-abs(row["amount"]), row["line_id"])), "description")
     classified = sum((row["amount"] for row in lines), ZERO)
-    for row in unsaid.values():
-        if row["source_currency"] not in missing:
-            row["amount"] = closing(books, row["native_amount"], row["source_currency"], end)
-    unexplained = sorted(unsaid.values(), key=lambda row: (row["name"], row["source_currency"]))
-    unsaid_total = sum((row["amount"] for row in unexplained), ZERO)
-    effect += spread + said_booked - unsaid_total
-    difference = ending - beginning - (classified + unsaid_total + adjustment + effect)
+    unexplained, unsaid_total = _said_at(books, unsaid, missing, end)
+    differences, stated_total = _said_at(books, stated, missing, end)
+    effect += spread + said_booked - unsaid_total - stated_total
+    difference = ending - beginning - (classified + unsaid_total + stated_total + adjustment + effect)
     if missing:
         reasons.add("missing_fx_rate")
     return {
@@ -283,9 +310,16 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         "group_id": group_id,
         "lines": lines,
         "by_label": _by_label(tree, lines),
-        "unexplained_of": [row | {"months": sorted(row["months"])} for row in unexplained],
+        "unexplained_of": unexplained,
+        "statement_difference_of": differences,
         # A line as `trace.behind` takes one, of `cash_bridge.unexplained`.
         "unexplained_behind": {"source_currency": books.base, "native_amount": unsaid_total, "entries": behind},
+        "statement_difference_behind": {
+            "source_currency": books.base,
+            "native_amount": stated_total,
+            "entries": behind_stated,
+        },
+        "moves": moves,
         "summary": {
             "net_cash_flow": ending - beginning - adjustment,
             "beginning_cash": beginning,
@@ -294,6 +328,7 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         "cash_bridge": {
             "classified_activity": classified,
             "unexplained": unsaid_total,
+            "statement_difference": stated_total,
             "fx_effect": effect,
             "opening_stock_adjustment": adjustment,
             "opening_gap_months": sorted(gaps),

@@ -155,6 +155,11 @@ def _balance_sheet(of: Mapping) -> Iterator[dict]:
         ("Total equity", "total_equity"),
         ("Net assets", "net_assets"),
         ("Net income", "net_income"),
+        *(
+            (("Unexplained on statements", "statement_difference"),)
+            if Decimal(of.get("statement_difference", 0))
+            else ()
+        ),
         ("Holdings above what was paid for them", "investment_gain_loss"),
         *((typed,) if Decimal(of.get(typed[1], 0)) else ()),  # only where something is typed
         ("Unrealized exchange gain or loss", "unrealized_fx_gain_loss"),
@@ -196,6 +201,7 @@ def _income_statement(of: Mapping) -> Iterator[dict]:
         # A package from before the statement went further has its operating profit only.
         *((("Net profit", "net_profit"),) if "net_profit" in of else ()),
         *where_some(("Other comprehensive income", "other_comprehensive_income")),
+        *where_some(("Unexplained on statements, in no profit", "statement_difference")),
     )
 
 
@@ -204,12 +210,12 @@ def _cash_flow(of: Mapping) -> Iterator[dict]:
     yield from _totals(
         "Cash", of["summary"], ("Cash at the start", "beginning_cash"), ("Net cash flow", "net_cash_flow")
     )
-    unexplained = ("Unexplained", "unexplained")
+    apart = (("Unexplained", "unexplained"), ("Unexplained on statements", "statement_difference"))
     yield from _totals(
         "Cash",
         of["cash_bridge"],
         ("Of which from exchange rates", "fx_effect"),
-        *((unexplained,) if Decimal(of["cash_bridge"].get(unexplained[1], 0)) else ()),
+        *(each for each in apart if Decimal(of["cash_bridge"].get(each[1], 0))),
         ("Balances of accounts that start inside the period", "opening_stock_adjustment"),
     )
     yield from _totals("Cash", of["summary"], ("Cash at the end", "ending_cash"))

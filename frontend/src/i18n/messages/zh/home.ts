@@ -21,6 +21,7 @@ const home: typeof en = {
     net: "净额 {amount}",
     none: "这段时间没有现金进出。",
     unexplained: "未解释",
+    statementDifference: "账单对不平",
   },
   coverage: {
     title: "账单记录",

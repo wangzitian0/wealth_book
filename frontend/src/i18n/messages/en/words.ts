@@ -7,6 +7,7 @@ const words = {
     GRANTS: "Grants and donations",
     INTEREST: "Interest earned",
     INVESTMENT_INCOME: "Investment income",
+    REALIZED_GAIN: "Realized gain",
     REFUND: "Refund",
     OTHER_INCOME: "Other income",
     DINING: "Dining",

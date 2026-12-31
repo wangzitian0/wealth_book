@@ -124,6 +124,18 @@ def _pay(of: _Card, amount: Decimal, refunded: set[UUID], seller: str) -> tuple[
 def settled(accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry]) -> dict[Key, list[Owed]]:
     """For each entry that pays a card down: the debt that it paid. `entries` are all of the books up to a day, in the
     order of their days."""
+    return _walk(accounts, entries)[0]
+
+
+def still_owed(accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry]) -> list[tuple[str, Owed]]:
+    """Of each part of the debt of a card that is not paid at the end of `entries`: its currency and what made it."""
+    cards = _walk(accounts, entries)[1]
+    return [(currency, owed) for (_, currency), of in cards.items() for owed in of.open]
+
+
+def _walk(
+    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry]
+) -> tuple[dict[Key, list[Owed]], dict[tuple[UUID, str], _Card]]:
     cards = {account.id for account in accounts.values() if account.nature is Nature.CARD}
     moves = [(entry, _moves(entry, cards)) for entry in entries]
     # Of one day, what is bought is owed before what is paid.
@@ -154,7 +166,7 @@ def settled(accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.En
     for of in of_cards.values():
         for key, amount in of.ahead:
             found[key].append(Owed(None, None, None, amount))
-    return dict(found)
+    return dict(found), of_cards
 
 
 async def of_transaction(user_id: UUID, transaction_id: UUID) -> tuple[list[Settled], list[Settled]]:

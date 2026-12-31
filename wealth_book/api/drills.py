@@ -96,7 +96,7 @@ async def account_statement(
     period(start_date, end_date)
     books = await reporting.books_for(user_id, end_date, start_date, view=view)
     balances = await book.balances(user_id)
-    found = account_steps(books, user_id, account_id, start_date, end_date, balances)
+    found = account_steps(books, account_id, start_date, end_date, balances)
     sources = await extraction.sources(user_id, {of["source"] for of in found["steps"] if of["source"]})
     for step in found["steps"]:
         source = step.pop("source")
@@ -143,7 +143,7 @@ async def gaps(user_id: CurrentUser, start_date: date, end_date: date, view: Vie
     holders = {key: of.holder_id for key, of in (await book.balances(user_id)).items()}
     today = date.today()
     covered = await book.coverage(user_id, today)
-    return gap_cards(books, user_id, start_date, end_date, today, covered, holders)
+    return gap_cards(books, start_date, end_date, today, covered, holders)
 
 
 class CategoryEntry(BaseModel):
@@ -183,7 +183,7 @@ async def category_statement(
     does not add up by. `/reports/income-statement/entries` answers for one account and currency."""
     period(start_date, end_date)
     books = await reporting.books_for(user_id, end_date, view=view)
-    return category_entries(books, user_id, category, start_date, end_date)
+    return category_entries(books, category, start_date, end_date)
 
 
 class ExchangeSource(BaseModel):

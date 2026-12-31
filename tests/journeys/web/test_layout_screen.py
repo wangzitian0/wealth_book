@@ -124,7 +124,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     # The largest first. February is in no file: what left the account meanwhile is spent, and unexplained.
     expect(spending.get_by_role("listitem")).to_have_text(
         [
-            re.compile(r"^Unexplained\s*SGD\s360\.00$"),
+            re.compile(r"^Unexplained\s*SGD\s370\.00$"),
             re.compile(r"^Shopping\s*SGD\s120\.00$"),  # 60 dollars at 2
             re.compile(r"^Utilities\s*SGD\s115\.00$"),
             re.compile(r"^Dining\s*SGD\s40\.00$"),

@@ -288,7 +288,8 @@ class Book:
             missing = to_money(balance.closing - reached)
             if missing:
                 # The file prints both balances, so what its own rows leave open is money that it did not show right.
-                inside = left_open(listing, printed, events, typed, amounts)
+                # A balance that a person closed is in no statement, so none of them fails to add up.
+                inside = Decimal(0) if listing.closes else left_open(listing, printed, events, typed, amounts)
                 of_this_file = f"{account} {listing.reading_account_id}"
                 if inside:
                     entry_id = uuid5(NAMESPACE, f"{of_this_file} rows")

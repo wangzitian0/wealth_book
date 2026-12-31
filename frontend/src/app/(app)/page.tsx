@@ -148,6 +148,8 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   const { currency } = flow;
   const rows = flow.by_label.filter((of) => of.parent_id === null).map((of) => [names.label(of.name), of.total]);
   if (!isZero(flow.cash_bridge.unexplained)) rows.push([t("unexplained"), flow.cash_bridge.unexplained]);
+  const difference = flow.cash_bridge.statement_difference ?? "0";
+  if (!isZero(difference)) rows.push([t("statementDifference"), difference]);
   return (
     <Card
       title={nav("cashFlow")}

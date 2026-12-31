@@ -20,11 +20,11 @@ _SIDES = (AccountType.INCOME, AccountType.EXPENSE)
 _NOT_EARNED = (Nature.UNEXPLAINED, Nature.FX_GAIN, Nature.FX_LOSS)
 
 
-def _unsaid(books: Books, user_id: UUID, start: date, end: date, on_statement: bool) -> list[dict]:
+def _unsaid(books: Books, start: date, end: date, on_statement: bool) -> list[dict]:
     held = [entry for entry in books.entries if start <= entry.day <= end]
     native: defaultdict[tuple[UUID, str], Decimal] = defaultdict(Decimal)
     months: defaultdict[tuple[UUID, str], set[str]] = defaultdict(set)
-    for of, on in found_in(books, user_id, held, start, end):
+    for of, on in found_in(books, held, start, end):
         if on == on_statement:
             native[of.account_id, of.currency] += of.amount
             months[of.account_id, of.currency] |= set(of.months or (f"{of.day:%Y-%m}",))
@@ -52,13 +52,13 @@ def _known(books: Books, category: str) -> bool:
     )
 
 
-def category_statement(books: Books, user_id: UUID, category: str, start: date, end: date) -> dict:
+def category_statement(books: Books, category: str, start: date, end: date) -> dict:
     if not _known(books, category):
         raise NotFound("The income statement has no such category")
     items: list[dict] = []
     unexplained: list[dict] = []
     if category in UNEXPLAINED:
-        unexplained = _unsaid(books, user_id, start, end, UNEXPLAINED[category])
+        unexplained = _unsaid(books, start, end, UNEXPLAINED[category])
     else:
         found: dict[tuple, dict] = {}
         for entry in books.entries:

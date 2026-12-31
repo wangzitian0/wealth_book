@@ -61,7 +61,6 @@ def _balances(sheet: dict) -> dict[tuple[UUID, str], Decimal]:
 
 def gaps(
     books: Books,
-    user_id: UUID,
     start: date,
     end: date,
     today: date,
@@ -69,7 +68,7 @@ def gaps(
     holder_of: Mapping[UUID, UUID],
 ) -> dict:
     held = [entry for entry in books.entries if start <= entry.day <= end]
-    unsaid = [of for of, on_statement in found_in(books, user_id, held, start, end) if not on_statement]
+    unsaid = [of for of, on_statement in found_in(books, held, start, end) if not on_statement]
     coverage = {of.account_id: of for of in covered}
     months: defaultdict[UUID, set[str]] = defaultdict(set)  # by account number
     for of in covered:

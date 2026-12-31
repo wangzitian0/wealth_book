@@ -56,6 +56,7 @@ class Listing:
     card: bool
     rows: tuple[tuple[date, Decimal], ...]  # day and amount, above zero when money came in
     printed: Printed | None
+    closes: bool = False  # made of a person's "closed": it ends the balance, and no file prints it
     currency_said: bool = True  # False: the file names no currency, so the base currency stands in
     holds: bool = False  # the file lists securities that the account holds
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of

@@ -1,6 +1,9 @@
 """What no record says: of a change between two stated balances, of a total that a person noted, and of the units of a
 security that a later list shows. It is one line of the income statement and one of the cash flow statement, and on the
 balance sheet it stands under its account. Money that moved between own accounts is in none of them.
+
+What a statement does not add up to is no part of it (`of_statements`): it moves the balance and the cash, and never the
+profit.
 """
 
 from calendar import monthrange
@@ -45,11 +48,23 @@ def of_entry(books: Books, entry: ledger.Entry) -> bool:
     return any(books.accounts[line.account_id].nature is Nature.UNEXPLAINED for line in entry.lines)
 
 
+def on_statement(books: Books, entry: ledger.Entry) -> bool:
+    """Whether the entry books what a statement does not add up to."""
+    return any(line.account_id in books.on_statements for line in entry.lines)
+
+
 def of_balances(books: Books, entries: Iterable[ledger.Entry]) -> Iterator[Found]:
-    """Of the entries that the books make of a difference between balances and records."""
+    """Of the entries that the books make of a difference between balances and records of days that no file covers."""
+    return _found(books, (each for each in entries if of_entry(books, each) and not on_statement(books, each)))
+
+
+def of_statements(books: Books, entries: Iterable[ledger.Entry]) -> Iterator[Found]:
+    """Of the entries that the books make of what a statement does not add up to."""
+    return _found(books, (each for each in entries if on_statement(books, each)))
+
+
+def _found(books: Books, entries: Iterable[ledger.Entry]) -> Iterator[Found]:
     for entry in entries:
-        if not of_entry(books, entry):
-            continue
         months = tuple(months_between(entry.gap_from, entry.gap_to))
         for line in entry.lines:
             if books.accounts[line.account_id].nature is not Nature.UNEXPLAINED:

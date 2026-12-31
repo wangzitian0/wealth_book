@@ -221,6 +221,7 @@ function Tie({ report }: { report: Overview }) {
     [t("check.fx"), parts.fx],
     [t("check.added"), parts.added],
     [t("check.reconcile"), parts.reconcile],
+    [t("check.statementDifference"), parts.statement_difference ?? "0"],
   ].filter(([, value]) => !isZero(value));
   return (
     <section aria-label={t("check.name")} className="card p-4 text-sm">

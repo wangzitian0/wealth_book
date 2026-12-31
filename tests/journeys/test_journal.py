@@ -186,13 +186,13 @@ def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work
 
     def spending() -> dict[str, Decimal]:
         statement = report(app, "income-statement", start_date="2026-03-01", end_date="2026-03-31")
-        unsaid = Decimal(statement["unexplained"])
+        apart = {name: Decimal(statement[name]) for name in ("unexplained", "statement_difference")}
         lines = {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
-        return lines | ({"unexplained": unsaid} if unsaid else {})
+        return lines | {name: of for name, of in apart.items() if of}
 
     # The row is booked as read, and 1000.00 of what the balances show came in by no row.
     as_read = (1400, 1100, [1000], [])
-    as_read_spent = {"Expense - To Confirm": 1100, "unexplained": 1000}
+    as_read_spent = {"Expense - To Confirm": 1100, "statement_difference": 1000}
     assert books() == as_read
     assert spending() == as_read_spent
 

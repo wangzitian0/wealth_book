@@ -96,6 +96,7 @@ function Figures({ report }: { report: CashFlow }) {
       // A total of several months says which they are.
       return [of.months.length > 1 ? `${name} (${months(of.months)})` : name, of.amount];
     }),
+    ...(report.statement_difference_of ?? []).map((of) => [t("ofWhichStatement", { name: of.name }), of.amount]),
     [t("ofWhichFx"), bridge.fx_effect],
     [t("ofWhichNew"), bridge.opening_stock_adjustment],
   ].filter(([, value]) => Number(value) !== 0);

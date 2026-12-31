@@ -63,44 +63,6 @@ async def cash_bridge(user_id: CurrentUser, start_date: date, end_date: date, gr
     period(start_date, end_date)
     _not_built()
 
-
-class TagEntry(BaseModel):
-    transaction_id: UUID
-    day: date  # of the transaction
-    paid_on: date | None  # when cash moved; None: still owed
-    memo: str
-    amount: Decimal
-
-
-class TagFlow(BaseModel):
-    money_in: Decimal
-    money_out: Decimal
-    net: Decimal
-    items: list[TagEntry]
-
-
-class TagChild(BaseModel):
-    tag_id: UUID
-    name: str
-    money_in: Decimal
-    money_out: Decimal
-    net: Decimal
-
-
-class TagStatement(BaseModel):
-    tag_id: UUID
-    path: list[str]
-    currency: str
-    paid: TagFlow  # cash that moved in the period
-    incurred: TagFlow  # dated in the period
-    owed: TagFlow  # not paid at its end
-    children: list[TagChild]
-
-
-@router.get("/reports/tag", response_model=TagStatement)
-async def tag_statement(user_id: CurrentUser, tag_id: UUID, start_date: date, end_date: date):
-    """One label of the cash flow statement, seen three ways."""
-    period(start_date, end_date)
     _not_built()
 
 
