@@ -254,6 +254,15 @@ class CashChange(_Change):
     account_id: UUID
 
 
+class AccountChange(BaseModel):
+    """Of a note or a thing that waits: the money is of another account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["account"]
+    account_id: UUID
+
+
 class ReviewedChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -281,6 +290,7 @@ Change = Annotated[
     | AmountChange
     | DayChange
     | ReviewedChange
+    | AccountChange
     | CashChange
     | TagChange,
     Field(discriminator="aspect"),
@@ -653,6 +663,8 @@ async def _say(user_id: UUID, transaction_id: UUID, body: Change) -> None:
             await book.correct(user_id, transaction_id, day=body.day, row_id=body.row_id)
         case CashChange():
             await book.to_cash(user_id, transaction_id, body.account_id, row_id=body.row_id)
+        case AccountChange():
+            await book.move_account(user_id, transaction_id, body.account_id)
         case ReviewedChange():
             await book.looked_at(user_id, transaction_id)
         case TagChange():

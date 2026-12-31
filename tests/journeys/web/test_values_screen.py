@@ -140,3 +140,20 @@ def test_a_person_gives_the_evidence_of_a_value(page):  # noqa: F811
     expect(listed).to_contain_text("from Harbour Valuers (appraisal.pdf)")
     expect(listed).to_contain_text(digest)
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-36")
+def test_a_value_typed_before_the_list_has_come_is_in_it(page):  # noqa: F811
+    held = []
+
+    def first_list(route):
+        if held or route.request.method != "GET":
+            route.fallback()
+        else:
+            held.append(route)  # the list that was asked before the value: it does not come in time
+
+    sign_up(page)
+    page.route("**/api/assets", first_list)
+    go(page, "Other assets")
+    type_value(page, "Mortgage balance", "Flat loan", "2026-03-15", "300000")
+    assert held, "the list was not held"

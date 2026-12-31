@@ -51,6 +51,7 @@ const words: typeof en = {
     alone: "移出单算",
     amount: "改金额",
     day: "改日期",
+    account: "改账户",
     tag: "打标签",
     pair: "对账单",
     merge: "合并",

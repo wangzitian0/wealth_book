@@ -49,7 +49,8 @@ from the opening one to the closing one, and the closing one is not the total of
 
 The opening and closing balance that a file prints are used as printed. A file that prints the balance beside its rows
 only, as many bank exports do, gives the missing one by working back from those, when at least half of the steps from
-one printed balance to the next add up.
+one printed balance to the next add up. Else, where a file prints one balance alone, the other is what its rows lead
+from or to, so the account ends at the printed closing balance, or goes on from the opening one.
 
 ## What the files cover
 
@@ -152,7 +153,9 @@ apart again, given evidence, and struck out, which voids the note.
 A person can also put one transaction into another (`merge`): its rows join the other's, which keeps its id, and
 each row keeps the category and labels that were its own. Taking a row out (`alone`) gives it back the id that it had.
 They can add what a receipt said, a remark or a photo to a line or a note (`add_remark`, `add_photo`): it is shown with
-the transaction and counts no money.
+the transaction and counts no money, but for a typed receipt with an amount where no statement line and no correction
+says it: the note, or the picture of a receipt, then moved what the receipt says, and taking the receipt back takes that
+back.
 
 A person can say which purchase a refund gives back (`link_refund`). The refund stays a transaction of its own day; it
 is booked under the category of the purchase, and the link and the category are taken back together. `refunds` reads the
@@ -187,13 +190,16 @@ A person adds nodes of their own to the category tree, under an upper level, a c
 above it. Removing a node removes no posting: it counts into its category again.
 
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
-long as a word names it, is of the type of the category, and takes what its word is about.
+long as a word names it, is of the type of the category, and takes what its word is about. Loan principal that names a
+debt that the person made (`GET /categories` lists these under it) goes to that account itself: its opening balance and
+a noted total then have the repayment, once.
 
 ## What a person types
 
 An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
-debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
-exchange difference. It can say who is on the other side (`counterparty`), which is kept as a word on the note. A
+debits equal its credits; a rate that the person types is kept with it, and one that is left out is that of the close
+of its day, also one that is fetched or corrected later. What other rates later leave open of it is an exchange
+difference. It can say who is on the other side (`counterparty`), which is kept as a word on the note. A
 transaction gives that name, else the payer of its rows, and none for a move between own accounts. It can be voided,
 with why: it then is in no report, still listed as voided, and can be restored.
 What files say is not voided. A line whose account is left out is to confirm. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
@@ -220,7 +226,7 @@ longer falls short. The resolution of the row says why. The row stays as it was 
 A statement that prints both its balances lists all the money of its account on its days. So a note or a receipt that no
 line of it stands for is not counted: it is kept, in no report, and waits in the list of what is open. Where the rows
 leave the two balances apart, or one statement does not begin where the last one ended, a note that exactly fills the gap
-is counted. A file that prints no balances lists only
+is counted, and the preview of it says so (`fills`). A file that prints no balances lists only
 what it lists: a note that looks like one of its lines (nearly its amount and near its day, or the same amount within a
 month) waits, and any other counts. Where no file covers a day, a note counts as typed.
 
@@ -243,7 +249,8 @@ says beats it. A call that fails stores nothing, so the record is asked about th
 
 A note that waits is shown with the line that it is asked about and with the other lines of its currency and way
 within a month, the nearest in amount first, at most 5 of them. A person may say that it is any of these (`pair`), or
-put its amount or day right (`amount`, `day`), as they may of any note that no line stands for.
+put its amount or day right (`amount`, `day`), as they may of any note that no line stands for. A note or an added
+thing that waits can also be said to be of another account that holds money in its currency (`account`).
 
 A person answers a note that waits: it is the line that it may be, or it is not (`pair`). Once it is, the note takes the
 line's amount and day, and what the person says of its category, split, amount or day holds for the one transaction. A

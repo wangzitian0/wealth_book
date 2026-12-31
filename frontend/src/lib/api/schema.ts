@@ -2264,6 +2264,22 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountChange
+         * @description Of a note or a thing that waits: the money is of another account.
+         */
+        AccountChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "account";
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+        };
+        /**
          * AccountChanges
          * @description What is left out stays. None takes back what the person said.
          */
@@ -2642,7 +2658,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "refund" | "counterparty" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "refund" | "counterparty" | "amount" | "account" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
         /** Asset */
         Asset: {
             /** Kind */
@@ -4067,7 +4083,7 @@ export interface components {
              * Why
              * @enum {string}
              */
-            why: "" | "covered" | "alike";
+            why: "" | "covered" | "alike" | "fills";
             line: components["schemas"]["LineOfFile"] | null;
         };
         /**
@@ -9666,7 +9682,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["RemarkChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["CashChange"] | components["schemas"]["TagChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["RemarkChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["AccountChange"] | components["schemas"]["CashChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {

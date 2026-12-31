@@ -84,7 +84,7 @@ async def _rate_of(user_id: UUID, base: str, currency: str, day: date) -> Decima
     return pricing.rate_of(rates.get(currency), day)
 
 
-async def _speak_of(
+async def speak_of(
     db: AsyncSession, user_id: UUID, account: ledger.Account, files: Sequence[UUID]
 ) -> typed.AccountWord:
     """Keep what an account is, so that it is there also when no file gives rise to it."""
@@ -115,12 +115,15 @@ async def _keep(
     replaced: Collection[UUID] = (),
     draft: bool = False,
     month_only: bool = False,
+    said_rates: Sequence[Decimal | None] = (),
 ) -> None:
-    """Keep typed entries and what their accounts are, and book anew. `replaced` are typed entries that they void."""
+    """Keep typed entries and what their accounts are, and book anew. `replaced` are typed entries that they void.
+    `said_rates`: by line, the rate that the person typed. A rate that was looked up is not kept, so that the entry
+    follows a close that is corrected or fetched later."""
     files = await books.files_of_accounts(user_id)
     async with session() as db:
         for account_id in {line.account_id for entry in entries for line in entry.lines}:
-            await _speak_of(db, user_id, accounts[account_id], files.get(account_id, ()))
+            await speak_of(db, user_id, accounts[account_id], files.get(account_id, ()))
         if replaced:
             earlier = update(typed.TypedEntry).where(
                 typed.TypedEntry.user_id == user_id, typed.TypedEntry.id.in_(replaced)
@@ -148,7 +151,7 @@ async def _keep(
                         direction=line.direction.value,
                         amount=line.amount,
                         currency=line.currency,
-                        rate=line.rate,
+                        rate=said_rates[position - 1] if said_rates else None,
                     )
                 )
     await books.rebuild(user_id, "typed")
@@ -233,7 +236,8 @@ async def type_entry(
         async with session() as db:
             said = words.New(books.note_subject(entry_id), words.Aspect.COUNTERPARTY, counterparty)
             await words.add(db, user_id, [said], by_person=True)
-    await _keep(user_id, [entry], accounts, draft=draft, month_only=month_only)
+    said_rates = [None if accounts[account_id].currency == base else line.rate for line, account_id in placed]
+    await _keep(user_id, [entry], accounts, draft=draft, month_only=month_only, said_rates=said_rates)
     return entry_id
 
 
@@ -242,7 +246,9 @@ class Foreseen:
     """What the books would make of a note that is not kept yet."""
 
     outcome: str  # "line": it is a line of a file; "waits": counted nowhere until answered; "counted": as it is typed
-    why: str = ""  # of one that waits: "covered" or "alike", as of those that are kept
+    # Of one that waits: "covered" or "alike", as of those that are kept. Of one that is counted: "fills", where it is
+    # exactly what the records did not add up to.
+    why: str = ""
     row: Row | None = None  # the line that it is, or that it looks like
 
 
@@ -267,7 +273,14 @@ async def foresee(user_id: UUID, day: date, lines: Sequence[NewLine], month_only
     of_note = (event for event in found.events if found.stood_for.get(event.id) == note_id)
     if event := next(of_note, None):
         return Foreseen("line", row=event.first)
-    return Foreseen("counted")
+    closed = _gaps(await books.as_kept(user_id)) - _gaps(found)
+    return Foreseen("counted", "fills" if closed else "")
+
+
+def _gaps(found: books.Books) -> set[UUID]:
+    """The entries of what no record says."""
+    unexplained = {account.id for account in found.accounts if account.nature is _Nature.UNEXPLAINED}
+    return {entry.id for entry in found.entries if any(line.account_id in unexplained for line in entry.lines)}
 
 
 async def month_notes(user_id: UUID) -> dict[UUID, date]:
@@ -311,7 +324,7 @@ async def note_total(user_id: UUID, account_id: UUID, first: date, last: date, c
             for of in await typed.totals(db, user_id)
         ):
             raise Conflict(f"There is a total of {account.name} for those months already: take it back first")
-        await _speak_of(db, user_id, account, files.get(account_id, ()))
+        await speak_of(db, user_id, account, files.get(account_id, ()))
         db.add(
             typed.NotedTotal(
                 id=total_id,
@@ -731,7 +744,7 @@ async def change_account(user_id: UUID, account_id: UUID, changes: dict) -> None
         above = accounts[above].parent_id
     files = await books.files_of_accounts(user_id)
     async with session() as db:
-        word = await _speak_of(db, user_id, account, files.get(account_id, ()))
+        word = await speak_of(db, user_id, account, files.get(account_id, ()))
         for name, value in changes.items():
             setattr(word, name, value)
     await books.rebuild(user_id, "account")
@@ -752,7 +765,7 @@ async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
     async with session() as db:
         for account in asked:
             if account.id in said:
-                word = await _speak_of(db, user_id, account, files.get(account.id, ()))
+                word = await speak_of(db, user_id, account, files.get(account.id, ()))
                 word.suggested_kind = said[account.id].value
     await books.rebuild(user_id, "account kinds")
     return len(asked), len(said)

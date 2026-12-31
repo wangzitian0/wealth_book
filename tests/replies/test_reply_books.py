@@ -17,6 +17,15 @@ def test_a_right_reply_makes_the_books_that_the_pages_print(model: Model) -> Non
     assert model.asked == ["first"]
 
 
+@pytest.mark.parametrize(("opening", "closing"), [(None, "14000.00"), ("10000.00", None)], ids=["closing", "opening"])
+def test_one_printed_balance_alone_is_booked(model: Model, opening: str | None, closing: str | None) -> None:
+    booked = book(model.read(statement(account([SALARY, RENT], opening, closing))))
+
+    holds(booked, model, accounts=1, rows=2, closing={"4417": "14000"} if closing else {})
+    assert booked.on_own("4417") == 14000
+    assert booked.differences == []
+
+
 @pytest.mark.parametrize("balance_after", [None, "4000.00"], ids=["no balance beside it", "a balance beside it"])
 def test_a_row_that_cannot_be_read_is_listed_as_open(model: Model, balance_after: str | None) -> None:
     unreadable = line("2026-03-09", "BLUE DOOR RENTALS", "one thousand", "OUT", balance_after)
