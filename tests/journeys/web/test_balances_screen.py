@@ -33,6 +33,7 @@ def test_a_person_says_that_a_balance_is_closed_and_takes_it_back(page, work, mo
     point = page.get_by_role("listitem").filter(has_text="does not list it")
     expect(point).to_contain_text(DEPOSIT)
     expect(point).to_contain_text("SGD 500.00")
+    point.get_by_role("button", name="Answer").click()
     expect(point.get_by_role("button", name="Still there")).to_be_visible()
     point.get_by_role("button", name="Closed").click()
     expect(point).to_have_count(0)
