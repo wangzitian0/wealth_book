@@ -231,6 +231,8 @@ jobs:
             files: test_trades.py test_performance.py test_dividends.py test_chat_investments.py
           - area: holdings-and-sources
             files: test_sources.py test_holdings.py test_prices.py test_valuations.py test_allocation.py
+          - area: counted-once-and-actions
+            files: test_counted_once.py test_every_action.py test_judged.py
           - area: sign-in-chat-and-the-rest
     steps:
       - uses: actions/checkout@v7
