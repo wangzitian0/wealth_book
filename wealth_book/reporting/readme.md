@@ -18,7 +18,9 @@ withheld from a dividend (`portfolio`).
   is in the list and is taken out the same way; what was sent since stands at what was sent. What the holdings are worth
   above that is `investment_gain_loss`. A thing whose value a person typed (`pricing`) is a line of assets or of
   liabilities at the rate of that day, and what those lines add to net assets is `valuation_adjustment`. What is restricted or
-  illiquid of them is `restricted_assets`. `net_assets_without_restricted` leaves it out, and what is owed on it: a debt
+  illiquid of them is `restricted_assets`. A repayment of a loan that the books never saw borrowed, of the
+  currency and no later than the day of a typed mortgage balance, is in that balance already: the loan's account has it
+  no more, and `valuation_adjustment` is less by it, so the debt is lowered once. `net_assets_without_restricted` leaves it out, and what is owed on it: a debt
   whose name has the whole name of such a thing (`Harbour flat loan`), never a card, or a typed mortgage when no
   property can be had. A shared word is not enough, so a debt that is not clearly tied stays counted. So assets =
   liabilities + equity + net income + the four.
