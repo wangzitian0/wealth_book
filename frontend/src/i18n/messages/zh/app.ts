@@ -25,8 +25,9 @@ const app: typeof en = {
     balanceSheet: "资产负债表",
     incomeStatement: "利润表",
     cashFlow: "现金流量表",
-    todo: "待办",
-    files: "账单",
+    todo: "要你处理",
+    upload: "上传文件",
+    files: "原始记录",
     classification: "分类",
     journal: "手工记账",
     accounts: "账户",
@@ -72,7 +73,12 @@ const app: typeof en = {
     haveAccount: "我已有账号",
     newHere: "我是新用户",
   },
+  languages: { en: "English", zh: "中文" },
   settings: {
+    baseCurrencySub: "三张表用它来算",
+    aiSub: "分类和看图认钱",
+    on: "开",
+    off: "关",
     loading: "正在读取设置",
     saved: "已保存。报表现在按 {currency} 计。",
     savedAi: "AI 设置已保存。",
@@ -100,6 +106,7 @@ const app: typeof en = {
     rates: "{count} 个币种",
     payers: "{count}",
   },
+  classificationAbout: "科目 · 用途 · 专项",
   moreGroups: { data: "数据", settings: "设置" },
 };
 

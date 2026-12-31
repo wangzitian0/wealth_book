@@ -44,12 +44,13 @@ const pages: typeof en = {
     see: "查看缺哪些月份",
   },
   rows: {
+    heading: "{name} · {count} 条",
+    worth: "折合 {amount}",
     title: "明细",
-    description: "所有账单里的每一行，以及它是否计入。",
     loading: "正在读取明细",
     empty: "还没有读出任何账单。",
     groupBy: "分组",
-    by: { category: "科目", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
+    by: { category: "类别", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
     state: {
       counted: "计入",
       duplicate: "重复",
@@ -161,11 +162,9 @@ const pages: typeof en = {
   },
   export: {
     title: "导出",
-    description: "把数据带走。",
-    all: "全部数据",
-    allHelp: "一个 ZIP：设置、每张记录表（JSON）、上传过的文件和照片。里面没有任何密码或密钥。",
+    allHelp: "交易、明细、科目和原始记录",
     downloadAll: "导出全部数据",
-    statements: "三张报表",
+    statements: "导出三张报表",
     statementsHelp: "所选期间的 CSV。资产负债表取期末日。",
     from: "开始",
     to: "结束",
@@ -176,7 +175,7 @@ const pages: typeof en = {
   market: {
     title: "价格和汇率",
     fetch: "自动抓价格和汇率",
-    help: "关闭后，报表只用账单里印的和你手录的价格。投资页的刷新按钮仍会在你按下时去取行情。",
+    sub: "关闭后只用账单里印的和手录的价格",
   },
 };
 

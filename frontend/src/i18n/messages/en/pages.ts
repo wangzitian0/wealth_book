@@ -47,8 +47,9 @@ const pages = {
     see: "See which months are missing",
   },
   rows: {
+    heading: "{name} · {count, plural, one {# row} other {# rows}}",
+    worth: "Worth {amount}",
     title: "Rows",
-    description: "Every line of every statement, and whether it counts.",
     loading: "Loading the rows",
     empty: "No statement is read yet.",
     groupBy: "Group by",
@@ -164,10 +165,7 @@ const pages = {
   },
   export: {
     title: "Export",
-    description: "Take your data with you.",
-    all: "All data",
-    allHelp:
-      "A ZIP with your settings, every table of your records as JSON, your uploaded files and your photos. No password or key is in it.",
+    allHelp: "Every record, your files and photos; no password or key",
     downloadAll: "Download all data",
     statements: "The three statements",
     statementsHelp: "CSV files of the period. The balance sheet is of its last day.",
@@ -180,7 +178,7 @@ const pages = {
   market: {
     title: "Prices and rates",
     fetch: "Fetch prices and exchange rates automatically",
-    help: "Off: the reports use what your statements print and what you type. The refresh button of the portfolio still asks the market when you press it.",
+    sub: "Off: only what statements print and what you type",
   },
 };
 

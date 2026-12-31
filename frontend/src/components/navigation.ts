@@ -17,6 +17,7 @@ import {
   Scale,
   SlidersHorizontal,
   Tags,
+  Upload,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -44,6 +45,7 @@ export const NAV: NavItem[] = [
   { href: "/income-statement", label: "incomeStatement", icon: Receipt, fromHome: true },
   { href: "/cash-flow", label: "cashFlow", icon: Banknote, fromHome: true },
   { href: "/coverage", label: "coverage", icon: CalendarCheck, fromHome: true },
+  { href: "/upload", label: "upload", icon: Upload },
   { href: "/todo", label: "todo", icon: ListChecks },
   { href: "/files", label: "files", icon: FileText, more: "data" },
   { href: "/rows", label: "rows", icon: Rows3, more: "data" },

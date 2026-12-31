@@ -1,0 +1,47 @@
+"use client";
+
+// Sending files: the drop area, and the latest uploads with how each one goes.
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useCallback, useState } from "react";
+
+import { DocSheet } from "@/components/files/DocSheet";
+import { FileUploader } from "@/components/files/FileUploader";
+import { RecordRow } from "@/components/files/RecordRow";
+import { ErrorAlert, PageHeader } from "@/components/ui";
+import { useFiles, useUploads } from "@/lib/api/queries";
+import { useRecords } from "@/lib/api/records";
+
+const RECENT = 10;
+
+export default function UploadPage() {
+  const t = useTranslations("files.records");
+  const files = useFiles();
+  const records = useRecords("added", files.data);
+  const { uploads, add, resend, remove } = useUploads();
+  const [open, setOpen] = useState<string>();
+  const close = useCallback(() => setOpen(undefined), []);
+  const recent = (records.data ?? []).filter((of) => of.kind === "file").slice(0, RECENT);
+  const failed = files.error ?? records.error;
+  return (
+    <div className="space-y-3">
+      <PageHeader title={t("uploadTitle")} />
+      <FileUploader uploads={uploads} onFiles={add} onResend={resend} onRemove={remove} />
+      {failed && <ErrorAlert message={failed.message} />}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="mx-1 text-[13px] font-semibold text-content-muted">{t("recent")}</h2>
+        <Link href="/files" className="flex min-h-11 items-center text-sm text-accent hover:underline">
+          {t("all")} ›
+        </Link>
+      </div>
+      <div role="list" aria-label={t("recent")} className="card divide-y overflow-hidden">
+        {recent.length === 0 && <p className="px-3.5 py-3 text-sm text-content-muted">{t("noUpload")}</p>}
+        {recent.map((of) => (
+          <RecordRow key={of.id} of={of} onOpen={setOpen} />
+        ))}
+      </div>
+      {open && <DocSheet fileId={open} onClose={close} />}
+    </div>
+  );
+}

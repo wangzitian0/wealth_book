@@ -27,6 +27,7 @@ const app = {
     incomeStatement: "Income statement",
     cashFlow: "Cash flow",
     todo: "To do",
+    upload: "Upload files",
     files: "Files",
     classification: "Classification",
     journal: "Journal",
@@ -73,7 +74,12 @@ const app = {
     haveAccount: "I have an account",
     newHere: "I am new here",
   },
+  languages: { en: "English", zh: "中文" },
   settings: {
+    baseCurrencySub: "The statements add up in it",
+    aiSub: "Sorting payers and reading pictures",
+    on: "On",
+    off: "Off",
     loading: "Loading your settings",
     saved: "Saved. Your reports are in {currency}.",
     savedAi: "Saved your AI settings.",
@@ -102,6 +108,7 @@ const app = {
     rates: "{count, plural, one {# currency} other {# currencies}}",
     payers: "{count}",
   },
+  classificationAbout: "Trees",
   moreGroups: { data: "Data", settings: "Settings" },
 };
 
