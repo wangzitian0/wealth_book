@@ -10,6 +10,13 @@ const app: typeof en = {
   mainNav: "主导航",
   expandSidebar: "展开侧栏",
   collapseSidebar: "收起侧栏",
+  errors: {
+    credentials: "邮箱或密码不对",
+    exists: "这个邮箱已经注册过了",
+    closed: "已经不开放注册，请用现有账号登录",
+    brokeOff: "回答中断了，请再问一次。",
+    tooLarge: "单个文件最大 10 MB",
+  },
   nav: {
     home: "首页",
     audit: "审计",

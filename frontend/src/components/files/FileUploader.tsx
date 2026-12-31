@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { SaidFields, saidIn } from "@/components/files/SaidFields";
 import type { Said } from "@/lib/api/client";
 import type { Upload } from "@/lib/api/queries";
+import { useSaid } from "@/lib/said";
 
 interface Props {
   uploads: Upload[];
@@ -16,6 +17,7 @@ interface Props {
 
 export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
   const t = useTranslations("files.upload");
+  const said = useSaid();
   const [dragging, setDragging] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const hint = useRef<HTMLFormElement>(null);
@@ -73,7 +75,7 @@ export function FileUploader({ uploads, onFiles, onResend, onRemove }: Props) {
                 <p className="break-words font-medium">{each.file.name}</p>
                 <p className={`text-xs ${each.state === "failed" ? "text-status-error" : "text-content-muted"}`}>
                   {each.reason
-                    ? t("stateWithReason", { state: t(`state.${each.state}`), reason: each.reason })
+                    ? t("stateWithReason", { state: t(`state.${each.state}`), reason: said(each.reason) })
                     : t(`state.${each.state}`)}
                 </p>
               </div>
