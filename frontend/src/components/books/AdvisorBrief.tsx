@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import type { Brief } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 import { iso } from "@/lib/period";
+import { missingStatements, todoCount } from "@/lib/todo";
 
 import { useSays } from "./ToConfirm";
 
@@ -26,8 +27,9 @@ interface Card {
 
 function useCards(of: Brief): Card[] {
   const t = useTranslations("home.brief");
+  const todo = useTranslations("home.todo");
   const says = useSays();
-  const { points, held, readiness, quality } = of;
+  const { points, covered, held, readiness, quality } = of;
   const cards: Card[] = [];
   // As the server says it of a package of this year so far: no book yet is a draft, and no warning.
   if (readiness.state === "blocked") {
@@ -38,11 +40,18 @@ function useCards(of: Brief): Card[] {
       href: "/reports?report=packages",
     });
   }
-  const [first] = points;
-  if (first) {
+  // As many as the bell of the page says, and first the one that stands first on the list.
+  const open = todoCount(points, covered);
+  const missing = missingStatements(covered);
+  if (open) {
+    const [point] = points;
+    const months = missing.reduce((sum, each) => sum + each.months.length, 0);
+    const first = months
+      ? { name: todo("missing"), says: todo("missingCount", { count: months }) }
+      : { name: point.name, says: says(point) ?? "" };
     cards.push({
       title: t("review.title"),
-      says: t("review.says", { count: points.length, name: first.name, says: says(first) ?? "" }),
+      says: t("review.says", { count: open, ...first }),
       limit: t("review.limit"),
       href: "/todo",
     });

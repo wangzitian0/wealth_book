@@ -1087,10 +1087,11 @@ export function usePerformance(end: string) {
  * is there: the brief does not say that all is well of what it has not read. */
 export function useBrief(today: string) {
   const points = useToConfirm().data;
+  const covered = useCoverage().data?.items;
   const held = useHoldings(today).data;
   const readiness = usePackageStatus(`${today.slice(0, 4)}-01-01`, today).data?.readiness;
   const quality = useQuality(today).data;
-  return points && held && readiness && quality ? { points, held, readiness, quality } : undefined;
+  return points && covered && held && readiness && quality ? { points, covered, held, readiness, quality } : undefined;
 }
 
 export type Brief = NonNullable<ReturnType<typeof useBrief>>;

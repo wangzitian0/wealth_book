@@ -149,8 +149,8 @@ const home = {
     },
     review: {
       title: "Needs review",
-      says: "{count, plural, one {# point is open} other {# points are open}}. First: {name}: {says}",
-      limit: "Open points do not stop a report. What no file says is booked and marked to confirm.",
+      says: "{count, plural, one {# item} other {# items}} to do. First: {name}: {says}",
+      limit: "What is to do does not stop a report. What no file says is booked and marked to confirm.",
     },
     prices: {
       title: "Refresh market data",
