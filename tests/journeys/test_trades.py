@@ -824,3 +824,30 @@ def test_units_noted_by_hand_are_a_holding_at_the_latest_price_without_any_list(
     kept = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-01-31"})
     assert kept.status_code == 201, kept.text
     assert [of["file_id"] for of in kept.json()["document"]["holdings"]["holdings"]] == [None, None]
+
+
+@pytest.mark.uc("UC-33", "UC-45")
+def test_all_the_money_of_a_sale_is_under_investment_trades_in_the_cash_flow(start, sign_in, rates):
+    rates.closes["USDCNY"] = "7.00"
+    app = sign_in(start(**rates.settings))
+    assert app.patch("/settings", json={"base_currency": "CNY"}).status_code == 200
+    cash = app.post(
+        "/accounts", json={"name": "Dollar cash", "type": "asset", "currency": "USD", "kind": "bank"}
+    ).json()["id"]
+    opening = {"day": "2025-12-31", "balances": {cash: "5000"}}
+    assert app.put("/accounts/opening-balances", json=opening).status_code == 204
+    paid = {"currency": "USD", "cash_account_id": cash}
+    trade(app, "ZZEE", "BUY", "2026-01-05", "10", "100", **paid)
+    trade(app, "ZZEE", "SELL", "2026-01-20", "4", "120", **paid)  # gains 80
+    trade(app, "ZZEE", "SELL", "2026-01-21", "1", "80", **paid)  # loses 20
+
+    january = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    flow = report(app, "cash-flow", **january)
+    assert sorted((of["description"], Decimal(of["amount"])) for of in flow["lines"]) == [
+        ("Investing › Investment trades", -7000),
+        ("Investing › Investment trades", (480 + 80) * 7),
+    ]
+    assert flow["cash_bridge"]["reconciles"]
+    # The income statement keeps what was gained as income of the investments.
+    income = report(app, "income-statement", **january)["income"]
+    assert [(of["category"], Decimal(of["amount"])) for of in income] == [("INVESTMENT_INCOME", 60 * 7)]

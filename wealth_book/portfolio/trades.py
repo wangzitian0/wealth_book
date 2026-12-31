@@ -266,6 +266,7 @@ class Booked:
     entry: ledger.Entry
     line: ledger.Line
     brought: Decimal = Decimal(0)  # of a sale: what of its line came from the opening balances
+    gain: ledger.Line | None = None  # of a sale: the line that has what it gained or lost
 
 
 def pays(trade: Trade, accounts: Mapping[UUID, ledger.Account], line: ledger.Line) -> bool:
@@ -324,6 +325,7 @@ def with_realized_gains(
     accounts, entries = dict(accounts), list(entries)
     found = payments_of(accounts, entries, trades)
     brought: dict[UUID, Decimal] = {}
+    gains: dict[UUID, ledger.Line] = {}
     extra: list[ledger.Entry] = []
     for sale in lots_of(trades).sales:
         if sale.trade.id not in found:
@@ -339,7 +341,7 @@ def with_realized_gains(
             cost = replace(line, amount=sale.cost)
             lines = [cost if each is line else each for each in entries[at].lines]
             entries[at] = replace(entries[at], lines=(*lines, gain))
-            line = cost
+            line, gains[sale.trade.id] = cost, gain
             found[sale.trade.id] = at, line
         entry = entries[at]
         if sale.taken is None:  # no purchases say what it cost: all that the account lacks
@@ -366,5 +368,8 @@ def with_realized_gains(
             entry_id = uuid5(entry.id, f"brought {sale.trade.id}")
             extra.append(replace(entry, id=entry_id, memo=memo, lines=(paid, other)))
             brought[sale.trade.id] = amount
-    booked = {trade: Booked(entries[at], line, brought.get(trade, Decimal(0))) for trade, (at, line) in found.items()}
+    booked = {
+        trade: Booked(entries[at], line, brought.get(trade, Decimal(0)), gains.get(trade))
+        for trade, (at, line) in found.items()
+    }
     return accounts, sorted([*entries, *extra], key=lambda entry: entry.day), booked
