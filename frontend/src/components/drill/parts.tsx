@@ -9,10 +9,9 @@ import { PageHeader } from "@/components/ui";
 import { money } from "@/lib/format";
 import { useDates } from "@/lib/dates";
 
-import { useCalled, useNextPath } from "../trail/column";
+import { useNextPath } from "../trail/column";
 
 export function Head({ title, said }: { title?: string; said?: string }) {
-  useCalled(title);
   return <PageHeader title={title ?? "…"} description={said} />;
 }
 

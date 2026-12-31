@@ -27,23 +27,25 @@ function Exchange() {
     <div className="space-y-4">
       <Head title={name} said={span.label} />
       <Total label={t("total", { name })} total={of.total} currency={of.currency} count={of.items.length} start={span.start} end={span.end} />
-      <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
-        {of.items.map((item, at) => (
-          <Row
-            key={at}
-            href={
-              item.transaction_id
-                ? `/transactions/${item.transaction_id}`
-                : item.account_id
-                  ? `/balance-sheet/${item.account_id}?start=${span.start}&end=${span.end}`
-                  : undefined
-            }
-            title={account(item.name)}
-            note={item.source_currency}
-            value={signed(item.amount, of.currency)}
-          />
-        ))}
-      </ul>
+      {of.items.length > 0 && (
+        <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
+          {of.items.map((item, at) => (
+            <Row
+              key={at}
+              href={
+                item.transaction_id
+                  ? `/transactions/${item.transaction_id}`
+                  : item.account_id
+                    ? `/balance-sheet/${item.account_id}?start=${span.start}&end=${span.end}`
+                    : undefined
+              }
+              title={account(item.name)}
+              note={item.source_currency}
+              value={signed(item.amount, of.currency)}
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

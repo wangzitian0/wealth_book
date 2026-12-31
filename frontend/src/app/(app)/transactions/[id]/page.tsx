@@ -4,6 +4,8 @@
 // rests on is folded, and what else can be done with its history is in a menu.
 
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { useCalled, usePagePath } from "@/components/trail/column";
+import { isStep, useTrail } from "@/lib/trail";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -760,7 +762,10 @@ export default function TransactionPage() {
   const params = useParams<{ id: string }>();
   const id = chosen ?? params.id;
   const router = useRouter();
+  const path = usePagePath();
+  const stepped = isStep(path, useTrail().paths); // the bar of the way down is its bar
   const transaction = useTransaction(id);
+  useCalled(transaction.data?.memo);
   const accounts = useAccounts();
   const categories = useCategories();
   const tags = useTags();
@@ -768,7 +773,7 @@ export default function TransactionPage() {
 
   return (
     <div className="space-y-4">
-      {!chosen && (
+      {!chosen && !stepped && (
         // On a phone it is the bar of the page, with the bell at its end; its words are the way back.
         <div className="flex min-h-11 items-center gap-1 text-sm max-md:-mx-3.5 max-md:-mt-4 max-md:min-h-[58px] max-md:border-b max-md:px-2 max-md:pr-14">
           <button type="button" aria-label={t("detail.back")} className="back shrink-0 gap-0.5 !no-underline" onClick={() => router.back()}>

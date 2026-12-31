@@ -27,7 +27,7 @@ function Account({ id }: { id: string }) {
   const written = of.parts.filter((each) => each.written_as.length > 0);
   return (
     <div className="space-y-4">
-      <Head title={name} said={[of.institution, of.number_ending].filter(Boolean).join(" ")} />
+      <Head title={name} said={[of.institution, of.number_ending].filter((each) => each && !name.includes(each)).join(" ")} />
       <Total label={t("balance", { day: day(of.end_date) })} total={of.total} currency={of.currency} count={of.steps.length} start={of.start_date} end={of.end_date} />
       <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
         {of.steps.map((step, at) => (

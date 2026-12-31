@@ -8,7 +8,7 @@ import { Suspense } from "react";
 import { Head, Row, Total } from "@/components/drill/parts";
 import { useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
-import { useAccounts, useCategoryStatement, useIncomeStatement } from "@/lib/api/queries";
+import { useCategoryStatement, useIncomeStatement } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -21,7 +21,6 @@ function OfCategory({ category }: { category: string }) {
   const { span, view, ready, error } = useSpan(`/income-statement/${category}`);
   const found = useCategoryStatement(category, span.start, span.end, view.currency, ready);
   const report = useIncomeStatement(span.start, span.end, view.currency);
-  const accounts = useAccounts();
   const { day } = useDates();
   const names = useNames();
   const nodeName = useNodeName();
@@ -36,7 +35,6 @@ function OfCategory({ category }: { category: string }) {
     : node
       ? nodeName(node)
       : names.category(category);
-  const held = new Map(accounts.data?.map((each) => [each.id, each.name]));
   return (
     <div className="space-y-4">
       <Head title={name} said={span.label} />
@@ -47,7 +45,7 @@ function OfCategory({ category }: { category: string }) {
             key={at}
             href={item.transaction_id ? `/transactions/${item.transaction_id}` : undefined}
             title={item.memo}
-            note={[day(item.day), names.account(held.get(item.account_id) ?? "")].filter(Boolean).join(" · ")}
+            note={day(item.day)}
             value={money(item.amount, of.currency)}
             under={item.source_currency === of.currency ? undefined : money(item.native_amount, item.source_currency)}
           />

@@ -1,6 +1,7 @@
+import { useCalled, usePagePath } from "@/components/trail/column";
 import { isReport } from "@/lib/trail";
 import { ChevronLeft } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { screenOf } from "@/components/navigation";
@@ -27,7 +28,8 @@ function Back({ path }: { path: string }) {
 }
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
-  const path = usePathname();
+  const path = usePagePath();
+  useCalled(title === "…" ? undefined : title);
   if (isReport(path)) {
     return (
       <div className="mb-2">

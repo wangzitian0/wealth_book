@@ -8,7 +8,7 @@ import { MoreMenu } from "@/components/MoreMenu";
 import { type NavItem, screenOf } from "@/components/navigation";
 import { OpenTabs } from "@/components/OpenTabs";
 import { TrailView } from "@/components/trail/TrailView";
-import { isReport } from "@/lib/trail";
+import { isReport, useTrail } from "@/lib/trail";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 
 // The way to the screens that the sidebar and the bar of a phone leave to the menu.
@@ -31,7 +31,8 @@ interface Props {
 }
 
 /** How a page is named on its tab. A page under Files is that of one file, and takes its name. */
-function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], files: Props["files"], href: string) {
+function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], files: Props["files"], href: string, called: Record<string, string>) {
+  if (called[href]) return called[href];
   const screen = [...nav, MORE].find((of) => of.href === href);
   if (screen) return t(`nav.${screen.label}`);
   if (href.startsWith("/transactions/")) return t("tabs.transaction");
@@ -68,6 +69,7 @@ function widthOf(current: string, menu: boolean) {
  * header with the period, where the page has one, and on a phone the bell. The theme and the way out are in the sidebar;
  * a phone has them under More. */
 export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, files, period, children }: Props) {
+  const called = useTrail().names;
   const t = useTranslations("app");
   const tabs = nav.filter((item) => item.tab);
   const beforeAdd = tabs[1]?.href;
@@ -157,7 +159,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
             {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
-            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href)} />
+            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href, called)} />
           </div>
           <Bell count={toDo} />
         </div>

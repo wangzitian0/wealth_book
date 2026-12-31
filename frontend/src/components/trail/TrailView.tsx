@@ -22,7 +22,8 @@ function Bar({ paths, names }: { paths: string[]; names: Record<string, string> 
   const shown = paths.slice(-3);
   const to = (path: string) => (said ? `${path}?${said}` : path);
   return (
-    <div className="-ml-2 mb-2 flex min-h-11 items-center gap-1 text-sm print:hidden">
+    // On a phone with no period bar the bell stands at the end of this row.
+    <div className={`-ml-2 mb-2 flex min-h-11 items-center gap-1 text-sm print:hidden ${paths.at(-1)?.startsWith("/transactions/") ? "max-md:pr-12" : ""}`}>
       <button
         type="button"
         aria-label={t("back")}
