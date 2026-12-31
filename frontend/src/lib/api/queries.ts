@@ -20,6 +20,7 @@ import {
   removeConversation,
   removeDraft,
   removeFile,
+  removeTotal,
   removeTag,
   removeTrade,
   removeValuation,
@@ -66,6 +67,8 @@ export type ChangeSaid =
   | components["schemas"]["ReviewedChange"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
+export type NotedTotal = components["schemas"]["TotalOut"];
+export type NewTotal = components["schemas"]["NewTotal"];
 export type NewAccount = components["schemas"]["NewAccount"];
 export type AccountChanges = components["schemas"]["AccountChanges"];
 export type KindSuggestions = components["schemas"]["KindSuggestions"];
@@ -437,6 +440,21 @@ export function useVoidEntry() {
   return useBooksChange(({ id, reason }: { id: string; reason: string }) =>
     post(`/journal-entries/${id}/void` as "/journal-entries/{entry_id}/void", { reason }),
   );
+}
+
+export function useNotedTotals() {
+  return useQuery({
+    queryKey: ["reports", "noted-totals"],
+    queryFn: async () => (await get("/noted-totals")).items,
+  });
+}
+
+export function useNoteTotal() {
+  return useBooksChange((total: NewTotal) => post("/noted-totals", total));
+}
+
+export function useVoidTotal() {
+  return useBooksChange((id: string) => removeTotal(id));
 }
 
 // --- transactions: each movement of money once. Their keys are under "reports" too.

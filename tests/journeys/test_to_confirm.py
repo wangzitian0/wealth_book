@@ -432,16 +432,17 @@ def test_an_answer_is_used_for_later_files_and_less_is_left_to_confirm(start, si
 
 
 @pytest.mark.uc("UC-30", "UC-46")
-def test_the_difference_to_the_stated_balances_opens_to_what_it_is_made_of(start, sign_in, work, model, read_files):
+def test_the_unexplained_of_the_cash_flow_opens_to_what_it_is_made_of(start, sign_in, work, model, read_files):
     a_model_of_these_files(model)
     app = sign_in(start())
     work(**model.settings)
     files = upload_all(app, read_files, {"january.csv": JANUARY, "march.csv": MARCH})
     days = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
     flow = report(app, "cash-flow", **days)
-    assert Decimal(flow["cash_bridge"]["opening_stock_adjustment"]) == -370  # February is in no file
+    assert Decimal(flow["cash_bridge"]["unexplained"]) == -370  # February is in no file
+    assert [of["months"] for of in flow["unexplained_of"]] == [["2026-02"]]
 
-    found = app.get("/reports/cash-flow/entries", params=days | {"line_id": "stated"})
+    found = app.get("/reports/cash-flow/entries", params=days | {"line_id": "unexplained"})
 
     assert found.status_code == 200, found.text
     behind = found.json()

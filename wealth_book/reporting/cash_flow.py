@@ -1,9 +1,9 @@
 """Where the cash of a period came from and went, from the entries that touch cash, by the labels of one group.
 
 Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it is filed by its
-other side: under the label of what was bought or received, and a repayment of a card under the labels of what it paid. A
-balance that a file states is no movement: the first one of an account on the first day is part of the cash at the
-beginning, any other one is an adjustment of its own. A movement is taken at the rate of its day and the two ends at the
+other side: under the label of what was bought or received, and a repayment of a card under the labels of what it paid.
+What no record says of a balance is a figure of its own (`unexplained`). The first balance of an account that a file
+states is no movement: on the first day it is part of the cash at the beginning, later it is an adjustment. A movement is taken at the rate of its day and the two ends at the
 rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by.
 """
 
@@ -18,20 +18,10 @@ from wealth_book.money import to_money
 from wealth_book.platform.errors import NotFound
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
 from wealth_book.reporting.settlement import settled
+from wealth_book.reporting.unexplained import months_between
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
 NO_LABEL = "未打标签"
-
-
-def _months_between(first: date | None, last: date | None) -> list[str]:
-    """The months that lie between the two days that an unexplained difference carries."""
-    if first is None or last is None:
-        return []
-    day, months = first + timedelta(days=1), []
-    while day < last:
-        months.append(f"{day:%Y-%m}")
-        day = date(day.year + day.month // 12, day.month % 12 + 1, 1)
-    return months
 
 
 def _delta(each: ledger.Line, amount: Decimal) -> Decimal:
@@ -94,9 +84,10 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
     booked: defaultdict[tuple, Decimal] = defaultdict(Decimal)
     # The balances stated on the first day: in the base currency, and by currency where there is no rate.
     opened, adjustment, spread = ZERO, ZERO, ZERO
-    stated: list[tuple[ledger.Entry, Decimal]] = []  # the entries that the adjustment is made of
+    behind: list[tuple[ledger.Entry, Decimal]] = []  # the entries that the unexplained is made of
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
     moved: dict[tuple, dict] = {}  # by label, currency and direction: the line of the report
+    unsaid: dict[tuple, dict] = {}  # by cash account and currency: what moved and no record says
     gaps, reasons = set[str](), set[str]()
     late = set[str]()  # the accounts of which the first balance is inside the period
     first_day: dict[UUID, date] = {}  # of each cash account
@@ -120,6 +111,27 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 value += in_base
         if entry.day < start or not others:
             continue
+        if any(books.accounts[each.account_id].nature is Nature.UNEXPLAINED for each in others):
+            months = months_between(entry.gap_from, entry.gap_to)
+            gaps.update(months)
+            for each in cash:
+                in_base = _delta(each, ledger.base_amount(each, books.base) or ZERO)
+                row = unsaid.setdefault(
+                    (each.account_id, each.currency),
+                    {
+                        "account_id": each.account_id,
+                        "name": books.accounts[each.account_id].name,
+                        "amount": ZERO,
+                        "source_currency": each.currency,
+                        "native_amount": ZERO,
+                        "months": set(),
+                    },
+                )
+                row["amount"] += in_base
+                row["native_amount"] += _delta(each, each.amount)
+                row["months"].update(months or [f"{entry.day:%Y-%m}"])
+            behind.append((entry, value))
+            continue
         kinds = {books.accounts[each.account_id].type for each in others}
         opening = any(books.accounts[each.account_id].nature is Nature.OPENING for each in others)
         # A balance that a file or a person states, or that a file does not explain: its one other side is cash.
@@ -133,12 +145,7 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
             adjustment += value
             if opening:
                 late.update(books.accounts[each.account_id].name for each in cash)
-            if value:
-                stated.append((entry, value))
-            months = _months_between(entry.gap_from, entry.gap_to)
-            gaps.update(months)
-            if not months:
-                reasons.add("opening_coverage_starts_after_period")
+            reasons.add("opening_coverage_starts_after_period")
             continue
         in_transit = any(books.accounts[each.account_id].nature is Nature.IN_TRANSIT for each in cash)
         # The sides that are not cash say where it went. In the base currency they add up to what the cash moved by.
@@ -207,7 +214,9 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
     lines = told_apart(sorted(moved.values(), key=lambda row: (-abs(row["amount"]), row["line_id"])), "description")
     classified = sum((row["amount"] for row in lines), ZERO)
     effect += spread
-    difference = ending - beginning - (classified + adjustment + effect)
+    unexplained = sorted(unsaid.values(), key=lambda row: (row["name"], row["source_currency"]))
+    unsaid_total = sum((row["amount"] for row in unexplained), ZERO)
+    difference = ending - beginning - (classified + unsaid_total + adjustment + effect)
     if missing:
         reasons.add("missing_fx_rate")
     return {
@@ -217,8 +226,9 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         "group_id": group_id,
         "lines": lines,
         "by_label": _by_label(tree, lines),
-        # A line as `trace.behind` takes one, of `cash_bridge.opening_stock_adjustment`.
-        "stated_balances": {"source_currency": books.base, "native_amount": adjustment, "entries": stated},
+        "unexplained_of": [row | {"months": sorted(row["months"])} for row in unexplained],
+        # A line as `trace.behind` takes one, of `cash_bridge.unexplained`.
+        "unexplained_behind": {"source_currency": books.base, "native_amount": unsaid_total, "entries": behind},
         "summary": {
             "net_cash_flow": ending - beginning - adjustment,
             "beginning_cash": beginning,
@@ -226,6 +236,7 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         },
         "cash_bridge": {
             "classified_activity": classified,
+            "unexplained": unsaid_total,
             "fx_effect": effect,
             "opening_stock_adjustment": adjustment,
             "opening_gap_months": sorted(gaps),

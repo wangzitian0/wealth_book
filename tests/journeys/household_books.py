@@ -424,14 +424,15 @@ def assert_what_no_file_explains_is_to_confirm(app, read_files) -> None:
     assert_balanced(entries, "base_amount")
     assert_month_ends_of_banks_are_unchanged(app)
 
-    # The reports say the same: the days without a file are named, and the difference stands to confirm.
+    # The reports say the same: the days without a file are named, and the difference is unexplained.
     sheet = report(app, "balance-sheet", as_of_date="2026-05-31")
     assert sheet["is_balanced"]
-    assert [line["confirmed"] for line in sheet["equity"] if line["name"].startswith("Unexplained")] == [False]
+    assert any(Decimal(line["unexplained"]) for line in sheet["assets"])
     flow = report(app, "cash-flow", start_date=LEDGER.start.isoformat(), end_date="2026-05-31")
     bridge = flow["cash_bridge"]
     assert bridge["reconciles"] and bridge["opening_gap_months"] == ["2026-04"], bridge
-    assert Decimal(bridge["opening_stock_adjustment"]) == Decimal("-512.40"), bridge  # cash that left, unsaid
+    assert Decimal(bridge["unexplained"]) == Decimal("-512.40"), bridge  # cash that left, unsaid
+    assert Decimal(bridge["opening_stock_adjustment"]) == 0, bridge
 
 
 def card_bills(app) -> list[Decimal]:

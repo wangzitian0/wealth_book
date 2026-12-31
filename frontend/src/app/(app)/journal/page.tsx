@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { EntryForm } from "@/components/journal/EntryForm";
 import { EntryList } from "@/components/journal/EntryList";
+import { Totals } from "@/components/journal/Totals";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   type JournalShown,
@@ -56,6 +57,7 @@ export default function JournalPage() {
           }
         />
       )}
+      {accounts.data && <Totals accounts={accounts.data} />}
       <div role="group" aria-label="Entries shown" className="flex flex-wrap gap-1">
         {SHOWN.map(([key, label]) => (
           <button

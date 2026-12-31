@@ -8,6 +8,8 @@ import { accountRow, Section, Warnings } from "./Section";
 export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
   const latest = report.trends.slice(-12); // what the chart has room for; the table below has every month
+  const unexplained = report.unexplained_of ?? []; // a package of an earlier version has none
+  const someMonth = report.trends.some((each) => Number(each.unexplained ?? 0) !== 0);
   const rows = (lines: Report["income"]) =>
     lines.map((line) => ({
       ...accountRow(line, currency, fx_warnings),
@@ -31,6 +33,21 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
         rows={rows(report.expenses)}
         total={{ label: "Total expenses", amount: report.total_expenses }}
       />
+      {unexplained.length > 0 && (
+        <Section
+          title="Unexplained"
+          currency={currency}
+          rows={unexplained.map((of) => ({
+            key: `${of.account_id} ${of.source_currency}`,
+            label: of.name,
+            amount: of.amount,
+            native:
+              of.source_currency === currency ? undefined : { amount: of.native_amount, currency: of.source_currency },
+            note: `No record says this of ${of.months.map((each) => month(`${each}-01`)).join(", ")}`,
+          }))}
+          total={{ label: "Total unexplained", amount: report.unexplained }}
+        />
+      )}
       <p className="card flex justify-between gap-3 px-4 py-3 font-semibold">
         <span>Net income</span>
         <span className="tabular-nums">{money(report.net_income, currency)}</span>
@@ -59,6 +76,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
                 <th className="px-2 py-2 text-left font-medium sm:px-4">Month</th>
                 <th className="px-2 py-2 font-medium sm:px-4">Income</th>
                 <th className="px-2 py-2 font-medium sm:px-4">Expenses</th>
+                {someMonth && <th className="px-2 py-2 font-medium sm:px-4">Unexplained</th>}
                 <th className="px-2 py-2 font-medium sm:px-4">Net</th>
               </tr>
             </thead>
@@ -68,6 +86,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
                   <th className="whitespace-nowrap px-2 py-2 text-left font-normal sm:px-4">{month(each.period_start)}</th>
                   <td className="px-2 py-2 sm:px-4">{figure(each.total_income, currency)}</td>
                   <td className="px-2 py-2 sm:px-4">{figure(each.total_expenses, currency)}</td>
+                  {someMonth && <td className="px-2 py-2 sm:px-4">{figure(each.unexplained ?? "0", currency)}</td>}
                   <td className="px-2 py-2 sm:px-4">{figure(each.net_income, currency)}</td>
                 </tr>
               ))}

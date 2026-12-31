@@ -40,6 +40,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
   const [memo, setMemo] = useState("");
   const [lines, setLines] = useState<Line[]>([line(1, "debit"), line(2, "credit")]);
   const [posts, setPosts] = useState(true);
+  const [monthOnly, setMonthOnly] = useState(false);
   const change = (key: number, to: Partial<Line>) =>
     setLines((all) => all.map((each) => (each.key === key ? { ...each, ...to } : each)));
 
@@ -47,6 +48,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
     event.preventDefault();
     const entry: NewEntry = {
       day,
+      month_only: monthOnly,
       memo,
       draft: !posts,
       lines: lines.map((each) => ({
@@ -68,7 +70,21 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
       <div className="flex flex-wrap gap-2">
         <label className="flex flex-col gap-1 text-xs text-content-muted">
           Date
-          <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
+          {monthOnly ? (
+            <input
+              type="month"
+              required
+              className="input py-1 text-sm"
+              value={day.slice(0, 7)}
+              onChange={(e) => setDay(e.target.value && `${e.target.value}-01`)}
+            />
+          ) : (
+            <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
+          )}
+        </label>
+        <label className="flex items-center gap-1.5 self-end py-1.5 text-xs text-content-muted">
+          <input type="checkbox" checked={monthOnly} onChange={(e) => setMonthOnly(e.target.checked)} />
+          只记到月
         </label>
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
           Memo
@@ -85,7 +101,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
       {lines.map((each, at) => {
         const chosen = accounts.find((of) => of.id === each.account);
         return (
-          <fieldset key={each.key} className="flex flex-wrap gap-2">
+          <fieldset key={each.key} className="flex min-w-0 flex-wrap gap-2">
             <legend className="sr-only">Line {at + 1}</legend>
             <select
               aria-label={`Account of line ${at + 1}`}
@@ -97,7 +113,8 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               <option value="" disabled>
                 Account
               </option>
-              {accounts.filter((of) => of.active).map((account) => (
+              {/* What is unexplained is worked out: nobody types on it. */}
+              {accounts.filter((of) => of.active && of.nature !== "unexplained").map((account) => (
                 <option key={account.id} value={account.id}>
                   {accountLabel(account)}
                 </option>

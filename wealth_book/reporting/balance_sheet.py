@@ -11,14 +11,18 @@ assets = liabilities + equity + net income + unrealized FX + translation adjustm
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
 entries whose debits and credits differ: `unbalanced` names them.
 
+What no record says of a balance (`unexplained`) is in the profit: each line of an account or of a holding says how
+much of it that is. Units that a list shows and no record paid for count there at their value, not as a gain.
+
 Without the restricted, what cannot be had and what is owed on it are on no line and in no total; `excluded_holdings`
 names them by class, with their amounts. A debt of the books that is left out stands in the typed values, so the sheet
 still adds up.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
@@ -36,6 +40,7 @@ from wealth_book.reporting.books import (
 )
 from wealth_book.reporting.holdings import valuation
 from wealth_book.reporting.typed_values import excluded, out_of_reach, typed_values
+from wealth_book.reporting.unexplained import of_balances, of_securities
 
 _OWN = (Nature.BANK, Nature.CARD)
 
@@ -46,6 +51,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     typed = typed_values(books, day)
     missing = unrated(books, held) | securities.missing | typed.missing
     first = min((entry.day for entry in held), default=day)
+    of_units = [of for of in of_securities(books, day) if of.currency not in missing]
+    # By account and currency: what of the balance of the account, or of the holdings, no record says.
+    unsaid: defaultdict[tuple[UUID, str], Decimal] = defaultdict(Decimal)
+    for of in of_balances(books, held):
+        unsaid[of.account_id, of.currency] += of.amount
     lines: dict[AccountType, list[dict]] = {AccountType.ASSET: [], AccountType.LIABILITY: [], AccountType.EQUITY: []}
     unrealized = settled = income_booked = net_income = ZERO  # settled: by the rates, on what is no longer held
     found = sums(books, held)
@@ -84,7 +94,12 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             else:  # all of it was changed back or paid off: what its rates differed by is made or lost
                 settled += differs
         if account.nature in _OWN or of.native or amount:
-            lines[account.type].append(line(account, currency, amount, of))
+            part = {}
+            if account.type is not AccountType.EQUITY:
+                came_in = unsaid.get((account_id, currency), ZERO) if rated else ZERO
+                way = -1 if account.type is AccountType.LIABILITY else 1  # of a debt, what came in is owed no more
+                part = {"unexplained": way * closing(books, came_in, currency, day)}
+            lines[account.type].append(line(account, currency, amount, of) | part)
     lines[AccountType.ASSET] += securities.lines
     # An account that others are part of is shown with them, also when nothing is on it.
     shown = {each["account_id"] for of in lines.values() for each in of}
@@ -95,6 +110,15 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             shown.add(holder.id)
             holder = books.accounts.get(holder.parent_id)
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
+    # Units that no record paid for are no gain: what they are worth is unexplained, and in the profit.
+    for of in of_units:
+        value = average(books, of.amount, of.currency, first, day)[0]
+        investment -= value
+        net_income += value
+        income_booked += value  # nothing was booked of it, so no rate differs
+        for each in securities.lines:
+            if (each["account_id"], each["source_currency"]) == (of.account_id, of.currency):
+                each["unexplained"] = each.get("unexplained", ZERO) + value
     for each in typed.lines:
         lines[each["type"]].append(each)
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)

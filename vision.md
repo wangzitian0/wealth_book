@@ -40,6 +40,13 @@ the day; the note keeps what the money was for.
 
 The design is accepted when the scenarios in `tests/journeys/test_acceptance.py` run.
 
+## Days without a statement
+
+A person notes what they remember, to the day or to the month, and may note what an account changed by over months.
+What the records do not add up to is **unexplained**: worked out each time, never typed in, and shown by all three
+statements. Money moved between own accounts is in none of them. A security is its units times their price: units that
+no record paid for are unexplained, and only a change of price is a change in value.
+
 ## Which day a report takes
 
 Spending is of the day that it was spent; the cash flow is of the day that money moved, under the labels of what it

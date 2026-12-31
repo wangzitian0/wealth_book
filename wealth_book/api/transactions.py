@@ -47,6 +47,7 @@ class Standing(BaseModel):
     reviewed: bool  # the person has looked at it as it is now
     changed: bool  # a person has said something of its rows that holds
     needs_look: bool
+    month_only: bool  # the person knows its month alone: `day` is the last of it
     # A note or receipt that is in no report: a statement says all the money of its day, or a line looks like it.
     waiting: Literal["", "covered", "alike"]
     noted: MovedOut | None  # of one that waits: what it says moved; no account moved by it
@@ -215,6 +216,7 @@ def _standing(
     state: book.State | None,
     tagging: book.Tagging,
     transaction_id: UUID,
+    month_only: bool,
 ) -> dict:
     lines = [line for part in parts for line in _lines(part)]
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
@@ -233,6 +235,7 @@ def _standing(
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
         "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or moved_since),
+        "month_only": month_only,
         "waiting": waiting,
         "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,
         "tags": [
@@ -262,11 +265,13 @@ async def transactions(
     states = await book.states(user_id)
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
     tagging = await book.tagging(user_id)
+    months = await book.month_notes(user_id)
     found = []
     for number, entry in await ledger.held(user_id):
         rows = sum(1 for of in entry.evidence if of.row_id)
         if (rows or entry.typed) and (start is None or entry.day >= start) and (end is None or entry.day <= end):
-            said = _standing(number, [entry], accounts, entry.typed, rows, states.get(entry.id), tagging, entry.id)
+            state, month_only = states.get(entry.id), not rows and months.get(entry.id) == entry.day
+            said = _standing(number, [entry], accounts, entry.typed, rows, state, tagging, entry.id, month_only)
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
     return {
@@ -312,9 +317,9 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
     rows = [of.row_id for of in found.evidence if of.row_id]
     state = (await book.states(user_id)).get(transaction_id)
     number = found.history[-1].number
-    said = _standing(
-        number, list(found.parts), accounts, found.typed, len(rows), state, await book.tagging(user_id), found.id
-    )
+    tagging = await book.tagging(user_id)
+    month_only = not rows and (await book.month_notes(user_id)).get(found.id) == found.day
+    said = _standing(number, list(found.parts), accounts, found.typed, len(rows), state, tagging, found.id, month_only)
     settles, settled_by = await reporting.of_transaction(user_id, transaction_id)
     return TransactionOut(
         settles=[SettledOut.model_validate(of) for of in settles],

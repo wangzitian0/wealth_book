@@ -46,17 +46,6 @@ export function incomeLine(line: IncomeStatement["income"][number], report: Inco
   };
 }
 
-/** What the cash moved by that no movement says: the balances that files state after the start, and what the rows do
- * not explain between them. */
-export function statedBalances(report: CashFlow): Target {
-  const { start_date, end_date } = report;
-  return {
-    name: "Difference to stated balances",
-    path: "/reports/cash-flow/entries",
-    query: { line_id: "stated", start_date, end_date },
-  };
-}
-
 export function cashLine(line: CashFlow["lines"][number], report: CashFlow): Target {
   const { start_date, end_date } = report;
   return {
