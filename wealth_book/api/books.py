@@ -939,6 +939,17 @@ async def put_rate(body: Rate, user_id: CurrentUser) -> None:
     await book.rebuild(user_id, "rate")
 
 
+@router.delete("/exchange-rates", status_code=204)
+async def remove_rate(
+    user_id: CurrentUser, currency: Annotated[str, Query(min_length=3, max_length=3)], day: date
+) -> None:
+    """Take back a rate that a person set: the fetched one of the day, if any, counts again."""
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    await pricing.remove_rate(user_id, currency, base, day)
+    await book.rebuild(user_id, "rate")
+
+
 @router.get("/prices", response_model=StoredPriceList)
 async def prices(user_id: CurrentUser, symbol: Annotated[str, Query(min_length=1, max_length=200)]):
     """Every price of one security that was stated or fetched, the newest day first. What a file prints is in

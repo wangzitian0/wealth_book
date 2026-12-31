@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Numeric, String, UniqueConstraint, or_, select
+from sqlalchemy import Numeric, String, UniqueConstraint, and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,6 +18,7 @@ from wealth_book.money import Currency
 from wealth_book.platform import users
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
+from wealth_book.platform.errors import NotFound
 from wealth_book.pricing.yahoo import daily_closes
 
 # How old a stored close may be for a day before one is fetched: the markets rest over weekends and holidays.
@@ -28,7 +29,8 @@ _ONE_DAY = timedelta(days=1)
 
 class ExchangeRateRow(IdMixin, OwnedMixin, Base):
     __tablename__ = "exchange_rates"
-    __table_args__ = (UniqueConstraint("user_id", "currency", "quote", "day"),)
+    # The fetched close of a day and the one that a person set stand beside each other: theirs counts while it is there.
+    __table_args__ = (UniqueConstraint("user_id", "currency", "quote", "day", "stated"),)
 
     currency: Mapped[str] = mapped_column(String(3))
     quote: Mapped[str] = mapped_column(String(3))  # one unit of `currency` is `rate` units of this
@@ -52,9 +54,24 @@ async def put_rate(user_id: UUID, currency: str, quote: str, day: date, rate: De
             insert(ExchangeRateRow)
             .values(id=uuid4(), user_id=user_id, currency=currency, quote=quote, day=day, rate=rate, stated=True)
             .on_conflict_do_update(
-                index_elements=["user_id", "currency", "quote", "day"], set_={"rate": rate, "stated": True}
+                index_elements=["user_id", "currency", "quote", "day", "stated"], set_={"rate": rate}
             )
         )
+
+
+async def remove_rate(user_id: UUID, currency: str, quote: str, day: date) -> None:
+    """Take back the close that a person set for a day, in whichever way round the pair was stored."""
+    currency = Currency(currency).code
+    pair = or_(
+        and_(ExchangeRateRow.currency == currency, ExchangeRateRow.quote == quote),
+        and_(ExchangeRateRow.currency == quote, ExchangeRateRow.quote == currency),
+    )
+    query = delete(ExchangeRateRow).where(
+        ExchangeRateRow.user_id == user_id, pair, ExchangeRateRow.day == day, ExchangeRateRow.stated
+    )
+    async with session() as db:
+        if not (await db.execute(query.returning(ExchangeRateRow.id))).all():
+            raise NotFound("You set no rate of this currency for this day")
 
 
 async def stored_closes(db: AsyncSession, user_id: UUID, quote: str) -> dict[str, dict[date, Close]]:

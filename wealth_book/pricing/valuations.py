@@ -150,6 +150,23 @@ async def put_valuation(
         )
 
 
+async def set_let(user_id: UUID, name: str, let: bool) -> int:
+    """Say that a property is let, or lived in: its typed values are of that kind then. How many were not yet."""
+    into, other = Kind.LET_PROPERTY_VALUE, Kind.PROPERTY_VALUE
+    if not let:
+        into, other = other, into
+    query = select(ValuationRow).where(
+        ValuationRow.user_id == user_id, ValuationRow.kind == other, func.lower(ValuationRow.name) == func.lower(name)
+    )
+    async with session() as db:
+        found = list(await db.scalars(query.order_by(ValuationRow.day)))
+    for row in found:
+        said = (row.currency, row.value, None if row.basis is None else Basis(row.basis), row.note)
+        await put_valuation(user_id, into, row.name, row.day, *said, row.source, row.evidence_sha256)
+        await delete_valuation(user_id, row.id)
+    return len(found)
+
+
 async def delete_valuation(user_id: UUID, valuation_id: UUID) -> None:
     async with session() as db:
         await db.delete(await owned(db, ValuationRow, valuation_id, user_id))

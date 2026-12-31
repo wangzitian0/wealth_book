@@ -42,6 +42,7 @@ export function AssetForm({ base, accounts, disabled, onSave }: Props) {
           price: ungrouped(said.price) || null,
           day: said.day,
           paid_from: said.paid_from || null,
+          let: false,
         };
         onSave(asset, () => {
           form.reset();

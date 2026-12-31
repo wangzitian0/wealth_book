@@ -1855,6 +1855,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset
+         * @description One security by `symbol`, or one typed thing by `kind` and `name`.
+         */
+        get: operations["asset_assets_item_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Asset
+         * @description What `POST /assets` would do with the payment. Nothing is written.
+         */
+        post: operations["preview_asset_assets_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Use
+         * @description Say whether a property is let or lived in: what its value changes by is profit then, or stands beside it.
+         */
+        put: operations["set_use_assets_use_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trades/{trade_id}/payment": {
         parameters: {
             query?: never;
@@ -1902,7 +1962,7 @@ export interface paths {
         get?: never;
         /**
          * Change Trade
-         * @description Change a typed trade.
+         * @description Change a typed trade. One that was had already stays so, unless an account that paid it is said now.
          */
         put: operations["change_trade_trades__trade_id__put"];
         post?: never;
@@ -2065,46 +2125,6 @@ export interface paths {
         get: operations["tag_statement_reports_tag_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/assets/item": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Asset
-         * @description One security by `symbol`, or one typed thing by `kind` and `name`.
-         */
-        get: operations["asset_assets_item_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/assets/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview Asset
-         * @description What `POST /assets` would do with the payment. Nothing is written.
-         */
-        post: operations["preview_asset_assets_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2606,21 +2626,45 @@ export interface components {
             /** Price Day */
             price_day: string | null;
             /** Price Source */
-            price_source: string | null;
+            price_source: ("statement" | "typed" | "fetched" | "added") | null;
             /** Source Currency */
             source_currency: string;
             /** Native Amount */
-            native_amount: string;
+            native_amount: string | null;
             /** Rate */
             rate: string | null;
+            /** Rate Day */
+            rate_day: string | null;
             /** Amount */
-            amount: string;
+            amount: string | null;
+            /** Account Id */
+            account_id: string | null;
+            /** Owed */
+            owed: boolean;
+            /** Let */
+            let: boolean | null;
+            /** Currency */
+            currency: string;
             /** Series */
             series: components["schemas"]["AssetPoint"][];
             /** Records */
             records: components["schemas"]["AssetRecord"][];
             /** Prices */
             prices: components["schemas"]["AssetPrice"][];
+            /** Accounts */
+            accounts: components["schemas"]["AssetAccount"][];
+        };
+        /** AssetAccount */
+        AssetAccount: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            /** Units */
+            units: string | null;
         };
         /**
          * AssetKind
@@ -2678,7 +2722,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "match" | "taken" | "settled" | "waits" | "no_payment";
+            outcome: "match" | "taken" | "settled" | "not_listed" | "waits" | "no_payment";
             line: components["schemas"]["PaymentLine"] | null;
         };
         /** AssetPrice */
@@ -2709,7 +2753,7 @@ export interface components {
              * Origin
              * @enum {string}
              */
-            origin: "statement" | "derived" | "matched" | "opening" | "before_books" | "to_match";
+            origin: "statement" | "derived" | "matched" | "opening" | "before_books" | "to_match" | "typed";
             /** Side */
             side: ("BUY" | "SELL") | null;
             /** Units */
@@ -2718,14 +2762,21 @@ export interface components {
             price: string | null;
             /** Native Amount */
             native_amount: string | null;
+            /** Source Currency */
+            source_currency: string | null;
             /** Trade Id */
             trade_id: string | null;
             /** Transaction Id */
             transaction_id: string | null;
             /** File Id */
             file_id: string | null;
+            /** Valuation Id */
+            valuation_id: string | null;
         };
-        /** AssetRow */
+        /**
+         * AssetRow
+         * @description One thing that a person has beside their money, or owes beside it.
+         */
         AssetRow: {
             /** Kind */
             kind: string;
@@ -2745,15 +2796,30 @@ export interface components {
             /** Price Day */
             price_day: string | null;
             /** Price Source */
-            price_source: string | null;
+            price_source: ("statement" | "typed" | "fetched" | "added") | null;
             /** Source Currency */
             source_currency: string;
             /** Native Amount */
-            native_amount: string;
+            native_amount: string | null;
             /** Rate */
             rate: string | null;
+            /** Rate Day */
+            rate_day: string | null;
             /** Amount */
-            amount: string;
+            amount: string | null;
+            /** Account Id */
+            account_id: string | null;
+            /** Owed */
+            owed: boolean;
+            /** Let */
+            let: boolean | null;
+        };
+        /** AssetUse */
+        AssetUse: {
+            /** Name */
+            name: string;
+            /** Let */
+            let: boolean;
         };
         /** AttemptOut */
         AttemptOut: {
@@ -5120,6 +5186,11 @@ export interface components {
             day: string;
             /** Paid From */
             paid_from?: string | null;
+            /**
+             * Let
+             * @default false
+             */
+            let: boolean;
             /** Custom Kind Id */
             custom_kind_id?: string | null;
             /** Link Transaction Id */
@@ -6571,6 +6642,8 @@ export interface components {
             in_reports: boolean;
             /** To Reconcile */
             to_reconcile: boolean;
+            /** Had */
+            had: boolean;
             payment: components["schemas"]["TradePayment"] | null;
             /** Judged */
             judged: string;
@@ -9165,13 +9238,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     prices_prices_get: {
@@ -10891,13 +10957,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     add_asset_assets_post: {
@@ -10921,6 +10980,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AddedAsset"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_assets_item_get: {
+        parameters: {
+            query?: {
+                symbol?: string | null;
+                kind?: string | null;
+                name?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_asset_assets_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAsset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_use_assets_use_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetUse"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -11027,13 +11183,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -11343,86 +11492,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagStatement"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    asset_assets_item_get: {
-        parameters: {
-            query?: {
-                symbol?: string | null;
-                kind?: string | null;
-                name?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Asset"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    preview_asset_assets_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewAsset"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetPreview"];
                 };
             };
             /** @description Validation Error */

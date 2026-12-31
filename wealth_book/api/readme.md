@@ -59,7 +59,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `GET /to-confirm/done` | what was answered about balances (`omitted`, `filing`), to take back |
 | `GET /exchange-rates` | each currency in use: the close that prices today, its closes and who set them, and the accounts and things in it |
-| `PUT /exchange-rates` | set the close of a currency of a day, in the base currency |
+| `PUT /exchange-rates` | set the close of a currency of a day, in the base currency; it counts before a fetched one of the day |
+| `DELETE /exchange-rates` | take the close that a person set of `currency` and `day` back: the fetched one, if any, counts again (`204`) |
 | `GET /prices` | every price of the security `symbol` that was stated or fetched, the newest day first |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
 | `GET /valuations` | the values that the person typed, the newest day first, and the kinds that one can be typed of |
@@ -74,6 +75,12 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /trades/{id}/payment` | say whether the movement `entry_id` is the payment of the trade (`same`) (`204`) |
 | `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
+| `PUT /trades/{id}` | say a typed trade anew, under its id; one that was had already stays so unless an account that paid it is said (`204`) |
+| `POST /assets` | add a thing that a person has, from a `day` on: `kind`, `name`, `currency`, `quantity`, the `price` of one (none for money lent or deposited, where `quantity` is the amount), `paid_from` an own account or nothing, `let` of a property; `waits`: the statement of that day does not list the payment, so nothing counts until the person answers |
+| `POST /assets/preview` | of the same body, what would happen to the payment (`outcome`, and the `line` of a statement); nothing is written |
+| `GET /assets` | each thing that is held or owed beside the money, once, with what it is worth on `as_of_date` (today); `total` is of what is held |
+| `GET /assets/item` | one of them by `symbol`, or by `kind` and `name`: what it was worth over time (`series`), its `records`, the `prices` of a security and the `accounts` that hold it |
+| `PUT /assets/use` | say whether a property is let or lived in: what its value changes by is profit, or other comprehensive income (`204`) |
 | `GET /reports/periods` | of each month and quarter of `year`, and of the whole of it: `full`, `part` or `none` of the accounts that are expected hold it; an account is expected until the month in which it was closed or came to zero |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
@@ -132,11 +139,12 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | group sums, settlement badges, category filter | `GET /transactions` (`group_by`, `node`, `settles`) | served |
 | before and after of each change | `GET /transactions/{id}` (`changes[].before`, `history[].lines`) | served |
 | refund and its purchase | `GET`, `PUT /transactions/{id}/refunds` | contract |
-| payment preview of an asset | `POST /assets/preview` | contract |
-| assets and one asset | `GET /assets`, `GET /assets/item` | contract |
-| change a trade | `PUT /trades/{id}` | contract |
+| payment preview of an asset | `POST /assets/preview` | served |
+| assets and one asset | `GET /assets`, `GET /assets/item` | served |
+| let or lived in | `PUT /assets/use` | served |
+| change a trade | `PUT /trades/{id}` | served |
 | exchange rates | `GET`, `PUT /exchange-rates` | served |
-| remove a typed rate | `DELETE /exchange-rates` | contract |
+| remove a typed rate | `DELETE /exchange-rates` | served |
 | documents and records | `GET /files`, `GET /file-headers` | served |
 | files and typed records in one list | `GET /records` | contract |
 | chat, classification, preferences, export | `/chat`, `/payers`, `/tags`, `/categories`, `/settings`, `/export` | served |

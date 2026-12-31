@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
 from wealth_book.book import books, kinds, typed, words
-from wealth_book.book.resolution import Row
+from wealth_book.book.resolution import NEAR, Row
 from wealth_book.book.words import Aspect, New
 from wealth_book.money import Currency
 from wealth_book.platform import users
@@ -412,6 +412,68 @@ def _paid_from(user_id: UUID, base: str, accounts: dict, cash_id: UUID | None, c
     return cash
 
 
+@dataclass(frozen=True)
+class Payment:
+    """What the books would make of the payment of a thing that is not kept yet."""
+
+    # "match": a line of a statement paid it; "taken": that line pays something else already; "settled": somebody has
+    # said already what that line is; "not_listed": the statements list all the money of that day and no such payment,
+    # so it counts nothing until the person answers; "waits": no statement of that day is in yet.
+    outcome: str
+    row: Row | None = None  # the line, of "match", "taken" and "settled"
+
+
+async def foresee_payment(user_id: UUID, day: date, amount: Decimal, paid_from: UUID, currency: str) -> Payment:
+    """What paying `amount` from this account would lead to, worked out by the same books and kept nowhere."""
+    currency = Currency(currency).code
+    base = await _base_of(user_id)
+    accounts = await _accounts(user_id, paid_from)
+    cash = _paid_from(user_id, base, accounts, paid_from, currency)
+    into = books.investments_account(user_id, base, currency)  # what was bought is on an account that is no money
+    said = (
+        typed.HandLine(into.id, ledger.Direction.DEBIT, amount, currency),
+        typed.HandLine(cash.id, ledger.Direction.CREDIT, amount, currency),
+    )
+    note_id = uuid4()
+    found = await books.with_note(user_id, typed.Hand(note_id, day, "", base, said), [into, cash])
+    of_it = next((event for event in found.events if found.stood_for.get(event.id) == note_id), None)
+    if of_it:
+        row = of_it.first
+        _, said_by = await books.filed_row(user_id, row.id)
+        return Payment("settled" if said_by else "match", row)
+    same = (cash.id, False, amount)
+    taken = next(
+        (
+            event.first
+            for event in found.events
+            if (event.first.account_id, event.first.money_in, event.first.amount) == same
+            and abs(event.first.on - day) <= NEAR
+            and (event.other or event.id in found.stood_for)
+        ),
+        None,
+    )
+    if taken:
+        return Payment("taken", taken)
+    held = any(of.note.entry_id == note_id for of in found.held)
+    return Payment("not_listed" if held else "waits")
+
+
+async def waiting_lines(user_id: UUID) -> list[tuple[UUID, date, UUID, bool, Decimal, str]]:
+    """The lines of the typed entries that are not counted until the person answers: the transaction, its day, the
+    account, whether it is a debit, the amount and the currency."""
+    held = {of.transaction_id for of in await books.waiting(user_id)}
+    if not held:
+        return []
+    async with session() as db:
+        hands = await typed.hands(db, user_id)
+    return [
+        (hand.id, hand.day, line.account_id, line.direction is ledger.Direction.DEBIT, line.amount, line.currency)
+        for hand in hands
+        if hand.id in held
+        for line in hand.lines
+    ]
+
+
 async def add_asset(
     user_id: UUID,
     nature: ledger.Nature,
@@ -421,6 +483,7 @@ async def add_asset(
     amount: Decimal,
     memo: str,
     paid_from: UUID | None,
+    asset_kind: str,
 ) -> tuple[UUID, UUID]:
     """Keep that a person has a thing from a day, at what it cost: on the account of its name, which is made where
     they have none, against the account that paid or, where nothing was paid, the opening balances. It gives the
@@ -438,7 +501,7 @@ async def add_asset(
             if of.id in made and (of.name.casefold(), of.currency, of.type, of.nature) == same
         ),
         None,
-    ) or await create_account(user_id, name, ledger.AccountType.ASSET, currency, nature, None)
+    ) or await create_account(user_id, name, ledger.AccountType.ASSET, currency, nature, None, asset_kind=asset_kind)
     accounts[account_id] = (await _accounts(user_id, account_id))[account_id]
     rate = None if currency == base else await _rate_of(user_id, base, currency, day)
     lines = (
@@ -573,6 +636,14 @@ async def made_accounts(user_id: UUID) -> set[UUID]:
         return set(await db.scalars(query))
 
 
+async def asset_kinds(user_id: UUID) -> dict[UUID, str]:
+    """By account of a thing that a person added: what they said it is."""
+    word = typed.AccountWord
+    query = select(word.account_id, word.asset_kind).where(word.user_id == user_id, word.asset_kind.is_not(None))
+    async with session() as db:
+        return dict((await db.execute(query)).all())
+
+
 async def guessed_kinds(user_id: UUID) -> set[UUID]:
     """The accounts whose kind only the model has said."""
     word = typed.AccountWord
@@ -592,6 +663,7 @@ async def create_account(
     parent_id: UUID | None,
     code: str | None = None,
     description: str | None = None,
+    asset_kind: str | None = None,
 ) -> UUID:
     await _accounts(user_id, parent_id)
     _fits(kind, type_)
@@ -610,6 +682,7 @@ async def create_account(
                 parent_id=parent_id,
                 code=code,
                 description=description,
+                asset_kind=asset_kind,
             )
         )
     await books.rebuild(user_id, "account")
