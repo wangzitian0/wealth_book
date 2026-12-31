@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ComponentProps, useId, useState } from "react";
 
+import { Chips } from "@/components/Chips";
 import { accountLabel } from "@/components/journal/accountLabel";
 import { placed } from "@/components/tags/tree";
 import { ErrorAlert, Loading } from "@/components/ui";
@@ -24,10 +25,10 @@ type Way = "out" | "in";
 const AMOUNT = new RegExp(`^(${grouped(2)})$`);
 
 /** A choice with its name beside it, not around it: the name of the field is then the words alone, not its options. */
-function Choice({ label, wide, ...select }: ComponentProps<"select"> & { label: string; wide?: boolean }) {
+function Choice({ label, ...select }: ComponentProps<"select"> & { label: string }) {
   const id = useId();
   return (
-    <div className={`flex min-w-0 flex-col gap-1 text-xs text-content-muted ${wide ? "sm:col-span-2" : ""}`}>
+    <div className="flex min-w-0 flex-col gap-1 text-xs text-content-muted">
       <label htmlFor={id}>{label}</label>
       <select id={id} className="input py-1 text-sm" {...select} />
     </div>
@@ -123,25 +124,23 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   return (
     <form onSubmit={save} aria-label={t("title")} className="card p-4 text-sm">
       {/* What is typed while a record is on its way would be cleared with it: nothing is typed then. */}
-      <fieldset disabled={record.isPending} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-        <fieldset className="flex gap-4 sm:col-span-2">
-          <legend className="sr-only">{t("way")}</legend>
+      <fieldset disabled={record.isPending} className="grid min-w-0 grid-cols-2 items-start gap-3 [&>*:not([data-pair])]:col-span-2">
+        <div role="group" aria-label={t("way")} className="seg grid grid-cols-2">
           {(["out", "in"] as const).map((of) => (
-            <label key={of} className="flex items-center gap-1.5 font-medium">
-              <input
-                type="radio"
-                name="way"
-                checked={way === of}
-                onChange={() => {
-                  setWay(of);
-                  setCategory("");
-                }}
-              />
+            <button
+              key={of}
+              type="button"
+              aria-pressed={way === of}
+              onClick={() => {
+                setWay(of);
+                setCategory("");
+              }}
+            >
               {t(of)}
-            </label>
+            </button>
           ))}
-        </fieldset>
-        <div className={field}>
+        </div>
+        <div data-pair className={field}>
           <label className="flex flex-col gap-1">
             {monthOnly ? t("month") : t("date")}
             {monthOnly ? (
@@ -161,7 +160,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             {t("monthOnly")}
           </label>
         </div>
-        <label className={field}>
+        <label data-pair className={field}>
           {t("amount")}
           <input
             required
@@ -173,18 +172,16 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             onChange={(e) => setAmount(e.target.value)}
           />
         </label>
-        <Choice label={t("account")} wide required value={account} onChange={(e) => setAccount(e.target.value)}>
-          <option value="" disabled>
-            {t("chooseAccount")}
-          </option>
-          {accounts.data.map((of) => (
-            <option key={of.id} value={of.id}>
-              {accountLabel(of)}
-            </option>
-          ))}
-        </Choice>
+        <div>
+          <Chips
+            label={t("account")}
+            options={accounts.data.map((of) => [of.id, accountLabel(of)] as const)}
+            value={account}
+            onChange={setAccount}
+          />
+        </div>
         {/* The other side is who the record is about; one's own side is the account unless another name is typed. */}
-        <label className={field}>
+        <label data-pair className={field}>
           {t("payer")}
           <input
             required={way === "in"}
@@ -195,7 +192,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             onChange={(e) => setPayer(e.target.value)}
           />
         </label>
-        <label className={field}>
+        <label data-pair className={field}>
           {t("payee")}
           <input
             required={way === "out"}
@@ -206,7 +203,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             onChange={(e) => setPayee(e.target.value)}
           />
         </label>
-        <Choice label={t("category")} wide value={category} onChange={(e) => setCategory(e.target.value)}>
+        <Choice label={t("category")} value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">{t("noCategory")}</option>
           {offered.map((of) => (
             <option key={of.code} value={of.code}>
@@ -229,10 +226,10 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             ))}
           </Choice>
         ))}
-        <div className="space-y-3 sm:col-span-2">
+        <div className="space-y-3">
           {tried && whole && <Preview tried={tried} />}
           {record.error && <ErrorAlert message={record.error.message} />}
-          <button type="submit" disabled={record.isPending} className="btn-primary w-full py-2 text-sm">
+          <button type="submit" disabled={record.isPending || !account} className="btn-primary w-full py-2.5 text-sm">
             {record.isPending ? t("saving") : t("save")}
           </button>
           {record.data && (
