@@ -184,6 +184,8 @@ const transactions = {
     asking: "Model is sorting…",
     filed: "{count, plural, one {# transaction} other {# transactions}}",
     addUnder: "Add under {name}",
+    openUnder: "Open an account under {name}",
+    opened: "{name} is open. <link>See the accounts</link>",
     renameNamed: "Rename {name}",
     rename: "Rename",
     deleteNamed: "Delete {name}",

@@ -183,6 +183,8 @@ const transactions: typeof en = {
     asking: "模型归类中…",
     filed: "{count} 笔",
     addUnder: "在「{name}」下新建",
+    openUnder: "在「{name}」下面开账户",
+    opened: "「{name}」开好了。<link>看账户</link>",
     renameNamed: "改名「{name}」",
     rename: "改名",
     deleteNamed: "删除「{name}」",

@@ -19,7 +19,12 @@ interface Props {
   onDelete: (account: Account) => void;
   onMerge: (id: string, into: string) => Promise<boolean>;
   onUnmerge: (mergedId: string) => void;
+  /** Open an account on this side. */
+  onAdd: (type: Account["type"]) => void;
 }
+
+/** The sides that a person opens accounts on: each has its own way to do so, also while it holds none. */
+const SIDES: readonly string[] = ["asset", "liability"];
 
 /** A bank account or card that files are of: two of them, of one type and currency, can be said to be one. */
 const ofStatements = (of: Account) =>
@@ -28,7 +33,7 @@ const ofStatements = (of: Account) =>
   (of.nature === null || of.nature === "bank" || of.nature === "card");
 
 /** The accounts by their type, each under the one that it is part of. */
-export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge }: Props) {
+export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd }: Props) {
   const t = useTranslations("wealth.accountList");
   const titles = useTranslations("wealth.accounts.group");
   const [editing, setEditing] = useState<string>();
@@ -61,11 +66,18 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
     <div className="space-y-4">
       {GROUPS.map((type) => {
         const listed = rows.filter(([account]) => groupOf.get(account.id) === type);
-        if (listed.length === 0) return null;
+        if (listed.length === 0 && !SIDES.includes(type)) return null;
         const title = titles(type);
         return (
           <section key={type} aria-label={title} className="card">
-            <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+              <h2 className="text-sm font-semibold">{title}</h2>
+              {SIDES.includes(type) && (
+                <button type="button" className="btn-secondary py-1 text-xs" onClick={() => onAdd(type)}>
+                  ＋ {t("openOne")}
+                </button>
+              )}
+            </div>
             <ul>
               {listed.map(([account, depth]) => (
                 <li

@@ -88,6 +88,7 @@ const wealth: typeof en = {
     cancel: "取消",
   },
   accountList: {
+    openOne: "开账户",
     open: "打开 {name}",
     inactive: "已停用",
     toConfirm: "待确认",

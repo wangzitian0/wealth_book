@@ -87,6 +87,7 @@ const wealth = {
     cancel: "Cancel",
   },
   accountList: {
+    openOne: "Open an account",
     open: "Open {name}",
     inactive: "Inactive",
     toConfirm: "To confirm",
