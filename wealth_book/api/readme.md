@@ -9,7 +9,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | end the session of this cookie (`204`) |
 | `POST /auth/bearer/login`, `POST /auth/bearer/logout` | issue or revoke a Redis-backed bearer token |
 | `POST /auth/logout-all`, `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `DELETE /auth/me`, `/auth/api-keys` | SDK account management routes |
-| `GET /settings`, `PATCH /settings` | base currency, whether the model judges payers, token budget of the look at pictures, and `fetch_prices`: whether prices and exchange rates are asked of the market without being told |
+| `GET /settings`, `PATCH /settings` | base currency, the accounting standard (`HK`, `US`), whether the model judges payers, token budget of the look at pictures, and `fetch_prices`: whether prices and exchange rates are asked of the market without being told |
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id` (of an account of files, or one that the person made of what is had or owed), `currency`, `institution` and `note` may say what it is of |
 | `GET /files` | the user's files, newest first, with stage, reason, upload time, how many `rows` each lists, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
@@ -46,7 +46,8 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /transactions/{id}/photos`, `GET /transactions/{id}/photos/{photo_id}` | keep a PNG or JPEG picture with it (multipart `file`, `text`, `row_id`; `204`), and give it back. It counts no money; `remarks` of the transaction names it |
 | `POST /transactions/{id}/undo` | take back one of its `changes`, by `act`: what held before it holds again (`204`). Where later changes would lose what they were done on, `409` names them and `with_later` takes them along |
 | `GET /book-rows` | for each row that is in the books, of the file `file_id` or of all files: its category, a named account, the account that it is of, the other side of a transfer, who is on the other side, whether a person said it, and its `state`: `counted`, `duplicate`, `evidence`, `struck` or `read_wrong` |
-| `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
+| `GET /categories` | the categories that a person can choose, and the accounts that they have named under each, and the category tree (`nodes`) of their accounting standard with their own nodes |
+| `POST /category-nodes`, `DELETE /category-nodes/{id}` | make a node of one's own under one of the tree (`parent`, `name`), and remove it with what is under it; its postings stay in the category |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
 | `POST /payers/judging` | have the model judge every payer that no person said, once more (`202`) |
 | `GET /payers/judging` | whether it runs, and how many payers the last one judged |

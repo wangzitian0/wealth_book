@@ -136,6 +136,8 @@ def assert_the_cash_flow(page: Page, truth: dict) -> None:
     expect(total(page, "Cash at the end")).to_have_text(money(truth[CASH_FLOW, "ending cash"]))
     by_label = page.get_by_role("region", name="By label")
     for name in ("Living", "Groceries"):
+        if name == "Groceries":  # a small part of all the money: it stands with the other small ones under Living
+            by_label.get_by_role("button", name=re.compile("other items")).first.click()
         label = by_label.get_by_role("button", name=re.compile(name))
         expect(label).to_be_visible()
         if label.get_attribute("aria-expanded") == "false":
@@ -186,8 +188,10 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     page.goto(f"/income-statement?{span}")
     expect(total(page, "Total income")).to_have_text(money(truth[INCOME_STATEMENT, "total income"]))
     expect(total(page, "Total spending")).to_have_text(money(truth[INCOME_STATEMENT, "total expenses"]))
-    profit = page.get_by_role("region", name="Net profit", exact=True)
+    # What was earned less what was spent is the operating profit; the change of value and of the rates lies below it.
+    profit = page.get_by_role("region", name="Operating profit", exact=True)
     expect(profit).to_contain_text(money(truth[INCOME_STATEMENT, "net income"]))
+    expect(page.get_by_role("region", name="Net profit", exact=True)).to_be_visible()
 
     assert_the_cash_flow(page, truth)
 
@@ -467,7 +471,7 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
     assets = page.get_by_role("region", name="Total assets")
     expect(assets).to_contain_text("Sample Bank 4821")
-    expect(assets.get_by_role("listitem").filter(has_text="Cash")).to_contain_text("19.00")
+    expect(assets.get_by_role("button", name=re.compile("Cash"))).to_contain_text("19.00")
     assert_no_sideways_scroll(page)
 
 

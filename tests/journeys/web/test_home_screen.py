@@ -74,7 +74,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     income = page.get_by_role("region", name="Income statement")
     expect(figure(income, "Income")).to_have_text(money(truth["income statement", "total income"]))
     expect(figure(income, "Expenses")).to_have_text(money(truth["income statement", "total expenses"]))
-    expect(figure(income, "Net income")).to_have_text(money(truth["income statement", "net income"]))
+    expect(figure(income, "Operating profit")).to_have_text(money(truth["income statement", "net income"]))
     cash = page.get_by_role("region", name="Cash flow")
     expect(cash).to_contain_text(f"Net {signed(truth['cash flow', 'net change in cash'])}")
     expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("/12 months complete")
@@ -95,9 +95,9 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     page.goto(f"/income-statement?{quarter}")
     spent = [row for row in LEDGER.rows if row.category == "GROCERIES"]
     paid = money(-sum(row.amount for row in spent))
-    # Each side stands under its fixed headings; the one with most of the side is open.
-    for side, heading in (("Total income", "Operating income"), ("Total spending", "Operating spending")):
-        expect(page.get_by_role("region", name=side).get_by_role("button", name=heading)).to_have_attribute(
+    # Each side stands under the upper levels of the standard; the one with most of the side is open.
+    for side, level in (("Total income", "Revenue"), ("Total spending", "Operating expenses")):
+        expect(page.get_by_role("region", name=side).get_by_role("button", name=level)).to_have_attribute(
             "aria-expanded", "true"
         )
     line = page.get_by_role("region", name="Total spending").get_by_role("button", name="Groceries")

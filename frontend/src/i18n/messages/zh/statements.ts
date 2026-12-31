@@ -109,7 +109,7 @@ const statements: typeof en = {
     fx: "汇兑",
     added: "补记资产（不算收入）",
     formula: "净资产变动 = 营业利润 + 估值变动 + 汇兑 + 补记资产。未解释已含在营业利润里。",
-    exact: "✓ 净资产从 {month}底的 {before} 到 {now}，正好多了净利润",
+    exact: "✓ 净资产从 {month}底的 {before} 到 {now}，正好多了营业利润",
     changed: "净资产从 {month}底的 {before} 到 {now}，变了 {change}",
   },
   worth: {

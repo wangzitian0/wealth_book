@@ -34,11 +34,23 @@ withheld from a dividend (`portfolio`).
   `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
   accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
   gain.
-- **Income statement** of a period: a line for each category and currency, each under one of four fixed headings
-  (`heading`: operating income, investment income, operating spending, other spending), at the mean rate of the period, and
-  `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
-  `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
-  What rounding leaves of an exchange, under half a cent, is in the totals and has no line.
+- **Income statement** of a period: a line for each category and currency, under a node of the category tree (`node`),
+  at the mean rate of the period, and `trends` month by month. A period with no rate inside takes that of its end, and
+  `fx_warnings` says so. `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV
+  are then of those. What rounding leaves of an exchange, under half a cent, is in the totals and has no line. Below
+  income and expense:
+  - `net_income` is the operating profit: income less expense, unexplained included.
+  - `fair_value_change` (`fair_value_lines`): what the securities are worth above what was paid for them, the stock
+    that a person typed (ESOP, restricted units, options) and a let property changed by.
+  - `exchange_gain`: what the rates did to what is held and owed, and the exchange differences that the books booked
+    (`exchange_lines`), which are neither income nor spending.
+  - `net_profit` is the three together. `other_comprehensive_income` (`comprehensive_lines`) is what the other typed
+    things changed by, as a home of one's own or a car; it is no profit.
+  What is recorded now for the first time changes neither. A filtered statement has none of these figures.
+- **The category tree** (`tree.py`): the upper levels are those of the accounting standard that the person chose, Hong
+  Kong or United States, which also names and orders them: of the income statement revenue, other income and costs, of
+  the balance sheet what is held and owed for more than a year and within one (`nodes` of each). Under an upper level
+  stand the categories that have money, and under them, or under any level, the person's own nodes.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is filed by
   its other side, under the label of one group (`group_id`; without one, the use of money): a line for each label,
   currency and direction, and `by_label` sums them up the tree, `total` with what is under a label and `own` without.
@@ -157,8 +169,8 @@ Books that begin later are counted from the end of their first day: what they op
 splits the change into the profit (of which `unexplained` is a part), the change of value of what is held, the
 exchange difference, and what was owned before and is recorded now, which is no income: the opening balances, what the
 first list of a broker shows over what the books had paid for it, and the first value that a person typed of a thing. The first day of
-the books, which `first_day` says, is that of the first entry or list of holdings. `savings_rate` is net income in
-percent of income.
+the books, which `first_day` says, is that of the first entry or list of holdings. `savings_rate` is the operating
+profit in percent of income.
 
 `net_worth` is the balance sheet at the end of each day of a period, or of each of its months where it is longer than
 92 days, from the day the books begin: the same figures as the sheet of that day.

@@ -90,9 +90,9 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
     page.goto(f"/income-statement?{MARCH}")
     spent = page.get_by_role("region", name="Total spending")
     expect(total(page, "Total spending")).to_have_text("SGD 1,045.00")
-    # All of it is of the running of the household: the one heading is open. The rent is more than half; each of the
+    # All of it is an operating expense: the one upper level is open. The rent is more than half; each of the
     # three others is under a twentieth, so they stand together.
-    heading = spent.get_by_role("button", name="Operating spending")
+    heading = spent.get_by_role("button", name="Operating expenses")
     expect(heading).to_contain_text("SGD 1,045.00")
     expect(heading).to_have_attribute("aria-expanded", "true")
     expect(spent.get_by_role("listitem")).to_have_count(3)
@@ -198,7 +198,7 @@ def test_a_person_sees_the_money_that_is_on_its_way_at_the_end_of_a_month(page, 
 
     assets = page.get_by_role("region", name="Total assets")
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
-    expect(assets.get_by_role("listitem").filter(has_text="In transit")).to_contain_text("SGD 500.00")
+    expect(assets.get_by_role("button", name=re.compile("In transit"))).to_contain_text("SGD 500.00")
     expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
     page.goto("/balance-sheet?start=2026-02-01&end=2026-02-28")
     expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
