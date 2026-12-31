@@ -203,7 +203,7 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
 @pytest.mark.uc("UC-33")
 def test_a_trade_noted_by_hand_is_to_reconcile_and_net_worth_says_how_many_are(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    go(page, "Portfolio")
     form = page.get_by_role("form", name="Record a trade")
     form.get_by_label("Security").fill("qzw")
     form.get_by_label("Day").fill(str(date.today()))
