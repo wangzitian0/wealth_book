@@ -29,6 +29,7 @@ class Aspect(StrEnum):
     # Of "remark <uuid>": {"of": the movement, "kind": "receipt" or "remark", "text": ..., "amount": "12.50" or null}
     REMARK = "remark"
     DAY = "day"  # "2026-01-12": the day it moved in truth
+    MERGED_ACCOUNT = "merged_account"  # of "account <id>": the id of the account that it is part of
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
     TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
     TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}

@@ -488,6 +488,46 @@ export interface paths {
         patch: operations["change_account_accounts__account_id__patch"];
         trace?: never;
     };
+    "/accounts/{account_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Account
+         * @description Say that the account is the same as another one: the files of both are of the other one then.
+         */
+        post: operations["merge_account_accounts__account_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/unmerge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unmerge Account
+         * @description Take back that the account, which is in another one now, is the same as it.
+         */
+        post: operations["unmerge_account_accounts__account_id__unmerge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/journal-entries": {
         parameters: {
             query?: never;
@@ -1563,6 +1603,8 @@ export interface components {
             active: boolean;
             /** File Ids */
             file_ids: string[];
+            /** Merged Ids */
+            merged_ids: string[];
             /** Balances */
             balances: components["schemas"]["wealth_book__api__books__BalanceOut"][];
         };
@@ -1783,7 +1825,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "remark" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -3458,6 +3500,14 @@ export interface components {
              */
             other_id: string;
         };
+        /** MergedInto */
+        MergedInto: {
+            /**
+             * Into Id
+             * Format: uuid
+             */
+            into_id: string;
+        };
         /** MessageOut */
         MessageOut: {
             /**
@@ -4865,6 +4915,11 @@ export interface components {
              * Format: uuid
              */
             act: string;
+            /**
+             * With Later
+             * @default false
+             */
+            with_later: boolean;
         };
         /**
          * UnexplainedLine
@@ -6171,6 +6226,68 @@ export interface operations {
                 "application/json": components["schemas"]["AccountChanges"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_account_accounts__account_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergedInto"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmerge_account_accounts__account_id__unmerge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

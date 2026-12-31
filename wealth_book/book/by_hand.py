@@ -11,7 +11,8 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
-from wealth_book.book import books, kinds, typed
+from wealth_book.book import books, kinds, typed, words
+from wealth_book.book.words import Aspect, New
 from wealth_book.money import Currency
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -508,6 +509,48 @@ async def suggest_kinds(user_id: UUID) -> tuple[int, int]:
                 word.suggested_kind = said[account.id].value
     await books.rebuild(user_id, "account kinds")
     return len(asked), len(said)
+
+
+# The accounts that money lies on or is owed on: those of bank and card statements.
+_MERGEABLE = frozenset({ledger.Nature.BANK, ledger.Nature.CARD, None})
+
+
+async def merge_account(user_id: UUID, account_id: UUID, into_id: UUID) -> None:
+    """Say that an account is the same as another one, as a card that was issued anew under another number: the files
+    of both are of one account then, under the id of the second, and every transaction on either is on it."""
+    if account_id == into_id:
+        raise Invalid("An account is not merged into itself")
+    accounts = await _accounts(user_id, account_id, into_id)
+    one, other = accounts[account_id], accounts[into_id]
+    files = await books.files_of_accounts(user_id)
+    if not (files.get(account_id) and files.get(into_id)):
+        raise Invalid("Only accounts that files are of can be merged")
+    if (one.type, one.currency) != (other.type, other.currency) or {one.nature, other.nature} - _MERGEABLE:
+        raise Invalid("Only two bank accounts, or two cards, of one currency can be merged")
+    await _say_merged(user_id, account_id, str(into_id))
+
+
+async def unmerge_account(user_id: UUID, account_id: UUID) -> None:
+    """Take back that an account was merged into another one."""
+    if account_id not in await merged_accounts(user_id):
+        raise NotFound("There is no such merged account of yours")
+    await _say_merged(user_id, account_id, None)
+
+
+async def merged_accounts(user_id: UUID) -> dict[UUID, UUID]:
+    """By each account that a person merged into another one: into which."""
+    return {
+        UUID(of.subject.removeprefix("account ")): UUID(of.value)
+        for of in await words.holding(user_id)
+        if of.aspect is Aspect.MERGED_ACCOUNT
+    }
+
+
+async def _say_merged(user_id: UUID, account_id: UUID, value: str | None) -> None:
+    async with session() as db:
+        said = [New(f"account {account_id}", Aspect.MERGED_ACCOUNT, value)]
+        await words.add(db, user_id, said, by_person=True)
+    await books.rebuild(user_id, "account")
 
 
 async def delete_account(user_id: UUID, account_id: UUID) -> None:

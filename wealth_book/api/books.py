@@ -40,6 +40,7 @@ class AccountOut(BaseModel):
     description: str | None
     active: bool  # False: deactivated by the person, and not offered for anything new
     file_ids: list[UUID]
+    merged_ids: list[UUID]  # the accounts that a person merged into it, each of which can be taken out again
     balances: list[BalanceOut]
 
 
@@ -149,6 +150,12 @@ class NewAccount(BaseModel):
     parent_id: UUID | None = None
     code: AccountCode | None = None
     description: Description | None = None
+
+
+class MergedInto(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    into_id: UUID
 
 
 class AccountChanges(BaseModel):
@@ -333,6 +340,9 @@ class Price(BaseModel):
 @router.get("/accounts", response_model=AccountList)
 async def accounts(user_id: CurrentUser, as_of: date | None = None):
     files = await book.files_of_accounts(user_id)
+    merged: defaultdict[UUID, list[UUID]] = defaultdict(list)
+    for old, into in (await book.merged_accounts(user_id)).items():
+        merged[into].append(old)
     made = await book.made_accounts(user_id)
     guessed = await book.guessed_kinds(user_id)
     # As the reports have them: a sale takes out of its account what was put in, not what it brought.
@@ -364,6 +374,7 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 description=account.description,
                 active=account.active,
                 file_ids=files.get(account.id, []),
+                merged_ids=merged.get(account.id, []),
                 balances=balances.get(account.id, []),
             )
             for account in await ledger.accounts(user_id)
@@ -448,6 +459,18 @@ async def set_opening_balances(body: OpeningBalances, user_id: CurrentUser) -> N
 @router.patch("/accounts/{account_id}", status_code=204)
 async def change_account(account_id: UUID, body: AccountChanges, user_id: CurrentUser) -> None:
     await book.change_account(user_id, account_id, {name: getattr(body, name) for name in body.model_fields_set})
+
+
+@router.post("/accounts/{account_id}/merge", status_code=204)
+async def merge_account(account_id: UUID, body: MergedInto, user_id: CurrentUser) -> None:
+    """Say that the account is the same as another one: the files of both are of the other one then."""
+    await book.merge_account(user_id, account_id, body.into_id)
+
+
+@router.post("/accounts/{account_id}/unmerge", status_code=204)
+async def unmerge_account(account_id: UUID, user_id: CurrentUser) -> None:
+    """Take back that the account, which is in another one now, is the same as it."""
+    await book.unmerge_account(user_id, account_id)
 
 
 @router.delete("/accounts/{account_id}", status_code=204)

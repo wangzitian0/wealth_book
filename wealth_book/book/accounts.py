@@ -71,6 +71,7 @@ class OwnAccount:
     confirmed: bool = True
     guessed: set[UUID] = field(default_factory=set)  # files that name no bank and are here for want of another one
     said: UUID | None = None  # the account that a person made, where they said that its files are of it
+    also: list[str] = field(default_factory=list)  # the numbers of the accounts that a person merged into it
 
     @property
     def number(self) -> str | None:
