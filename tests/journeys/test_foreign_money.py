@@ -90,6 +90,31 @@ def test_a_day_is_priced_by_the_close_before_it_and_a_month_of_rate_moves_alone_
 
 
 @pytest.mark.uc("UC-30")
+def test_a_past_quarter_does_not_move_when_a_day_with_another_rate_is_looked_at(
+    start, sign_in, work, model, read_files, rates
+):
+    model.says("Dollar account of", DOLLARS)
+    model.judges = judged_as({"INTEREST": "INTEREST_INCOME"})
+    # A dollar closes at 7, and at 8 in February.
+    rates.closes["USDSGD"] = {"2025-12-31": "7", "2026-01-15": "7", "2026-01-30": "7", "2026-02-19": "8"}
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    january = export(
+        "Dollar account of", "777-888-999", "2026-01-01", "2026-01-31", "1000.00", "1100.00",
+        "2026-01-16,INTEREST,100.00",
+    )  # fmt: skip
+    upload_all(app, read_files, {"january.csv": january})
+
+    def quarter() -> tuple:
+        income = report(app, "income-statement", start_date="2026-01-01", end_date="2026-03-31")
+        return figures(income, "total_income"), [Decimal(of["total_income"]) for of in income["trends"]]
+
+    assert quarter() == ([700], [700])
+    assert held(app, "2026-02-20")["8999"] == (8800, "USD", 8, "2026-02-19")
+    assert quarter() == ([700], [700])
+
+
+@pytest.mark.uc("UC-30")
 def test_an_exchange_is_one_transaction_and_on_its_way_it_is_in_the_currency_that_it_left_in(
     start, sign_in, work, model, read_files
 ):
