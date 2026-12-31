@@ -93,6 +93,11 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today); `include_disposed=true` lists what was held before and is not |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
+| `GET /reports/position` | at the end of `as_of_date`: property, investments, cash, debts, other and money in transit, what each moved by since `compare_to`, and the oldest balance that is carried into it; they come to the net assets of the balance sheet |
+| `GET /reports/account` | how a line of the balance sheet (`account_id`, or the `holder_id` of a number) comes to its total from `start_date` to `end_date`: what was there before, each movement, what is unexplained of days that no file covers and of a statement that does not add up, and what values and rates changed |
+| `GET /reports/gaps` | the months that no statement holds, a card for each stretch of an account number, with the balances around it and what of it no record says; the amounts add up to the unexplained of days that no file covers |
+| `GET /reports/income-statement/category` | every entry of one `category` of the period, of all accounts and currencies; `UNEXPLAINED` and `UNEXPLAINED_ON_STATEMENTS` list what no record says by account |
+| `GET /reports/income-statement/exchange` | what the exchange gain is made of: each balance of money or debt in another currency, each typed one and each exchange of currencies |
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
 | `GET /export` | all that is stored of the user as a ZIP: the settings, the rows of each table as JSON, the uploaded files and the photos. Passwords, keys and tokens are not in it |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
@@ -118,12 +123,12 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | period picker | `GET /reports/periods` | served |
 | bell and to-do cards | `GET /to-confirm` | served |
 | missing statements | `GET /accounts/coverage` (`institution`, `number_ending`) | served |
-| missing statements, with amounts | `GET /reports/gaps` | contract |
-| home and balance sheet groups | `GET /reports/position` | contract |
+| missing statements, with amounts | `GET /reports/gaps` | served |
+| home and balance sheet groups | `GET /reports/position` | served |
 | home, statements | `GET /reports/overview`, `net-worth`, `balance-sheet`, `income-statement`, `cash-flow` | served |
-| how an account comes to its total | `GET /reports/account` (replaces `balance-sheet/entries` for accounts) | contract |
-| one category | `GET /reports/income-statement/category` | contract |
-| exchange gain | `GET /reports/income-statement/exchange` | contract |
+| how an account comes to its total | `GET /reports/account` (replaces `balance-sheet/entries` for accounts) | served |
+| one category | `GET /reports/income-statement/category` | served |
+| exchange gain | `GET /reports/income-statement/exchange` | served |
 | profit to cash | `GET /reports/cash-flow/bridge` | contract |
 | one label | `GET /reports/tag` | contract |
 | audit list and its filters | `GET /transactions` (`status`, `tag_id`) | served |
