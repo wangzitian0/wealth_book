@@ -60,7 +60,7 @@ and how many payers have no category. The bell, at the head of every page, count
 that no tab opens has a way back at its head. A Chinese page says the names that the server makes up for an account
 in Chinese.
 
-A panel that opens over a page is at its side on a phone and in its middle on a wide screen. On a statement page of a
+A panel that opens over a page is at its foot on a phone and in its middle on a wide screen. On a statement page of a
 wide screen, what is under a line stands beside the statement instead, which stays in use: the entries behind a figure,
 or the transactions of a label of the cash flow. A narrow screen shows the first over the statement and the second
 under the line.

@@ -55,7 +55,7 @@ const statements: typeof en = {
   lacking: "缺 {list}账单。下面只算传上来的账单和你记过的。",
   lackingItem: "{name} {months}",
   monthEnd: "{month}底",
-  todo: "待办 {count} 件",
+  todo: "要你处理 {count} 件",
   currency: "按什么币种看",
   restricted: "包含受限和变现难的资产",
   period: {

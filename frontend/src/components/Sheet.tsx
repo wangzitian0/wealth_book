@@ -1,7 +1,8 @@
-// A panel over the page: at its side on a narrow screen, in its middle on a wide one. It keeps the keyboard inside it,
+// A panel over the page: at its foot on a narrow screen, in its middle on a wide one. It keeps the keyboard inside it,
 // closes on Escape, and the page behind it does not scroll meanwhile. One that stands `beside` what opened it goes into
 // the second column of a statement page: the page stays in use, and Escape closes it.
 
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
 
@@ -67,15 +68,20 @@ export function Sheet({ title, onClose, beside = false, children }: Props) {
       className={
         beside
           ? "card flex max-h-[calc(100dvh-2rem)] flex-col"
-          : "absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-surface shadow-xl sm:border-l md:relative md:max-h-[86dvh] md:rounded-[20px] md:border"
+          : "absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[20px] bg-surface shadow-xl md:relative md:inset-auto md:max-h-[86dvh] md:w-full md:max-w-lg md:rounded-[20px] md:border"
       }
     >
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <h2 id={titleId} className="min-w-0 break-words font-semibold">
           {title}
         </h2>
-        <button type="button" onClick={onClose} className="btn-secondary shrink-0 py-1 text-sm">
-          {t("close")}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("close")}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted text-content-muted"
+        >
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>

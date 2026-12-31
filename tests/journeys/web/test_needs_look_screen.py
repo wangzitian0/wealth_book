@@ -177,7 +177,7 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
     page.set_viewport_size(screen)
 
     page.goto("/todo")
-    things = page.get_by_role("list", name="待办").locator(":scope > li")
+    things = page.get_by_role("list", name="要你处理").locator(":scope > li")
     expect(things.filter(has_text="XK 4471").get_by_role("button", name="去标")).to_be_visible()
     expect(things.filter(has_text="Pens").get_by_role("button", name="回答")).to_be_visible()
     one_button_each(things)
