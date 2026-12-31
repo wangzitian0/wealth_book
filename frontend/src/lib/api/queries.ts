@@ -523,6 +523,41 @@ export function useTransactions() {
   });
 }
 
+export type TransactionList = components["schemas"]["TransactionList"];
+
+export interface Narrowed {
+  start?: string;
+  end?: string;
+  status?: "to_look" | "changed" | "paired";
+  /** Labels, and nodes of the category tree. */
+  tag_id?: string[];
+  node?: string[];
+  group_by?: "category" | "label";
+  /** The group of labels that `group_by` label goes by. */
+  group_id?: string;
+}
+
+/** The movements that stand under what was chosen, what they add up to and in which groups. */
+export function useNarrowed(asked: Narrowed, enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: ["reports", "transactions", asked],
+    queryFn: () => get("/transactions", { ...asked, limit: "5000" }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type CashBridge = components["schemas"]["wealth_book__api__cash_bridge__CashBridge"];
+
+export function useCashBridge(start: string, end: string, currency?: string, group?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "cash-flow", "bridge", start, end, currency, group],
+    queryFn: () => get("/reports/cash-flow/bridge", { start_date: start, end_date: end, view: currency, group_id: group }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
 export function useTransaction(id: string) {
   return useQuery({
     queryKey: ["reports", "transaction", id],

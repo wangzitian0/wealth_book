@@ -9,17 +9,22 @@ from wealth_book import book, pricing
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting.books import Books
 
-# Of the accounts and the typed values that the books hold, those that are not current.
-_LONG = (
-    Nature.PROPERTY,
-    Nature.INVESTMENT_PROPERTY,
-    Nature.RETIREMENT_AND_INSURANCE,
-    Nature.RESTRICTED_COMPENSATION,
-    Nature.OTHER_ASSET,
-    Nature.LOAN,
-    Nature.MORTGAGE,
-)
-_ASSETS = {book.Standard.HK: ("non_current", "current"), book.Standard.US: ("current", "non_current")}
+# The level of the balance sheet that an account of each nature, or a typed value of each kind, stands on. An account
+# that nobody said the nature of is money. What is not named here, or has no level in a standard, is a private asset.
+_LEVEL = {
+    None: "cash",
+    Nature.BANK: "cash",
+    Nature.IN_TRANSIT: "cash",
+    Nature.OUTSIDE: "cash",
+    Nature.INVESTMENT: "fair_value",
+    Nature.RESTRICTED_COMPENSATION: "fair_value",
+    Nature.FUND: "funds",
+    Nature.INVESTMENT_PROPERTY: "investment_property",
+    pricing.Kind.ESOP: "fair_value",
+    pricing.Kind.RSU: "fair_value",
+    pricing.Kind.STOCK_OPTIONS: "fair_value",
+    pricing.Kind.LET_PROPERTY_VALUE: "investment_property",
+}
 
 
 # The node of what sales and redemptions gained or lost, beside that of dividends.
@@ -80,33 +85,31 @@ def earned(books: Books, lines: Sequence[dict]) -> list[dict]:
     return sorted(found.values(), key=lambda of: order.index(of["key"]) if of["key"] in order else len(order))
 
 
-def _long_term(line: dict) -> bool:
-    if kind := line.get("kind"):
-        if line["type"] is AccountType.LIABILITY:
-            return kind is pricing.Kind.MORTGAGE_BALANCE
-        return pricing.KINDS[kind].liquidity is not pricing.Liquidity.LIQUID
-    return not line.get("holdings") and line["nature"] in _LONG
+def _level(books: Books, line: dict) -> str:
+    if line["type"] is AccountType.LIABILITY:
+        return "liabilities.financial"
+    if line.get("holdings"):  # units of a fund where the account is one of funds, and securities otherwise
+        holder = books.accounts.get(line["account_id"])
+        of = Nature.FUND if holder and holder.nature is Nature.FUND else Nature.INVESTMENT
+    else:
+        of = line.get("kind") or line["nature"]
+    found = f"assets.{_LEVEL.get(of, 'private')}"
+    return found if found in book.HELD[books.standard] else "assets.private"
 
 
 def held(books: Books, assets: Sequence[dict], liabilities: Sequence[dict]) -> list[dict]:
-    """Put on each line of the balance sheet its level: current or not. A part of an account stands where that account
-    does. Give the levels that have a line."""
-    levels = {}
-    for side, lines, order in (
-        ("assets", assets, _ASSETS[books.standard]),
-        ("liabilities", liabilities, ("current", "non_current")),
-    ):
+    """Put on each line of the balance sheet the level of the category tree that it stands on. A part of an account
+    stands where that account does. Give the levels that have a line."""
+    for lines in (assets, liabilities):
         by_id = {line["account_id"]: line for line in lines if not line.get("holdings")}
         for line in lines:
             top = line
             while top["parent_id"] in by_id:
                 top = by_id[top["parent_id"]]
-            line["node"] = f"{side}.{'non_current' if _long_term(top) else 'current'}"
-        for level in order:
-            key = f"{side}.{level}"
-            if any(line["node"] == key for line in lines):
-                label = f"{level}_{side}"
-                if label == "non_current_liabilities" and books.standard is book.Standard.US:
-                    label = "long_term_liabilities"
-                levels[key] = {"key": key, "parent": None, "kind": "upper", "label": label}
-    return list(levels.values())
+            line["node"] = _level(books, top)
+    stands = {line["node"] for line in [*assets, *liabilities]}
+    return [
+        {"key": key, "parent": None, "kind": "upper", "label": label}
+        for key, label in book.HELD[books.standard].items()
+        if key in stands
+    ]

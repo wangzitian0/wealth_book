@@ -7,6 +7,7 @@ import { BaseCurrencyForm } from "@/components/settings/BaseCurrencyForm";
 import { LanguageSwitch } from "@/components/settings/LanguageSwitch";
 import { MarketForm } from "@/components/settings/MarketForm";
 import { StandardForm } from "@/components/settings/StandardForm";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useSaveMarket } from "@/lib/api/pages";
 import { useSaveAi, useSaveBaseCurrency, useSaveStandard, useSettings } from "@/lib/api/queries";
@@ -23,6 +24,15 @@ export default function SettingsPage() {
     <div className="space-y-4">
       <PageHeader title={t("nav.settings")} />
       {error && <ErrorAlert message={error.message} />}
+      {/* Of this browser, not of the books: it is there also where the settings could not be read. */}
+      <div className="card space-y-3 p-4 text-sm">
+        <p className="font-medium">{t("language")}</p>
+        <LanguageSwitch />
+        {/* The sidebar of a wider screen has it. */}
+        <div className="md:hidden">
+          <ThemeSwitch />
+        </div>
+      </div>
       {settings.data ? (
         <>
           <BaseCurrencyForm
@@ -44,11 +54,6 @@ export default function SettingsPage() {
       ) : (
         !error && <Loading label={t("settings.loading")} />
       )}
-      {/* Of this browser, not of the books: it is there also where the settings could not be read. */}
-      <div className="card space-y-3 p-4 text-sm">
-        <p className="font-medium">{t("language")}</p>
-        <LanguageSwitch />
-      </div>
     </div>
   );
 }

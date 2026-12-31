@@ -4,7 +4,7 @@ from wealth_book.reporting.allocation import allocation
 from wealth_book.reporting.assets import Records, assets, one_asset
 from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
 from wealth_book.reporting.books import Books, in_words, load, period_of, sums
-from wealth_book.reporting.cash_flow import cash_flow
+from wealth_book.reporting.cash_flow import cash_bridge, cash_flow
 from wealth_book.reporting.exchange_rates import exchange_rates
 from wealth_book.reporting.holdings import holdings, security_lines
 from wealth_book.reporting.income_statement import income_statement
@@ -41,6 +41,7 @@ __all__ = [
     "balance_sheet",
     "behind",
     "books_for",
+    "cash_bridge",
     "cash_flow",
     "current_reports",
     "forget",

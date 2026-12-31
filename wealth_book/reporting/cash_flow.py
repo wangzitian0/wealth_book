@@ -21,6 +21,7 @@ from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
 from wealth_book.platform.errors import Invalid, NotFound
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
+from wealth_book.reporting.income_statement import earned
 from wealth_book.reporting.settlement import settled
 from wealth_book.reporting.unexplained import months_between, on_statement
 
@@ -344,4 +345,96 @@ def flow_of(books: Books, start: date, end: date, group_id: UUID) -> dict:
         "proof_reasons": sorted(reasons),
         "late_accounts": sorted(late),
         "fx_warnings": missing_rates(books, missing),
+    }
+
+
+_STEPS = ("non_cash_value", "card_debt", "fund_trades", "asset_purchases", "loan_principal", "in_transit",
+          "unexplained_not_in_bank", "statement_difference", "rates")  # fmt: skip
+
+
+def _step(account: ledger.Account, with_cash: bool) -> str:
+    """What stands between profit and cash on a line of an account that is neither cash nor income nor spending."""
+    if account.nature in (Nature.LOAN, Nature.MORTGAGE):
+        return "loan_principal"
+    if account.type is AccountType.LIABILITY:
+        return "card_debt"
+    if account.nature is Nature.OUTSIDE:
+        return "in_transit"
+    if not with_cash:
+        return "non_cash_value"
+    traded = (Nature.INVESTMENT, Nature.FUND, Nature.RESTRICTED_COMPENSATION)
+    return "fund_trades" if account.nature in traded else "asset_purchases"
+
+
+def _in_and_out(key: str, amounts: list[Decimal]) -> dict:
+    money_in = sum((of for of in amounts if of > 0), ZERO)
+    money_out = -sum((of for of in amounts if of < 0), ZERO)
+    return {"key": key, "money_in": money_in, "money_out": money_out, "net": money_in - money_out}
+
+
+def cash_bridge(books: Books, start: date, end: date, group_id: UUID | None = None) -> dict:
+    """From the operating profit of a period to the net cash flow of its statement: every entry that is in one and not
+    in the other, by what its other side is. And what of the statement no label of the group takes."""
+    flow = cash_flow(books, start, end, group_id)
+    income = earned(books, start, end)
+    held = [entry for entry in books.entries if entry.day <= end]
+    paid = settled(books.accounts, held)
+    steps: defaultdict[str, Decimal] = defaultdict(Decimal)
+    steps["rates"] = flow["cash_bridge"]["fx_effect"]
+    # The income statement says what is unexplained of everything, the cash flow of the money accounts alone.
+    steps["unexplained_not_in_bank"] = flow["cash_bridge"]["unexplained"] - income["unexplained"]
+    # What a statement does not add up to moved the cash and is in no profit.
+    steps["statement_difference"] = flow["cash_bridge"]["statement_difference"]
+    for entry in held:
+        if entry.day < start:
+            continue
+        cash, others = [], []
+        for each in entry.lines:
+            (cash if books.accounts[each.account_id].nature in CASH else others).append(each)
+        natures = {books.accounts[each.account_id].nature for each in others}
+        equity = any(books.accounts[each.account_id].type is AccountType.EQUITY for each in others)
+        # What is unexplained is counted above; a stated balance is no movement, as in the statement.
+        if Nature.UNEXPLAINED in natures or cash and (Nature.OPENING in natures or equity and not entry.typed):
+            continue
+        sides = []  # neither cash nor income nor spending
+        for each in others:
+            account = books.accounts[each.account_id]
+            if account.type not in (AccountType.INCOME, AccountType.EXPENSE) or account.nature in EXCHANGE:
+                sides.append(each)
+        if not cash and len(sides) == len(others):
+            continue  # it touches neither money nor profit
+        across = _paid_across(books, entry, cash, others, paid) if cash else None
+        for each in sides:
+            account = books.accounts[each.account_id]
+            value = -_delta(each, ledger.base_amount(each, books.base) or ZERO)
+            if account.nature not in EXCHANGE:
+                steps[_step(account, bool(cash))] += value
+            elif across or not cash:  # else the statement has it among the effects of the rates
+                steps["rates"] += value
+
+    unlabelled, blind = [], []  # what no label takes, and of it the debt of a card that no purchase is behind
+    for line in flow["lines"]:
+        if line["tag_id"] is not None:
+            continue
+        unknown = sum(
+            (of["amount"] for paid_for in line["paid_for"].values() for of in paid_for if not of["transaction_id"]),
+            ZERO,
+        )
+        of_cards = to_money(line["amount"] * unknown / line["native_amount"]) if line["native_amount"] else ZERO
+        blind.append(of_cards)
+        unlabelled.append(line["amount"] - of_cards)
+    buckets = [
+        _in_and_out("no_label", unlabelled),
+        _in_and_out("card_without_rows", blind),
+        _in_and_out("unexplained", [of["amount"] for of in flow["unexplained_of"]]),
+    ]
+    summary = flow["summary"]
+    return {
+        "currency": books.base,
+        "operating_profit": income["net_income"],
+        "steps": [{"key": key, "amount": steps[key]} for key in _STEPS if steps[key]],
+        "net_cash_flow": summary["net_cash_flow"],
+        "opening_cash": summary["beginning_cash"],
+        "closing_cash": summary["ending_cash"],
+        "buckets": [of for of in buckets if of["money_in"] or of["money_out"]],
     }

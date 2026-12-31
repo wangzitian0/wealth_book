@@ -67,6 +67,15 @@ def lines_of(lines: list[dict], name: str = "name") -> list[tuple]:
     return sorted((line[name], line["source_currency"], *figures(line, "amount", "native_amount")) for line in lines)
 
 
+def to_cash(app, **days) -> tuple:
+    """The operating profit, the steps from it and the net cash flow that they come to."""
+    found = report(app, "cash-flow/bridge", **days)
+    steps = {of["key"]: Decimal(of["amount"]) for of in found["steps"]}
+    profit, net = figures(found, "operating_profit", "net_cash_flow")
+    assert profit + sum(steps.values()) == net, found
+    return profit, steps, net
+
+
 def sheet_of(app) -> dict:
     sheet = report(app, "balance-sheet", as_of_date="2026-01-31")
     assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0
@@ -439,6 +448,8 @@ def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, si
     bridge = flow["cash_bridge"]
     assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
     assert (bridge["reconciles"], flow["proof_state"]) == (True, "proven")
+    # From profit to cash: the loan and the units are what is between them.
+    assert to_cash(app, **JANUARY) == (3543, {"fund_trades": -5000, "loan_principal": 19000}, 17543)
 
     # Every category stands under one upper node of the accounting standard.
     statement = report(app, "income-statement", **JANUARY)

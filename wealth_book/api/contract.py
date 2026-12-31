@@ -3,15 +3,13 @@
 server: `amount` is in the currency of the response, `native_amount` in `source_currency`.
 """
 
-from datetime import date
-from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from wealth_book.api.deps import CurrentUser, Name, period
+from wealth_book.api.deps import CurrentUser, Name
 from wealth_book.platform import errors
 
 router = APIRouter(tags=["not built yet"], responses={501: {"description": "Not built yet"}})
@@ -22,48 +20,6 @@ def _not_built() -> None:
 
 
 # Income statement and cash flow
-
-
-class BridgeStep(BaseModel):
-    key: Literal[
-        "non_cash_value",
-        "card_debt",
-        "fund_trades",
-        "asset_purchases",
-        "loan_principal",
-        "in_transit",
-        "unexplained_not_in_bank",
-        "rates",
-    ]
-    amount: Decimal
-
-
-class CashBucket(BaseModel):
-    """Money that no label of the group takes."""
-
-    key: Literal["no_label", "card_without_rows", "in_transit", "unexplained"]
-    money_in: Decimal
-    money_out: Decimal
-    net: Decimal
-
-
-class CashBridge(BaseModel):
-    currency: str
-    operating_profit: Decimal
-    steps: list[BridgeStep]  # with the operating profit they add up to the net cash flow
-    net_cash_flow: Decimal
-    opening_cash: Decimal
-    closing_cash: Decimal
-    buckets: list[CashBucket]
-
-
-@router.get("/reports/cash-flow/bridge", response_model=CashBridge)
-async def cash_bridge(user_id: CurrentUser, start_date: date, end_date: date, group_id: UUID | None = None):
-    """From profit to cash."""
-    period(start_date, end_date)
-    _not_built()
-
-    _not_built()
 
 
 # Kinds of assets of one's own

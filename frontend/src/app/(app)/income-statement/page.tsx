@@ -11,7 +11,6 @@ import { Behind } from "@/app/(app)/Behind";
 import { thingPage } from "@/components/assets/asset";
 import { Chart } from "@/components/reports/Chart";
 import { incomeLine, type Target } from "@/components/reports/lines";
-import { PeriodStepper } from "@/components/reports/PeriodStepper";
 import { useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
 import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
@@ -101,11 +100,14 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
   };
 }
 
-/** A figure of the statement that stands by itself. */
-function Result({ name, amount, currency }: { name: string; amount: string; currency: string }) {
+/** A figure of the statement that stands by itself, and of what it is made. */
+function Result({ name, made, amount, currency }: { name: string; made: string; amount: string; currency: string }) {
   return (
-    <section aria-label={name} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
-      <span>{name}</span>
+    <section aria-label={name} className="card flex items-center justify-between gap-3 px-4 py-3 font-semibold">
+      <span>
+        {name}
+        <span className="block text-xs font-normal text-content-muted">{made}</span>
+      </span>
       <span className={`tabular-nums ${isNegative(amount) ? "text-status-error" : ""}`}>{money(amount, currency)}</span>
     </section>
   );
@@ -245,7 +247,7 @@ function Tie({ report }: { report: Overview }) {
 }
 
 function Statement() {
-  const { span, view, go, see, held, ready, error } = useSpan("/income-statement");
+  const { span, view, see, held, ready, error } = useSpan("/income-statement");
   const report = useOverview(span.start, span.end, view.currency, true, ready);
   const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency}`);
   const wide = useWide();
@@ -266,7 +268,6 @@ function Statement() {
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.income_statement")} description={t("incomeStatement.description", { period: span.label })} />
-      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {!found || !statement || !totals ? (
         !failed && <Loading label={t("loading")} />
@@ -296,7 +297,7 @@ function Statement() {
               format={(amount) => money(amount, statement.currency)}
             />
           ))}
-          <Result name={t("operatingProfit")} amount={statement.net_income} currency={statement.currency} />
+          <Result name={t("operatingProfit")} made={t("operatingProfitIs")} amount={statement.net_income} currency={statement.currency} />
           <Part
             statement="income-statement"
             title={t("fairValueChange")}
@@ -311,7 +312,7 @@ function Statement() {
             items={exchangeItems(statement)}
             format={(amount) => signed(amount, statement.currency)}
           />
-          <Result name={t("netProfit")} amount={statement.net_profit} currency={statement.currency} />
+          <Result name={t("netProfit")} made={t("netProfitIs")} amount={statement.net_profit} currency={statement.currency} />
           {(statement.comprehensive_lines ?? []).length > 0 && (
             <Part
               statement="income-statement"

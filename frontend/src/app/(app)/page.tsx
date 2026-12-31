@@ -11,7 +11,6 @@ import { Latest } from "@/components/home/Latest";
 import { Spending } from "@/components/home/Spending";
 import { Trend } from "@/components/home/Trend";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
-import { PeriodStepper } from "@/components/reports/PeriodStepper";
 import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useLatest } from "@/lib/api/home";
@@ -165,6 +164,11 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
           ))}
         </div>
       )}
+      {!isZero(flow.cash_bridge.fx_effect) && (
+        <p className="mt-2 text-xs text-content-muted">
+          {t("exchange", { amount: signed(flow.cash_bridge.fx_effect, currency) })}
+        </p>
+      )}
     </Card>
   );
 }
@@ -213,7 +217,7 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
 function Home() {
   const app = useTranslations("app");
   const t = useTranslations("home");
-  const { span, go, held, ready, error } = useSpan("/");
+  const { span, held, ready, error } = useSpan("/");
   const files = useFiles().data;
   const report = useOverview(span.start, span.end, undefined, true, ready);
   const latest = useLatest(span.start, span.end, ready);
@@ -223,7 +227,6 @@ function Home() {
   return (
     <div className="space-y-4">
       <h1 className="sr-only">{app("nav.home")}</h1>
-      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {reading > 0 && (
         <p role="status" className="alert-warning">

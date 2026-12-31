@@ -1,7 +1,9 @@
-// A month, a quarter or a year: the periods of the statement pages. The address of a page holds its first and last
-// day, so that a reload and a link show the same.
+// A month, a quarter or a year: the periods of home, the audit and the statement pages. The address of a page holds its
+// first and last day, so that a reload and a link show the same, and the tab keeps what was chosen last, so that the
+// next of these pages shows that too.
 
 import { useTranslations } from "next-intl";
+import { useSyncExternalStore } from "react";
 
 import { useDates } from "@/lib/dates";
 
@@ -47,6 +49,22 @@ export function readSpan(params: Pick<URLSearchParams, "get">, latest: string): 
   const found = (["m", "q", "y"] as const).map((by) => spanOf(by, start)).find((of) => of.start === start && of.end === end);
   return found ?? { by: null, start, end };
 }
+
+const KEPT = "period"; // signing out clears it with the rest of what the tab kept
+const listeners = new Set<() => void>();
+
+function heard(changed: () => void) {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
+}
+
+export function choose({ start, end }: Days) {
+  sessionStorage.setItem(KEPT, new URLSearchParams({ start, end }).toString());
+  listeners.forEach((changed) => changed());
+}
+
+/** The days that were chosen last, as an address has them; none while the server renders. */
+export const useChosen = () => useSyncExternalStore(heard, () => sessionStorage.getItem(KEPT), () => null);
 
 /** Gives days their name in the language of the page. */
 export function useNamedSpan() {

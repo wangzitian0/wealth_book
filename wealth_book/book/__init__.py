@@ -67,6 +67,7 @@ from wealth_book.book.by_hand import (
 )
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.category_tree import (
+    HELD,
     LABELS,
     SIDES,
     UPPER,
@@ -166,6 +167,7 @@ __all__ = [
     "left_out",
     "balances",
     "CATEGORIES",
+    "HELD",
     "MATCH_JOB",
     "MATCH_LINES",
     "ask_matches",

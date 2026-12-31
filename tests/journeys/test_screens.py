@@ -37,9 +37,7 @@ def test_periods_say_what_is_held_and_the_list_of_transactions_narrows(start, si
 
 def test_what_is_agreed_and_not_built_says_so(start, sign_in):
     app = sign_in(start())
-    days = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
     asked = [
-        app.get("/reports/cash-flow/bridge", params=days),
         app.get("/asset-kinds"),
         app.post("/asset-kinds", json={"name": "Watch", "unit": "piece", "price_source": "typed"}),
         app.delete(f"/asset-kinds/{NOBODY}"),

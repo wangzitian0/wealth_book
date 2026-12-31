@@ -1,5 +1,7 @@
 """The categories as a tree. The upper levels are those of the accounting standard that the person chose, and nobody
-changes them. The categories that the books use stand under those, and the person's own nodes under any of them.
+changes them. The categories that the books use stand under those of income and spending, and the person's own nodes
+under any of them. Under the levels of assets and liabilities stand the accounts and the things that are held: the
+balance sheet puts each of its lines on one of them.
 
 A posting stands on a node by its category and by the name of an account of that category. So a node of the person's own
 is such a name, and a posting on an upper node is one on the category that stands for it, under the name of the node.
@@ -42,7 +44,27 @@ UPPER = {
     "expense.tax": Upper(Category.INCOME_TAX, "Income taxes"),
 }
 
-# What each standard calls the upper nodes, in the order that they stand in.
+# What each standard calls the levels of what is held and owed, in the order that they stand in. No posting is booked on
+# one: the balance sheet says which of them a line stands on (`reporting.tree`).
+HELD = {
+    Standard.HK: {
+        "assets.cash": "cash_and_equivalents",
+        "assets.fair_value": "financial_assets_at_fair_value",
+        "assets.funds": "fund_investments",
+        "assets.investment_property": "investment_property",
+        "assets.private": "private_assets",
+        "liabilities.financial": "financial_liabilities",
+    },
+    Standard.US: {
+        "assets.cash": "cash_and_equivalents",
+        "assets.fair_value": "marketable_securities",
+        "assets.funds": "fund_investments",
+        "assets.private": "private_assets",
+        "liabilities.financial": "financial_liabilities",
+    },
+}
+
+# What each standard calls the upper nodes of income and spending, in the order that they stand in.
 LABELS = {
     Standard.HK: {
         "income.revenue": "revenue",
@@ -101,7 +123,7 @@ async def own_nodes(user_id: UUID) -> list[Node]:
 
 def nodes(standard: Standard, own: Sequence[Node]) -> list[dict]:
     """The whole tree, a node before those of one level under it, the upper ones as the standard orders them. Each
-    says what a posting on it is booked as: none does on a side."""
+    says what a posting on it is booked as: none does on a side, or on a level of what is held and owed."""
 
     def row(ref: str, parent: str | None, kind: str, label: str, category=None, account=None) -> dict:
         return {
@@ -113,11 +135,12 @@ def nodes(standard: Standard, own: Sequence[Node]) -> list[dict]:
             "account": account,
         }
 
-    found = [row(side, None, "side", side) for side in SIDES.values()]
+    found = [row(side, None, "side", side) for side in (*SIDES.values(), "assets", "liabilities")]
     found += [
         row(key, key.split(".")[0], "upper", label, UPPER[key].code, UPPER[key].account)
         for key, label in LABELS[standard].items()
     ]
+    found += [row(key, key.split(".")[0], "upper", label) for key, label in HELD[standard].items()]
     found += [
         row(code, upper_of(code, SIDES[of.type]), "category", code.value, code)
         for code, of in CATEGORIES.items()

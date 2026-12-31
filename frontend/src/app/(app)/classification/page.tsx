@@ -20,8 +20,8 @@ export default function ClassificationPage() {
       <Judged />
       <ToSort />
       <PayeeRules />
-      <LabelTrees />
       <CategoryNodes />
+      <LabelTrees />
     </div>
   );
 }

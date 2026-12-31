@@ -1,52 +1,69 @@
 // The audit: every movement of money once, the latest first, and what wants a look. The page of a phone, and the left
-// side of a wide screen. What is listed is in the address: the month and the filter.
+// side of a wide screen. What is listed is in the address: the days, the status, what it is narrowed to and how it is
+// grouped. The server says which movements that is and what they add up to.
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
+import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { useNodeName, useSpan } from "@/components/statements/Frame";
+import { AuditFilters, SHOWN, STATUS } from "@/components/transactions/AuditFilters";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type Account, type TransactionSummary, useAccounts, useTransactions } from "@/lib/api/queries";
+import {
+  type Account,
+  type TransactionSummary,
+  useAccounts,
+  useCategoryTree,
+  useNarrowed,
+  useTags,
+  useTransactions,
+} from "@/lib/api/queries";
+import { missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
+import { spanOf } from "@/lib/span";
 
-const SHOWN = ["all", "look", "changed", "paired"] as const;
-
-type Shown = (typeof SHOWN)[number];
-
-function matches(of: TransactionSummary, shown: Shown): boolean {
-  if (shown === "look") return of.needs_look;
-  if (shown === "changed") return of.changed;
-  // Two rows of one movement, or a transfer between own accounts.
-  if (shown === "paired") return of.rows > 1 || of.transfer;
-  return true;
+/** The days that the audit lists, and whether it lists all of the time. `current` is the transaction that is open. */
+export function useAuditSpan(current?: string) {
+  const transactions = useTransactions();
+  const params = useSearchParams();
+  const all = transactions.data ?? [];
+  const opened = all.find((of) => of.id === current)?.day;
+  const period = useSpan("/transactions", { opened, otherwise: all[0]?.day });
+  const on = params.get("month") === "all";
+  return { ...period, all: { on, choose: () => period.show({ month: "all", start: undefined, end: undefined }) } };
 }
 
-/** What the address asks to list. `current` is the transaction that is open: with no month named, its own is shown. */
+/** What the address asks to list. */
 export function useListed(current?: string) {
   const transactions = useTransactions();
   const params = useSearchParams();
-
-  const all = transactions.data ?? [];
-  const months = [...new Set(all.map((of) => of.day.slice(0, 7)))].sort().reverse();
-  const asked = params.get("month");
-  const open = all.find((of) => of.id === current)?.day.slice(0, 7);
-  // Else the latest month that has a movement, else every month.
-  const month = asked === "all" ? "all" : (months.find((of) => of === asked) ?? open ?? months[0] ?? "all");
+  const period = useAuditSpan(current);
   const shown = SHOWN.find((key) => key === params.get("show")) ?? "all";
-
-  const of_month = month === "all" ? all : all.filter((of) => of.day.startsWith(month));
-  const listed = of_month.filter((of) => matches(of, shown));
-  return { transactions, params, months, month, shown, of_month, listed };
+  const node = params.get("node")?.split(",");
+  const tag_id = params.get("tag")?.split(",");
+  const by = params.get("by") ?? undefined;
+  const days = period.all.on ? {} : { start: period.span.start, end: period.span.end };
+  const status = shown === "all" ? undefined : STATUS[shown];
+  // `by` in the address: the categories, or else the group of labels that divides the list.
+  const grouping = by === "category" ? { group_by: "category" as const } : by ? { group_by: "label" as const, group_id: by } : {};
+  const found = useNarrowed({ ...days, status, node, tag_id, ...grouping }, period.ready);
+  const listed = found.data?.items ?? [];
+  const all = transactions.data ?? [];
+  const of_period = period.all.on ? all : all.filter((of) => of.day >= period.span.start && of.day <= period.span.end);
+  const under = [...(node ?? []), ...(tag_id ?? [])];
+  return { transactions, found, params, period, shown, under, by, all, of_period, listed };
 }
 
-function Row({ of, accounts, href, here }: { of: TransactionSummary; accounts: Map<string, Account>; href: string; here: boolean }) {
+function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accounts: Map<string, Account>; tags: Map<string, string>; href: string; here: boolean }) {
   const t = useTranslations("transactions");
   const { how } = useNames();
   const movement = useMovement();
   const shown = movement(of, accounts);
+  const labels = [...new Set(of.tags.flatMap((filed) => filed.tag_ids))].flatMap((id) => tags.get(id) ?? []);
   return (
     <li>
       <Link
@@ -69,6 +86,11 @@ function Row({ of, accounts, href, here }: { of: TransactionSummary; accounts: M
         </div>
         <p className="mt-0.5 text-xs text-content-muted">{[shown.what, shown.where].filter(Boolean).join(" · ")}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {labels.map((name) => (
+            <span key={name} className="badge-muted">
+              {name}
+            </span>
+          ))}
           {of.waiting && <span className="badge-warning">{t("audit.notCounted")}</span>}
           {of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>}
           {of.reviewed && <span className="badge-success">{t("common.reviewed")}</span>}
@@ -81,88 +103,146 @@ function Row({ of, accounts, href, here }: { of: TransactionSummary; accounts: M
   );
 }
 
+
 /** `beside`: the list stands beside a transaction, the one of `current` or else the first listed. */
 export function AuditList({ current, beside = false }: { current?: string; beside?: boolean }) {
   const t = useTranslations("transactions");
+  const words = useTranslations("statements");
   const dates = useDates();
-  const router = useRouter();
-  const { transactions, params, months, month, shown, of_month, listed } = useListed(current);
+  const { months } = useCoverageText();
+  const { transactions, found, params, period, shown, under, by, all, of_period, listed } = useListed(current);
   const accounts = useAccounts();
-  const failed = transactions.error ?? accounts.error;
+  const tags = useTags().data ?? [];
+  const nodes = useCategoryTree().data ?? [];
+  const nodeName = useNodeName();
+  const { label } = useNames();
+  const failed = transactions.error ?? accounts.error ?? found.error ?? period.error;
+  const byId = new Map(listed.map((of) => [of.id, of]));
+  const inGroups = new Set(found.data?.groups.flatMap((group) => group.ids));
+  const outside = listed.filter((of) => !inGroups.has(of.id));
 
-  const seen = of_month.filter((of) => of.reviewed).length;
+  const seen = of_period.filter((of) => of.reviewed).length;
   const names = new Map((accounts.data ?? []).map((account) => [account.id, account]));
+  const tagNames = new Map(tags.map((tag) => [tag.id, label(tag.name)]));
   // What a person knows the month of alone stands under its month, not under a day of it.
-  const when = (of: (typeof listed)[number]) => (of.month_only ? of.day.slice(0, 7) : of.day);
+  const when = (of: TransactionSummary) => (of.month_only ? of.day.slice(0, 7) : of.day);
   const named = (key: string) =>
     key.length === 7 ? t("common.monthOnly", { month: dates.month(key) }) : dates.day(key);
-  const days = [...new Set(listed.map(when))];
   const here = beside ? (current ?? listed[0]?.id) : undefined;
   const query = params.toString();
+  const narrowed = shown !== "all" || under.length > 0;
+  const lacking = period.all.on ? [] : missingIn(period.held, monthsBetween(period.span.start, period.span.end));
+  // The group of labels that takes one label of a movement: it can divide the list.
+  const use = tags.find((tag) => tag.parent_id === null && tag.keeps_one);
+  const groupings = [
+    [undefined, t("audit.byTime")],
+    ["category", t("tags.categories")],
+    ...(use ? [[use.id, label(use.name)]] : []),
+  ] as [string | undefined, string][];
+  const groupName = (key: string | null | undefined) => {
+    if (by !== "category") return (key && tagNames.get(key)) || t("audit.noLabel");
+    const node = nodes.find((of) => of.ref === key);
+    return node ? nodeName(node) : t("audit.noCategory");
+  };
 
-  function go(changes: Record<string, string>) {
-    const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(changes)) next.set(key, value);
-    router.replace(`/transactions?${next}`, { scroll: false });
-  }
+  const rows = (of: TransactionSummary[]) => (
+    <ul className="card divide-y">
+      {of.map((each) => (
+        <Row
+          key={each.id}
+          of={each}
+          accounts={names}
+          tags={tagNames}
+          href={`/transactions/${each.id}${query ? `?${query}` : ""}`}
+          here={each.id === here}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <div className="space-y-4">
       {/* The page has one first heading: that of the transaction, where one is open beside the list. */}
       {current ? <h2 className="text-lg font-semibold">{t("audit.title")}</h2> : <PageHeader title={t("audit.title")} />}
+      {/* Beside an open transaction the frame shows no period: the list has its own. */}
+      {current && <PeriodStepper span={period.span} onChange={period.go} held={period.held} all={period.all} />}
       {failed && <ErrorAlert message={failed.message} />}
-      {!transactions.data || !accounts.data ? (
+      {!transactions.data || !accounts.data || !found.data ? (
         !failed && <Loading label={t("common.loading")} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-sm">
-              <span className="sr-only">{t("audit.month")}</span>
-              <select className="input py-1 text-sm" value={month} onChange={(event) => go({ month: event.target.value })}>
-                {months.map((of) => (
-                  <option key={of} value={of}>
-                    {dates.month(of)}
-                  </option>
-                ))}
-                <option value="all">{t("audit.allTime")}</option>
-              </select>
-            </label>
-            <span className="text-sm text-content-muted">
-              {t("audit.reviewedCount", { seen, total: of_month.length })}
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AuditFilters
+              shown={shown}
+              under={under}
+              onShow={(key) => period.show({ show: key === "all" ? undefined : key })}
+              onUnder={(node, tags) => period.show({ node: node.join(",") || undefined, tag: tags.join(",") || undefined })}
+            />
+            <div role="group" aria-label={t("audit.grouping")} className="ml-auto inline-flex gap-0.5 rounded-md bg-surface-muted p-0.5">
+              {groupings.map(([key, name]) => (
+                <button
+                  key={key ?? "time"}
+                  type="button"
+                  aria-pressed={by === key}
+                  className={`rounded px-2 py-1 text-sm ${by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
+                  onClick={() => period.show({ by: key })}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
           </div>
-          <div role="group" aria-label={t("audit.filter")} className="flex flex-wrap gap-1.5">
-            {SHOWN.map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={shown === key}
-                className={`btn-secondary rounded-full px-3 py-1 text-sm ${shown === key ? "border-accent font-medium text-accent" : ""}`}
-                onClick={() => go({ show: key })}
-              >
-                {t(`audit.shown.${key}`)} {of_month.filter((of) => matches(of, key)).length}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <p aria-label={t("audit.listed")} className="font-medium">
+              {t("audit.count", { count: listed.length })}
+              {narrowed && listed.length > 0 && ` · ${t("audit.total", { amount: signed(found.data.amount, found.data.currency) })}`}
+            </p>
+            <span className="text-content-muted">{t("audit.reviewedCount", { seen, total: of_period.length })}</span>
           </div>
+          {lacking.length > 0 && (
+            <p className="card border-warning/40 px-4 py-2 text-sm">
+              {words("lacking", {
+                list: lacking
+                  .map((of) => words("lackingItem", { name: of.name, months: months(of.months, period.span.end.slice(0, 4)) }))
+                  .join(words("separator")),
+              })}
+            </p>
+          )}
+          {/* What was entered last can be of another time than the one that is listed. */}
+          {of_period.length === 0 && all.length > 0 && (
+            <button type="button" className="card w-full p-3 text-left text-sm text-accent" onClick={() => period.go(spanOf("m", all[0].day))}>
+              {t("audit.latest", { month: dates.month(all[0].day.slice(0, 7)) })}
+            </button>
+          )}
           {listed.length === 0 && <p className="card p-6 text-center text-sm text-content-muted">{t("audit.empty")}</p>}
-          {days.map((day) => (
-            <section key={day} aria-label={named(day)}>
-              <h2 className="mb-1.5 text-sm font-medium text-content-muted">{named(day)}</h2>
-              <ul className="card divide-y">
-                {listed
-                  .filter((of) => when(of) === day)
-                  .map((of) => (
-                    <Row
-                      key={of.id}
-                      of={of}
-                      accounts={names}
-                      href={`/transactions/${of.id}${query ? `?${query}` : ""}`}
-                      here={of.id === here}
-                    />
-                  ))}
-              </ul>
-            </section>
-          ))}
+          {by
+            ? [
+                ...found.data.groups.map((group) => (
+                  <section key={group.key ?? "none"} aria-label={groupName(group.key)}>
+                    <h2 className="mb-1.5 flex items-baseline justify-between gap-3 text-sm font-medium">
+                      <span>
+                        {groupName(group.key)}
+                        <span className="ml-2 font-normal text-content-muted">{t("audit.count", { count: group.count })}</span>
+                      </span>
+                      <span className="tabular-nums">{signed(group.amount, found.data.currency)}</span>
+                    </h2>
+                    {rows(group.ids.flatMap((id) => byId.get(id) ?? []))}
+                  </section>
+                )),
+                // What is neither income nor spending, as a transfer, is in no group.
+                outside.length > 0 && (
+                  <section key="outside" aria-label={t("audit.outside")}>
+                    <h2 className="mb-1.5 text-sm font-medium text-content-muted">{t("audit.outside")}</h2>
+                    {rows(outside)}
+                  </section>
+                ),
+              ]
+            : [...new Set(listed.map(when))].map((day) => (
+                <section key={day} aria-label={named(day)}>
+                  <h2 className="mb-1.5 text-sm font-medium text-content-muted">{named(day)}</h2>
+                  {rows(listed.filter((of) => when(of) === day))}
+                </section>
+              ))}
         </>
       )}
     </div>

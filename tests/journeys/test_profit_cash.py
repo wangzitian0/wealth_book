@@ -46,6 +46,12 @@ def test_what_a_statement_does_not_add_up_to_moves_net_worth_and_cash_and_no_pro
     behind = report(app, "cash-flow/entries", **quarter, line_id="statement_difference")
     assert [Decimal(of["amount"]) for of in behind["items"]] == [10]
 
+    # The bridge from profit to cash has the difference as a step of its own: the cash moved by it and no profit did.
+    bridge = report(app, "cash-flow/bridge", **quarter)
+    steps = {of["key"]: Decimal(of["amount"]) for of in bridge["steps"]}
+    assert steps["statement_difference"] == 10
+    assert Decimal(bridge["operating_profit"]) + sum(steps.values()) == Decimal(bridge["net_cash_flow"]), bridge
+
 
 def make(app, name: str, type_: str, kind: str | None = None) -> str:
     body = {"name": name, "type": type_, "currency": "SGD"} | ({"kind": kind} if kind else {})

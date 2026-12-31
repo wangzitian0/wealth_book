@@ -2,13 +2,14 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useEffect } from "react";
 
 import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import { useCoverage, useCurrencies, useSettings } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
-import { type Days, readSpan, useNamedSpan } from "@/lib/span";
+import { choose, type Days, readSpan, spanOf, useChosen, useNamedSpan } from "@/lib/span";
 
 /** How a statement is read: in which currency, and with or without what cannot be had. */
 export interface View {
@@ -16,29 +17,54 @@ export interface View {
   restricted: boolean;
 }
 
-/** The period that a page shows: the one of its address, else the month of the latest file. */
-export function useSpan(path: string) {
+/** The period that a page shows: the one of its address, else the month of `opened`, a day that the page is about,
+ * else the one that was chosen last, else the month of the latest file, or of `otherwise` where no file is in. */
+export function useSpan(path: string, { opened, otherwise }: { opened?: string; otherwise?: string } = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const coverage = useCoverage();
+  const chosen = useChosen();
   const held = coverage.data?.items;
-  const latest = held?.map((of) => of.latest).sort().at(-1) ?? today();
-  const span = useNamedSpan()(readSpan(params, latest));
+  const latest = held?.map((of) => of.latest).sort().at(-1) ?? otherwise ?? today();
+  const [start, end] = [params.get("start"), params.get("end")];
+  const asked = start && end ? readSpan(params, latest) : undefined;
+  const days =
+    asked ?? (opened ? spanOf("m", opened) : readSpan(new URLSearchParams(chosen ?? ""), latest));
+  const span = useNamedSpan()(days);
+  useEffect(() => {
+    if (start && end) choose({ by: null, start, end });
+  }, [start, end]);
   const view: View = {
     currency: params.get("currency") ?? undefined,
     restricted: params.get("include_restricted") !== "false",
   };
-  function show(to: Days, seen: View) {
-    const query = new URLSearchParams({ start: to.start, end: to.end });
-    if (seen.currency) query.set("currency", seen.currency);
-    if (!seen.restricted) query.set("include_restricted", "false");
+  /** The address of this page with these changes; what else it says stays. */
+  function show(changes: Record<string, string | undefined>) {
+    const query = new URLSearchParams(params.toString());
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) query.delete(key);
+      else query.set(key, value);
+    }
     router.replace(`${path}?${query}`, { scroll: false });
   }
   return {
     span,
     view,
-    go: (to: Days) => show(to, view),
-    see: (changes: Partial<View>) => show(span, { ...view, ...changes }),
+    show,
+    go: (to: Days) => {
+      choose(to);
+      // `month` is the audit's word for all of the time: a period ends it.
+      show({ start: to.start, end: to.end, month: undefined });
+    },
+    see: (changes: Partial<View>) => {
+      const next = { ...view, ...changes };
+      show({
+        start: span.start,
+        end: span.end,
+        currency: next.currency,
+        include_restricted: next.restricted ? undefined : "false",
+      });
+    },
     held: held ?? [],
     ready: coverage.data !== undefined,
     error: coverage.error,
@@ -87,7 +113,7 @@ export function useNodeName() {
   const t = useTranslations("statements");
   const { category } = useNames();
   return (node: { kind: string; label: string }): string => {
-    if (node.kind === "side") return t(node.label === "income" ? "income" : "spending");
+    if (node.kind === "side") return t(node.label === "expense" ? "spending" : (node.label as "income" | "assets" | "liabilities"));
     if (node.kind === "upper") return t(`tree.${node.label}` as Parameters<typeof t>[0]);
     return node.kind === "category" ? category(node.label) : node.label;
   };

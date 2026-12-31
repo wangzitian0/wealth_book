@@ -45,6 +45,8 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     # A node of their own under a category, and a posting on it.
     page.goto("/classification")
     categories = page.get_by_role("region", name="Categories")
+    for level in ("Spending", "Operating expenses"):  # the tree is shut until a level of it is opened
+        categories.get_by_role("button", name=level, exact=True).click()
     categories.get_by_role("button", name="Add under Groceries").click()
     categories.get_by_label("Category name").fill("Vegetables")
     categories.get_by_role("button", name="Save").click()
@@ -117,10 +119,9 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     # The balance sheet under its levels, and the cash flow by label.
     page.goto(f"/balance-sheet?{MARCH}")
     assets = page.get_by_role("region", name="Total assets")
-    for level in ("Non-current assets", "Current assets"):
+    levels = ("Cash and cash equivalents", "Private assets")
+    for level in levels:
         expect(assets.get_by_role("button", name=re.compile(f"^{level}"))).to_have_attribute("aria-expanded", "true")
-    levels = assets.get_by_role("button", name=re.compile("assets"))
-    expect(levels.first).to_contain_text("Non-current assets")
     assert_no_sideways_scroll(page)
     page.goto(f"/cash-flow?{MARCH}")
     expect(page.get_by_role("region", name="By label").get_by_role("button").first).to_be_visible()
@@ -131,5 +132,12 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     page.get_by_label("United States").click()  # it is marked once it is saved
     expect(page.get_by_label("United States")).to_be_checked()
     page.goto(f"/balance-sheet?{MARCH}")
-    expect(assets.get_by_role("button", name=re.compile("assets")).first).to_contain_text("Current assets")
+    expect(assets.get_by_role("button", name=re.compile(f"^{levels[1]}"))).to_be_visible()
+
+    # The classification page has the same levels, with the same members under them.
+    page.goto("/classification")
+    for name in ("Assets", "Private assets"):
+        categories.get_by_role("button", name=name, exact=True).click()
+    for thing in ("Quay unit", "Harbour flat"):
+        expect(categories).to_contain_text(thing)
     assert_no_sideways_scroll(page)

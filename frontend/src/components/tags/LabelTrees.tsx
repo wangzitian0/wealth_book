@@ -1,11 +1,10 @@
-// The labels of the person: a tree for each group. A new label is asked of the model at once. A group takes one label of
-// a transaction, or is set to take several: then it only filters.
+// The labels of the person: a tree for each group, the labels under a label shut until it is opened. A new label is asked
+// of the model at once. A group takes one label of a transaction, or is set to take several: then it only filters.
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { NameForm } from "@/components/tags/NameForm";
-import { placed } from "@/components/tags/tree";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { type Tag, useAddTag, useChangeTag, useRemoveTag, useTags } from "@/lib/api/queries";
 import { useNames } from "@/lib/names";
@@ -21,9 +20,13 @@ export function LabelTrees() {
   const change = useChangeTag();
   const remove = useRemoveTag();
   const [open, setOpen] = useState<Open>(null);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const busy = add.isPending || change.isPending || remove.isPending;
   const failed = tags.error ?? add.error ?? change.error ?? remove.error;
   const close = () => setOpen(null);
+  const unfold = (id: string, to: boolean) =>
+    setUnfolded((before) => new Set(to ? [...before, id] : [...before].filter((of) => of !== id)));
+  const under = (id: string) => all.filter((of) => of.parent_id === id);
 
   function row(tag: Tag, depth: number) {
     if (open && "rename" in open && open.rename === tag.id) {
@@ -39,12 +42,27 @@ export function LabelTrees() {
     }
     return (
       <div className="flex items-center gap-2 px-3 py-2 text-sm" style={{ paddingLeft: `${0.75 + depth}rem` }}>
-        <span className="min-w-0 flex-1 break-words">
-          {label(tag.name)}
-          {tag.asking && <span className="badge-muted ml-2">{t("tags.asking")}</span>}
-        </span>
+        {under(tag.id).length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={unfolded.has(tag.id)}
+            className="min-w-0 flex-1 break-words text-left"
+            onClick={() => unfold(tag.id, !unfolded.has(tag.id))}
+          >
+            <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-content-muted">
+              {unfolded.has(tag.id) ? "▾" : "▸"}
+            </span>
+            {label(tag.name)}
+          </button>
+        ) : (
+          <span className="min-w-0 flex-1 break-words">
+            <span aria-hidden="true" className="mr-1.5 inline-block w-3" />
+            {label(tag.name)}
+            {tag.asking && <span className="badge-muted ml-2">{t("tags.asking")}</span>}
+          </span>
+        )}
         <span className="tabular-nums text-content-muted">{t("tags.filed", { count: tag.filed })}</span>
-        <button type="button" className="btn-secondary py-1 text-xs" aria-label={t("tags.addUnder", { name: label(tag.name) })} onClick={() => setOpen({ add: tag.id })}>
+        <button type="button" className="btn-secondary py-1 text-xs" aria-label={t("tags.addUnder", { name: label(tag.name) })} onClick={() => { unfold(tag.id, true); setOpen({ add: tag.id }); }}>
           ＋
         </button>
         <button type="button" className="btn-secondary py-1 text-xs" aria-label={t("tags.renameNamed", { name: label(tag.name) })} onClick={() => setOpen({ rename: tag.id })}>
@@ -73,6 +91,16 @@ export function LabelTrees() {
         onDone={(name) => add.mutate({ name, parent_id: parentId }, { onSuccess: close })}
         onClose={close}
       />
+    );
+  }
+
+  function branch(tag: Tag, depth: number): React.ReactNode {
+    return (
+      <div key={tag.id}>
+        {row(tag, depth)}
+        {adding === tag.id && newUnder(tag.id, t("tags.newName"))}
+        {unfolded.has(tag.id) && under(tag.id).map((each) => branch(each, depth + 1))}
+      </div>
     );
   }
 
@@ -110,12 +138,7 @@ export function LabelTrees() {
               {group.several && <p className="text-xs text-content-muted">{t("tags.severalHelp")}</p>}
             </div>
             {adding === group.id && newUnder(group.id, t("tags.newName"))}
-            {placed(all, group.id).map(({ tag, depth }) => (
-              <div key={tag.id}>
-                {row(tag, depth)}
-                {adding === tag.id && newUnder(tag.id, t("tags.newName"))}
-              </div>
-            ))}
+            {under(group.id).map((tag) => branch(tag, 0))}
           </section>
         ))}
       {tags.data &&

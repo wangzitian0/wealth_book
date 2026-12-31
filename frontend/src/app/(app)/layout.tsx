@@ -2,10 +2,11 @@
 
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { NAV } from "@/components/navigation";
+import { hasPeriod, PeriodBar } from "@/components/PeriodBar";
 import { ErrorAlert, Loading } from "@/components/ui";
 import {
   useCoverage,
@@ -49,6 +50,13 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
         toDo={open}
         error={signOut.error?.message}
         files={files}
+        period={
+          hasPeriod(pathname) && (
+            <Suspense>
+              <PeriodBar path={pathname} />
+            </Suspense>
+          )
+        }
       >
         {children}
       </AppShell>

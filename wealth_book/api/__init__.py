@@ -2,6 +2,7 @@
 
 from wealth_book.api import (
     books,
+    cash_bridge,
     chat,
     contract,
     drills,
@@ -26,6 +27,7 @@ routers = [
     transactions.router,
     tags.router,
     reports.router,
+    cash_bridge.router,
     drills.router,
     exports.router,
     exports.takeout_router,

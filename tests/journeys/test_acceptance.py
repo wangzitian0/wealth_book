@@ -467,6 +467,14 @@ def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(s
     # has no label.
     cash = {"No label": -60, "Living › Dining": -300, "Living › Shopping": -40}
     assert moved(app, *december) == cash
+    # November spent without paying; December paid, the 60 that no purchase is behind among it.
+    for (first, last), profit, debt in ((november, -450, 450), (december, -40, -360)):
+        bridge = report(app, "cash-flow/bridge", start_date=first, end_date=last)
+        assert Decimal(bridge["operating_profit"]) == profit
+        assert [(of["key"], Decimal(of["amount"])) for of in bridge["steps"]] == [("card_debt", debt)]
+        assert Decimal(bridge["net_cash_flow"]) == profit + debt
+    (blind,) = report(app, "cash-flow/bridge", start_date=december[0], end_date=december[1])["buckets"]
+    assert (blind["key"], Decimal(blind["money_out"]), Decimal(blind["net"])) == ("card_without_rows", 60, -60)
     by_label = report(app, "cash-flow", start_date=december[0], end_date=december[1])["by_label"]
     assert [(of["name"], Decimal(of["total"])) for of in by_label if of["parent_id"] is None] == [
         ("Living", -340),
