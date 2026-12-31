@@ -148,7 +148,7 @@ const pages: typeof en = {
     accounts: "在哪个账户",
     addPrice: "手录一个价",
     priceValue: "单价",
-    recordTrade: "记买入或卖出",
+    recordTrade: "记买入 / 卖出",
     changeTrade: "改这条记录",
     deleteTrade: "删除这条",
     payment: "它的付款：{memo}",
