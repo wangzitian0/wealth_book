@@ -5,6 +5,7 @@ were worked out from."""
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from wealth_book.book.books import READ_WRONG, OmittedRow, ResolutionRow, _payer
 from wealth_book.book.categories import Category
 from wealth_book.book.omitted import closed_id
 from wealth_book.book.resolution import Event, Row, judge, payer_of, speaks
+from wealth_book.book.to_confirm import _rates, _worth
 from wealth_book.platform.database import session
 
 
@@ -41,6 +43,12 @@ class RowSaid:
     # "counted"; "duplicate": another file lists the same money, which counts once; "evidence": a receipt of a line of a
     # statement; "struck": a person struck it out; "read_wrong": the person typed what it moved in truth.
     state: str
+    day: date
+    money_in: bool
+    amount: Decimal
+    currency: str
+    base_amount: Decimal | None  # at the rate of its day; None: no rate of it is stored
+    text: str
 
 
 def _state(row: Row, event: Event, receipts: set[UUID], wrong: bool) -> str:
@@ -70,6 +78,7 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
             for of in await db.scalars(select(OmittedRow).where(OmittedRow.user_id == user_id))
         }
     read, holding = await _read_as_said(user_id)
+    base, rates = await _rates(user_id)
     words, said = _payer_words(holding), _row_words(holding, read)
     of_event = defaultdict(list)
     for row in read.rows:
@@ -108,6 +117,12 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
                 own_account=accounts.get(account_id, ""),
                 counterparty=payer_of(row),
                 state=state,
+                day=row.on,
+                money_in=row.money_in,
+                amount=row.amount,
+                currency=row.currency,
+                base_amount=_worth(row.amount, row.currency, row.on, base, rates),
+                text=row.text,
             )
         )
     return items

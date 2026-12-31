@@ -26,6 +26,7 @@ from wealth_book.book.books import (
     row_accounts,
     rows_of_transactions,
     say,
+    waiting,
 )
 from wealth_book.book.by_hand import (
     KINDS,
@@ -137,6 +138,7 @@ from wealth_book.book.words import Aspect
 from wealth_book.book.words import holding as words_held
 
 __all__ = [
+    "waiting",
     "ALIKE_DAYS",
     "ALIKE_SHARE",
     "Asked",

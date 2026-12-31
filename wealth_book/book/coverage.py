@@ -5,7 +5,7 @@ and is worked out when asked.
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import extraction, ledger
+from wealth_book.book.balances import left_out
 from wealth_book.book.books import FileAccountRow, read_of
 from wealth_book.platform.database import session
 
@@ -54,6 +55,8 @@ class Coverage:
     balance: Decimal | None  # what the latest file says the account ends with: none where it says none
     institution: str | None = None  # of the latest file that names one
     number_ending: str | None = None  # the last four of the account's number, likewise
+    # The last day that a statement is expected for: of a balance that is at zero, or closed. None: still expected.
+    ended: date | None = None
 
 
 def _months(span: Span) -> list[str]:
@@ -146,7 +149,16 @@ async def coverage(user_id: UUID, on: date) -> list[Coverage]:
             )
         )
     accounts = [account for account in await ledger.accounts(user_id) if account.id in files]
-    return [_of_account(account, files[account.id], on, _named(named[account.id].values())) for account in accounts]
+    gone = await left_out(user_id)
+    found = []
+    for account in accounts:
+        of = _of_account(account, files[account.id], on, _named(named[account.id].values()))
+        ended = of.latest if of.balance == 0 else None
+        left = gone.get(account.id)
+        if left and left.state == "closed" and of.latest <= left.listed_until:
+            ended = left.listed_until
+        found.append(replace(of, ended=ended))
+    return found
 
 
 def _named(headers) -> tuple[str | None, str | None]:

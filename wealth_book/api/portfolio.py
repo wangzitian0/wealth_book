@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from wealth_book import book, ledger, portfolio
 from wealth_book.api.deps import CurrentUser, Name, Text, enqueue_matching
 from wealth_book.money import to_money
-from wealth_book.platform.errors import Invalid
+from wealth_book.platform.errors import Invalid, NotBuilt
 
 router = APIRouter(tags=["portfolio"])
 
@@ -135,11 +135,17 @@ class NewAsset(BaseModel):
     price: Decimal | None = Field(default=None, gt=0, max_digits=23, decimal_places=8)
     day: date
     paid_from: UUID | None = None  # the account that paid it; None: it was had already, and no money moves
+    # Not built yet, `501`: a kind of one's own (`GET /asset-kinds`), with `kind` "other"; and the line of a statement
+    # that paid it (`POST /assets/preview`), which is then no second payment.
+    custom_kind_id: UUID | None = None
+    link_transaction_id: UUID | None = None
 
 
 class AddedAsset(BaseModel):
     trade_id: UUID | None = None  # of a stock or a fund
     account_id: UUID | None = None  # of any other thing
+    # True: the statement of that day does not list the payment. It is in `/to-confirm` and in no report until answered.
+    waits: bool = False
 
 
 class TradeId(BaseModel):
@@ -306,6 +312,13 @@ async def _add_trade(user_id: UUID, body: TradeIn, *, owned: bool = False) -> UU
 async def add_asset(body: NewAsset, user_id: CurrentUser):
     """Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
     purchase and no spending; without one it was had already, against the opening balances. Neither is income."""
+    if body.custom_kind_id or body.link_transaction_id:
+        raise NotBuilt("Not built yet: kinds of your own, and naming the line that paid")
+    before = {of.transaction_id for of in await book.waiting(user_id)}
+
+    async def waits() -> bool:
+        return bool({of.transaction_id for of in await book.waiting(user_id)} - before)
+
     if body.kind in _SECURITIES:
         trade = TradeIn(
             day=body.day,
@@ -316,7 +329,8 @@ async def add_asset(body: NewAsset, user_id: CurrentUser):
             currency=body.currency,
             cash_account_id=body.paid_from,
         )
-        return {"trade_id": await _add_trade(user_id, trade, owned=body.paid_from is None)}
+        trade_id = await _add_trade(user_id, trade, owned=body.paid_from is None)
+        return {"trade_id": trade_id, "waits": await waits()}
     if body.price is None:
         raise Invalid("Type the price of one: no market says what this is worth")
     amount = to_money(body.quantity * body.price)
@@ -328,7 +342,7 @@ async def add_asset(body: NewAsset, user_id: CurrentUser):
         user_id, nature, body.name, body.currency, body.day, amount, memo, body.paid_from
     )
     await enqueue_matching(user_id)
-    return {"account_id": account_id}
+    return {"account_id": account_id, "waits": await waits()}
 
 
 @router.post("/trades/{trade_id}/payment", status_code=204)
