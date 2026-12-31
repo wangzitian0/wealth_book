@@ -84,6 +84,13 @@ def match(new: Sequence[Candidate], stored: Sequence[Candidate]) -> dict[UUID, U
     """
     found: dict[UUID, UUID] = {}
     taken: set[UUID] = set()
+    # One whose content gave this id before, and that the entry still rests on a row of, is that one, whatever else the
+    # entry has taken in: a transaction that others were put into keeps its own id.
+    gave = {of.derived_id: of for of in stored if of.live and not of.typed}
+    for entry in new:
+        if (of := gave.get(entry.id)) and of.id not in taken and _shared(entry, _ROWS) & _shared(of, _ROWS):
+            found[entry.id] = of.id
+            taken.add(of.id)
     passes = [(True, tier) for tier in (_ROWS, _WORDS, _DERIVED, _NEAR)] + [(False, _DERIVED)]
     for live, tier in passes:
         by_key: defaultdict[object, list[int]] = defaultdict(list)

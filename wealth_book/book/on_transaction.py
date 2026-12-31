@@ -130,6 +130,31 @@ def _side(rows: list[Row], row_id: UUID | None) -> list[Row]:
     return [row for row in rows if row.money_in in ways]
 
 
+async def _joins(user_id: UUID) -> dict[str, str]:
+    """By what each movement is kept under that a person put into another transaction: what the other is kept under."""
+    return {of.subject: of.value for of in await words.holding(user_id) if of.aspect is Aspect.MERGE}
+
+
+async def _events(user_id: UUID, rows: Sequence[Row]) -> dict[UUID, UUID]:
+    """The movement that each row is a line of: two files that list one movement have a row of it each."""
+    query = select(ResolutionRow.row_id, ResolutionRow.event_id).where(
+        ResolutionRow.user_id == user_id, ResolutionRow.row_id.in_([row.id for row in rows])
+    )
+    async with session() as db:
+        return dict((await db.execute(query)).tuples().all())
+
+
+async def _meant(user_id: UUID, rows: list[Row], subjects: dict[UUID, str], row_id: UUID | None) -> list[Row]:
+    """The rows that a change of money is of. Where others were put into the transaction, those of one movement."""
+    joins = await _joins(user_id)
+    if not any(subjects[row.id] in joins for row in rows):
+        return _side(rows, row_id)
+    if row_id is None:
+        raise Invalid("This is several movements put together: say which row")
+    events = await _events(user_id, rows)
+    return [row for row in rows if events[row.id] == events[row_id]]
+
+
 async def _add(user_id: UUID, transaction_id: UUID, said: Sequence[New]) -> None:
     holding = await words.holding(user_id)
     async with session() as db:
@@ -146,9 +171,9 @@ async def categorize(
     for_payer: bool = False,
     row_id: UUID | None = None,
 ) -> None:
-    rows, _ = await _rows(user_id, transaction_id, row_id)
+    rows, subjects = await _rows(user_id, transaction_id, row_id)
     if row_id is not None:
-        rows = _side(rows, row_id)
+        rows = await _meant(user_id, rows, subjects, row_id)
     answers = [Answer(row.id, category, for_payer, account) for row in rows]
     await say(user_id, answers, transaction_id=transaction_id)
 
@@ -166,7 +191,8 @@ async def split(user_id: UUID, transaction_id: UUID, shares: Sequence[Share], *,
         raise Invalid("A share is of an income, a spending, a loan or an investment")
     rows, subjects = await _rows(user_id, transaction_id, row_id)
     value = [{"category": of.category.value, "amount": of.amount, "account": of.account} for of in shares]
-    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.SPLIT, value) for row in _side(rows, row_id)])
+    meant = await _meant(user_id, rows, subjects, row_id)
+    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.SPLIT, value) for row in meant])
 
 
 async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None, restore: bool = False) -> None:
@@ -180,7 +206,7 @@ async def strike(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = N
 async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None = None) -> None:
     """The row is a movement of its own, whatever else says the same and whatever it looks like the other side of. Of
     a note, it takes off the line, or the withdrawal that its cash is said to be of; of a transaction with a receipt,
-    it takes the receipt off."""
+    it takes the receipt off; of one that others were put into, it takes that movement out again."""
     found = await ledger.transaction(user_id, transaction_id)
     if found.typed:
         read = await _read(user_id)
@@ -192,11 +218,47 @@ async def keep_apart(user_id: UUID, transaction_id: UUID, *, row_id: UUID | None
         said = [New(pair_subject(transaction_id, read.subjects[row.id]), Aspect.PAIR, False) for row in chosen]
     else:
         rows, subjects = await _rows(user_id, transaction_id, row_id)
+        joins = await _joins(user_id)
+        if any(subjects[row.id] in joins for row in rows):
+            await _add(user_id, transaction_id, await _move_out(user_id, rows, subjects, joins, row_id))
+            return
         chosen = [row for row in rows if row_id in (None, row.id)]
         of_receipt = {of.reading_account_id for of in (await _read(user_id)).listings if of.receipt}
         receipts = [row for row in chosen if row.reading_account_id in of_receipt]
         said = [New(subjects[row.id], Aspect.ALONE, True) for row in receipts or chosen]
     await _add(user_id, transaction_id, said)
+
+
+async def _move_out(
+    user_id: UUID, rows: list[Row], subjects: dict[UUID, str], joins: dict[str, str], row_id: UUID | None
+) -> list[New]:
+    """What is said to take one movement, or all that were put in, out of a transaction again."""
+    if row_id is None:
+        return [New(subjects[row.id], Aspect.MERGE, None) for row in rows if subjects[row.id] in joins]
+    events = await _events(user_id, rows)
+    chosen = [row for row in rows if events[row.id] == events[row_id]]
+    if any(subjects[row.id] in joins for row in chosen):
+        return [New(subjects[row.id], Aspect.MERGE, None) for row in chosen]
+    # The movement that the others were put into leaves: the next one holds the rest.
+    rest = [row for row in rows if events[row.id] != events[row_id]]
+    held_by = events[rest[0].id]
+    root = subjects[rest[0].id]
+    return [New(subjects[row.id], Aspect.MERGE, None if events[row.id] == held_by else root) for row in rest]
+
+
+async def merge(user_id: UUID, transaction_id: UUID, other_id: UUID) -> None:
+    """Put another transaction into this one: one transaction then, with the money of both and the id of this one."""
+    if other_id == transaction_id:
+        raise Invalid("A transaction is not put into itself")
+    if any([(await ledger.transaction(user_id, of)).typed for of in (transaction_id, other_id)]):
+        raise Invalid("A note is evidence of a line: say which line it is")
+    into, into_subjects = await _rows(user_id, transaction_id, None)
+    rows, subjects = await _rows(user_id, other_id, None)
+    joins = await _joins(user_id)
+    root = next(
+        (into_subjects[row.id] for row in into if into_subjects[row.id] not in joins), into_subjects[into[0].id]
+    )
+    await _add(user_id, transaction_id, [New(subjects[row.id], Aspect.MERGE, root) for row in rows])
 
 
 async def pair(user_id: UUID, transaction_id: UUID, row_id: UUID, same: bool) -> None:
@@ -219,7 +281,7 @@ async def correct(
 ) -> None:
     """The amount or the day was read wrong. It is put right on every row of that side, so they stay one movement."""
     rows, subjects = await _rows(user_id, transaction_id, row_id)
-    side = _side(rows, row_id)
+    side = await _meant(user_id, rows, subjects, row_id)
     said = []
     if amount is not None:
         said += [New(subjects[row.id], Aspect.AMOUNT, amount) for row in side]

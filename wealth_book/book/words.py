@@ -24,6 +24,7 @@ class Aspect(StrEnum):
     SPLIT = "split"  # [{"category": ..., "amount": "12.50", "account": ...}]: the money over several categories
     VOID = "void"  # true: the row is not real
     ALONE = "alone"  # true: the row is a movement of its own, whatever else says the same
+    MERGE = "merge"  # "row ...": its transaction is part of that of this other movement
     AMOUNT = "amount"  # "12.50": what the row moved in truth
     DAY = "day"  # "2026-01-12": the day it moved in truth
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
@@ -34,7 +35,7 @@ class Aspect(StrEnum):
 
 
 # The words that change what is booked of a row.
-OF_ROW = (Aspect.CATEGORY, Aspect.SPLIT, Aspect.VOID, Aspect.ALONE, Aspect.AMOUNT, Aspect.DAY)
+OF_ROW = (Aspect.CATEGORY, Aspect.SPLIT, Aspect.VOID, Aspect.ALONE, Aspect.MERGE, Aspect.AMOUNT, Aspect.DAY)
 
 
 class WordRow(IdMixin, OwnedMixin, Base):
