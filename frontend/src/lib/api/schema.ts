@@ -3365,7 +3365,7 @@ export interface components {
              * File Id
              * Format: uuid
              */
-            file_id: string;
+            file_id: string | null;
             /** Confirmed */
             confirmed: boolean;
             /** Sector */
@@ -3694,7 +3694,7 @@ export interface components {
              * File Id
              * Format: uuid
              */
-            file_id: string;
+            file_id: string | null;
             /** Confirmed */
             confirmed: boolean;
             /** Sector */

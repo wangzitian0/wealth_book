@@ -49,7 +49,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     listed_as_held = [
         {
             "entry_id": None,
-            "typed": False,
+            "typed": position.file_id is None,
             "day": position.listed_on,
             "memo": _holding(position),
             "amount": position.value or Decimal(0),

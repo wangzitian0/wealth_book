@@ -62,7 +62,7 @@ def _listed(of: Mapping, files: Mapping[UUID, extraction.Source]) -> dict:
     value = ", no value" if of["value"] is None else ""
     return {
         "entry_id": None,
-        "typed": False,
+        "typed": of["file_id"] is None,
         "day": of["statement_date"],
         "memo": f"{of['symbol'] or of['name']}{units}{value}",
         "amount": of["value"] or Decimal(0),

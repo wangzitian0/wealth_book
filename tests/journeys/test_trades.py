@@ -3,6 +3,7 @@ the reports have the gain where a statement lists the money. Every name, symbol 
 are the arithmetic of the trades below."""
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -109,7 +110,7 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     # sales is income. The bank has moved no money but that of QZA.
     gained = 524 + 292 + 408 + 138
     assert books(app) == (
-        {"0111": 4484, "Investments": 1040 + 808 + 462 + 30 - 20},
+        {"0111": 4484, "Typed trades holdings": 1040 + 808 + 462 + 30, "Investments": -20},
         [("Income - Realized Capital Gains", "SGD", gained, gained)],
     )
 
@@ -127,7 +128,7 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     assert open_lots(app)["QZA"] == (8, 808, "2026-01-05")
     gained = 292 + 292 + 408 + 138
     assert books(app) == (
-        {"0111": 4484, "Investments": 808 + 808 + 462 + 30 - 20},
+        {"0111": 4484, "Typed trades holdings": 808 + 808 + 462 + 30, "Investments": -20},
         [("Income - Realized Capital Gains", "SGD", gained, gained)],
     )
     assert app.get(f"/reports/packages/{kept['id']}").json() == kept
@@ -189,7 +190,7 @@ def test_a_sale_that_is_typed_in_the_journal_and_listed_by_the_bank_counts_once(
     def once() -> None:
         assert sales(app) == {("QZF", "2026-03-05"): (500, 100, True)}
         assert books(app) == (
-            {"0222": 4600, "Investments": 500},
+            {"0222": 4600, "Typed trades holdings": 500},
             [("Income - Realized Capital Gains", "SGD", 100, 100)],
         )
 
@@ -763,3 +764,63 @@ def test_a_sale_of_units_that_no_money_was_seen_to_buy_leaves_the_broker_account
     booked(app)
     assert sheet() == expected
     assert balances() == [("None", 510), ("investment", 0)]  # the drawer is of no kind
+
+
+@pytest.mark.uc("UC-33")
+def test_units_noted_by_hand_are_a_holding_at_the_latest_price_without_any_list(start, sign_in, rates):
+    rates.closes["USDCNY"] = "7.00"
+    app = sign_in(start(**rates.settings))
+    assert app.patch("/settings", json={"base_currency": "CNY"}).status_code == 200
+    made = app.post("/accounts", json={"name": "Dollar cash", "type": "asset", "currency": "USD"})
+    assert made.status_code == 201, made.text
+    cash = made.json()["id"]
+    opening = {"day": "2025-12-31", "balances": {cash: "5000"}}
+    assert app.put("/accounts/opening-balances", json=opening).status_code == 204
+    # One says no account; the other says the account that paid it, which no list is of.
+    trade(app, "ZZCC", "BUY", "2026-01-05", "10", "100", currency="USD")
+    trade(app, "ZZDD", "BUY", "2026-01-05", "10", "100", currency="USD", account_id=cash, cash_account_id=cash)
+
+    def state(symbol: str, price: str) -> None:
+        said = {"symbol": symbol, "day": "2026-01-30", "currency": "USD", "price": price}
+        assert app.put("/prices", json=said).status_code == 204
+
+    def holds() -> dict[str, tuple]:
+        found = report(app, "holdings", as_of_date="2026-01-31")["holdings"]
+        return {of["symbol"]: tuple(Decimal(of[key]) for key in ("units", "value", "cost", "gain")) for of in found}
+
+    def sheet() -> dict:
+        found = report(app, "balance-sheet", as_of_date="2026-01-31")
+        assert found["is_balanced"] and Decimal(found["equation_delta"]) == 0, found
+        return found
+
+    def invested() -> Decimal:
+        lines = [of for of in sheet()["assets"] if of["name"] != "Dollar cash"]
+        return sum(Decimal(of["native_amount"]) for of in lines)
+
+    # A new security is at the price of the purchase until there is a later one.
+    assert holds() == {"ZZCC": (10, 1000, 1000, 0), "ZZDD": (10, 1000, 1000, 0)}
+    assert invested() == 2000
+    state("ZZCC", "150")
+    state("ZZDD", "150")
+    assert holds() == {"ZZCC": (10, 1500, 1000, 3500), "ZZDD": (10, 1500, 1000, 3500)}  # the gain in yuan
+    assert invested() == 3000
+    # 4000 of money and 3000 of units, in dollars.
+    assert Decimal(sheet()["net_assets"]) == 7000 * 7
+    listed = report(app, "holdings", as_of_date="2026-01-31")["holdings"]
+    assert [(of["file_id"], of["price_source"]) for of in listed] == [(None, "typed")] * 2
+
+    # What is sold of them is gone, and what is left keeps its cost.
+    trade(app, "ZZDD", "SELL", "2026-01-20", "4", "120", currency="USD", cash_account_id=cash)
+    assert holds() == {"ZZCC": (10, 1500, 1000, 3500), "ZZDD": (6, 900, 600, 2100)}
+    assert invested() == 2400
+    assert Decimal(sheet()["net_assets"]) == (4480 + 2400) * 7
+
+    # A close that is fetched prices them too.
+    rates.closes["ZZCC"], rates.currencies["ZZCC"] = "200", "USD"
+    assert app.post("/prices/fetch").status_code == 200
+    today = report(app, "holdings", as_of_date=date.today().isoformat())["holdings"]
+    assert {of["symbol"]: Decimal(of["price"]) for of in today}["ZZCC"] == 200
+    # A package has them too, though no file is behind them.
+    kept = app.post("/reports/packages", json={"start_date": "2026-01-01", "end_date": "2026-01-31"})
+    assert kept.status_code == 201, kept.text
+    assert [of["file_id"] for of in kept.json()["document"]["holdings"]["holdings"]] == [None, None]
