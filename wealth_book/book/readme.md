@@ -22,9 +22,9 @@ rows lack are asked for first (`pricing`), and again before a report: a rate tha
 - A transfer or an investment whose text names the institution of such an account, as a broker whose files show no
   money, went to it or came from it. Not when an account with money has the same institution, and not when a person
   named an account of their own for it.
-- A receipt names no account. Unless a statement lists its payment, it is kept in an account `Receipts` of its
-  currency, to confirm: no statement of another account takes it, as that account would no longer end at the balance
-  that its statement prints. A person may say which account paid, as for any file.
+- A receipt names no account. Until a person says which account paid it, or that it was cash, as for any file, it
+  waits in the list of what is open and is counted nowhere; `Receipts` of its currency holds it meanwhile. No statement
+  of another account takes it, as that account would no longer end at the balance that its statement prints.
 
 ## Balances of a file
 
@@ -52,6 +52,9 @@ receipt is not asked about its account.
 ## Events and transfers
 
 - Rows of two files with the same account, currency, day, direction and amount are one event. Two in one file are two.
+  So are rows at most 3 days apart that bear one reference number: a number of 8 digits or more that only the rows of
+  one movement bear, at most one of a file. A number that rows further apart or of other amounts bear is of a shop or an
+  account, and joins nothing; nor do two files whose printed balances are of days apart.
 - A record beside the statements, as a receipt, stands for a listed movement of its currency, direction and amount,
   of its account where it names one, at most 3 days away, as a card books late. The nearest day first, and one record
   for one movement at most, which counts once. A record that stands for none is a movement of its own, so a second
@@ -59,6 +62,8 @@ receipt is not asked about its account.
 - A transfer joins what left one own account with what reached another, 3 days before to 7 days after. One side says
   that it is one, or neither says anything else. Across currencies the two values differ by at most 3%. The two sides
   are one transaction, and each goes through the money in transit on its own day.
+- In one currency, a side that says it is a transfer also joins one where up to 3% less arrived, if neither names anyone
+  else: the difference is a fee, a posting of its own.
 - A side that is not read yet waits in transit for up to 45 days. Else the other side is an own account outside these
   books: neither income nor spending. The bill of a card whose statements were not uploaded is spending, until they
   are: then the card's own rows are in its place.
@@ -161,6 +166,11 @@ is counted. A file that prints no balances lists only
 what it lists: a note that looks like one of its lines (nearly its amount and near its day, or the same amount within a
 month) waits, and any other counts. Where no file covers a day, a note counts as typed.
 
+No line is guessed. A note that can be one of several unlike lines of its account, more than there are such notes,
+waits and is asked about the nearest, then about the next. So does a note that no line of its account stands for while a
+line of another account has its amount, way and days, a transfer or a withdrawal apart. Said to be that line, it is
+counted once, on the account of the line.
+
 A receipt and a note of one payment (the same account, amount and way, at most 3 days apart) are one: the note says
 what it was for, and the receipt is what it rests on. A receipt that waits by itself is struck out, or, in a file
 without balances, said to be another payment (`alone`).
@@ -173,7 +183,8 @@ of a transfer between own accounts that says a line on each side books each side
 is to confirm.
 
 Cash taken out of a bank is spending to confirm on its day. An account of cash is one that a person made, of which there
-is no file and into which they put nothing: what they note it paid, within 31 days after a withdrawal, is taken out of
+is no file but receipts and into which they put nothing: what a note or a receipt says it paid, within 31 days after a
+withdrawal, is taken out of
 the withdrawals, so the money is not spent twice, and only what is more than was taken out is new. Money that they note
 they put into such an account is not spent, and is paid from there.
 
@@ -192,10 +203,11 @@ A note may know its month alone (`month_only`). It is kept as the last day of th
 month, and counts where the statements do not cover all of it.
 
 A person can also note what an account changed by over a month or months (`note_total`): of an account that holds money
-or that money is owed on, not of securities, one for a month. Where no printed balance says those months, what the
-entries of the account in them do not add up to is booked as unexplained on their last day. Where statements reach
-into them or lie on both sides, the total is kept and not used. A first statement that comes later has the change in its
-opening balance already; what the account held before the months is then worked back from it.
+or that money is owed on, not of securities, one for a month. Where the printed balances do not say every day of those
+months, from the first of the account to its last, what the records of the account in them, the rows of statements too,
+do not add up to is booked as unexplained on their last day; else the total is kept and not used. Where the days that
+no statement says are all before the first one, it is booked before that day: the first printed balance has the change
+already, and what the account held before the months is worked back from it.
 
 What no record says is an entry of its account against an unexplained account: money in, or out, and no income or
 spending of any label. It is worked out with the books and nobody can say anything of it. That is also what two printed
@@ -253,7 +265,8 @@ once.
 One list says what a person can still look at: the files that could not be read, those with rows that could not be,
 what the files do not say of their currency and account, then by the money, most first, the
 differences between printed balances and rows and the lists of holdings that do not add up, the payers that nobody
-knows, each with its movements, and the receipts that no statement lists, of which a person says which account paid;
+knows, each with its movements, and the receipts of no known account, of which a person says which account paid, or
+that it was cash;
 after them
 the assets and liabilities that money moved on and that nobody has said the kind of, which only an account that a person
 made can be. While a file of the user is still on its way into the books, a payer that nobody has judged is not listed,

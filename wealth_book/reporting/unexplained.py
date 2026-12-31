@@ -87,21 +87,25 @@ def per_account(books: Books, found: Iterable[Found]) -> list[tuple[UUID, str, D
     ]
 
 
-def _recorded(books: Books, own: set[UUID], after: date, until: date) -> set[str]:
-    """The currencies of which a record moved money into securities, or out of them, between two days."""
+def _moved(books: Books, others: set[UUID], after: date, until: date) -> set[str]:
+    """The currencies of which money went into securities, or out of them, between two days, and no trade says of which
+    units. `others`: the accounts of the other holders, whose money is not this one's."""
+    traded = {of.entry.id for of in books.holdings.booked.values()}
     return {
         line.currency
         for entry in books.entries
-        if after < entry.day <= until and not of_entry(books, entry)
+        if after < entry.day <= until and entry.id not in traded and not of_entry(books, entry)
+        if all(books.accounts[line.account_id].type is not AccountType.EQUITY for line in entry.lines)  # a balance
         for line in entry.lines
-        if line.account_id in own or books.accounts[line.account_id].nature in ledger.SECURITIES
+        if line.account_id not in others and books.accounts[line.account_id].nature in ledger.SECURITIES
     }
 
 
 def of_securities(books: Books, until: date) -> Iterator[Found]:
-    """Of the units that a list shows more or fewer of than the one before it, where a month between them has no list
-    and no record moved money into or out of securities: they are worth what the later list says of one. A change of the
-    price of what was held is no part of it."""
+    """Of the units that a list shows more or fewer of than the one before it, where a month between them has no list:
+    what the trades of that security that the books have do not say, unless money went into or out of securities
+    without saying of which. They are worth what the later list says of one. A change of the price of what was held is
+    no part of it."""
     of_holder: defaultdict[UUID, defaultdict[date, list[portfolio.Listed]]] = defaultdict(lambda: defaultdict(list))
     for listed in sorted(books.holdings.lists, key=lambda of: of.order):
         if listed.on <= until:
@@ -109,13 +113,17 @@ def of_securities(books: Books, until: date) -> Iterator[Found]:
             if same and same[0].order != listed.order:
                 same.clear()  # of the files of one day, the one uploaded last counts
             same.append(listed)
-    for dated in of_holder.values():
+    holders = {of.holder.id: set(of.holder.account_ids.values()) for of in books.holdings.lists}
+    trades = [of for of in books.holdings.trades if of.id in books.holdings.booked]
+    for holder_id, dated in of_holder.items():
         days = sorted(dated)
+        own = holders[holder_id]
+        others = set().union(*holders.values()) - own
         for before, after in zip(days, days[1:], strict=False):
             if (after.year - before.year) * 12 + after.month - before.month < 2:
                 continue
             holder = dated[after][0].holder
-            recorded = _recorded(books, set(holder.account_ids.values()), before, after)
+            moved = _moved(books, others, before, after)
             had, has = _units(dated[before]), _units(dated[after])
             ends = before.replace(day=monthrange(before.year, before.month)[1])
             months = tuple(months_between(ends, after.replace(day=1)))
@@ -123,6 +131,13 @@ def of_securities(books: Books, until: date) -> Iterator[Found]:
                 held, worth = had.get(key, (ZERO, None))
                 now, price = has.get(key, (ZERO, None))
                 currency = key[1]
-                if now != held and currency not in recorded and (price := price or worth) is not None:
+                said = [
+                    of
+                    for of in trades
+                    if (of.symbol, of.currency) == key and before < of.day <= after and of.account_id in (None, *own)
+                ]
+                trades = [of for of in trades if of not in said]  # a trade says the units of one holder
+                units = now - held - sum((of.units if of.side == "BUY" else -of.units for of in said), ZERO)
+                if units and currency not in moved and (price := price or worth) is not None:
                     account_id = holder.account_ids.get(currency, next(iter(holder.account_ids.values())))
-                    yield Found(after, account_id, currency, to_money((now - held) * price), None, months)
+                    yield Found(after, account_id, currency, to_money(units * price), None, months)

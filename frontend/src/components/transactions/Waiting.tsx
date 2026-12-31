@@ -3,7 +3,15 @@
 
 import { useTranslations } from "next-intl";
 
-import { type ChangeSaid, type Transaction, useToConfirm, useVoidEntry } from "@/lib/api/queries";
+import { PaidBy } from "@/components/books/ToConfirm";
+import {
+  type ChangeSaid,
+  type Transaction,
+  useAnswerFile,
+  useFileTargets,
+  useToConfirm,
+  useVoidEntry,
+} from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -20,6 +28,8 @@ export function Waiting({ of, busy, onSay }: Props) {
   const { waiting } = useNames();
   const point = useToConfirm().data?.find((each) => each.transaction_id === of.id);
   const drop = useVoidEntry();
+  const accounts = useFileTargets();
+  const answer = useAnswerFile();
   const [line] = point?.movements ?? [];
   const noted = of.how === "typed"; // else a receipt
   const answers: [string, ChangeSaid][] = noted
@@ -41,6 +51,15 @@ export function Waiting({ of, busy, onSay }: Props) {
         </p>
       )}
       <p className="alert-warning">{waiting(of.waiting)}</p>
+      {of.waiting === "account" && point && (
+        <PaidBy
+          point={point}
+          paidFrom={{
+            accounts: accounts.data ?? [],
+            onPaid: (fileId, account_id) => answer.mutate({ fileId, said: { account_id } }),
+          }}
+        />
+      )}
       {line && point && (
         <p className="break-words">
           {t("waiting.onStatement", {
@@ -73,6 +92,7 @@ export function Waiting({ of, busy, onSay }: Props) {
           </button>
         )}
       </div>
+      {answer.error && <p role="alert">{answer.error.message}</p>}
       {drop.error && <p role="alert">{drop.error.message}</p>}
     </section>
   );

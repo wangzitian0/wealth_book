@@ -79,7 +79,7 @@ const home = {
   },
   // What is said about one thing that waits for the person, and what can be answered.
   point: {
-    note: "{kind, select, receipt {This receipt} other {What you recorded}}{dated, select, yes { ({day})} other {}}: {reason, select, covered {the statement lists all the money of that day, and no line matches} other {a line of the statement looks like it}}. Until you answer, it is in no report.",
+    note: "{kind, select, receipt {This receipt} other {What you recorded}}{dated, select, yes { ({day})} other {}}: {reason, select, covered {the statement lists all the money of that day, and no line matches} several {it can be one of several lines of the statement} elsewhere {a line of another account looks like it} other {a line of the statement looks like it}}. Until you answer, it is in no report.",
     account: "Say what this account is.",
     holding: "It has no price, so it is not in the total.",
     currency: "The file names no currency, so the amounts are taken as {currency} for now.",
@@ -101,6 +101,7 @@ const home = {
     ownAccount: "Book to my own account",
     paidBy: "Account that paid {name}",
     whichPaid: "Which account paid?",
+    cash: "Cash",
     newAccount: "New account…",
     confirm: "Confirm",
     voidReceipt: "Strike out this receipt",

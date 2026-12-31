@@ -30,8 +30,11 @@ _MONTH = re.compile(
 NAMESPACE = UUID("2b0f6a53-9d3e-4a57-8f0c-7a3f6d1b9c24")
 # A card shows a payment on the day it was made and the bank after the weekend, so money can arrive before it left.
 EARLIEST, LATEST = -3, 7
-# Two amounts in two currencies are one exchange when their values differ by no more than the spread of a bank.
+# Two amounts in two currencies are one exchange when their values differ by no more than the spread of a bank. A
+# transfer in one currency can arrive short by as much: the fee.
 SPREAD = Decimal("0.03")
+# A reference or order number, as a bank prints it with a movement, has at least so many digits.
+_REFERENCE_DIGITS = 8
 
 
 @dataclass(frozen=True)
@@ -315,6 +318,9 @@ class Held:
     note: TypedMove
     # "covered": a statement prints the balances of the day, so its lines are all the money of that day.
     # "alike": a line of a file without balances looks like it.
+    # "several": it can be one of several lines of its account.
+    # "elsewhere": a line of another account looks like it.
+    # "account": a receipt of which nobody has said the account.
     why: str
     row_id: UUID | None  # the line that it may be
     receipt: bool = False  # it is a receipt, not something that a person typed
@@ -391,6 +397,78 @@ def held(
     return found
 
 
+def move_of(event: Event) -> TypedMove:
+    """A receipt that no line stands for, as what a note of it would say."""
+    of = event.first
+    return TypedMove(event.id, of.on, of.account_id, of.money_in, of.amount, of.currency, False)
+
+
+def _could_be(note: TypedMove, events: Sequence[Event], refused: Callable[[TypedMove, Event], bool]) -> Event | None:
+    """Of the lines that a note can be, the nearest that nobody has said it is not."""
+    left = (event for event in events if not refused(note, event))
+    return min(left, key=lambda event: (abs(event.first.on - note.on), event.first.on, str(event.id)), default=None)
+
+
+def of_several(
+    events: Sequence[Event], notes: Sequence[TypedMove], refused: Callable[[TypedMove, Event], bool]
+) -> list[Held]:
+    """The notes that could be one of several lines of their account, where the lines are more than the notes. Which
+    one, a person says: none is taken without asking. Lines of one day and payer are alike, and any of them will do."""
+    could = [
+        (
+            note,
+            [
+                event
+                for event in events
+                if not event.void
+                and (event.first.account_id, event.first.currency) == (note.account_id, note.currency)
+                and (event.first.money_in, event.first.amount) == (note.money_in, note.amount)
+                and _near(note, event.first.on)
+            ],
+        )
+        for note in notes
+    ]
+    found = []
+    for note, lines in could:
+        ids = {event.id for event in lines}
+        rivals = sum(any(event.id in ids for event in others) for _, others in could)
+        unlike = len({(event.first.on, payer_of(event.first)) for event in lines}) > 1
+        if unlike and len(lines) > rivals and (nearest := _could_be(note, lines, refused)):
+            found.append(Held(note, "several", nearest.first.id))
+    return found
+
+
+def or_elsewhere(
+    waiting: Sequence[Held],
+    notes: Sequence[TypedMove],
+    money: Collection[UUID],
+    events: Sequence[Event],
+    refused: Callable[[TypedMove, Event], bool],
+) -> list[Held]:
+    """`waiting`, and of `notes`, which no line stands for, those on `money` that a line of another account looks like.
+    Such a line is what the person is asked about, unless one of the note's own account already is."""
+    found = {(of.note.entry_id, of.note.line): of for of in waiting}
+    moved = OWN_MOVE | {Category.CASH_WITHDRAWAL}  # money between own accounts is no payment that was noted
+    on_accounts = {(note.entry_id, note.account_id) for note in notes}
+    for note in notes:
+        already = found.get((note.entry_id, note.line))
+        if note.account_id not in money or already and already.row_id:
+            continue
+        lines = [
+            event
+            for event in events
+            if not event.void
+            and event.category not in moved
+            and (note.entry_id, event.first.account_id) not in on_accounts
+            and (event.first.currency, event.first.money_in) == (note.currency, note.money_in)
+            and event.first.amount == note.amount
+            and _near(note, event.first.on)
+        ]
+        if nearest := _could_be(note, lines, refused):
+            found[note.entry_id, note.line] = Held(note, "elsewhere", nearest.first.id)
+    return list(found.values())
+
+
 def _covering(note: TypedMove, printed: Sequence[Listing]) -> list[tuple[str, date, date]]:
     """The printed days that say all the money of the note's day. Of a note of a month alone: none, unless together
     they hold every day of the month."""
@@ -460,8 +538,55 @@ def from_withdrawals(
     return found
 
 
-def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None = None) -> list[Event]:
-    """Rows of two files that say the same of one account and day are one event. Two in one file are two.
+def _of_other_days(a: Row, b: Row, periods: Mapping[UUID, tuple[date, date]]) -> bool:
+    """Whether the printed balances of the files of two rows are of days apart: each lists all the money of its days."""
+    one, other = periods.get(a.reading_account_id), periods.get(b.reading_account_id)
+    return one is not None and other is not None and (one[1] < other[0] or other[1] < one[0])
+
+
+def _by_reference(
+    groups: Sequence[tuple[tuple, list[Row]]], periods: Mapping[UUID, tuple[date, date]]
+) -> list[tuple[tuple, list[Row]]]:
+    """Two files can date one movement apart. A long number that only the rows of one movement bear is its reference: at
+    most one row of a file, all of one amount and way, at most `NEAR` apart. A number that other rows bear too is of a
+    shop or an account. What bears one reference is one movement."""
+    bearing: defaultdict[tuple[UUID, str], list[Row]] = defaultdict(list)
+    for _, group in groups:
+        for row in group:
+            for word in set(re.findall(r"[A-Z0-9]+", row.text.upper())):
+                if sum(map(str.isdigit, word)) >= _REFERENCE_DIGITS:
+                    bearing[row.account_id, word].append(row)
+    of_row = {row.id: group for _, group in groups for row in group}
+    for _, rows in sorted(bearing.items(), key=lambda each: (each[0][1], str(each[0][0]))):
+        if (
+            len({row.file_id for row in rows}) != len(rows)
+            or len({(row.currency, row.money_in, row.amount) for row in rows}) > 1
+            or max(row.on for row in rows) - min(row.on for row in rows) > NEAR
+        ):
+            continue
+        first, *rest = sorted(rows, key=lambda row: (row.on, str(row.file_id)))
+        into = of_row[first.id]
+        for row in rest:
+            group = of_row[row.id]
+            if (
+                group is not into
+                and {of.file_id for of in into}.isdisjoint(of.file_id for of in group)
+                and not any(_of_other_days(one, other, periods) for one in into for other in group)
+            ):
+                into.extend(group)
+                of_row.update((of.id, into) for of in group)
+                group.clear()
+    return [(key, group) for key, group in groups if group]
+
+
+def events_of(
+    rows: Iterable[Row],
+    receipts: Mapping[UUID, UUID | None] | None = None,
+    periods: Mapping[UUID, tuple[date, date]] = {},  # by the reading of an account: the days of its printed balances
+) -> list[Event]:
+    """Rows of two files that say the same of one account and day are one event, and so are two that bear one reference
+    number (`_by_reference`). Two in one file are two. Of rows of different days, the day is that of a reading which
+    prints balances (``periods``), else the first.
 
     ``receipts``: the rows that are of a receipt, each with the account that a person said paid it. A receipt stands
     for a movement that a statement lists (`stood_for`), and its row is one more of that event; else it is an event of
@@ -478,11 +603,18 @@ def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None =
 
     def add(key: tuple, group: list[Row]) -> None:
         # The same wording speaks in any order of upload, and a struck-out row speaks only where nothing else is left.
-        group.sort(key=lambda row: (row.void, row.text, str(row.file_id)))
+        dated_apart = len({row.on for row in group}) > 1
+
+        def order(row: Row) -> tuple:
+            day = (row.reading_account_id not in periods, row.on) if dated_apart else ()
+            return row.void, day, row.text, str(row.file_id)
+
+        group.sort(key=order)
         name = min(payer(row.text) for row in group)
         events.append(Event(uuid5(NAMESPACE, repr((*map(str, key), name, seen[(key, name)]))), group))
         seen[(key, name)] += 1
 
+    groups: list[tuple[tuple, list[Row]]] = []
     for key, by_file in alike.items():
         found: list[list[Row]] = []
         for listed in by_file.values():
@@ -499,8 +631,9 @@ def events_of(rows: Iterable[Row], receipts: Mapping[UUID, UUID | None] | None =
                     free.pop(0).append(row)
                 else:
                     found.append([row])
-        for group in found:
-            add(key, group)
+        groups += [(key, group) for group in found]
+    for key, group in _by_reference(groups, periods):
+        add(key, group)
 
     for row in rows:
         if row.alone and row.id not in receipts:
@@ -582,6 +715,20 @@ def pair_transfers(events: Sequence[Event], value: Callable[[Event], Decimal | N
         exchanged=False,
     )
     says_so = [event for event in sent if event.other is None and _likeness(event) > 0]
+    # One currency, and a little less arrived than left: a fee was taken on the way.
+    join(
+        (
+            (out, back)
+            for out in says_so
+            for days in range(EARLIEST, LATEST + 1)
+            for back in received[out.first.on + timedelta(days=days)]
+            if back.other is None
+            and back.first.currency == out.first.currency
+            and 0 < out.first.amount - back.first.amount <= SPREAD * out.first.amount
+        ),
+        needed=3,
+        exchanged=False,
+    )
     join(
         (
             (out, back)

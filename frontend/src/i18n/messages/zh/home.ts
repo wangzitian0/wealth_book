@@ -75,7 +75,7 @@ const home: typeof en = {
     offer: "让模型再判断一遍每个收款方是什么。你定过的不变。",
   },
   point: {
-    note: "{kind, select, receipt {这张收据} other {你记的这一笔}}{dated, select, yes {（{day}）} other {}}：{reason, select, covered {账单列全了那天的钱，没有一行对得上} other {账单里有一行很像它}}。你回答之前它不计入任何报表。",
+    note: "{kind, select, receipt {这张收据} other {你记的这一笔}}{dated, select, yes {（{day}）} other {}}：{reason, select, covered {账单列全了那天的钱，没有一行对得上} several {账单里有好几行都可能是它} elsewhere {另一个账户里有一行很像它} other {账单里有一行很像它}}。你回答之前它不计入任何报表。",
     account: "说一下这是什么账户。",
     holding: "没有价格，所以不在合计里。",
     currency: "文件里没写币种，金额先按 {currency} 算。",
@@ -94,6 +94,7 @@ const home: typeof en = {
     ownAccount: "记到我自己的账户",
     paidBy: "{name} 是哪个账户付的",
     whichPaid: "哪个账户付的？",
+    cash: "现金",
     newAccount: "新建账户…",
     confirm: "确定",
     voidReceipt: "废弃这张收据",

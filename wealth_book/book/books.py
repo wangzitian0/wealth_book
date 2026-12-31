@@ -29,6 +29,9 @@ from wealth_book.book.resolution import (
     from_withdrawals,
     held,
     judge,
+    move_of,
+    of_several,
+    or_elsewhere,
     pair_transfers,
     payer,
     payer_of,
@@ -68,7 +71,7 @@ class HeldRow(IdMixin, OwnedMixin, Base):
     __tablename__ = "held_records"
 
     transaction_id: Mapped[UUID]  # the transaction that waits: it has no line
-    why: Mapped[str]  # "covered" or "alike", as `resolution.Held` says
+    why: Mapped[str]  # one of those that `resolution.Held` names
     receipt: Mapped[bool]  # it is a receipt, not something that a person typed
     memo: Mapped[str]
     account_id: Mapped[UUID]
@@ -547,11 +550,17 @@ def typed_entry(
     return entry
 
 
-def said_by_statements(listings: Sequence[Listing], currency: str, first: date, last: date) -> bool:
-    """Whether the printed balances of the files of an account say what it changed by over these days, so that a total
-    that a person noted for them is not used: they reach into the days, or lie on both sides of them."""
+def _said_days(listings: Sequence[Listing], currency: str) -> tuple[date, date] | None:
+    """The days of which the printed balances of the files of an account say what it changed by: from the first of them
+    to the last, as what lies between two files follows from their balances."""
     days = [(of.printed.start, of.printed.end) for of in listings if of.printed and of.currency == currency]
-    return bool(days) and first <= max(end for _, end in days) and last >= min(start for start, _ in days)
+    return (min(start for start, _ in days), max(end for _, end in days)) if days else None
+
+
+def said_by_statements(listings: Sequence[Listing], currency: str, first: date, last: date) -> bool:
+    """Whether the statements say every one of these days, so that a total that a person noted for them is not used."""
+    days = _said_days(listings, currency)
+    return days is not None and days[0] <= first and last <= days[1]
 
 
 def total_entry_id(total_id: UUID) -> UUID:
@@ -585,9 +594,10 @@ def _with_totals(
     now: Mapping[UUID, UUID],
     rates: Mapping,
 ) -> list[ledger.Entry]:
-    """The entries with what the totals that a person noted add: where no statement says what an account changed by,
-    what the records of the months do not add up to is unexplained, on their last day. A first statement that comes
-    later has the change in its opening balance already, which is then what the account held before the months."""
+    """The entries with what the totals that a person noted add: where the statements do not say every day of the
+    months, what the records of them, the rows of files too, do not add up to is unexplained, on their last day. Where
+    the days that no statement says are only before the first one, it is on the day before that: the printed balance has
+    the change already, and the account held that much more or less before the months."""
     found = list(entries)
     for total in totals:
         account_id = now.get(total.account_id, total.account_id)
@@ -620,8 +630,10 @@ def _with_totals(
             lines = (line(account_id, debited, day), line(other.id, -debited, day))
             return ledger.Entry(entry_id, day, memo, source, base, lines)
 
-        printed_from = [of.printed.start for of in listings if of.printed and of.currency == total.currency]
-        if printed_from and total.last_day < min(printed_from):
+        day = total.last_day
+        said = _said_days(listings, total.currency)
+        if said and total.first_day < said[0] and total.last_day <= said[1]:  # only days before the statements
+            day = min(day, said[0] - ONE_DAY)
             opening_id = uuid5(NAMESPACE, f"{account_id} opening")
             opening = next((of for of in found if of.id == opening_id), None)
             held = ZERO
@@ -633,12 +645,12 @@ def _with_totals(
                     if each.account_id == account_id
                 )
             if before := held - unexplained:
-                day = min(opening.day if opening else total.first_day, total.first_day)
+                since = min(opening.day if opening else total.first_day, total.first_day)
                 memo, source = (opening.memo, opening.source_id) if opening else ("Opening balance", total.id)
-                found.append(entry_of(opening_id, day, memo, Side.OPENING, before, source))
+                found.append(entry_of(opening_id, since, memo, Side.OPENING, before, source))
         noted = entry_of(
             total_entry_id(total.id),
-            total.last_day,
+            day,
             "A total that you noted, not all of it recorded",
             Side.UNEXPLAINED,
             unexplained,
@@ -686,7 +698,8 @@ def _reason(event: Event, wrong: bool) -> str:
     if event.other is not None:
         return "exchange between own accounts" if event.exchanged else "transfer between own accounts"
     files = len({row.file_id for row in event.rows})
-    return f"the same day and amount in {files} files" if files > 1 else ""
+    same = "reference number and amount" if len({row.on for row in event.rows}) > 1 else "day and amount"
+    return f"the same {same} in {files} files" if files > 1 else ""
 
 
 def _word(of: Said) -> Word:
@@ -986,6 +999,7 @@ def books_of(
             for row in rows
             if row.reading_account_id in of_receipt
         },
+        {of.reading_account_id: (of.printed.start, of.printed.end) for of in read.listings if of.printed},
     )
     _drop_listed_receipts(own, events)
     of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
@@ -1040,7 +1054,10 @@ def books_of(
     held_events = {event.id for event in events if event.id in waiting}
     held_events |= {event_id for event_id, (entry_id, _) in stands.backing.items() if entry_id in waiting}
     entries = _derived(
-        user_id, base, accounts, book.entries(events, printed, of_event, apart, stands.amounts, held_events)
+        user_id,
+        base,
+        accounts,
+        book.entries(events, printed, of_event, apart, stands.amounts, held_events, stands.spent),
     )
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
@@ -1122,23 +1139,34 @@ def _what_notes_say(
     # An opening balance is what was there, not money that moved: no row of a file is it.
     of_money = [of for of in moves if not of.opening]
     by_row = {row.id: event for event in statements for row in event.rows}
+    # The accounts that money is on, where a line can be: those of files, and those of money that a person made.
+    money = set(own) | {
+        now[of.account_id]
+        for of in by_hand.known
+        if of.made
+        and of.type in (AccountType.ASSET, AccountType.LIABILITY)
+        and {of.kind, of.nature} <= {None, Nature.BANK.value, Nature.CARD.value}
+    }
     chosen: list[tuple[Event, TypedMove]] = []  # what a person said is this line, however far apart
     for (entry_id, row_id), same in pairs.items():  # the latest said first: it wins over an earlier one
         event = by_row.get(row_id) if same else None
         if event is None or event.void or any(event.id == of.id for of, _ in chosen):
             continue
-        way = (event.first.account_id, event.first.currency, event.first.money_in)
+        way = (event.first.currency, event.first.money_in)
         said = {id(of) for _, of in chosen}
-        for of in of_money:
-            if of.entry_id == entry_id and id(of) not in said and (of.account_id, of.currency, of.money_in) == way:
-                chosen.append((event, of))
-                break
+        # That of the account of the line first: a note typed on another account means this line all the same.
+        for of in sorted(of_money, key=lambda of: of.account_id != event.first.account_id):
+            if of.entry_id == entry_id and id(of) not in said and (of.currency, of.money_in) == way:
+                if of.account_id in money or of.account_id == event.first.account_id:
+                    chosen.append((event, of))
+                    break
     used = {id(of) for _, of in chosen}
     taken = {event.id for event, _ in chosen}
-    typed_rows = chosen + stood_for(
-        [of for of in statements if of.id not in taken], [of for of in of_money if id(of) not in used], refused
-    )
-    used = {id(of) for _, of in typed_rows}
+    free = [of for of in statements if of.id not in taken]
+    several = of_several(free, [of for of in of_money if id(of) not in used], refused)
+    used |= {id(of.note) for of in several}
+    typed_rows = chosen + stood_for(free, [of for of in of_money if id(of) not in used], refused)
+    used |= {id(of) for _, of in typed_rows}
     unused = [of for of in of_money if id(of) not in used]
     wrong = read_wrong(statements, unused, printed, {event.id for event, _ in typed_rows}, refused)
     used |= {id(of) for _, of in wrong}
@@ -1147,15 +1175,23 @@ def _what_notes_say(
     backing = {event.id: (of.entry_id, of.line) for event, of in stood_for(receipts, of_money, refused)}
 
     alone = [event for event in receipts if event.id not in backing]
-    as_notes = [
-        TypedMove(of.id, of.first.on, of.first.account_id, of.first.money_in, of.first.amount, of.first.currency, False)
-        for of in alone
-    ]
+    as_notes = [move_of(event) for event in alone]
     unused = [of for of in of_money if id(of) not in used]
     own_payment = {event.id for event in alone if event.alone}
     waiting = held([*unused, *as_notes], statements, printed, refused, amounts, lines, own_payment)
     of_receipts = {event.id for event in alone}
     waiting = [replace(of, receipt=of.note.entry_id in of_receipts) for of in waiting]
+    matched = {of.entry_id for _, of in typed_rows + wrong}
+    other_lines = [event for event in statements if event.id not in lines]
+    waiting = or_elsewhere(
+        several + waiting, [of for of in unused if of.entry_id not in matched], money, other_lines, refused
+    )
+    # A receipt of no known account waits until a person names one, or cash.
+    waiting += [
+        Held(move_of(event), "account", None, receipt=True)
+        for event in events
+        if not event.void and own[event.first.account_id].receipts
+    ]
 
     # A note that waits counts nothing: the lines that it would have been are booked by themselves.
     notes = {of.note.entry_id for of in waiting}
@@ -1175,7 +1211,7 @@ def _what_notes_say(
             for of in by_hand.known
             if of.made and of.type is AccountType.ASSET and {of.kind, of.nature} <= {None, Nature.BANK.value}
         }
-        - set(own)
+        - {key for key, account in own.items() if not all(of.receipt for of in account.listings)}
         - filled
     )
     spending = {
@@ -1196,8 +1232,15 @@ def _what_notes_say(
         and not of.money_in
         and of.entry_id in spending
     ]
+    paid_in_cash = [  # a receipt of cash spending is as such a note
+        move_of(event)
+        for event in alone
+        if event.first.account_id in cash
+        and not (event.first.money_in or event.alone)
+        and (event.category is Category.TO_CONFIRM or CATEGORIES[event.category].type is AccountType.EXPENSE)
+    ]
     # Money that went to a cash account is spent from that account, not out of the withdrawal.
-    spent = from_withdrawals(cash_notes, [event for event in others if not event.first.cash], refused)
+    spent = from_withdrawals(cash_notes + paid_in_cash, [event for event in others if not event.first.cash], refused)
 
     stood = set(lines.values()) | set(backing.values())
     not_counted = stood | {(of.entry_id, of.line) for of in moves if of.entry_id in notes}
@@ -1241,6 +1284,8 @@ def _noted(
             return replace(entry, typed=True)
 
     lines = list(of.lines)
+    for event, place in matched:  # where the line is of another account than the note was typed on, the line's holds
+        lines[place] = replace(lines[place], account_id=event.first.account_id)
     # Read wrong: the person typed it right, and keeps what they typed.
     said = {place: event.first.amount for event, place in matched if event.id not in read_wrong_amounts}
     for place, amount in said.items():

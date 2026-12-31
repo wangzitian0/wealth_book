@@ -218,9 +218,10 @@ class Book:
         )
         return Entry(event.id, row.on, row.text, lines, row.id, evidence=evidence_of([event]))
 
-    def _transfer(self, out: Event, into: Event) -> Entry:
+    def _transfer(self, out: Event, into: Event, short_of: Side | Category = Category.FEES) -> Entry:
         """One entry for the money that left one own account and arrived at another. Each side goes through the money in
-        transit on its own day, at the rate of the day that the money left."""
+        transit on its own day, at the rate of the day that the money left. In one currency, what arrived short of what
+        left, or beyond it, is a posting of its own: of `short_of`, the fee that was taken on the way."""
         sent, got = out.first, into.first
         left = self.value(out)
         amount, currency = (sent.amount, sent.currency) if left is None else (left, self.base)
@@ -235,6 +236,8 @@ class Book:
             if difference:
                 side = Side.FX_GAIN if difference > 0 else Side.FX_LOSS
                 arrived.append(self._line(side, difference < 0, abs(difference), self.base, got.on))
+        elif short := sent.amount - got.amount:
+            arrived.append(self._line(short_of, short > 0, abs(short), got.currency, sent.on))
         lines += [replace(line, on=got.on, memo=got.text, source=got.id) for line in arrived]
         return Entry(out.id, sent.on, sent.text, tuple(lines), sent.id, evidence=evidence_of([out, into]))
 
@@ -242,12 +245,15 @@ class Book:
         """The entry of two lines that a note says are one movement, each side on its own day. What arrived short of
         what left, or beyond it, is to confirm."""
         sent, got = out.first, into.first
-        entry = self._transfer(out, replace(into, exchanged=sent.currency != got.currency))
-        if sent.currency != got.currency or not (short := sent.amount - got.amount):
-            return entry
-        side = Side.CONFIRM_EXPENSE if short > 0 else Side.CONFIRM_INCOME
-        differs = self._line(side, short > 0, abs(short), got.currency, sent.on)
-        return replace(entry, lines=(*entry.lines, replace(differs, on=got.on, memo=got.text, source=got.id)))
+        side = Side.CONFIRM_EXPENSE if sent.amount > got.amount else Side.CONFIRM_INCOME
+        return self._transfer(out, replace(into, exchanged=sent.currency != got.currency), side)
+
+    def _from_cash(self, entry: Entry, part: Decimal, withdrawals: Sequence[Event]) -> Entry:
+        """A receipt of what cash paid: `part` of it is money that was taken out before, which is not spent twice."""
+        paid, *rest = entry.lines  # the first line is that of the account of the cash
+        left = [replace(paid, amount=paid.amount - part)] if paid.amount > part else []
+        back = self._line(Side.CONFIRM_EXPENSE, False, part, paid.currency, entry.on)
+        return replace(entry, lines=(*left, *rest, back), evidence=(*entry.evidence, *cash_of(withdrawals)))
 
     def _balances(
         self,
@@ -315,6 +321,8 @@ class Book:
         typed: Sequence[TypedMove] = (),  # what a person typed that no file lists
         amounts: Mapping[UUID, Decimal] = {},  # what each row that was read wrong moved in truth
         held: Collection[UUID] = (),  # the receipts that no line stands for and that are not money of their own
+        # By event and place 0, of a receipt of cash: what of it was taken out before, and by which withdrawals.
+        spent: Mapping[tuple[UUID, int], tuple[Decimal, Sequence[Event]]] = {},
     ) -> list[Entry]:
         by_account: defaultdict[UUID, list[Event]] = defaultdict(list)
         for event in events:
@@ -326,12 +334,13 @@ class Book:
             if any(of.printed for of in listings)
         }
         self.read_until = read_until
-        entries = [
-            self._entry(event, read_until, held)
-            for event in events
+        entries = []
+        for event in events:
             # Of a transfer, the side that the money left makes the one entry.
-            if event.id not in stood_for and not (event.other is not None and event.first.money_in)
-        ]
+            if event.id in stood_for or event.other is not None and event.first.money_in:
+                continue
+            entry = self._entry(event, read_until, held)
+            entries.append(self._from_cash(entry, *spent[event.id, 0]) if (event.id, 0) in spent else entry)
         for account, listings in accounts.items():
             if account in read_until:
                 on_it = [of for of in typed if of.account_id == account]

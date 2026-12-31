@@ -48,8 +48,9 @@ class Standing(BaseModel):
     changed: bool  # a person has said something of its rows that holds
     needs_look: bool
     month_only: bool  # the person knows its month alone: `day` is the last of it
-    # A note or receipt that is in no report: a statement says all the money of its day, or a line looks like it.
-    waiting: Literal["", "covered", "alike"]
+    # A note or receipt that is in no report: a statement says all the money of its day, a line may be it, or a receipt
+    # has no account yet.
+    waiting: Literal["", "covered", "alike", "several", "elsewhere", "account"]
     noted: MovedOut | None  # of one that waits: what it says moved; no account moved by it
     tags: list[FiledOut]  # one for each group of labels
 
