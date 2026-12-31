@@ -25,7 +25,7 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
-    page.goto("/?report=packages&start=2026-01-01&end=2026-03-31")
+    page.goto("/reports?report=packages&start=2026-01-01&end=2026-03-31")
     # The package of the period can be read before it is frozen: nothing is kept and nothing is downloaded.
     page.get_by_role("link", name="Preview", exact=True).click()
     preview = page.get_by_role("article", name="Package preview")
@@ -54,10 +54,10 @@ def test_a_person_reads_the_score_of_the_data_and_why_a_package_is_not_ready(pag
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
 
     # Two months have money that no row explains, and four of six payments say nothing.
-    page.goto("/?report=quality&end=2026-03-31")
+    page.goto("/reports?report=quality&end=2026-03-31")
     expect(page.get_by_test_id("quality-score")).to_have_text("67 of 100")
     expect(page.get_by_text("Grade C")).to_be_visible()
-    page.goto("/?report=packages&start=2026-01-01&end=2026-03-31")
+    page.goto("/reports?report=packages&start=2026-01-01&end=2026-03-31")
     readiness = page.get_by_role("region", name="Readiness")
     for words in ("Blocked", "An exchange rate is missing", "No exchange rate for USD/SGD"):
         expect(readiness).to_contain_text(words)
