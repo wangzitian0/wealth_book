@@ -6,6 +6,7 @@ const app = {
   add: "Add",
   close: "Close",
   signOut: "Sign out",
+  back: "Previous page",
   language: "Language",
   mainNav: "Main",
   expandSidebar: "Expand sidebar",
@@ -94,6 +95,13 @@ const app = {
     standardHelp: "The upper levels of the statements, their names and their order. Your own categories stay where they are.",
   },
   // The two groups of the menu under More.
+  count: {
+    files: "{count, plural, one {# file} other {# files}}",
+    rows: "{count, plural, one {# row} other {# rows}}",
+    assets: "{count, plural, one {# item} other {# items}}",
+    rates: "{count, plural, one {# currency} other {# currencies}}",
+    payers: "{count}",
+  },
   moreGroups: { data: "Data", settings: "Settings" },
 };
 

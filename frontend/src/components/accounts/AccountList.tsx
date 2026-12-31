@@ -1,3 +1,4 @@
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -34,6 +35,7 @@ const ofStatements = (of: Account) =>
 
 /** The accounts by their type, each under the one that it is part of. */
 export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd }: Props) {
+  const names = useNames();
   const t = useTranslations("wealth.accountList");
   const titles = useTranslations("wealth.accounts.group");
   const [editing, setEditing] = useState<string>();
@@ -82,7 +84,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
               {listed.map(([account, depth]) => (
                 <li
                   key={account.id}
-                  aria-label={account.name}
+                  aria-label={names.account(account.name)}
                   className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm"
                 >
                   {editing === account.id ? (
@@ -102,10 +104,10 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                         <button
                           type="button"
                           className="text-left hover:underline"
-                          aria-label={t("open", { name: account.name })}
+                          aria-label={t("open", { name: names.account(account.name) })}
                           onClick={() => setOpened(account.id)}
                         >
-                          {account.name}
+                          {names.account(account.name)}
                         </button>
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
                         {!account.active && <span className="badge-muted ml-2">{t("inactive")}</span>}
@@ -124,7 +126,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                         <button
                           type="button"
                           className="btn-secondary py-1 text-xs"
-                          aria-label={t("editOf", { name: account.name })}
+                          aria-label={t("editOf", { name: names.account(account.name) })}
                           onClick={() => setEditing(account.id)}
                         >
                           {t("edit")}
@@ -133,7 +135,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                           <button
                             type="button"
                             className="btn-danger py-1 text-xs"
-                            aria-label={t("deleteOf", { name: account.name })}
+                            aria-label={t("deleteOf", { name: names.account(account.name) })}
                             onClick={() => onDelete(account)}
                           >
                             {t("delete")}
@@ -143,7 +145,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                           <button
                             type="button"
                             className="btn-secondary py-1 text-xs"
-                            aria-label={t("mergeOf", { name: account.name })}
+                            aria-label={t("mergeOf", { name: names.account(account.name) })}
                             onClick={() => setMerging(account.id)}
                           >
                             {t("merge")}
@@ -157,7 +159,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                               type="button"
                               disabled={saving}
                               className="btn-secondary py-1 text-xs"
-                              aria-label={t("unmergeOf", { ...which, name: account.name })}
+                              aria-label={t("unmergeOf", { ...which, name: names.account(account.name) })}
                               onClick={() => onUnmerge(id)}
                             >
                               {t("unmerge", which)}

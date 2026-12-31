@@ -258,6 +258,7 @@ function Tie({ report }: { report: Overview }) {
 }
 
 function Statement() {
+  const names = useNames();
   const { span, view, see, held, ready, error } = useSpan("/income-statement");
   const report = useOverview(span.start, span.end, view.currency, true, ready);
   const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency}`);
@@ -288,7 +289,7 @@ function Statement() {
             <p className="card border-warning/40 px-4 py-2 text-sm">
               {t("lacking", {
                 list: lacking
-                  .map((of) => t("lackingItem", { name: of.name, months: months(of.months, span.end.slice(0, 4)) }))
+                  .map((of) => t("lackingItem", { name: names.account(of.name), months: months(of.months, span.end.slice(0, 4)) }))
                   .join(t("separator")),
               })}
             </p>

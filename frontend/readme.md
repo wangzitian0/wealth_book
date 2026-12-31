@@ -55,7 +55,10 @@ The navigation is Home, Audit, Add, Chat and More: at the side of a wide screen,
 in one row at the bottom of a phone. **More** is two groups, Data (files, rows, other assets, accounts, journal,
 portfolio, reports) and Settings (classification, preferences, export). A phone shows them as a page, with who is signed in and the way out below; a wide screen opens the first
 of them, and keeps the menu beside each. A wide screen also keeps a tab of each page that was opened above the page,
-until it is closed or the person signs out. The bell, at the head of every page, counts what is to do.
+until it is closed or the person signs out. The menu says how many files, rows, other assets and currencies there are,
+and how many payers have no category. The bell, at the head of every page, counts what is to do. On a phone a page
+that no tab opens has a way back at its head. A Chinese page says the names that the server makes up for an account
+in Chinese.
 
 A panel that opens over a page is at its side on a phone and in its middle on a wide screen. On a statement page of a
 wide screen, what is under a line stands beside the statement instead, which stays in use: the entries behind a figure,

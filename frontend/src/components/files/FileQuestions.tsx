@@ -1,6 +1,7 @@
 // What a file does not say and a person is asked: the currency of its amounts, and which account it is. The answer
 // books the file anew; nothing is read again.
 
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function FileQuestions({ fileId, name, asks }: Props) {
+  const names = useNames();
   const t = useTranslations("files.questions");
   const base = useSettings().data?.base_currency;
   const accounts = useFileTargets();
@@ -76,7 +78,7 @@ export function FileQuestions({ fileId, name, asks }: Props) {
               .filter((of) => !of.made || asks.includes("currency") || !now || of.currency === now.currency)
               .map((of) => (
                 <option key={of.id} value={of.id}>
-                  {of.name} · {of.currency}
+                  {names.account(of.name)} · {of.currency}
                 </option>
               ))}
             <option value={NEW_ACCOUNT}>{t("addNew")}</option>

@@ -115,7 +115,7 @@ export function AuditList({ current, beside = false }: { current?: string; besid
   const tags = useTags().data ?? [];
   const nodes = useCategoryTree().data ?? [];
   const nodeName = useNodeName();
-  const { category, label } = useNames();
+  const { category, label, account } = useNames();
   const failed = transactions.error ?? accounts.error ?? found.error ?? period.error;
   const byId = new Map(listed.map((of) => [of.id, of]));
   const inGroups = new Set(found.data?.groups.flatMap((group) => group.ids));
@@ -204,7 +204,7 @@ export function AuditList({ current, beside = false }: { current?: string; besid
             <p className="card border-warning/40 px-4 py-2 text-sm">
               {words("lacking", {
                 list: lacking
-                  .map((of) => words("lackingItem", { name: of.name, months: months(of.months, period.span.end.slice(0, 4)) }))
+                  .map((of) => words("lackingItem", { name: account(of.name), months: months(of.months, period.span.end.slice(0, 4)) }))
                   .join(words("separator")),
               })}
             </p>

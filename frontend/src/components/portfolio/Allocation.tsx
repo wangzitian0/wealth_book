@@ -1,5 +1,6 @@
 // What net worth is made of. A liability is below zero, so the rows add up to net worth.
 
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 
 import { ExcludedHoldings } from "@/components/reports/ExcludedHoldings";
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function Allocation({ report, include, onInclude, onOpen }: Props) {
+  const names = useNames();
   const t = useTranslations("wealth.allocation");
   const { assetClass, liquidity } = useAssetWords();
   const { currency, rows } = report;
@@ -50,10 +52,10 @@ export function Allocation({ report, include, onInclude, onOpen }: Props) {
                       <button
                         type="button"
                         onClick={() => onOpen(behind(of, row.source_currency))}
-                        aria-label={t("behind", { name: of.name })}
+                        aria-label={t("behind", { name: names.account(of.name) })}
                         className="text-left text-accent hover:underline"
                       >
-                        {of.name}
+                        {names.account(of.name)}
                       </button>
                     </span>
                   ))}

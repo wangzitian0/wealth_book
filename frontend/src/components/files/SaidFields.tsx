@@ -1,3 +1,4 @@
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
@@ -28,6 +29,7 @@ export function saidIn(form: HTMLFormElement): Said {
 
 /** The fields in which a person says what `of` is. `again`: of a file that may have been spoken of before. */
 export function SaidFields({ of, again = false }: { of: string; again?: boolean }) {
+  const names = useNames();
   const t = useTranslations("files.said");
   const accounts = useFileTargets();
   const banks = useBanks();
@@ -39,7 +41,7 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
         {again && <option value={AS_THE_FILE_SAYS}>{t("accountAsFile")}</option>}
         {accounts.data?.map((account) => (
           <option key={account.id} value={account.id}>
-            {account.name}
+            {names.account(account.name)}
           </option>
         ))}
       </select>
