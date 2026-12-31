@@ -822,6 +822,16 @@ export function useSaveTrade() {
   });
 }
 
+export type NewAsset = components["schemas"]["NewAsset"];
+
+export function useAddAsset() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (asset: NewAsset) => post("/assets", asset),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 /** A person says whether a movement of the books is the payment of a trade. */
 export function useSayPayment() {
   const client = useQueryClient();

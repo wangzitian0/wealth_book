@@ -618,17 +618,32 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     expect(sheet).to_have_count(0)
     expect(page.get_by_role("region", name="Typed values")).to_contain_text("Harbour flat")
 
-    add.click()
-    sheet.get_by_role("button", name="Trade").click()
-    form = sheet.get_by_role("form", name="Record a trade")
-    form.get_by_label("Security").fill("qzx")
-    form.get_by_label("Day").fill("2026-01-05")
-    form.get_by_label("Units").fill("10")
-    form.get_by_label("Price of one").fill("100")
-    form.get_by_label("Currency").fill("sgd")
-    form.get_by_role("button", name="Save trade").click()
+    # A car that the account paid, a flat that was owned before, and shares had already.
+    def add_asset(kind: str, name: str, price: str, day: str, paid_from: str | None = None) -> None:
+        add.click()
+        sheet.get_by_role("button", name="Add an asset").click()
+        form = sheet.get_by_role("form", name="Add an asset")
+        form.get_by_label("Kind").select_option(label=kind)
+        form.get_by_role("textbox", name="Symbol or name" if kind == "Stock" else "Name").fill(name)
+        form.get_by_label("Price of one").fill(price)
+        form.get_by_label("Date").fill(day)
+        if paid_from:
+            form.get_by_label("Paid from").select_option(label=paid_from)
+        assert_no_sideways_scroll(page)
+        form.get_by_role("button", name="Save asset").click()
+
+    add_asset("Car", "Old sedan", "40,000", "2026-02-03", paid_from="2333")
+    expect(sheet.get_by_role("status")).to_contain_text("Saved.")
+    page.keyboard.press("Escape")
+    add_asset("Property", "Shore house", "500,000", "2020-03-01")
+    sheet.get_by_role("link", name="See it on Other assets").click()
+    owned = page.get_by_role("region", name="Things you own")
+    expect(owned.get_by_role("listitem").filter(has_text="Old sedan")).to_contain_text("SGD 40,000.00")
+    expect(owned.get_by_role("listitem").filter(has_text="Shore house")).to_contain_text("SGD 500,000.00")
+
+    add_asset("Stock", "qzx", "100", "2026-01-05")
     sheet.get_by_role("link", name="See it on Portfolio").click()
-    expect(page.get_by_role("list", name="Typed trades")).to_contain_text("Bought 10 QZX")
+    expect(page.get_by_role("list", name="Typed trades")).to_contain_text("Bought 1 QZX")
 
     page.goto("/journal")
     expect(page.get_by_role("listitem", name="Cash to a friend")).to_contain_text("SGD 25.00")

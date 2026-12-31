@@ -386,13 +386,76 @@ async def delete_draft(user_id: UUID, entry_id: UUID) -> None:
     await books.rebuild(user_id, "typed")
 
 
+def _paid_from(user_id: UUID, base: str, accounts: dict, cash_id: UUID | None, currency: str) -> ledger.Account:
+    """The account that the money of a purchase comes from. None: no money moves, and what was bought was there
+    already, against the opening balances."""
+    if cash_id is None:
+        cash = books.opening_account(user_id, base, currency)
+        accounts[cash.id] = cash
+        return cash
+    cash = accounts[cash_id]
+    holds_money = cash.nature in (None, ledger.Nature.BANK, ledger.Nature.CARD)
+    if cash.type not in (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY) or not holds_money:
+        raise Invalid(f"The account {cash.name} holds no money that could have paid")
+    if cash.currency != currency:
+        raise Invalid(f"The account {cash.name} is not in {currency}")
+    return cash
+
+
+async def add_asset(
+    user_id: UUID,
+    nature: ledger.Nature,
+    name: str,
+    currency: str,
+    day: date,
+    amount: Decimal,
+    memo: str,
+    paid_from: UUID | None,
+) -> tuple[UUID, UUID]:
+    """Keep that a person has a thing from a day, at what it cost: on the account of its name, which is made where
+    they have none, against the account that paid or, where nothing was paid, the opening balances. It gives the
+    account and the entry."""
+    currency = Currency(currency).code
+    base = await _base_of(user_id)
+    accounts = await _accounts(user_id, paid_from)
+    cash = _paid_from(user_id, base, accounts, paid_from, currency)  # before anything is kept
+    made = await made_accounts(user_id)
+    same = (name.casefold(), currency, ledger.AccountType.ASSET, nature)
+    account_id = next(
+        (
+            of.id
+            for of in accounts.values()
+            if of.id in made and (of.name.casefold(), of.currency, of.type, of.nature) == same
+        ),
+        None,
+    ) or await create_account(user_id, name, ledger.AccountType.ASSET, currency, nature, None)
+    accounts[account_id] = (await _accounts(user_id, account_id))[account_id]
+    rate = None if currency == base else await _rate_of(user_id, base, currency, day)
+    lines = (
+        ledger.Line(account_id, ledger.Direction.DEBIT, amount, currency, rate),
+        ledger.Line(cash.id, ledger.Direction.CREDIT, amount, currency, rate),
+    )
+    entry_id = uuid4()
+    await _keep(user_id, [ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)], accounts)
+    return account_id, entry_id
+
+
 async def type_trade(
-    user_id: UUID, day: date, memo: str, cash_id: UUID, into_id: UUID | None, amount: Decimal, buys: bool
+    user_id: UUID,
+    day: date,
+    memo: str,
+    cash_id: UUID | None,
+    into_id: UUID | None,
+    amount: Decimal,
+    buys: bool,
+    currency: str,
 ) -> UUID:
-    """Move the money of a trade that a person typed, on the account that they say paid it or received it. The other
-    side is the account of investments of `into_id`, where that is one, else `Investments` of the currency."""
+    """Move the money of a trade that a person typed, on the account that they say paid it or received it; without
+    one, what was bought was there already (`_paid_from`). The other side is the account of investments of `into_id`,
+    where that is one, else `Investments` of the currency."""
     accounts = await _accounts(user_id, cash_id)
-    cash, base = accounts[cash_id], await _base_of(user_id)
+    base = await _base_of(user_id)
+    cash = _paid_from(user_id, base, accounts, cash_id, currency)
     into = accounts.get(into_id)
     if into is None or into.nature not in ledger.SECURITIES or into.currency != cash.currency or into == cash:
         into = books.investments_account(user_id, base, cash.currency)

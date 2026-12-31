@@ -44,7 +44,7 @@ const home = {
   fxMissing: "Exchange rates are missing, so the totals are incomplete.",
   add: {
     upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
-    trade: { title: "Trade", about: "A purchase or a sale of a security" },
+    asset: { title: "Add an asset", about: "Shares, a fund, property, a car, gold or money lent" },
     value: { title: "Typed value", about: "Property, a loan, a pension, restricted stock" },
     record: { title: "Record one", about: "Money that you paid or got" },
     saved: "Saved. <link>See it on {page}</link>",

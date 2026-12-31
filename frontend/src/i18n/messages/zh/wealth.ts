@@ -1,6 +1,30 @@
 import type en from "../en/wealth";
 
 const wealth: typeof en = {
+  asset: {
+    add: "添加资产",
+    kind: "类别",
+    kinds: {
+      stock: "股票",
+      fund: "基金",
+      property: "房产",
+      car: "车",
+      gold: "黄金",
+      wealth_product: "理财产品",
+      money_lent: "借出的钱",
+      other: "其他",
+    },
+    name: "名称",
+    symbol: "代码或名称",
+    quantity: "数量",
+    price: "单价",
+    dayPrice: "当日价格",
+    currency: "货币",
+    day: "日期",
+    paidFrom: "付款账户",
+    noPayment: "没有付款，本来就有",
+    save: "保存资产",
+  },
   accounts: {
     title: "账户",
     description: "账单和里面的明细会生成账户。你也可以自己添加、命名，并归到别的账户下面。",

@@ -42,7 +42,7 @@ const home: typeof en = {
   fxMissing: "缺汇率，合计不完整。",
   add: {
     upload: { title: "上传账单", about: "账单和收据：PDF、CSV 或图片" },
-    trade: { title: "证券买卖", about: "买入或卖出一只证券" },
+    asset: { title: "添加资产", about: "股票、基金、房产、车、黄金或借出的钱" },
     value: { title: "手工估值", about: "房产、贷款、养老金、限制性股票" },
     record: { title: "记一笔", about: "付出或收到的一笔钱" },
     saved: "已保存。<link>到“{page}”查看</link>",
