@@ -59,6 +59,9 @@ file ends with the balance that the next opens with, as no money moved in them; 
 which count once; the last day shown, whether it is more than 45 days old, and the balance that it ends with. A statement may open on the day that the
 one before it ends: that is no overlap. A list of holdings of one day covers no stretch, and a receipt covers nothing.
 
+A file without a number that could go on with several accounts is not counted on top of them: until a person says, it
+is in the one whose balance it goes on from.
+
 A file is asked about its account where the books put it somewhere for want of better: several accounts could be it,
 or the file names no number and no bank and there is no history to show which account it goes on with. It is asked
 about the currency where neither it nor a person names one. Both are asked once the file is in the books, the account
