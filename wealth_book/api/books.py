@@ -100,6 +100,7 @@ class CoverageOut(BaseModel):
     balance: Decimal | None  # what the latest file says the account ends with
     institution: str | None
     number_ending: str | None  # the last four of its number
+    ended: date | None  # of a balance at zero or closed: no statement is expected after it
 
 
 class CoverageList(BaseModel):
@@ -440,6 +441,12 @@ class BookRowOut(BaseModel):
     # "duplicate": another file lists the same money; "evidence": a receipt of a line of a statement; "struck": a person
     # struck it out; "read_wrong": the person typed what it moved in truth.
     state: Literal["counted", "duplicate", "evidence", "struck", "read_wrong"]
+    day: date
+    money_in: bool
+    amount: Decimal
+    currency: str
+    base_amount: Decimal | None  # in the base currency, at the rate of its day
+    text: str  # as the file prints it
 
 
 class BookRowList(BaseModel):
@@ -883,6 +890,39 @@ class ExchangeRates(BaseModel):
     currency: str  # the base: one unit of a currency of `items` is `rate` of it
     as_of_date: date
     items: list[CurrencyRates]
+
+
+class DoneItem(BaseModel):
+    """A question of the to-do list that a person has answered, and can take back."""
+
+    kind: Literal["omitted", "filing"]  # `POST /accounts/{id}/omitted` or `filing` with `answer` null takes it back
+    account_id: UUID
+    name: str  # of the account; of a "filing", the name that the statement writes
+    answer: str  # "still" or "closed"; "same" or "apart"
+
+
+class DoneList(BaseModel):
+    items: list[DoneItem]
+
+
+@router.get("/to-confirm/done", response_model=DoneList)
+async def answered(user_id: CurrentUser):
+    """What was answered about the balances of account numbers. What was answered of a payee is in `/payee-rules`."""
+    names = {of.id: of.name for of in await ledger.accounts(user_id)}
+    items = {}
+    for account_id, of in (await book.balances(user_id)).items():
+        if account_id not in names:
+            continue
+        if of.left_out and not of.left_out.by_total and of.left_out.state != "ask":
+            items["omitted", account_id, ""] = DoneItem(
+                kind="omitted", account_id=account_id, name=names[account_id], answer=of.left_out.state
+            )
+        for said in of.statements:
+            if said.how in ("same", "apart"):
+                items["filing", account_id, said.name] = DoneItem(
+                    kind="filing", account_id=account_id, name=said.name, answer=said.how
+                )
+    return {"items": sorted(items.values(), key=lambda of: (of.name.lower(), of.kind))}
 
 
 @router.get("/exchange-rates", response_model=ExchangeRates)

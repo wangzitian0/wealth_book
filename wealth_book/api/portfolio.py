@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from wealth_book import book, ledger, portfolio, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Name, Text, enqueue_matching
 from wealth_book.money import to_money
-from wealth_book.platform.errors import Invalid, NotFound
+from wealth_book.platform.errors import Invalid, NotBuilt, NotFound
 
 router = APIRouter(tags=["portfolio"])
 
@@ -142,14 +142,17 @@ class NewAsset(BaseModel):
     day: date
     paid_from: UUID | None = None  # the account that paid it; None: it was had already, and no money moves
     let: bool = False  # of a property: it is let, so what its value changes by is profit
+    # Not built yet, `501`: a kind of one's own (`GET /asset-kinds`), with `kind` "other"; and the line of a statement
+    # that paid it (`POST /assets/preview`), which is then no second payment.
+    custom_kind_id: UUID | None = None
+    link_transaction_id: UUID | None = None
 
 
 class AddedAsset(BaseModel):
     trade_id: UUID | None = None  # of a stock or a fund
     account_id: UUID | None = None  # of any other thing
-    # What the statements leave open of its payment. `waits`: they list all the money of that day and no such payment,
-    # so nothing is counted until the person answers. `to_reconcile`: a trade counts, its money not yet seen.
-    pending: Literal["waits", "to_reconcile"] | None = None
+    # True: the statement of that day does not list the payment. It is in `/to-confirm` and in no report until answered.
+    waits: bool = False
 
 
 class TradeId(BaseModel):
@@ -453,6 +456,7 @@ async def asset(
 @router.post("/assets/preview", response_model=AssetPreview)
 async def preview_asset(body: NewAsset, user_id: CurrentUser):
     """What `POST /assets` would do with the payment. Nothing is written."""
+    _built(body)
     if body.paid_from is None:
         return {"outcome": "no_payment", "line": None}
     amount = await _cost_of(user_id, body)
@@ -493,10 +497,21 @@ async def _cost_of(user_id: UUID, body: NewAsset) -> Decimal:
     return amount
 
 
+def _built(body: NewAsset) -> None:
+    if body.custom_kind_id or body.link_transaction_id:
+        raise NotBuilt("Not built yet: kinds of your own, and naming the line that paid")
+
+
 @router.post("/assets", response_model=AddedAsset, status_code=201)
 async def add_asset(body: NewAsset, user_id: CurrentUser):
     """Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
     purchase and no spending; without one it was had already, against the opening balances. Neither is income."""
+    _built(body)
+    before = {of.transaction_id for of in await book.waiting(user_id)}
+
+    async def waits() -> bool:
+        return bool({of.transaction_id for of in await book.waiting(user_id)} - before)
+
     if body.kind in _SECURITIES:
         trade = TradeIn(
             day=body.day,
@@ -508,15 +523,14 @@ async def add_asset(body: NewAsset, user_id: CurrentUser):
             cash_account_id=body.paid_from,
         )
         trade_id = await _add_trade(user_id, trade, owned=body.paid_from is None, kind=body.kind.value)
-        unseen = trade_id in (await portfolio.reconciliation(user_id)).open
-        return {"trade_id": trade_id, "pending": "to_reconcile" if unseen else None}
+        return {"trade_id": trade_id, "waits": await waits()}
     amount = await _cost_of(user_id, body)
     verb = "Added" if body.paid_from is None else _PAID.get(body.kind, "Bought")
     units = "" if body.kind in _MONEY else f"{body.quantity.normalize():f} "
     nature = _NATURES.get(body.kind, ledger.Nature.OTHER_ASSET)
     if body.kind is AssetKind.PROPERTY and body.let:
         nature = ledger.Nature.INVESTMENT_PROPERTY
-    account_id, entry_id = await book.add_asset(
+    account_id, _ = await book.add_asset(
         user_id,
         nature,
         body.name,
@@ -528,8 +542,7 @@ async def add_asset(body: NewAsset, user_id: CurrentUser):
         body.kind.value,
     )
     await enqueue_matching(user_id)
-    waits = any(of.transaction_id == entry_id for of in await book.waiting(user_id))
-    return {"account_id": account_id, "pending": "waits" if waits else None}
+    return {"account_id": account_id, "waits": await waits()}
 
 
 @router.post("/trades/{trade_id}/payment", status_code=204)

@@ -162,6 +162,8 @@ class Version:
     at: datetime
     cause: str
     gone: bool  # the books had it no more from then on
+    lines: tuple[Line, ...] = ()  # as they stood then
+    base_currency: str = ""
 
 
 @dataclass(frozen=True)
@@ -698,6 +700,10 @@ async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
         lines: dict[tuple[date, UUID | None], list[Line]] = {}
         for row in await db.scalars(of_head):
             lines.setdefault((row.day, row.source_id), []).append(_line(row))
+        of_all = select(LineRow).where(LineRow.version_id.in_([version.id for version, _ in versions]))
+        then: dict[UUID, list[Line]] = {}
+        for row in await db.scalars(of_all.order_by(LineRow.position)):
+            then.setdefault(row.version_id, []).append(_line(row))
         evidence = select(EvidenceRow).where(EvidenceRow.version_id == head.id)
         rests_on = [_evidence(row) for row in await db.scalars(evidence.order_by(EvidenceRow.day, EvidenceRow.id))]
     return Transaction(
@@ -707,6 +713,16 @@ async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
         head.typed,
         [_part(transaction_id, head, of) for _, of in sorted(lines.items(), key=lambda part: part[0][0])],
         rests_on,
-        [Version(version.number, audit.at, audit.cause, version.gone) for version, audit in versions],
+        [
+            Version(
+                version.number,
+                audit.at,
+                audit.cause,
+                version.gone,
+                tuple(then.get(version.id, ())),
+                version.base_currency,
+            )
+            for version, audit in versions
+        ],
         head.successor_id,
     )

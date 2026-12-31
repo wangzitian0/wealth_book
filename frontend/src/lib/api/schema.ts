@@ -951,6 +951,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/to-confirm/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Answered
+         * @description What was answered about the balances of account numbers. What was answered of a payee is in `/payee-rules`.
+         */
+        get: operations["answered_to_confirm_done_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/exchange-rates": {
         parameters: {
             query?: never;
@@ -1004,7 +1024,10 @@ export interface paths {
         };
         /**
          * Transactions
-         * @description `status` and `tag_id` narrow the list, and `total` and `to_look` are of what is left. A transaction stays if, in
+         * @description `node` (a `ref` of the category tree of `GET /categories`, once for each) keeps what has a posting on one of
+         *     them or under it. `group_by` sums what is left by month, by category, or by the labels of the group `group_id`.
+         *
+         *     `status` and `tag_id` narrow the list, and `total` and `to_look` are of what is left. A transaction stays if, in
          *     each group of labels that is asked about, it has one of the labels asked for, or one under it.
          *
          *     The transactions of these days, the latest first: those of rows of files and those that a person typed. What
@@ -1205,8 +1228,9 @@ export interface paths {
         };
         /**
          * Periods
-         * @description Of each month, quarter and the whole of a year: how much of it the files hold. `full`: every account that files
-         *     are of holds every month of it. `part`: one of them holds one. `none`: none does.
+         * @description Of each month, quarter and the whole of a year: how much of it the files hold. `full`: every account that is
+         *     expected holds every month of it. `part`: one of them holds one. `none`: none does. An account is expected until the
+         *     month in which it was closed or came to zero.
          */
         get: operations["periods_reports_periods_get"];
         put?: never;
@@ -2147,6 +2171,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/asset-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Kinds */
+        get: operations["asset_kinds_asset_kinds_get"];
+        put?: never;
+        /** Add Asset Kind */
+        post: operations["add_asset_kind_asset_kinds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asset-kinds/{kind_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Asset Kind */
+        delete: operations["remove_asset_kind_asset_kinds__kind_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transaction_id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refunds
+         * @description A refund is a transaction of its own, on its own day, linked to the purchase.
+         */
+        get: operations["refunds_transactions__transaction_id__refunds_get"];
+        /** Link Refund */
+        put: operations["link_refund_transactions__transaction_id__refunds_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2314,6 +2394,8 @@ export interface components {
             aspect: components["schemas"]["Aspect"];
             /** Value */
             value: unknown;
+            /** Before */
+            before: unknown;
             /** Undone */
             undone: boolean;
         };
@@ -2331,8 +2413,11 @@ export interface components {
             trade_id?: string | null;
             /** Account Id */
             account_id?: string | null;
-            /** Pending */
-            pending?: ("waits" | "to_reconcile") | null;
+            /**
+             * Waits
+             * @default false
+             */
+            waits: boolean;
         };
         /** Allocation */
         Allocation: {
@@ -2586,6 +2671,28 @@ export interface components {
          * @enum {string}
          */
         AssetKind: "stock" | "fund" | "property" | "car" | "gold" | "wealth_product" | "money_lent" | "other";
+        /** AssetKindList */
+        AssetKindList: {
+            /** Items */
+            items: components["schemas"]["AssetKindOut"][];
+        };
+        /** AssetKindOut */
+        AssetKindOut: {
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "typed" | "statement" | "market";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** AssetList */
         AssetList: {
             /** Currency */
@@ -2958,6 +3065,21 @@ export interface components {
              * @enum {string}
              */
             state: "counted" | "duplicate" | "evidence" | "struck" | "read_wrong";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Money In */
+            money_in: boolean;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Base Amount */
+            base_amount: string | null;
+            /** Text */
+            text: string;
         };
         /** BridgeStep */
         BridgeStep: {
@@ -3317,6 +3439,8 @@ export interface components {
             institution: string | null;
             /** Number Ending */
             number_ending: string | null;
+            /** Ended */
+            ended: string | null;
         };
         /** Create */
         Create: {
@@ -3469,6 +3593,31 @@ export interface components {
             open_points: components["schemas"]["OpenPoint"][];
             notes?: components["schemas"]["Notes"] | null;
             traceability?: components["schemas"]["Traceability"] | null;
+        };
+        /**
+         * DoneItem
+         * @description A question of the to-do list that a person has answered, and can take back.
+         */
+        DoneItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "omitted" | "filing";
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            /** Answer */
+            answer: string;
+        };
+        /** DoneList */
+        DoneList: {
+            /** Items */
+            items: components["schemas"]["DoneItem"][];
         };
         /** EntryBehind */
         EntryBehind: {
@@ -4300,6 +4449,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["GapCard"][];
         };
+        /** GroupOut */
+        GroupOut: {
+            /** Key */
+            key: string | null;
+            /** Count */
+            count: number;
+            /** Amount */
+            amount: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4911,6 +5069,8 @@ export interface components {
             state: "full" | "part" | "none";
             /** Held */
             held: number;
+            /** Expected */
+            expected: number;
         };
         /** MovedOut */
         MovedOut: {
@@ -5031,6 +5191,22 @@ export interface components {
              * @default false
              */
             let: boolean;
+            /** Custom Kind Id */
+            custom_kind_id?: string | null;
+            /** Link Transaction Id */
+            link_transaction_id?: string | null;
+        };
+        /** NewAssetKind */
+        NewAssetKind: {
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Price Source
+             * @enum {string}
+             */
+            price_source: "typed" | "statement" | "market";
         };
         /** NewCategoryNode */
         NewCategoryNode: {
@@ -5707,6 +5883,36 @@ export interface components {
             /** Account Id */
             account_id?: string | null;
         };
+        /** RefundOf */
+        RefundOf: {
+            /** Purchase Id */
+            purchase_id: string | null;
+        };
+        /** RefundSide */
+        RefundSide: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+        };
+        /** Refunds */
+        Refunds: {
+            refund_of: components["schemas"]["RefundSide"] | null;
+            /** Refunded By */
+            refunded_by: components["schemas"]["RefundSide"][];
+        };
         /**
          * RemarkChange
          * @description Add to a line what a receipt said, or a few words. Taking it back is undoing the change.
@@ -5940,6 +6146,16 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+        };
+        /**
+         * SettlesOut
+         * @description Of a payment of a card from a bank account: the badge of the list.
+         */
+        SettlesOut: {
+            /** Purchases */
+            purchases: number;
+            /** Without Record */
+            without_record: boolean;
         };
         /** Share */
         Share: {
@@ -6488,6 +6704,12 @@ export interface components {
             total: number;
             /** To Look */
             to_look: number;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string;
+            /** Groups */
+            groups: components["schemas"]["GroupOut"][];
         };
         /** TransactionOut */
         TransactionOut: {
@@ -6612,6 +6834,7 @@ export interface components {
             tags: components["schemas"]["FiledOut"][];
             /** Rows */
             rows: number;
+            settles?: components["schemas"]["SettlesOut"] | null;
         };
         /**
          * TreeNode
@@ -6868,6 +7091,8 @@ export interface components {
             cause: string;
             /** Gone */
             gone: boolean;
+            /** Lines */
+            lines: components["schemas"]["LineOut"][];
         };
         /** VoidChange */
         VoidChange: {
@@ -8914,6 +9139,26 @@ export interface operations {
             };
         };
     };
+    answered_to_confirm_done_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoneList"];
+                };
+            };
+        };
+    };
     exchange_rates_exchange_rates_get: {
         parameters: {
             query?: never;
@@ -9066,6 +9311,9 @@ export interface operations {
                 offset?: number;
                 status?: ("to_look" | "changed" | "listed_twice") | null;
                 tag_id?: string[] | null;
+                node?: string[] | null;
+                group_by?: ("month" | "category" | "label") | null;
+                group_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -11322,6 +11570,187 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecordList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    asset_kinds_asset_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetKindList"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_asset_kind_asset_kinds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAssetKind"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetKindOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_asset_kind_asset_kinds__kind_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    refunds_transactions__transaction_id__refunds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refunds"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link_refund_transactions__transaction_id__refunds_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundOf"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
