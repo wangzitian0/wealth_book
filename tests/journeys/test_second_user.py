@@ -47,7 +47,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/tags/{tag_id}"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
-    typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post"}
+    typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
     of_page = {"/files/{file_id}/pages/{page}"}
     of_reading = {"/files/{file_id}/readings", "/files/{file_id}/pages"}
     of_chat = {"/chat/sessions/{session_id}"}
@@ -87,6 +87,11 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert entry.status_code == 201, entry.text
     draft = owner.post("/journal-entries", json={"day": "2026-01-06", "memo": "Later", "lines": lines, "draft": True})
     assert draft.status_code == 201, draft.text
+    noted = owner.post("/noted-totals", json={"account_id": first, "first_month": "2026-01", "change": "-5"})
+    assert noted.status_code == 201, noted.text
+    assert other.get("/noted-totals").json() == {"items": []}
+    of_theirs = {"account_id": first, "first_month": "2026-01", "change": "-5"}
+    assert other.post("/noted-totals", json=of_theirs).status_code == 404
     # Nobody else's transaction can be spoken of.
     of_owner = owner.get("/transactions").json()["items"]
     assert of_owner and other.get("/transactions").json() == {"items": [], "total": 0, "to_look": 0}
@@ -117,9 +122,11 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("DELETE", "/journal-entries/{entry_id}", None, draft.json()["id"]),
         ("PATCH", "/accounts/{account_id}", {"name": "not theirs"}, first),
         ("DELETE", "/accounts/{account_id}", None, first),
+        ("DELETE", "/noted-totals/{total_id}", None, noted.json()["id"]),
     ):
-        theirs = other.request(method, path.format(entry_id=of, account_id=of), json=body)
-        nobodys = other.request(method, path.format(entry_id=uuid.uuid4(), account_id=uuid.uuid4()), json=body)
+        theirs = other.request(method, path.format(entry_id=of, account_id=of, total_id=of), json=body)
+        anyones = {key: uuid.uuid4() for key in ("entry_id", "account_id", "total_id")}
+        nobodys = other.request(method, path.format(**anyones), json=body)
         assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
         assert theirs.json()["detail"] == nobodys.json()["detail"]
     assert other.get("/accounts").json() == other.get("/journal-entries").json() == {"items": []}
@@ -133,10 +140,14 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert (
         other.put("/accounts/opening-balances", json={"day": "2026-01-01", "balances": {first: "5"}}).status_code == 404
     )
-    assert [of["name"] for of in owner.get("/accounts").json()["items"]] == ["Jar", "Tin"]
-    assert [of["memo"] for of in owner.get("/journal-entries").json()["items"]] == ["Coin"]
+    # The third is the books' own: the other side of what the noted total says and no entry does.
+    names = [of["name"] for of in owner.get("/accounts").json()["items"]]
+    assert names == ["Jar", "Tin", "Unexplained, no file covers these days"]
+    memos = [of["memo"] for of in owner.get("/journal-entries").json()["items"]]
+    assert memos == ["Coin", "A total that you noted, not all of it recorded"]
     drafts = owner.get("/journal-entries", params={"status": "draft"}).json()["items"]
     assert [(of["memo"], of["draft"]) for of in drafts] == [("Later", True)]
+    assert len(owner.get("/noted-totals").json()["items"]) == 1
     for path in by_id - only_changes - typed - of_page - taken_back.keys():
         of_owner = {"file_id": file_id, "package_id": package_id, "session_id": session_id}
         of_owner["transaction_id"] = entry.json()["id"]
