@@ -54,7 +54,8 @@ way to the to-do list. The code makes the links from the tools that ran, not fro
 reply, so an answer that read nothing has none.
 
 A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.
-`/chat/sessions` lists the conversations, reads one and deletes one.
+`/chat/sessions` lists the conversations, reads one and deletes one. A purge of a file removes each conversation that
+names something of it.
 
 ## Skills
 
@@ -69,4 +70,4 @@ first line, and the model reads it before it answers such a question.
 The model judges this from the payer history: the code has no rule for what comes back or what is unusual. So a skill
 says what a guess is, and the app flags nothing by itself. A new skill is a new file.
 
-Import from `wealth_book.assistant`: `ask`, `conversations`, `turns`, `delete`, `Conversation`, `Turn`.
+Import from `wealth_book.assistant`: `ask`, `conversations`, `turns`, `delete`, `forget`, `Conversation`, `Turn`.

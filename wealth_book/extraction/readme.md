@@ -11,7 +11,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - The same bytes uploaded again by the same user are a conflict, under any name, also when the file failed.
 - A file that its user deletes is listed, shown, given back and counted no more, and its bytes can be uploaded again.
   What was read from it is kept, and it can be restored. Only a person's purge removes a file: its bytes and all that
-  was read from it.
+  was read from it, from every table: the history of its transactions, what was said of its movements and payers
+  (remarks and their photos too), and each chat and report package that names it. What another file of the user says
+  too stays. A purge that stopped halfway can be asked for again.
 - A file that was read, or failed, can be read again from the same bytes. When that succeeds, the new reading takes
   the place of the old one. When it fails, a file that had a reading stays `read` with it and says why; any other one
   is `failed`. Asking while the file waits to be read or is being read is a conflict.
@@ -173,7 +175,7 @@ Tables: `files`, `readings` (model, prompt version), `reading_accounts`, `source
 `source_holdings`, `row_pictures`, and `reading_runs`: each attempt to read a file, also a failed one, with what went
 with it.
 
-Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`,
+Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`, `set_aside`, `everything_read`,
 `restore_file`, `purge_file`, `list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
 `sources`, `Source`, `earlier_rows`, `row_counts`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
 run in a worker; `accounts_in` takes the bytes of one file; the others take the user.

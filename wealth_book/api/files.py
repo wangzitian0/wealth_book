@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
-from wealth_book import book, extraction, ledger
+from wealth_book import assistant, book, extraction, ledger, reporting
 from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job
 from wealth_book.money import Currency
 from wealth_book.platform.errors import Invalid, NotFound, Unavailable
@@ -214,12 +214,16 @@ async def unlock(file_id: UUID, body: Password, user_id: CurrentUser) -> None:
 @router.delete("/{file_id}", status_code=204)
 async def delete_file(file_id: UUID, user_id: CurrentUser, purge: bool = False) -> None:
     """Delete a file: it is counted no more, and can be restored. With `purge` it is gone for good, the original
-    included; the page asks the person first."""
-    if purge:
-        await extraction.purge_file(user_id, file_id)
-    else:
+    included, with all that was read from it, what was said on it, and each chat and report package that names it; the
+    page asks the person first."""
+    if not purge:
         await extraction.delete_file(user_id, file_id)
-    await book.rebuild(user_id, "file deleted")  # what the file brought leaves the books before the answer
+        await book.rebuild(user_id, "file deleted")  # what the file brought leaves the books before the answer
+        return
+    gone = await book.purge(user_id, file_id)
+    await assistant.forget(user_id, gone.mentions)
+    await reporting.forget(user_id, gone.mentions)
+    await extraction.purge_file(user_id, file_id)
 
 
 @router.post("/{file_id}/restore", status_code=204)

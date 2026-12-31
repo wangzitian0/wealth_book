@@ -12,7 +12,20 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, UniqueConstraint, and_, func, insert, select, update
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    UniqueConstraint,
+    and_,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -556,6 +569,35 @@ async def _append(db: AsyncSession, user_id: UUID, cause: str, stored: dict, mad
         await db.execute(insert(LineRow), lines)
     if evidence:
         await db.execute(insert(EvidenceRow), evidence)
+
+
+async def forget(db: AsyncSession, user_id: UUID, file_id: UUID, sources: Sequence[UUID]) -> tuple[set[UUID], set[str]]:
+    """Remove for good what the history keeps of a purged file, the one rewrite there is: every state that rests on the
+    file or on one of its `sources`, whole each transaction that the books have no more and that did, and each account
+    that nothing is left on. Gives the ids of those transactions and the names of those accounts. To be called once the
+    books follow without the file."""
+    of_user = select(VersionRow.id).where(VersionRow.user_id == user_id)
+    rested = set(
+        await db.scalars(
+            of_user.where(
+                or_(
+                    VersionRow.source_id.in_(sources),
+                    VersionRow.id.in_(select(EvidenceRow.version_id).where(EvidenceRow.file_id == file_id)),
+                    VersionRow.id.in_(select(LineRow.version_id).where(LineRow.source_id.in_(sources))),
+                )
+            )
+        )
+    )
+    touched = select(VersionRow.transaction_id).where(VersionRow.id.in_(rested))
+    latest = _latest(user_id)
+    query = select(VersionRow.transaction_id).join(latest, _is_latest(latest))
+    gone = set(await db.scalars(query.where(VersionRow.gone, VersionRow.transaction_id.in_(touched))))
+    await db.execute(delete(VersionRow).where(VersionRow.id.in_(rested)))
+    await db.execute(delete(TransactionRow).where(TransactionRow.id.in_(gone)))  # with the states that are left
+    await db.execute(update(VersionRow).where(VersionRow.successor_id.in_(gone)).values(successor_id=None))
+    used = select(LineRow.account_id)
+    unused = delete(AccountRow).where(AccountRow.user_id == user_id, ~AccountRow.listed, AccountRow.id.not_in(used))
+    return gone, set(await db.scalars(unused.returning(AccountRow.name)))
 
 
 async def accounts(user_id: UUID) -> list[Account]:

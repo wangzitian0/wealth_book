@@ -431,6 +431,38 @@ async def earlier_rows(user_id: UUID) -> dict[UUID, list[list[RowState]]]:
 
 
 @dataclass(frozen=True)
+class Everything:
+    """All that was ever read of a user's files, of those that were deleted too: what a purge has to find."""
+
+    rows: dict[UUID, list[list[RowState]]]  # by file: those of each of its readings, the first first
+    accounts: dict[UUID, set[UUID]]  # by file: the accounts of all its readings
+
+
+async def everything_read(user_id: UUID) -> Everything:
+    of_rows = (
+        select(SourceRow, Reading.file_id, func.coalesce(File.said_currency, File.taken_currency), RowPicture)
+        .join(Reading, Reading.id == SourceRow.reading_id)
+        .join(File, File.id == Reading.file_id)
+        .outerjoin(RowPicture, RowPicture.row_id == SourceRow.id)
+        .where(Reading.user_id == user_id)
+        .order_by(Reading.created_at, Reading.id, SourceRow.position)
+    )
+    of_accounts = (
+        select(Reading.file_id, ReadingAccount.id)
+        .join(ReadingAccount, ReadingAccount.reading_id == Reading.id)
+        .where(Reading.user_id == user_id)
+    )
+    rows: defaultdict[UUID, defaultdict[UUID, list[RowState]]] = defaultdict(lambda: defaultdict(list))
+    accounts: defaultdict[UUID, set[UUID]] = defaultdict(set)
+    async with session() as db:
+        for row, file_id, currency, picture in await db.execute(of_rows):
+            rows[file_id][row.reading_id].append(_row(row, file_id, currency, picture))
+        for file_id, account_id in await db.execute(of_accounts):
+            accounts[file_id].add(account_id)
+    return Everything({file_id: list(of.values()) for file_id, of in rows.items()}, dict(accounts))
+
+
+@dataclass(frozen=True)
 class Latest:
     """The newest reading of a file."""
 

@@ -18,6 +18,8 @@ gained or lost.
 - Nothing stored of a transaction is rewritten. A change appends a version with the `evidence` that it rests on, and an
   audit says what made it. A transaction that no entry is gets a last version that says it is gone, and, where another
   one took its rows, which.
+  A purge of a file is the one exception (`forget`): the states that rest on it are removed, and whole each
+  transaction that the books have no more.
 - `journal` and `entries` give each side of a transaction as one entry with the id of the transaction.
 - A balance is above zero on the side by which its type grows: assets and expenses with debits, the rest with
   credits. So what a card is owed is above zero.
@@ -25,5 +27,5 @@ gained or lost.
 - An account has a type and, where that does not say enough, a nature (`Nature`): what it holds or what it is owed for.
 
 Tables: `accounts`, `transactions`, `transaction_versions`, `journal_lines`, `transaction_evidence`, `audits`. Import
-from `wealth_book.ledger`: `record`, `accounts`, `entries`, `journal`, `transaction`, `balanced`, `differences`,
+from `wealth_book.ledger`: `record`, `forget`, `accounts`, `entries`, `journal`, `transaction`, `balanced`, `differences`,
 `base_amount`, `sign`, `moved`.

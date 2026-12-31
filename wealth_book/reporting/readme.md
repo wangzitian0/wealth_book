@@ -137,7 +137,8 @@ changes nothing: every report is there whatever it says.
 ## Packages
 
 A package is the four reports of a period (the balance sheet and the holdings of its last day) with the quality of
-the data, frozen: its document is written once and never worked out again, whatever happens to the books. Each line
+the data, frozen: its document is written once and never worked out again, whatever happens to the books; only a
+purge of a file that it names removes it. Each line
 names the files that it is from, and the traceability appendix gives every line with its entries and, of each, the
 rows and files that it is from, or that a person typed it; a holding and a security name the lists that have them,
 and a security its typed trades too. In the CSV it is one row for each entry of each line. Its investment performance section is the

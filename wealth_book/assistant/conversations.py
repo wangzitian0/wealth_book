@@ -1,6 +1,8 @@
 """What was asked and answered. A question is kept with its answer, once the answer is complete: a question that got
 none leaves no trace, so asking it again does not say it twice."""
 
+import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -60,6 +62,18 @@ async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> 
     if not found:
         raise NotFound("Conversation not found")
     return found[::-1]
+
+
+async def forget(user_id: UUID, mentions: Callable[[str], bool]) -> None:
+    """Remove whole each conversation in which something `mentions` what a purge takes away."""
+    async with session() as db:
+        found = await db.scalars(select(ChatMessage).where(ChatMessage.user_id == user_id))
+        said = {
+            of.session_id
+            for of in found
+            if mentions(json.dumps([of.content, of.links, of.proposals], ensure_ascii=False))
+        }
+        await db.execute(remove(ChatMessage).where(ChatMessage.user_id == user_id, ChatMessage.session_id.in_(said)))
 
 
 async def answered(user_id: UUID, message_id: UUID, number: int, answer: str) -> None:
