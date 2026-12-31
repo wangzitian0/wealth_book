@@ -130,131 +130,134 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
 
   const field = "flex min-w-0 flex-col gap-1 text-xs text-content-muted";
   return (
-    <form onSubmit={save} aria-label={t("title")} className="card grid grid-cols-1 gap-3 p-4 text-sm sm:grid-cols-2">
-      <fieldset className="flex gap-4 sm:col-span-2">
-        <legend className="sr-only">{t("way")}</legend>
-        {(["out", "in"] as const).map((of) => (
-          <label key={of} className="flex items-center gap-1.5 font-medium">
-            <input
-              type="radio"
-              name="way"
-              checked={way === of}
-              onChange={() => {
-                setWay(of);
-                setCategory("");
-              }}
-            />
-            {t(of)}
+    <form onSubmit={save} aria-label={t("title")} className="card p-4 text-sm">
+      {/* What is typed while a record is on its way would be cleared with it: nothing is typed then. */}
+      <fieldset disabled={record.isPending} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+        <fieldset className="flex gap-4 sm:col-span-2">
+          <legend className="sr-only">{t("way")}</legend>
+          {(["out", "in"] as const).map((of) => (
+            <label key={of} className="flex items-center gap-1.5 font-medium">
+              <input
+                type="radio"
+                name="way"
+                checked={way === of}
+                onChange={() => {
+                  setWay(of);
+                  setCategory("");
+                }}
+              />
+              {t(of)}
+            </label>
+          ))}
+        </fieldset>
+        <div className={field}>
+          <label className="flex flex-col gap-1">
+            {monthOnly ? t("month") : t("date")}
+            {monthOnly ? (
+              <input
+                type="month"
+                required
+                className="input py-1 text-sm"
+                value={day.slice(0, 7)}
+                onChange={(e) => setDay(e.target.value && `${e.target.value}-01`)}
+              />
+            ) : (
+              <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
+            )}
           </label>
-        ))}
-      </fieldset>
-      <div className={field}>
-        <label className="flex flex-col gap-1">
-          {monthOnly ? t("month") : t("date")}
-          {monthOnly ? (
-            <input
-              type="month"
-              required
-              className="input py-1 text-sm"
-              value={day.slice(0, 7)}
-              onChange={(e) => setDay(e.target.value && `${e.target.value}-01`)}
-            />
-          ) : (
-            <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
-          )}
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={monthOnly} onChange={(e) => setMonthOnly(e.target.checked)} />
+            {t("monthOnly")}
+          </label>
+        </div>
+        <label className={field}>
+          {t("amount")}
+          <input
+            required
+            inputMode="decimal"
+            pattern={grouped(2)}
+            placeholder="0.00"
+            className="input py-1 text-right text-sm"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
         </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={monthOnly} onChange={(e) => setMonthOnly(e.target.checked)} />
-          {t("monthOnly")}
-        </label>
-      </div>
-      <label className={field}>
-        {t("amount")}
-        <input
-          required
-          inputMode="decimal"
-          pattern={grouped(2)}
-          placeholder="0.00"
-          className="input py-1 text-right text-sm"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </label>
-      <Choice label={t("account")} wide required value={account} onChange={(e) => setAccount(e.target.value)}>
-        <option value="" disabled>
-          {t("chooseAccount")}
-        </option>
-        {accounts.data.map((of) => (
-          <option key={of.id} value={of.id}>
-            {accountLabel(of)}
+        <Choice label={t("account")} wide required value={account} onChange={(e) => setAccount(e.target.value)}>
+          <option value="" disabled>
+            {t("chooseAccount")}
           </option>
-        ))}
-      </Choice>
-      {/* The other side is who the record is about; one's own side is the account unless another name is typed. */}
-      <label className={field}>
-        {t("payer")}
-        <input
-          required={way === "in"}
-          maxLength={200}
-          className="input py-1 text-sm"
-          placeholder={way === "out" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
-          value={payer}
-          onChange={(e) => setPayer(e.target.value)}
-        />
-      </label>
-      <label className={field}>
-        {t("payee")}
-        <input
-          required={way === "out"}
-          maxLength={200}
-          className="input py-1 text-sm"
-          placeholder={way === "in" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
-          value={payee}
-          onChange={(e) => setPayee(e.target.value)}
-        />
-      </label>
-      <Choice label={t("category")} wide value={category} onChange={(e) => setCategory(e.target.value)}>
-        <option value="">{t("noCategory")}</option>
-        {offered.map((of) => (
-          <option key={of.code} value={of.code}>
-            {names.category(of.code)}
-          </option>
-        ))}
-      </Choice>
-      {groups.map(({ group, below }) => (
-        <Choice
-          key={group.id}
-          label={t("labelOf", { group: names.label(group.name) })}
-          value={labels[group.id] ?? ""}
-          onChange={(e) => setLabels({ ...labels, [group.id]: e.target.value })}
-        >
-          <option value="">{t("noLabel")}</option>
-          {below.map(({ tag, depth }) => (
-            <option key={tag.id} value={tag.id}>
-              {"\u00a0\u00a0".repeat(depth) + names.label(tag.name)}
+          {accounts.data.map((of) => (
+            <option key={of.id} value={of.id}>
+              {accountLabel(of)}
             </option>
           ))}
         </Choice>
-      ))}
-      <div className="space-y-3 sm:col-span-2">
-        {tried && whole && <Preview tried={tried} />}
-        {record.error && <ErrorAlert message={record.error.message} />}
-        <button type="submit" disabled={record.isPending} className="btn-primary w-full py-2 text-sm">
-          {record.isPending ? t("saving") : t("save")}
-        </button>
-        {record.data && (
-          <p role="status">
-            {t.rich("saved", {
-              link: (words) => (
-                <Link href={`/transactions/${record.data.id}`} className="text-accent underline" onClick={onLeave}>
-                  {words}
-                </Link>
-              ),
-            })}
-          </p>
-        )}
-        {record.data?.unsaid && <ErrorAlert message={t("savedOnly", { reason: record.data.unsaid })} />}
-      </div>
+        {/* The other side is who the record is about; one's own side is the account unless another name is typed. */}
+        <label className={field}>
+          {t("payer")}
+          <input
+            required={way === "in"}
+            maxLength={200}
+            className="input py-1 text-sm"
+            placeholder={way === "out" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
+            value={payer}
+            onChange={(e) => setPayer(e.target.value)}
+          />
+        </label>
+        <label className={field}>
+          {t("payee")}
+          <input
+            required={way === "out"}
+            maxLength={200}
+            className="input py-1 text-sm"
+            placeholder={way === "in" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
+            value={payee}
+            onChange={(e) => setPayee(e.target.value)}
+          />
+        </label>
+        <Choice label={t("category")} wide value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">{t("noCategory")}</option>
+          {offered.map((of) => (
+            <option key={of.code} value={of.code}>
+              {names.category(of.code)}
+            </option>
+          ))}
+        </Choice>
+        {groups.map(({ group, below }) => (
+          <Choice
+            key={group.id}
+            label={t("labelOf", { group: names.label(group.name) })}
+            value={labels[group.id] ?? ""}
+            onChange={(e) => setLabels({ ...labels, [group.id]: e.target.value })}
+          >
+            <option value="">{t("noLabel")}</option>
+            {below.map(({ tag, depth }) => (
+              <option key={tag.id} value={tag.id}>
+                {"\u00a0\u00a0".repeat(depth) + names.label(tag.name)}
+              </option>
+            ))}
+          </Choice>
+        ))}
+        <div className="space-y-3 sm:col-span-2">
+          {tried && whole && <Preview tried={tried} />}
+          {record.error && <ErrorAlert message={record.error.message} />}
+          <button type="submit" disabled={record.isPending} className="btn-primary w-full py-2 text-sm">
+            {record.isPending ? t("saving") : t("save")}
+          </button>
+          {record.data && (
+            <p role="status">
+              {t.rich("saved", {
+                link: (words) => (
+                  <Link href={`/transactions/${record.data.id}`} className="text-accent underline" onClick={onLeave}>
+                    {words}
+                  </Link>
+                ),
+              })}
+            </p>
+          )}
+          {record.data?.unsaid && <ErrorAlert message={t("savedOnly", { reason: record.data.unsaid })} />}
+        </div>
+      </fieldset>
     </form>
   );
 }
