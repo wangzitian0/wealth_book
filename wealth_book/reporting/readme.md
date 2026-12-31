@@ -42,8 +42,9 @@ withheld from a dividend (`portfolio`).
   - `net_income` is the operating profit: income less expense, unexplained included.
   - `fair_value_change` (`fair_value_lines`): what the securities are worth above what was paid for them, the stock
     that a person typed (ESOP, restricted units, options) and a let property changed by.
-  - `exchange_gain`: what the rates did to what is held and owed, and the exchange differences that the books booked
-    (`exchange_lines`), which are neither income nor spending.
+  - `exchange_gain`: what the rates did to money that is held and owed, typed debts and a tax refund to come among
+    it, and the exchange differences that the books booked (`exchange_lines`), which are neither income nor spending.
+    What they did to securities and to typed things is in the change of value of each.
   - `net_profit` is the three together. `other_comprehensive_income` (`comprehensive_lines`) is what the other typed
     things changed by, as a home of one's own or a car; it is no profit.
   What is recorded now for the first time changes neither. A filtered statement has none of these figures.
