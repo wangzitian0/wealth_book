@@ -107,7 +107,8 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     region(page, "Total spending").get_by_role("button", name=re.compile("^Dining")).click()
     behind = page.get_by_role("dialog", name="Behind Dining")
     expect(behind).to_have_attribute("aria-modal", "true")
-    assert box(behind) == {"x": 0, "y": 0, **PHONE}
+    at = box(behind)  # a sheet at the foot of a phone, as wide as it
+    assert (at["x"], at["width"], at["y"] + at["height"]) == (0, PHONE["width"], PHONE["height"])
     behind.get_by_role("button", name="Close").click()
 
     # What no file says leads on too: to where the missing statement is added.
