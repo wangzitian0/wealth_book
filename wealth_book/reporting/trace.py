@@ -27,10 +27,9 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     an own account, only from the rows on that account: a transfer has rows on two. A typed one is from the rows that
     it stands for, if any. One of a printed balance is from the file that prints it. A line of
     holdings has no entries: each of its securities is from the file that lists it. A typed value has none either, and
-    no file: it is what was typed.
+    no file: it is what was typed. Of an added thing, what was added after the day of its value stands beside it.
     """
-    if "typed" in line:
-        return [_typed(line["typed"])]
+    typed = [_typed(line["typed"])] if "typed" in line else []
     held: dict[tuple, tuple[ledger.Entry, Decimal]] = {}  # by `Entry.part`
     for entry, amount in line["entries"]:
         held[entry.part] = entry, amount + held.get(entry.part, (entry, Decimal(0)))[1]
@@ -57,15 +56,19 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
         }
         for position in positions
     ]
-    return listed_as_held + [
-        {
-            "entry_id": entry.id,
-            "typed": entry.typed,
-            "day": entry.day,
-            "memo": entry.memo,
-            "amount": amount,
-            "sources": [sources[one] for one in of_entry[key] if one in sources],
-            "paid_for": line.get("paid_for", {}).get(key, []),
-        }
-        for key, (entry, amount) in held.items()
-    ]
+    return (
+        typed
+        + listed_as_held
+        + [
+            {
+                "entry_id": entry.id,
+                "typed": entry.typed,
+                "day": entry.day,
+                "memo": entry.memo,
+                "amount": amount,
+                "sources": [sources[one] for one in of_entry[key] if one in sources],
+                "paid_for": line.get("paid_for", {}).get(key, []),
+            }
+            for key, (entry, amount) in held.items()
+        ]
+    )

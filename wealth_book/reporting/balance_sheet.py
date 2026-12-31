@@ -8,6 +8,7 @@ the securities that are held are worth above what was paid for them is a third (
 that things are worth, less what is typed as owed, a fourth (`typed_values`, less the repayments that a typed loan
 balance has taken off already), so
 assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
+Of a thing that a person added and then typed a value of, that last line holds the value less what was booked of it.
 
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
 entries whose debits and credits differ: `unbalanced` names them.
@@ -40,7 +41,7 @@ from wealth_book.reporting.books import (
     unrated,
 )
 from wealth_book.reporting.holdings import valuation
-from wealth_book.reporting.typed_values import excluded, out_of_reach, repaid, typed_values
+from wealth_book.reporting.typed_values import excluded, out_of_reach, repaid, typed_over, typed_values
 from wealth_book.reporting.unexplained import of_balances, of_securities
 
 _OWN = (Nature.BANK, Nature.CARD)
@@ -75,6 +76,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         paid += of.booked
     paid_off = repaid(books, day)  # what a typed balance has taken off already is not owed less a second time
     for key, of in paid_off.items():
+        found[key].native -= of.native
+        found[key].booked -= of.booked
+        found[key].entries = [each for each in found[key].entries if each not in of.entries]
+    stood_for = typed_over(books, typed.replaces)  # the typed value of an added thing stands in its place
+    for key, of in stood_for.items():
         found[key].native -= of.native
         found[key].booked -= of.booked
         found[key].entries = [each for each in found[key].entries if each not in of.entries]
@@ -116,6 +122,12 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             lines[holder.type].append(line(holder, holder.currency, ZERO, Sum()))
             shown.add(holder.id)
             holder = books.accounts.get(holder.parent_id)
+    # An account that a person opened is there before money is on it.
+    for account_id in books.opened:
+        account = books.accounts.get(account_id)
+        if account and account.type in lines and account.type is not AccountType.EQUITY and account.active is not False:
+            if not any(each["account_id"] == account_id for each in lines[account.type]):
+                lines[account.type].append(line(account, account.currency, ZERO, Sum()))
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
     # Units that no record paid for are no gain: what they are worth is unexplained, and in the profit.
     for of in of_units:
@@ -126,8 +138,18 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         for each in securities.lines:
             if (each["account_id"], each["source_currency"]) == (of.account_id, of.currency):
                 each["unexplained"] = each.get("unexplained", ZERO) + value
+    adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
+    adjustment += sum((of.booked for of in paid_off.values()), ZERO)  # below zero: money paid it, not a new value
+    adjustment -= sum((of.booked for of in stood_for.values()), ZERO)  # booked already, so no new value of that much
     for each in typed.lines:
-        lines[each["type"]].append(each)
+        side = lines[each["type"]]
+        of_it = (each["account_id"], each["source_currency"])
+        # What was added to the thing after the day of its value is of the same line.
+        if since := next((of for of in side if (of["account_id"], of["source_currency"]) == of_it), None):
+            side.remove(since)
+            amounts = {name: each[name] + since[name] for name in ("amount", "native_amount")}
+            each = each | amounts | {"entries": since["entries"]}
+        side.append(each)
     for each in [each for of in lines.values() for each in of]:
         if (gone := books.carried.get(each["account_id"])) and day >= gone.statement_end:
             each["carried_from"] = gone.listed_until
@@ -136,8 +158,6 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         foreign = each["source_currency"] != books.base
         if foreign and (found_close := pricing.close_before(books.rates.get(each["source_currency"]), day)):
             each["rate_day"], each["rate"] = found_close
-    adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
-    adjustment += sum((of.booked for of in paid_off.values()), ZERO)  # below zero: money paid it, not a new value
     excluded_holdings: list[dict] = []
     if not include_restricted:
         excluded_holdings = excluded(lines[AccountType.ASSET], lines[AccountType.LIABILITY], missing)

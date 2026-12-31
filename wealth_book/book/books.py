@@ -1955,6 +1955,15 @@ async def resolutions(user_id: UUID, *, limit: int, offset: int) -> list[Resolut
         ]
 
 
+async def filed_row(user_id: UUID, row_id: UUID) -> tuple[UUID, str]:
+    """The transaction that a row in the books is booked in, and who said what it is: "" nobody."""
+    query = select(ResolutionRow.transaction_id, ResolutionRow.said_by).where(
+        ResolutionRow.user_id == user_id, ResolutionRow.row_id == row_id
+    )
+    async with session() as db:
+        return (await db.execute(query)).one()._tuple()
+
+
 async def rows_of_transactions(
     user_id: UUID, transaction_ids: Sequence[UUID], *, on: UUID | None = None
 ) -> dict[UUID, list[UUID]]:

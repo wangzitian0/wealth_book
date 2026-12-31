@@ -23,7 +23,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from wealth_book import book, ledger, pricing
 from wealth_book.money import Currency, Money, for_display, to_money
 from wealth_book.platform import users
-from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
+from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, session
+from wealth_book.platform.database import owned as owned_row
 from wealth_book.platform.errors import Invalid, NotFound
 
 
@@ -38,6 +39,11 @@ class Method(StrEnum):
     FIFO = "FIFO"  # the oldest first
     LIFO = "LIFO"  # the newest first
     AVERAGE = "AvgCost"  # any of them, each at the mean cost of all
+
+
+# What `add_trade` writes of a trade that says one anew.
+_SAID = ("day", "side", "symbol", "units", "price", "price_stated", "currency", "fees", "method", "kind")
+_SAID += ("account_id", "account_files", "cash_account_id", "entry_id")
 
 
 class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
@@ -57,6 +63,7 @@ class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
     account_files: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)  # of that account, when it was said
     cash_account_id: Mapped[UUID | None]  # that paid it or received its money; None: not said
     entry_id: Mapped[UUID | None]  # the typed entry that moves the money on that account
+    kind: Mapped[str | None]  # "stock" or "fund", where the person said which the security is
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,7 @@ class Trade:
     price_stated: bool = True  # False: the person said none, and the price of the day stands in
     paid: Decimal | None = None  # what its payment moved, where that is another amount than price and units make
     refused: frozenset[UUID] = frozenset()  # the movements that a person said are not its payment
+    kind: str | None = None  # "stock" or "fund", where the person said which the security is
 
     @property
     def amount(self) -> Decimal:
@@ -175,6 +183,7 @@ async def stated_trades(db: AsyncSession, user_id: UUID) -> list[Trade]:
             row.cash_account_id,
             row.entry_id,
             row.price_stated,
+            kind=row.kind,
         )
         for row in await db.scalars(query)
     ]
@@ -208,6 +217,8 @@ async def add_trade(
     into_id: UUID | None = None,  # the account of the broker, where the money of `cash_account_id` moves
     price_stated: bool = True,
     owned: bool = False,  # True: it was had already, so it moves the opening balances and no money
+    kind: str | None = None,
+    replaces: UUID | None = None,  # the trade of theirs that this one says anew, under its id
 ) -> UUID:
     accounts = {of.id: of for of in await ledger.accounts(user_id)} if account_id or cash_account_id else {}
     if account_id and account_id not in accounts:
@@ -216,7 +227,7 @@ async def add_trade(
     row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
     row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
     row.account_files = (await book.files_of_accounts(user_id)).get(account_id, []) if account_id else []
-    row.price_stated = price_stated
+    row.price_stated, row.kind = price_stated, kind
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     await pricing.fetch_missing(user_id, base, {currency: {day}})  # its worth counts before any money moves
@@ -231,15 +242,30 @@ async def add_trade(
         row.cash_account_id = cash_account_id
         row.entry_id = await book.type_trade(user_id, day, memo, cash_account_id, into_id, amount, buys, currency)
     async with session() as db:
-        db.add(row)
-        await db.flush()
-        return row.id
+        if replaces is None:
+            db.add(row)
+            await db.flush()
+            return row.id
+        old = await owned_row(db, TradeRow, replaces, user_id)
+        before = old.entry_id
+        for name in _SAID:
+            setattr(old, name, getattr(row, name))
+    if before:
+        await book.void_entry(user_id, before, "The trade was changed")
+    return replaces
+
+
+async def said_of_trade(user_id: UUID, trade_id: UUID) -> Trade:
+    """One trade of the user, as they typed it."""
+    async with session() as db:
+        await owned_row(db, TradeRow, trade_id, user_id)
+        return next(of for of in await stated_trades(db, user_id) if of.id == trade_id)
 
 
 async def delete_trade(user_id: UUID, trade_id: UUID) -> None:
     """With the money that it moved."""
     async with session() as db:
-        row = await owned(db, TradeRow, trade_id, user_id)
+        row = await owned_row(db, TradeRow, trade_id, user_id)
         entry_id = row.entry_id
         await db.delete(row)
     if entry_id:

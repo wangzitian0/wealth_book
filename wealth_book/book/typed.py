@@ -77,6 +77,7 @@ class AccountWord(IdMixin, OwnedMixin, Base):
     description: Mapped[str | None]
     active: Mapped[bool | None]  # None: the person said nothing of it
     file_id: Mapped[UUID | None]  # a file of it, by which it is found again when a later file gives it another id
+    asset_kind: Mapped[str | None]  # of a thing that a person added: a car, money lent
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,7 @@
 """How the reports are laid out. They add up the entries of the books and guess nothing."""
 
 from wealth_book.reporting.allocation import allocation
+from wealth_book.reporting.assets import Records, assets, one_asset
 from wealth_book.reporting.balance_sheet import balance_sheet, unbalanced
 from wealth_book.reporting.books import Books, in_words, load, period_of, sums
 from wealth_book.reporting.cash_flow import cash_flow
@@ -28,11 +29,13 @@ from wealth_book.reporting.trace import behind
 from wealth_book.reporting.view import books_for, view_currencies
 
 __all__ = [
+    "Records",
     "Books",
     "ReportPackage",
     "Settled",
     "as_csv",
     "as_zip",
+    "assets",
     "allocation",
     "balance_sheet",
     "behind",
@@ -49,6 +52,7 @@ __all__ = [
     "load",
     "net_worth",
     "of_transaction",
+    "one_asset",
     "open_points",
     "overview",
     "package",

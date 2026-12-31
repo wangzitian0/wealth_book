@@ -10,6 +10,7 @@ from wealth_book.book.books import (
     PayeeRule,
     Resolution,
     booked_files,
+    filed_row,
     files_of_accounts,
     forget_rule,
     holders,
@@ -26,19 +27,23 @@ from wealth_book.book.books import (
     row_accounts,
     rows_of_transactions,
     say,
+    waiting,
 )
 from wealth_book.book.by_hand import (
     KINDS,
     Foreseen,
     NewLine,
     NotedTotal,
+    Payment,
     add_asset,
+    asset_kinds,
     change_account,
     create_account,
     delete_account,
     delete_draft,
     drafts,
     foresee,
+    foresee_payment,
     guessed_kinds,
     made_accounts,
     merge_account,
@@ -57,6 +62,7 @@ from wealth_book.book.by_hand import (
     void_entry,
     void_total,
     voided,
+    waiting_lines,
 )
 from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.category_tree import (
@@ -137,6 +143,11 @@ from wealth_book.book.words import Aspect
 from wealth_book.book.words import holding as words_held
 
 __all__ = [
+    "Payment",
+    "filed_row",
+    "foresee_payment",
+    "waiting",
+    "waiting_lines",
     "ALIKE_DAYS",
     "ALIKE_SHARE",
     "Asked",
@@ -163,6 +174,7 @@ __all__ = [
     "STALE_AFTER_DAYS",
     "Act",
     "add_asset",
+    "asset_kinds",
     "Answer",
     "Aspect",
     "Category",

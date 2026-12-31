@@ -5,14 +5,13 @@ server: `amount` is in the currency of the response, `native_amount` in `source_
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from wealth_book.api.deps import CurrentUser, Name, period
-from wealth_book.api.portfolio import NewAsset, TradeIn
 from wealth_book.platform import errors
 
 router = APIRouter(tags=["not built yet"], responses={501: {"description": "Not built yet"}})
@@ -258,113 +257,7 @@ async def tag_statement(user_id: CurrentUser, tag_id: UUID, start_date: date, en
     _not_built()
 
 
-# Assets that are not money in a bank
-
-
-class AssetRow(BaseModel):
-    kind: str  # of `POST /assets`
-    symbol: str | None
-    name: str
-    group: Literal["property", "funds", "stocks", "other"]
-    units: Decimal | None
-    price: Decimal | None
-    price_day: date | None
-    price_source: str | None
-    source_currency: str
-    native_amount: Decimal
-    rate: Decimal | None
-    amount: Decimal
-
-
-class AssetList(BaseModel):
-    currency: str
-    total: Decimal
-    items: list[AssetRow]
-
-
-@router.get("/assets", response_model=AssetList)
-async def assets(user_id: CurrentUser, as_of_date: date | None = None):
-    """Each thing that is held, from the statements and from what was typed."""
-    _not_built()
-
-
-class AssetPoint(BaseModel):
-    day: date
-    units: Decimal | None
-    price: Decimal | None
-    native_amount: Decimal
-
-
-class AssetRecord(BaseModel):
-    day: date
-    origin: Literal["statement", "derived", "matched", "opening", "before_books", "to_match"]
-    side: Literal["BUY", "SELL"] | None
-    units: Decimal | None
-    price: Decimal | None
-    native_amount: Decimal | None
-    trade_id: UUID | None  # a typed trade: `PUT` and `DELETE /trades/{trade_id}`
-    transaction_id: UUID | None
-    file_id: UUID | None
-
-
-class AssetPrice(BaseModel):
-    day: date
-    price: Decimal
-    currency: str
-    source: Literal["statement", "typed", "fetched", "trade"]
-
-
-class Asset(AssetRow):
-    series: list[AssetPoint]  # the oldest first
-    records: list[AssetRecord]
-    prices: list[AssetPrice]
-
-
-@router.get("/assets/item", response_model=Asset)
-async def asset(
-    user_id: CurrentUser,
-    symbol: Annotated[str | None, Query(max_length=200)] = None,
-    kind: Annotated[str | None, Query(max_length=200)] = None,
-    name: Annotated[str | None, Query(max_length=200)] = None,
-):
-    """One security by `symbol`, or one typed thing by `kind` and `name`."""
-    _not_built()
-
-
-class PaymentLine(BaseModel):
-    transaction_id: UUID
-    day: date
-    memo: str
-    amount: Decimal
-    currency: str
-
-
-class AssetPreview(BaseModel):
-    # "match": a line of a statement paid it; "taken": that line pays something else already; "settled": it is already
-    # filed as something else; "waits": no statement of that day is in yet; "no_payment": none was asked for.
-    outcome: Literal["match", "taken", "settled", "waits", "no_payment"]
-    line: PaymentLine | None
-
-
-@router.post("/assets/preview", response_model=AssetPreview)
-async def preview_asset(body: NewAsset, user_id: CurrentUser):
-    """What `POST /assets` would do with the payment. Nothing is written."""
-    _not_built()
-
-
-@router.put("/trades/{trade_id}", status_code=204)
-async def change_trade(trade_id: UUID, body: TradeIn, user_id: CurrentUser) -> None:
-    """Change a typed trade."""
-    _not_built()
-
-
 # Rates, one transaction, and the records
-
-
-@router.delete("/exchange-rates", status_code=204)
-async def remove_rate(user_id: CurrentUser, currency: Annotated[str, Query(min_length=3, max_length=3)], day: date):
-    """Take back a rate that a person set: the fetched one of the day, if any, counts again."""
-    _not_built()
 
 
 class MoneyOf(BaseModel):

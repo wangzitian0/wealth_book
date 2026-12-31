@@ -17,6 +17,7 @@ from wealth_book.pricing.rates import (
     fetch_missing,
     put_rate,
     rate_of,
+    remove_rate,
     stored_closes,
     stored_rates,
 )
@@ -29,6 +30,7 @@ from wealth_book.pricing.valuations import (
     delete_valuation,
     latest_valuations,
     put_valuation,
+    set_let,
     stated_valuations,
 )
 
@@ -50,7 +52,9 @@ __all__ = [
     "printed_value",
     "put_price",
     "put_rate",
+    "remove_rate",
     "put_valuation",
+    "set_let",
     "rate_of",
     "stated_valuations",
     "stored_closes",
