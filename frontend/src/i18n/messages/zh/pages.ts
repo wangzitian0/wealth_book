@@ -3,7 +3,6 @@ import type en from "../en/pages";
 const pages: typeof en = {
   record: {
     title: "记一笔",
-    description: "从某个账户付出或收到的钱。账单里有同一笔时不会重复记钱。",
     out: "支出",
     in: "收入",
     way: "收支",

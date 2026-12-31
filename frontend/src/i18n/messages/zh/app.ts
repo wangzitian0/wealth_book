@@ -22,14 +22,13 @@ const app: typeof en = {
     classification: "分类",
     journal: "手工记账",
     accounts: "账户",
-    record: "记一笔",
     coverage: "账单缺口",
     rows: "明细",
     assets: "其他资产",
     export: "导出",
     portfolio: "投资",
     reports: "持仓与报告包",
-    settings: "设置",
+    settings: "偏好",
     more: "更多",
   },
   tabs: {
@@ -82,6 +81,8 @@ const app: typeof en = {
     standards: { HK: "香港", US: "美国" },
     standardHelp: "报表上层的层级、名称和顺序。你自己加的分类保持原位。",
   },
+  // The two groups of the menu under More.
+  moreGroups: { data: "数据", settings: "设置" },
 };
 
 export default app;

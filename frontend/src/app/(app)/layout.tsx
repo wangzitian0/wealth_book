@@ -41,11 +41,12 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   return (
     <>
       <AppShell
-        nav={NAV.map((item) => (item.href === "/todo" ? { ...item, count: open } : item))}
+        nav={NAV}
         current={pathname}
         email={user.data.email}
         onSignOut={() => signOut.mutate()}
         onAdd={() => setAdding(true)}
+        toDo={open}
         error={signOut.error?.message}
         files={files}
       >

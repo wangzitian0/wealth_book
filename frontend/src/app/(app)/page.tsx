@@ -1,15 +1,21 @@
 "use client";
 
-// Home: net worth and what changed it, the three statements in short, and which months the files cover.
+// Home: net worth with the way that it went, the three statements in short and which months the files cover. A wide
+// screen has beside them what was spent by category and the latest transactions.
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
+import { Latest } from "@/components/home/Latest";
+import { Spending } from "@/components/home/Spending";
+import { Trend } from "@/components/home/Trend";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
-import { PeriodHeader, statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
+import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
-import { type Overview, useFiles, useOverview } from "@/lib/api/queries";
+import { useLatest } from "@/lib/api/home";
+import { type Overview, useAccounts, useFiles, useNetWorth, useOverview } from "@/lib/api/queries";
 import { carriedFrom, type Held, missingIn, monthsBetween, stateOf, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
@@ -54,6 +60,12 @@ function Figure({ label, value, warn }: { label: string; value: string; warn?: b
   );
 }
 
+/** The way that net worth went over the year up to the end of the period. */
+function Way({ span, held }: { span: Span; held: Held[] }) {
+  const { data } = useNetWorth(spanOf("m", span.end, -11).start, span.end);
+  return data ? <Trend report={data} held={held} /> : null;
+}
+
 function NetWorth({ report, span, held }: { report: Overview; span: Span; held: Held[] }) {
   const t = useTranslations("home");
   const nav = useTranslations("app.nav");
@@ -78,7 +90,10 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   const change = report.change_in_net_assets;
   return (
     <Card title={nav("balanceSheet")} href={statement("/balance-sheet", span)} aside={monthEnd(sheet.as_of_date)}>
-      <p className="text-3xl font-semibold tabular-nums">{money(sheet.net_assets, currency)}</p>
+      <div className="flex flex-wrap items-end justify-between gap-x-3">
+        <p className="text-3xl font-semibold tabular-nums">{money(sheet.net_assets, currency)}</p>
+        <Way span={span} held={held} />
+      </div>
       <p className="text-xs text-content-muted">
         {t("netWorth")}
         {change !== null && change !== undefined && (
@@ -102,17 +117,25 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
 
 function Income({ report, span }: { report: Overview; span: Span }) {
   const t = useTranslations("home.income");
+  const home = useTranslations("home");
+  const statements = useTranslations("statements");
   const nav = useTranslations("app.nav");
-  const { currency, total_income, total_expenses, unexplained, net_income } = report.income_statement;
+  const found = report.income_statement;
+  const { currency, total_income, total_expenses, unexplained = "0", net_profit } = found;
   const came = isNegative(unexplained) ? "0" : unexplained;
   const went = isNegative(unexplained) ? negate(unexplained) : "0";
+  const exchange = found.exchange_gain ?? "0";
   return (
     <Card title={nav("incomeStatement")} href={statement("/income-statement", span)} aside={span.label}>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-2 gap-3">
         <Figure label={t("income")} value={money(add(total_income, came), currency)} />
         <Figure label={t("expenses")} value={money(add(total_expenses, went), currency)} />
-        <Figure label={t("net")} value={money(net_income, currency)} warn={isNegative(net_income)} />
+        <Figure label={statements("fairValueChange")} value={signed(found.fair_value_change ?? "0", currency)} />
+        <Figure label={statements("netProfit")} value={signed(net_profit, currency)} warn={isNegative(net_profit)} />
       </div>
+      {!isZero(exchange) && (
+        <p className="mt-2 text-xs text-content-muted">{home("exchange", { amount: signed(exchange, currency) })}</p>
+      )}
     </Card>
   );
 }
@@ -161,7 +184,7 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
     none: "border border-dashed border-content-muted",
   };
   return (
-    <Card title={t("title")} href="/todo" aside={full === 12 ? t("view") : t("fill")}>
+    <Card title={t("title")} href="/coverage" aside={full === 12 ? t("view") : t("fill")}>
       <ol aria-label={t("year", { year })} className="mt-3 grid grid-cols-12 gap-1">
         {states.map((state, at) => (
           <li
@@ -191,12 +214,14 @@ function Home() {
   const { span, go, held, ready, error } = useSpan("/");
   const files = useFiles().data;
   const report = useOverview(span.start, span.end, undefined, true, ready);
+  const latest = useLatest(span.start, span.end, ready);
+  const accounts = useAccounts();
   const reading = files?.filter((of) => of.stage === "uploaded" || of.stage === "reading").length ?? 0;
-  const failed = error ?? report.error;
+  const failed = error ?? report.error ?? latest.error ?? accounts.error;
   return (
     <div className="space-y-4">
       <h1 className="sr-only">{app("nav.home")}</h1>
-      <PeriodHeader span={span} go={go} held={held} />
+      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {reading > 0 && (
         <p role="status" className="alert-warning">
@@ -221,16 +246,37 @@ function Home() {
       {!report.data ? (
         !failed && <Loading label={app("loading")} />
       ) : (
-        <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
+        // One column on a narrow screen, with the coverage last; two or three columns where there is room.
+        <div
+          className={`grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start min-[1200px]:grid-cols-3 ${report.isPlaceholderData ? "opacity-40" : ""}`}
+        >
           {report.data.balance_sheet.fx_warnings.length > 0 && (
-            <p role="alert" className="alert-warning">
+            <p role="alert" className="alert-warning lg:col-span-full">
               {t("fxMissing")}
             </p>
           )}
-          <NetWorth report={report.data} span={span} held={held} />
-          <Income report={report.data} span={span} />
-          <Cash report={report.data} span={span} />
-          <Coverage held={held} span={span} />
+          <div className="contents lg:block lg:space-y-4">
+            <NetWorth report={report.data} span={span} held={held} />
+            <div className="order-last">
+              <Coverage held={held} span={span} />
+            </div>
+          </div>
+          <div className="contents lg:block lg:space-y-4">
+            <Income report={report.data} span={span} />
+            <Cash report={report.data} span={span} />
+            <div className="hidden lg:block">
+              <Spending
+                report={report.data.income_statement}
+                period={span.label}
+                href={statement("/income-statement", span)}
+              />
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            {latest.data && accounts.data && (
+              <Latest transactions={latest.data} accounts={accounts.data} period={span.label} />
+            )}
+          </div>
         </div>
       )}
     </div>

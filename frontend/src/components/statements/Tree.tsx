@@ -9,6 +9,8 @@ import { type ReactNode, useState } from "react";
 
 import { add, bySize, isZero, share } from "@/lib/decimal";
 
+import { useChosenRow } from "./Levels";
+
 export interface Item {
   id: string;
   parent: string | null;
@@ -122,6 +124,7 @@ interface Props {
 export function Tree({ statement, items, format }: Props) {
   const t = useTranslations("statements");
   const [turned, turn] = useTurned(statement);
+  const chosen = useChosenRow();
   const roots = grow(items, t("notBrokenDown"));
   const whole = add(...roots.map((of) => (of.total.startsWith("-") ? of.total.slice(1) : of.total)));
   const byDefault = opened(roots, whole);
@@ -130,14 +133,21 @@ export function Tree({ statement, items, format }: Props) {
     const branch = of.children.length > 0;
     const expands = branch || of.under !== undefined;
     const open = expands && (turned[of.id] ?? byDefault.has(of.id));
+    const shownBeside = !expands && chosen.row === of.id;
+    function choose() {
+      if (expands) return turn(of.id, !open);
+      of.onOpen?.();
+      chosen.choose(of.id);
+    }
     return (
       <li key={of.id}>
         <button
           type="button"
           aria-expanded={expands ? open : undefined}
-          className="flex w-full items-start justify-between gap-3 py-2.5 pr-4 text-left text-sm hover:bg-surface-muted"
+          aria-current={shownBeside ? "true" : undefined}
+          className={`flex w-full items-start justify-between gap-3 py-2.5 pr-4 text-left text-sm ${shownBeside ? "bg-accent-muted" : "hover:bg-surface-muted"}`}
           style={{ paddingLeft: `${1 + depth}rem` }}
-          onClick={() => (expands ? turn(of.id, !open) : of.onOpen?.())}
+          onClick={choose}
         >
           <span className="min-w-0 break-words">
             {expands && (

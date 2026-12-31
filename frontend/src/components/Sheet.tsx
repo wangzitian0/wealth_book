@@ -1,23 +1,28 @@
-// A panel at the side of the page. It keeps the keyboard inside it, closes on Escape, and the page behind it does not
-// scroll meanwhile.
+// A panel over the page: at its side on a narrow screen, in its middle on a wide one. It keeps the keyboard inside it,
+// closes on Escape, and the page behind it does not scroll meanwhile. One that stands `beside` what opened it goes into
+// the second column of a statement page: the page stays in use, and Escape closes it.
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
+
+import { Beside } from "@/components/statements/Levels";
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 interface Props {
   title: string;
   onClose: () => void;
+  beside?: boolean;
   children: React.ReactNode;
 }
 
-export function Sheet({ title, onClose, children }: Props) {
+export function Sheet({ title, onClose, beside = false, children }: Props) {
   const t = useTranslations("app");
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
   useEffect(() => {
+    if (beside) return;
     const opener = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -26,13 +31,15 @@ export function Sheet({ title, onClose, children }: Props) {
       document.body.style.overflow = overflow;
       opener?.focus(); // back to the figure that opened it
     };
-  }, []);
+  }, [beside]);
 
   // Heard on the whole document: a button that is off while something is saved gives the keyboard to the page.
   useEffect(() => {
     function keys(event: KeyboardEvent) {
+      // A panel over the page hears the keyboard before a column of it.
+      if (beside && document.querySelector('[aria-modal="true"]')) return;
       if (event.key === "Escape") return onClose();
-      if (event.key !== "Tab") return;
+      if (beside || event.key !== "Tab") return;
       const all = panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
       const first = all?.[0];
       const last = all?.[all.length - 1];
@@ -49,28 +56,37 @@ export function Sheet({ title, onClose, children }: Props) {
     }
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
-  }, [onClose]);
+  }, [onClose, beside]);
 
-  return (
-    <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-surface-card shadow-xl sm:border-l"
-      >
-        <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-          <h2 id={titleId} className="min-w-0 break-words font-semibold">
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} className="btn-secondary shrink-0 py-1 text-sm">
-            {t("close")}
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+  const column = (
+    <div
+      ref={panel}
+      role="dialog"
+      aria-modal={beside ? undefined : true}
+      aria-labelledby={titleId}
+      className={
+        beside
+          ? "card flex max-h-[calc(100dvh-2rem)] flex-col"
+          : "absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-surface-card shadow-xl sm:border-l md:relative md:max-h-[86dvh] md:rounded-2xl md:border"
+      }
+    >
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        <h2 id={titleId} className="min-w-0 break-words font-semibold">
+          {title}
+        </h2>
+        <button type="button" onClick={onClose} className="btn-secondary shrink-0 py-1 text-sm">
+          {t("close")}
+        </button>
       </div>
+      <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+    </div>
+  );
+  if (beside) return <Beside>{column}</Beside>;
+  return (
+    // No margin: the column that it was opened from may space its children.
+    <div className="fixed inset-0 z-50 !m-0 md:flex md:items-center md:justify-center md:p-6">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
+      {column}
     </div>
   );
 }

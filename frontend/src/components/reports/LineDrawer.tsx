@@ -49,16 +49,18 @@ interface Props {
   name: string;
   data?: Behind;
   error: Error | null;
+  /** In a column of the page, not over it. */
+  beside?: boolean;
   onClose: () => void;
   /** Ask the chat about this figure. */
   onAsk: () => void;
 }
 
-export function LineDrawer({ name, data, error, onClose, onAsk }: Props) {
+export function LineDrawer({ name, data, error, beside, onClose, onAsk }: Props) {
   const t = useTranslations("statements.behind");
   const { day } = useDates();
   return (
-    <Sheet title={t("title", { name })} onClose={onClose}>
+    <Sheet title={t("title", { name })} beside={beside} onClose={onClose}>
       {error && <ErrorAlert message={error.message} />}
       {!data && !error && <Loading label={t("loading")} />}
       {data && (

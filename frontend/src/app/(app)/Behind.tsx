@@ -1,6 +1,6 @@
 "use client";
 
-// The entries behind a figure that was chosen, in a panel beside the page that shows it.
+// The entries behind a figure that was chosen, in a panel over the page that shows it, or in a column beside it.
 
 import { useTranslations } from "next-intl";
 
@@ -21,10 +21,10 @@ function useQuestionOfFigure() {
       : t("between", { name, amount, start: day(query.start_date), end: day(query.end_date) });
 }
 
-export function Behind({ target, onClose }: { target: Target; onClose: () => void }) {
+export function Behind({ target, beside, onClose }: { target: Target; beside?: boolean; onClose: () => void }) {
   const { data, error } = useBehind(target);
   const ask = useAskAbout();
   const questionOfFigure = useQuestionOfFigure();
   const onAsk = () => ask(questionOfFigure(target, money(data!.total, data!.currency)));
-  return <LineDrawer name={target.name} data={data} error={error} onClose={onClose} onAsk={onAsk} />;
+  return <LineDrawer name={target.name} data={data} error={error} beside={beside} onClose={onClose} onAsk={onAsk} />;
 }

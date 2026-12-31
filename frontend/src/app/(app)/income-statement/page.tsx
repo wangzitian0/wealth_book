@@ -5,13 +5,15 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { thingPage } from "@/components/assets/asset";
 import { Chart } from "@/components/reports/Chart";
 import { incomeLine, type Target } from "@/components/reports/lines";
-import { PeriodHeader, useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
+import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
+import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useOverview } from "@/lib/api/queries";
@@ -20,6 +22,7 @@ import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { figure, money, percent, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
+import { useWide } from "@/lib/wide";
 
 type Report = Overview["income_statement"];
 type Line = Report["income"][number];
@@ -243,7 +246,8 @@ function Tie({ report }: { report: Overview }) {
 function Statement() {
   const { span, view, go, see, held, ready, error } = useSpan("/income-statement");
   const report = useOverview(span.start, span.end, view.currency, true, ready);
-  const [target, setTarget] = useState<Target>();
+  const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency}`);
+  const wide = useWide();
   const t = useTranslations("statements");
   const { months } = useCoverageText();
   const failed = error ?? report.error;
@@ -261,7 +265,7 @@ function Statement() {
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.income_statement")} description={t("incomeStatement.description", { period: span.label })} />
-      <PeriodHeader span={span} go={go} held={held} />
+      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {!found || !statement || !totals ? (
         !failed && <Loading label={t("loading")} />
@@ -338,7 +342,7 @@ function Statement() {
           </a>
         </div>
       )}
-      {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
+      {target && <Behind target={target} beside={wide} onClose={() => setTarget(undefined)} />}
     </div>
   );
 }

@@ -16,7 +16,6 @@ const home: typeof en = {
   income: {
     income: "收入",
     expenses: "支出",
-    net: "营业利润",
   },
   cash: {
     net: "净额 {amount}",
@@ -172,6 +171,11 @@ const home: typeof en = {
     pairedSays: "{day} · {where}，不算收支",
     help: "点开是那笔交易；按「没问题」这条通知就消失。",
   },
+  // Beside the figures of Home.
+  trend: "每月底的净资产：{from} {first}，{to} {last}",
+  exchange: "净利润另含汇兑损益 {amount}。",
+  spending: { title: "支出分类", none: "这段时间没有支出。" },
+  latest: { title: "最近几笔", none: "这段时间没有进出。" },
 };
 
 export default home;

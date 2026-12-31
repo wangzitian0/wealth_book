@@ -5,7 +5,7 @@ import time
 
 from playwright.sync_api import expect
 from test_file_page import EVERYDAY, FOREIGN, JAR, LAYOUT, LOOSE, SAVINGS, judges, sheets
-from test_screens import drop, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
+from test_screens import bell, drop, go, page, sign_up, web  # noqa: F401 (the fixtures of the browser journeys)
 
 
 def open_file(page, name: str) -> None:  # noqa: F811
@@ -132,8 +132,7 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     work(**model.settings, **rates.settings)
     sign_up(page)
     files_in_the_books(page, {"foreign.csv": FOREIGN, "loose.csv": LOOSE, "jar.csv": JAR})
-    nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="To do").click()
+    bell(page).click()
     listed = page.get_by_role("list", name="To do").locator(":scope > li")
 
     # What no file says stands before the money, and is answered there.
@@ -154,7 +153,7 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     expect(jar).to_have_count(0)
 
     # On the list of files, the question stands at its file.
-    nav.get_by_role("link", name="Files").click()
+    go(page, "Files")
     # Looked for in the list of files: the page before it has a form of the same name until it is gone.
     account = page.get_by_role("list", name="Files", exact=True).get_by_role("form", name="Questions on loose.csv")
     account.get_by_label("Bank that loose.csv is from").fill("Kite Credit Union")
@@ -162,6 +161,6 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
     expect(account).to_have_count(0)
     open_file(page, "loose.csv")
     expect(page.get_by_role("region", name="Kite Credit Union")).to_be_visible()
-    nav.get_by_role("link", name="Files").click()
+    go(page, "Files")
     open_file(page, "jar.csv")
     expect(page.get_by_role("region", name="No institution named")).to_contain_text("Kitchen jar")

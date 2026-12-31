@@ -5,7 +5,7 @@ import pytest
 from playwright.sync_api import expect
 from test_packages import SALARIED
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
+from test_screens import assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401 (the journeys' fixtures)
 from test_to_confirm import FILES, a_model_of_these_files
 from test_values_screen import type_value
 
@@ -22,7 +22,7 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     drop(page, {"salaried.csv": SALARIED})
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Other assets").click()
+    go(page, "Other assets")
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
     page.goto("/reports?report=packages&start=2026-01-01&end=2026-03-31")

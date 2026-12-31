@@ -17,7 +17,6 @@ const home = {
   income: {
     income: "Income",
     expenses: "Expenses",
-    net: "Operating profit",
   },
   cash: {
     net: "Net {amount}",
@@ -181,6 +180,11 @@ const home = {
     pairedSays: "{day} · {where}, neither income nor spending",
     help: "Open one to see its transaction. “Looks right” there takes the notice away.",
   },
+  // Beside the figures of Home.
+  trend: "Net worth at the end of each month: {from} {first}, {to} {last}",
+  exchange: "Net profit also includes an exchange gain of {amount}.",
+  spending: { title: "Spending by category", none: "No spending in this period." },
+  latest: { title: "Latest transactions", none: "No money moved in this period." },
 };
 
 export default home;

@@ -6,8 +6,8 @@ import { useState } from "react";
 
 import { chooseTheme, shownTheme } from "@/lib/theme";
 
-/** One click to the other theme. It is in the frame of the signed-in pages, which only a browser draws. `folded`: the
- * sidebar of a wide screen shows its icon alone. */
+/** One click to the other theme. It is in the frame of the signed-in pages, which only a browser draws. A phone and a
+ * `folded` sidebar show its icon alone. */
 export function ThemeSwitch({ folded }: { folded: boolean }) {
   const t = useTranslations("app.theme");
   const [shown, setShown] = useState(shownTheme);
@@ -22,8 +22,8 @@ export function ThemeSwitch({ folded }: { folded: boolean }) {
         setShown(other);
       }}
     >
-      {folded && <Icon className="mx-auto hidden h-4 w-4 md:block" />}
-      <span className={folded ? "md:sr-only" : ""}>{t(other)}</span>
+      <Icon className={`mx-auto h-4 w-4 ${folded ? "" : "md:hidden"}`} />
+      <span className={`sr-only ${folded ? "" : "md:not-sr-only"}`}>{t(other)}</span>
     </button>
   );
 }
