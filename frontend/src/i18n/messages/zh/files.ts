@@ -3,7 +3,7 @@ import type en from "../en/files";
 const files: typeof en = {
   mark: { full: "● 齐", partial: "◐ 不全", none: "○ 没有" },
   page: {
-    title: "账单",
+    title: "原始记录",
     description: "银行和信用卡的账单。每一份都会自动识别并记账。",
     loading: "正在加载账单",
     confirmDelete: "删除 {name}？它带来的内容会从账本和报表里去掉。",
@@ -24,7 +24,7 @@ const files: typeof en = {
   },
   detail: {
     all: "‹ 全部账单",
-    title: "账单",
+    title: "原始记录",
     description: "从这份账单里识别出的内容。",
     loading: "正在加载这份账单",
   },

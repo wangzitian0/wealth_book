@@ -42,9 +42,9 @@ const home: typeof en = {
   },
   fxMissing: "缺汇率，合计不完整。",
   add: {
-    upload: { title: "上传账单", about: "账单和收据：PDF、CSV 或图片" },
-    asset: { title: "添加资产", about: "股票、基金、房产、车、黄金或借出的钱" },
-    record: { title: "记一笔", about: "付出或收到的一笔钱" },
+    upload: { title: "上传文件", about: "账单 PDF、CSV、照片，一次多个" },
+    asset: { title: "添加资产", about: "股票、房产、车、借出的钱等" },
+    record: { title: "记一笔", about: "现金等没有账单的" },
     sent: "查看已传的账单",
   },
   figure: {
@@ -54,7 +54,7 @@ const home: typeof en = {
   todo: {
     description: "按涉及金额排。处理完的会自动消失，不处理也能看报表。",
     reading: "还有账单在识别，这个清单还会变。",
-    nothing: "没有待办了。",
+    nothing: "没有要你处理的了。",
     missing: "缺账单",
     missingCount: "缺 {count} 份账单",
     missingLine: "{name}：{months}",
@@ -140,8 +140,8 @@ const home: typeof en = {
     },
     review: {
       title: "需要处理",
-      says: "有 {count} 项待办。第一项：{name}：{says}",
-      limit: "待办不影响出报表。文件没说明的部分照常记账，并标为待确认。",
+      says: "有 {count} 项要你处理。第一项：{name}：{says}",
+      limit: "不处理也能看报表。文件没说明的部分照常记账，并标为待确认。",
     },
     prices: {
       title: "更新行情",

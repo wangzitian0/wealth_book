@@ -1,6 +1,7 @@
 // The labels of one transaction, or of one share of a split: one button for each group, which opens the labels of that
 // group. A group that takes several keeps the sheet open, and each tap is one more or one less.
 
+import { ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -45,24 +46,34 @@ export function Labels({ tags, filed, busy, onSay, share }: Props) {
   }
 
   return (
-    <section aria-label={share ? t("labels.ofPosting", { name: share.name }) : t("labels.title")} className="flex flex-wrap gap-2">
+    <section
+      aria-label={share ? t("labels.ofPosting", { name: share.name }) : t("labels.title")}
+      // Of the transaction: a row for each group. Of a share of a split: small buttons beside each other.
+      className={share ? "flex flex-wrap gap-2" : "divide-y"}
+    >
       {filed.map((each) => (
         <button
           key={each.group_id}
           type="button"
-          className={`btn-secondary ${share ? "py-0.5 text-xs" : "py-1 text-sm"}`}
+          className={share ? "btn-secondary py-0.5 text-xs" : "flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-sm"}
           onClick={() => setOpen(each.group_id)}
         >
-          {t.rich("labels.group", {
-            group: names.get(each.group_id) ?? "",
-            value:
-              format.list(
-                each.tag_ids.map((id) => names.get(id) ?? ""),
-                { type: "conjunction", style: "narrow" },
-              ) || words("label.none"),
-            muted: (chunks) => <span className="text-content-muted">{chunks}</span>,
-          })}
+          {/* Inline, so that the name of the button reads "Group: value". */}
+          <span className={share ? "" : "min-w-0 grow break-words"}>
+            {t.rich("labels.group", {
+              group: names.get(each.group_id) ?? "",
+              value:
+                format.list(
+                  each.tag_ids.map((id) => names.get(id) ?? ""),
+                  { type: "conjunction", style: "narrow" },
+                ) || words("label.none"),
+              muted: (chunks) => <span className="text-content-muted">{chunks}</span>,
+              colon: (chunks) => <span className={share ? "" : "mr-3 text-[0px]"}>{chunks}</span>,
+              strong: (chunks) => <span className={share ? "" : "font-semibold"}>{chunks}</span>,
+            })}
+          </span>
           {each.by === "model" && <span className="ml-1 text-xs text-content-muted">{t("labels.model")}</span>}
+          {!share && <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-content-faint" />}
         </button>
       ))}
       {open && of && (

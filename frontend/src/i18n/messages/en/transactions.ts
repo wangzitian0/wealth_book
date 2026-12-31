@@ -151,7 +151,7 @@ const transactions = {
   },
   labels: {
     title: "Labels",
-    group: "<muted>{group}:</muted> {value}",
+    group: "<muted>{group}<colon>:</colon></muted> <strong>{value}</strong>",
     model: "Model",
     clear: "No label",
     reset: "Use default",

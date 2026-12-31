@@ -31,7 +31,7 @@ const app: typeof en = {
     classification: "分类",
     journal: "手工记账",
     accounts: "账户",
-    coverage: "账单覆盖",
+    coverage: "账单缺口",
     rows: "明细",
     assets: "其他资产",
     export: "导出",

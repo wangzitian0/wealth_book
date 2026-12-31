@@ -109,7 +109,8 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     region(page, "Total spending").get_by_role("button", name=re.compile("^Dining")).click()
     behind = page.get_by_role("dialog", name="Behind Dining")
     expect(behind).to_have_attribute("aria-modal", "true")
-    assert box(behind) == {"x": 0, "y": 0, **PHONE}
+    at = box(behind)  # a sheet at the foot of a phone, as wide as it
+    assert (at["x"], at["width"], at["y"] + at["height"]) == (0, PHONE["width"], PHONE["height"])
     behind.get_by_role("button", name="Close").click()
 
     # What no file says leads on too: to where the missing statement is added.
@@ -201,7 +202,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
         expect(region(page, name)).to_be_visible()
     expect(region(page, "资产负债表").get_by_role("img", name=re.compile("^每月底的净资产："))).to_be_visible()
     expect(region(page, "利润表").get_by_text("净利润", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name=f"待办 {count} 件")).to_be_visible()
+    expect(page.get_by_role("link", name=f"要你处理 {count} 件")).to_be_visible()
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
-    expect(page.get_by_role("link", name=f"待办 {count} 件")).to_be_visible()
+    expect(page.get_by_role("link", name=f"要你处理 {count} 件")).to_be_visible()

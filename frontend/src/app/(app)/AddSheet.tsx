@@ -1,6 +1,6 @@
 "use client";
 
-// Add, from any page: files, a record of money paid or got, or a thing that a person has, in a panel at the side. The
+// Add, from any page: files, a record of money paid or got, or a thing that a person has, in a panel over the page. The
 // forms are those of the pages that list what they make.
 
 import { useRouter } from "next/navigation";

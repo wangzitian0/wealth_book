@@ -4,6 +4,7 @@
 // ten rows, and the small ones stand together as other. What asks for something stands by itself. What a person opened
 // or closed stays so, in this browser.
 
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 
@@ -40,6 +41,12 @@ interface Branch extends Item {
 }
 
 const ROWS = 10;
+
+/** The mark of a row that opens in place. */
+function Fold({ open }: { open: boolean }) {
+  const Icon = open ? ChevronDown : ChevronRight;
+  return <Icon aria-hidden="true" className="-ml-1 mr-1.5 inline-block h-4 w-4 align-[-3px] text-accent" />;
+}
 
 /** The items as branches, each with what counts into it. A branch with money of its own shows it as one of its parts. */
 function grow(items: Item[], notBrokenDown: string): Branch[] {
@@ -145,27 +152,22 @@ export function Tree({ statement, items, format }: Props) {
           type="button"
           aria-expanded={expands ? open : undefined}
           aria-current={shownBeside ? "true" : undefined}
-          className={`flex min-h-[50px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left ${
+          className={`flex min-h-[46px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left ${
             shownBeside ? "bg-accent-muted shadow-[inset_3px_0_0_var(--accent)]" : `${depth > 0 ? "bg-surface-sunk" : "font-semibold"} hover:bg-surface-muted`
           }`}
           style={{ paddingLeft: `${1 + depth}rem` }}
           onClick={choose}
         >
           <span className="min-w-0 break-words">
-            {expands && (
-              <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-accent">
-                {open ? "▾" : "▸"}
-              </span>
-            )}
+            {expands && <Fold open={open} />}
             {of.name}
             {of.marks}
             {of.note && <span className="block text-xs text-content-muted">{of.note}</span>}
           </span>
-          <span
-            className={`shrink-0 text-right font-semibold tabular-nums ${
-              expands ? "" : "relative pr-4 after:absolute after:right-0 after:top-0 after:font-normal after:text-content-faint after:content-['›']"
-            }`}
-          >
+          <span className={`shrink-0 text-right font-semibold tabular-nums ${expands ? "" : "relative pr-6"}`}>
+            {!expands && (
+              <ChevronRight aria-hidden="true" className="absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-content-faint" />
+            )}
             {format(of.total)}
             {of.native && <span className="block whitespace-pre-line text-xs text-content-muted">{of.native}</span>}
           </span>
@@ -189,14 +191,12 @@ export function Tree({ statement, items, format }: Props) {
             <button
               type="button"
               aria-expanded={open}
-              className={`flex min-h-[50px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left text-content-muted hover:bg-surface-muted ${depth > 0 ? "bg-surface-sunk" : ""}`}
+              className={`flex min-h-[46px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left text-content-muted hover:bg-surface-muted ${depth > 0 ? "bg-surface-sunk" : ""}`}
               style={{ paddingLeft: `${1 + depth}rem` }}
               onClick={() => turn(key, !open)}
             >
               <span>
-                <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-content-muted">
-                  {open ? "▾" : "▸"}
-                </span>
+                <Fold open={open} />
                 {t("others", { count: small.length })}
               </span>
               <span className="tabular-nums">{format(add(...small.map((of) => of.total)))}</span>
