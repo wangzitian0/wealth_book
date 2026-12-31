@@ -104,10 +104,10 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(page.get_by_role("region", name="Category")).to_contain_text("Dining")
     expect(page.get_by_role("region", name="Labels")).to_contain_text("Groceries")
 
-    # Coverage: an account by month grid. The month that is missing opens the upload.
+    # Coverage: an account by month grid, up to last month. A month that is missing opens the upload.
     open_coverage(page)
     covered = page.get_by_role("region", name="Statement coverage")
-    expect(covered).to_contain_text("1 statement is missing · 4 of 5 held")
+    expect(covered).to_contain_text("5 statements are missing · 4 of 9 held")
     expect(covered.get_by_role("img", name="2333 SGD, Jan 2026: held")).to_be_visible()
     fits_a_phone(page)
     covered.get_by_role("button", name="Upload Feb 2026 of 2333").click()
@@ -117,7 +117,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(page).to_have_url("/files")
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(5, timeout=120_000)
     open_coverage(page)
-    expect(covered).to_contain_text("No statement is missing · 5 of 5 held")
+    expect(covered).to_contain_text("4 statements are missing · 5 of 9 held")
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
     go(page, "Rows")
