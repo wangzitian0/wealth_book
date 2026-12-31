@@ -115,9 +115,10 @@ def test_the_latest_list_of_each_account_is_what_is_held_and_a_newer_price_wins(
     assert total_assets(app, "2026-04-20") == Decimal("10400.50")
     assert held(app, "2026-04-30") == [april[0], april[1], (second, "QZX", 4, Decimal("2400"), "2026-03-31")]
     assert total_assets(app, "2026-04-30") == Decimal("8600.50")
-    # On the day of the list itself, what a person says wins.
+    # A day is priced by the close before it: what a person says of the day of the list counts from the day after.
     state(app, "530.00", "QZX", "2026-04-30")
-    assert total_assets(app, "2026-04-30") == Decimal("8420.50")  # 10 and 4 at 530, and the money fund
+    assert total_assets(app, "2026-04-30") == Decimal("8600.50")
+    assert total_assets(app, "2026-05-01") == Decimal("8420.50")  # 10 and 4 at 530, and the money fund
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert held(other, "2026-04-30") == [] and total_assets(other, "2026-04-30") == 0
