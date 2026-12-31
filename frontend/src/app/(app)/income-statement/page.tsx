@@ -63,7 +63,7 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
       };
       // A node with nothing but its own money is the leaf itself.
       if (node && line.own && onThis.length === 1 && !nodes.some((each) => each.parent === line.node)) {
-        items.set(node.id, { ...node, ...found, alone: false });
+        items.set(node.id, { ...node, ...found, alone: !line.confirmed });
         continue;
       }
       const several = onThis.filter((each) => each.own).length > 1;

@@ -115,7 +115,7 @@ const statements = {
     added: "Assets added later (not income)",
     formula:
       "Net worth change = operating profit + valuation change + exchange rates + assets added later. Operating profit already includes what is unexplained.",
-    exact: "✓ Net worth went from {before} at the end of {month} to {now}: it changed by exactly the net profit",
+    exact: "✓ Net worth went from {before} at the end of {month} to {now}: it changed by exactly the operating profit",
     changed: "Net worth went from {before} at the end of {month} to {now}, a change of {change}",
   },
   worth: {

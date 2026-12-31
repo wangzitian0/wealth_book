@@ -1,6 +1,8 @@
 """The accounts in a browser: a person adds one, sorts a file's account under it, types what it held before its
 files, and deletes what they added."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 from test_accounts import REISSUED
@@ -81,11 +83,12 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     expect(jar).to_have_count(0)
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
     held = page.get_by_role("region", name="Total assets")
-    expect(held.get_by_role("listitem").filter(has_text="Savings")).to_contain_text("SGD 0.00")
-    expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 1,870.00")
+    # The sheet is a tree: what is under an account counts into it, so the one that holds nothing itself shows all of it.
+    expect(held.get_by_role("button", name=re.compile("^Savings"))).to_contain_text("SGD 1,870.00")
+    expect(held.get_by_role("button", name=re.compile("^Everyday"))).to_contain_text("SGD 1,870.00")
     # Before its first statement, what the person typed is what there was.
     page.goto("/balance-sheet?start=2025-12-01&end=2025-12-31")
-    expect(held.get_by_role("listitem").filter(has_text="Everyday")).to_contain_text("SGD 400.00")
+    expect(held.get_by_role("button", name=re.compile("^Everyday"))).to_contain_text("SGD 400.00")
 
     # Money on an account of which nobody said what kind it is, is open: counted, listed, and said on Accounts.
     nav = page.get_by_role("navigation", name="Main")

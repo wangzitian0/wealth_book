@@ -141,6 +141,10 @@ wins over the model, and the model over the category. A label that the product b
 
 ## Accounts that a person names
 
+A person adds nodes of their own to the category tree, under an upper level, a category or another node of theirs
+(`category_tree.py`). A posting is put on one by naming it as the account of its category, and counts into every node
+above it. Removing a node removes no posting: it counts into its category again.
+
 A word can name an account under its category: an income, a spending, a loan or an investment. The account is there as
 long as a word names it, is of the type of the category, and takes what its word is about.
 

@@ -198,13 +198,14 @@ export function Tree({ statement, items, format }: Props) {
 
 /** One part of a statement: what it adds up to, and the tree of what it is made of. */
 export function Part({ title, total, ...tree }: Props & { title: string; total: string }) {
+  const t = useTranslations("statements");
   return (
     <section aria-label={title} className="card">
-      <h2 className={`flex justify-between gap-3 px-4 py-2.5 text-sm font-semibold ${tree.items.length > 0 ? "border-b" : ""}`}>
+      <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
         <span>{title}</span>
         <span className="tabular-nums">{tree.format(total)}</span>
       </h2>
-      {tree.items.length > 0 && <Tree {...tree} />}
+      {tree.items.length > 0 ? <Tree {...tree} /> : <p className="px-4 py-2.5 text-sm text-content-muted">{t("none")}</p>}
     </section>
   );
 }
