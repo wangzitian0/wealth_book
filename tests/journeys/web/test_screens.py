@@ -204,11 +204,12 @@ def assert_the_cash_flow(page: Page, truth: dict) -> None:
     expect(living).to_have_attribute("aria-expanded", "true")
     # Groceries are a small part of all the money: they stand with the other small ones under Living.
     by_label.get_by_role("button", name=re.compile("other items")).first.click()
-    groceries = by_label.get_by_role("button", name=re.compile("Groceries"))
+    groceries = by_label.get_by_role("link", name=re.compile("Groceries"))
     groceries.click()
+    expect(page).to_have_url(re.compile(r"/cash-flow/[0-9a-f-]+\?"))
     expect(groceries).to_have_attribute("aria-current", "true")
-    # On a wide screen the transactions of a label stand beside the tree.
-    movement = page.get_by_role("dialog", name="Behind Groceries").locator('a[href^="/transactions/"]').first
+    # On a wide screen the page of a label stands beside the tree, with its transactions.
+    movement = page.get_by_role("list", name="What it is made of").locator('a[href^="/transactions/"]').first
     expect(movement).to_be_visible()
     movement.click()
     expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+$"))
@@ -566,7 +567,7 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
     assets = page.get_by_role("region", name="Total assets")
     expect(assets).to_contain_text("Sample Bank 4821")
-    cash = assets.get_by_role("button", name=re.compile("^Cash (?!and )"))  # the account, not the group it stands in
+    cash = assets.get_by_role("link", name=re.compile("^Cash (?!and )"))  # the account, not the group it stands in
     expect(cash).to_contain_text("19.00")
     assert_no_sideways_scroll(page)
 

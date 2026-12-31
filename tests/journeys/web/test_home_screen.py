@@ -2,11 +2,10 @@
 
 import re
 from datetime import date
-from pathlib import Path
 
 import household_books as books
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import expect
 from test_holdings import EXPORT as HOLDINGS
 from test_holdings import MARCH_FIRST
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
@@ -39,12 +38,6 @@ def signed(value) -> str:
 def figure(card, label: str):
     """The amount under a label of a card."""
     return card.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
-
-
-def downloaded(screen: Page, name: str) -> bytes:
-    with screen.expect_download() as download:
-        screen.get_by_role("dialog").get_by_role("link", name=f"Download {name}").first.click()
-    return Path(download.value.path()).read_bytes()
 
 
 @pytest.mark.uc("UC-40", "UC-48")
@@ -107,22 +100,30 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
         expect(page.get_by_role("region", name=side).get_by_role("button", name=level)).to_have_attribute(
             "aria-expanded", "true"
         )
-    line = page.get_by_role("region", name="Total spending").get_by_role("button", name="Groceries")
+    line = page.get_by_role("region", name="Total spending").get_by_role("link", name="Groceries")
     expect(line).to_contain_text(paid)
     line.click()
-    drawer = page.get_by_role("dialog", name="Behind Groceries")
-    expect(drawer).to_contain_text(f"{len(spent)} entries, adding up to{paid}")
-    entries = drawer.get_by_role("list", name="Entries behind the figure").locator(":scope > li")
+    expect(page.get_by_role("heading", name="Groceries")).to_be_visible()
+    expect(page.get_by_role("region", name="Groceries, in all")).to_contain_text(paid)
+    entries = page.get_by_role("list", name="What it is made of").locator(":scope > li")
     expect(entries).to_have_count(len(spent))
-    names = [name for name in STATEMENTS if drawer.get_by_role("link", name=name, exact=True).count()]
+    # Each leads to its transaction, and what that rests on to the file, byte for byte.
+    listing = page.url
+    names = set()
+    for at in range(len(spent)):
+        entries.nth(at).get_by_role("link").click()
+        page.get_by_text(re.compile("^Evidence")).click()
+        source = page.get_by_role("main").locator('a[href^="/files/"]').last
+        name = source.inner_text().split(" row ")[0].strip()
+        if name not in names and name in STATEMENTS:
+            file_id = source.get_attribute("href").rsplit("/", 1)[1]
+            assert page.request.get(f"/api/files/{file_id}/content").body() == STATEMENTS[name], name
+            names.add(name)
+        page.goto(listing)
     assert any(name.endswith(".pdf") for name in names) and any(name.endswith(".csv") for name in names), names
-    for name in (names[0], next(name for name in names if name.endswith(".csv"))):
-        assert downloaded(page, name) == STATEMENTS[name], name
 
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
-    drawer.get_by_role("button", name="Close").click()
-    expect(page.get_by_role("dialog")).to_have_count(0)
     for address in (f"/?{quarter}", f"/balance-sheet?{quarter}", f"/income-statement?{quarter}"):
         page.goto(address)
         expect(page.get_by_text(re.compile("SGD")).first).to_be_visible()

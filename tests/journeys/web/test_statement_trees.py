@@ -76,12 +76,12 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(groceries).to_contain_text("SGD 20.00")
     if groceries.get_attribute("aria-expanded") == "false":
         groceries.click()
-    expect(spent.get_by_role("button", name="Vegetables")).to_contain_text("SGD 20.00")
+    expect(spent.get_by_role("link", name="Vegetables")).to_contain_text("SGD 20.00")
     assert_no_sideways_scroll(page)
 
     # What a person opened stays, and only a leaf leads on.
     page.reload()
-    vegetables = spent.get_by_role("button", name="Vegetables")
+    vegetables = spent.get_by_role("link", name="Vegetables")
     expect(vegetables).to_be_visible()
     operating.click()
     expect(vegetables).to_have_count(0)
@@ -90,8 +90,9 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(page.get_by_role("dialog")).to_have_count(0)
     operating.click()
     vegetables.click()
-    expect(page.get_by_role("dialog", name="Behind Vegetables")).to_contain_text("GREEN GROCER")
-    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    expect(page).to_have_url(re.compile(r"/income-statement/.+start="))
+    expect(page.get_by_role("list", name="What it is made of")).to_contain_text("GREEN GROCER")
+    expect(vegetables).to_have_attribute("aria-current", "true")
 
     for name, amount in (
         ("Operating profit", "SGD 1,955.00"),
