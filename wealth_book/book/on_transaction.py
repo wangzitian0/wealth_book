@@ -2,7 +2,8 @@
 or read wrong, and that it was looked at. Each is a word on the rows of the transaction, so it holds when their files
 are read or uploaded again."""
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,7 +17,9 @@ from wealth_book.book import by_hand, typed, words
 from wealth_book.book.books import (
     Answer,
     ResolutionRow,
+    _payer_words,
     _read,
+    _read_as_said,
     judged_reason,
     note_subject,
     pair_subject,
@@ -25,7 +28,7 @@ from wealth_book.book.books import (
     waiting,
 )
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.resolution import Row
+from wealth_book.book.resolution import Row, speaks
 from wealth_book.book.words import OF_ROW, Aspect, New
 from wealth_book.platform import files
 from wealth_book.platform.database import session
@@ -42,6 +45,7 @@ class State:
     waiting: str = ""  # why it is not counted until a person answers, as `resolution.Held` says
     noted: tuple[str, Decimal] | None = None  # of one that waits: the currency and what it says moved, out below 0
     judged: str = ""  # why the model attached a line to the record of it; "" where it did not
+    listed_twice: bool = False  # one movement of money is in two records, and counts once
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,18 @@ async def states(user_id: UUID) -> dict[UUID, State]:
     order = ("typed", "person", "payer", "transfer", "model", "")
     held = {of.transaction_id: of for of in await waiting(user_id)}
     why = {key: of.why for key, of in held.items()}
+    voided = {of.subject for of in holding if of.aspect is Aspect.VOID}
+    # Two lines of statements for one movement, or a line and the entry that a person typed for it. A receipt of a
+    # line is its evidence, not a second record of the money.
+    receipts = {of.reading_account_id for of in read.listings if of.receipt}
+    read_under = {row.id: row.reading_account_id for row in read.rows}
+    lines = [
+        of
+        for of in found
+        if read.subjects.get(of.row_id) not in voided and read_under.get(of.row_id) not in (None, *receipts)
+    ]
+    listed = Counter((of.transaction_id, of.event_id) for of in lines)
+    twice = {key for (key, _), rows in listed.items() if rows > 1} | {of.transaction_id for of in lines if of.typed_id}
     noted = {key: (of.currency, of.amount if of.money_in else -of.amount) for key, of in held.items()}
     judged = {of.transaction_id: said_why for of in found if (said_why := judged_reason(of.reason)) is not None}
     return {
@@ -97,9 +113,18 @@ async def states(user_id: UUID) -> dict[UUID, State]:
             why.get(key, ""),
             noted.get(key),
             judged.get(key, ""),
+            key in twice,
         )
         for key in {*said, *seen, *held, *changed}
     }
+
+
+async def model_reason(user_id: UUID, row_ids: Collection[UUID]) -> str:
+    """The few words in which the model said what the payer of these rows is; "" where its word does not hold."""
+    read, holding = await _read_as_said(user_id)
+    rows = [row for row in read.rows if row.id in row_ids]
+    word = speaks(rows, _payer_words(holding)) if rows else None
+    return word.reason if word and not word.by_person else ""
 
 
 async def struck(user_id: UUID) -> set[UUID]:

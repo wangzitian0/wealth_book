@@ -1,12 +1,15 @@
 "use client";
 
-// One transaction: what it was for, why the books say so, the rows that it rests on, and what a person can say of it.
+// One transaction: what it was for, why the books say so and why it wants a look, with one button for that. What it
+// rests on is folded, and what else can be done with its history is in a menu.
 
+import { MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
+import { Sheet } from "@/components/Sheet";
 import {
   CashForm,
   CategoryForm,
@@ -15,6 +18,7 @@ import {
   RemarkForm,
   SplitForm,
 } from "@/components/transactions/ChangeForms";
+import { Chosen } from "@/components/transactions/chosen";
 import { Labels } from "@/components/transactions/Labels";
 import { MergePicker } from "@/components/transactions/MergePicker";
 import { Waiting } from "@/components/transactions/Waiting";
@@ -240,13 +244,19 @@ interface Books {
   tags: Tag[];
 }
 
-function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
+/** The one button that deals with what stands open: it does something, or leads to where it is done. */
+type Main =
+  | { label: string; run: () => unknown; looksRight?: boolean }
+  | { label: string; href: string; looksRight?: false };
+
+function One({ of, accounts, categories, tags, heading: Heading }: { of: Transaction; heading: "h1" | "h2" } & Books) {
   const t = useTranslations("transactions");
   const dates = useDates();
   const { category, how, aspect } = useNames();
   const movement = useMovement();
   const said = useSaid(accounts);
   const [open, setOpen] = useState<Open>(null);
+  const [menu, setMenu] = useState(false);
   const say = useSayOfTransaction(of.id);
   const undo = useUndoOfTransaction(of.id);
   const picture = useAddPhoto(of.id);
@@ -288,19 +298,85 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
   // A withdrawal, or a payment that nobody has said: the money may still be in hand.
   const mayBeCash =
     !of.transfer && of.lines.some((line) => line.category === "CASH_WITHDRAWAL" || line.category === "TO_CONFIRM");
+  const pending = of.lines.some((line) => line.category === "TO_CONFIRM");
+  const struck = of.lines.length === 0 && !of.successor_id && !of.waiting && (rows.length > 0 || noted);
+  const oneWay = categorised && !(of.transfer && twoSides); // else a category is not what is said of it
+
+  // Why it wants a look, where the card does not say it already.
+  const why =
+    of.waiting || struck
+      ? null
+      : of.how === "balance"
+        ? "balance"
+        : pending
+          ? "pending"
+          : of.needs_look
+            ? of.how === "model"
+              ? "model"
+              : of.judged
+                ? "judged"
+                : "moved"
+            : of.listed_twice && !of.reviewed
+              ? "twice"
+              : null;
+
+  function mainButton(): Main | null {
+    if (of.waiting) return null; // its answers are with the question
+    if (struck) return { label: t("row.restore"), run: () => onSay({ aspect: "void", restore: true }) };
+    if (of.how === "balance" && of.evidence.length > 0)
+      return { label: t("detail.openStatement"), href: `/files/${of.evidence[0].file_id}` };
+    if (pending && oneWay)
+      return shares.length > 1 && !of.several
+        ? { label: t("detail.changeSplit"), run: () => setOpen("split") }
+        : { label: t("detail.chooseCategory"), run: () => setOpen("category") };
+    if (of.reviewed || of.lines.length === 0) return null;
+    return { label: t("detail.looksRight"), run: () => onSay({ aspect: "reviewed" }), looksRight: true };
+  }
+  const main = mainButton();
+
+  // What else can be done, under the menu.
+  const more: [string, () => unknown][] = [];
+  if (oneWay && !of.several) more.push([t("detail.split"), () => setOpen("split")]);
+  if ((rows.length > 0 || noted) && of.lines.length > 0) {
+    if (canSay) more.push([t("merge.open"), () => setOpen("merge")]);
+    more.push([t("photo.add"), () => setOpen("photo")]);
+    // A row has these on its own card.
+    if (noted) {
+      more.push([t("remark.add"), () => setOpen("remark")]);
+      if (of.several) more.push([t("detail.takeApart"), () => onSay({ aspect: "alone" })]);
+      more.push([t("row.strike"), () => onSay({ aspect: "void", restore: false })]);
+    }
+  }
+  if (!of.reviewed && of.lines.length > 0 && !main?.looksRight)
+    more.push([t("detail.leave"), () => onSay({ aspect: "reviewed" })]);
+
+  const folded = rows.length + cash.length + of.remarks.length;
+  const settled = of.settles.length + of.settled_by.length > 0;
 
   return (
     <div className="space-y-4">
       <div>
-        <p className="flex items-center gap-2 text-sm text-content-muted">
-          {of.month_only ? t("common.monthOnly", { month: dates.month(of.day.slice(0, 7)) }) : dates.day(of.day)}
-          {of.reviewed ? (
-            <span className="badge-success">{t("common.reviewed")}</span>
-          ) : (
-            of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>
+        <div className="flex items-start justify-between gap-3">
+          <p className="flex items-center gap-2 text-sm text-content-muted">
+            {of.month_only ? t("common.monthOnly", { month: dates.month(of.day.slice(0, 7)) }) : dates.day(of.day)}
+            {of.reviewed ? (
+              <span className="badge-success">{t("common.reviewed")}</span>
+            ) : (
+              of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>
+            )}
+          </p>
+          {(more.length > 0 || of.changes.length > 0) && (
+            <button
+              type="button"
+              aria-label={t("detail.actions")}
+              className="btn-secondary px-2 py-1"
+              onClick={() => setMenu(true)}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
           )}
-        </p>
-        <h1 className="mt-1 break-words text-xl font-semibold">{of.memo}</h1>
+        </div>
+        <Heading className="mt-1 break-words text-xl font-semibold">{of.memo}</Heading>
         <p className="mt-1 text-2xl tabular-nums">
           {of.moved.map(({ currency, amount }) => (
             <span key={currency} className="mr-3">
@@ -312,235 +388,253 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
           {[shown.where, how(of.how)].filter(Boolean).join(" · ")}
         </p>
         {of.judged && <p className="mt-1 text-sm text-content-muted">{t("detail.judged", { why: of.judged })}</p>}
+        {of.model_reason && <p className="mt-1 break-words text-sm">{t("detail.modelSays", { reason: of.model_reason })}</p>}
       </div>
       {failed && <ErrorAlert message={failed.message} />}
       {of.waiting && <Waiting of={of} busy={busy} onSay={onSay} />}
+      {why && (
+        <p role="note" className="alert-warning">
+          {t(`detail.why.${why}`)}
+        </p>
+      )}
 
-      <section aria-label={t("detail.category")} className="card space-y-2 p-3">
-        {of.lines.length === 0 && !of.successor_id && !of.waiting && (
-          <p className="text-sm text-content-muted">{t(noted ? "detail.noteStruck" : "detail.allStruck")}</p>
-        )}
-        {of.transfer && <p className="text-sm">{t("detail.transfer")}</p>}
-        {shares.length > 0 && (
-          <ul className="space-y-1">
-            {shares.map((line, at) => {
-              const name = line.category ? category(line.category) : (accounts.get(line.account_id)?.name ?? "");
-              return (
-                <li key={at} className="space-y-1 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <span>{name}</span>
-                    <span className="tabular-nums">{money(line.amount, line.currency)}</span>
-                  </div>
-                  {line.posting && (
-                    <Labels tags={tags} filed={line.tags} busy={busy} onSay={onSay} share={{ posting: line.posting, name }} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {categorised && open === "category" && (
-          <CategoryForm
-            categories={categories}
-            moneyIn={moneyIn}
-            payer={rows.length > 0}
-            busy={busy}
-            onSay={onSay}
-            onClose={() => setOpen(null)}
-          />
-        )}
-        {categorised && open === "split" && (
-          <SplitForm
-            categories={categories}
-            moneyIn={moneyIn}
-            amount={amount}
-            busy={busy}
-            onSay={onSay}
-            onClose={() => setOpen(null)}
-          />
-        )}
-        {categorised && open !== "category" && open !== "split" && (
-          <div className="flex gap-2">
-            {of.transfer && twoSides ? (
-              <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "alone" })}>
-                {t("detail.notTransfer")}
-              </button>
-            ) : (
-              <>
+      {/* A note that waits has no line: its question above is all there is to say of what it was. */}
+      {(of.lines.length > 0 || !of.waiting) && (
+        <section aria-label={t("detail.category")} className="card space-y-2 p-3">
+          {of.lines.length === 0 && !of.successor_id && !of.waiting && (
+            <p className="text-sm text-content-muted">{t(noted ? "detail.noteStruck" : "detail.allStruck")}</p>
+          )}
+          {of.transfer && <p className="text-sm">{t("detail.transfer")}</p>}
+          {shares.length > 0 && (
+            <ul className="space-y-1">
+              {shares.map((line, at) => {
+                const name = line.category ? category(line.category) : (accounts.get(line.account_id)?.name ?? "");
+                return (
+                  <li key={at} className="space-y-1 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <span>{name}</span>
+                      <span className="tabular-nums">{money(line.amount, line.currency)}</span>
+                    </div>
+                    {line.posting && (
+                      <Labels tags={tags} filed={line.tags} busy={busy} onSay={onSay} share={{ posting: line.posting, name }} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {categorised && open === "category" && (
+            <CategoryForm
+              categories={categories}
+              moneyIn={moneyIn}
+              payer={rows.length > 0}
+              busy={busy}
+              onSay={onSay}
+              onClose={() => setOpen(null)}
+            />
+          )}
+          {categorised && open === "split" && (
+            <SplitForm
+              categories={categories}
+              moneyIn={moneyIn}
+              amount={amount}
+              busy={busy}
+              onSay={onSay}
+              onClose={() => setOpen(null)}
+            />
+          )}
+          {categorised && open !== "category" && open !== "split" && (
+            <div className="flex gap-2">
+              {of.transfer && twoSides ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-secondary py-1 text-sm"
+                  onClick={() => void onSay({ aspect: "alone" })}
+                >
+                  {t("detail.notTransfer")}
+                </button>
+              ) : (
                 <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("category")}>
                   {t("detail.changeCategory")}
                 </button>
-                {!of.several && (
-                  <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("split")}>
-                    {t("detail.split")}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </section>
-
-      {noted && of.lines.length === 0 && (
-        <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "void", restore: true })}>
-          {t("row.restore")}
-        </button>
-      )}
-
-      {cash.length > 0 && (
-        <section aria-label={t("detail.cashFrom")} className="card space-y-2 p-3 text-sm">
-          <p className="text-content-muted">{t("detail.cashNote")}</p>
-          {cash.map((each, at) => (
-            <p key={at} className="break-words">
-              {dates.day(each.day)} {each.text} {money(each.amount, each.currency)}
-            </p>
-          ))}
-          <button type="button" disabled={busy} className="btn-secondary py-1" onClick={() => void onSay({ aspect: "alone" })}>
-            {t("detail.notThatCash")}
-          </button>
-        </section>
-      )}
-
-      <Debts title={t("detail.settles")} none={t("detail.settlesUnknown")} of={of.settles} />
-      <Debts title={t("detail.settledBy")} none="" of={of.settled_by} />
-
-      {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
-
-      {rows.length > 0 && (
-        <section aria-label={t("detail.rows")} className="space-y-2">
-          <h2 className="text-sm font-medium text-content-muted">{t("detail.rowsCount", { count: rows.length })}</h2>
-          <ul className="space-y-2">
-            {rows.map((each) => (
-              <RowCard
-                key={each.row_id}
-                of={each}
-                // Also the one line of a note can be taken off it.
-                apart={rows.length > 1 || of.how === "typed"}
-                splits={of.several && canSay ? categories : null}
-                cash={mayBeCash ? [...accounts.values()] : null}
-                open={open}
-                setOpen={setOpen}
-                busy={busy}
-                onSay={onSay}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {(rows.length > 0 || noted) && of.lines.length > 0 && (
-        <section aria-label={t("detail.actions")} className="space-y-2">
-          {open === "remark" ? (
-            <div className="card p-3">
-              <RemarkForm busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
-            </div>
-          ) : open === "photo" ? (
-            <div className="card p-3">
-              <PhotoForm
-                busy={busy}
-                onSend={(file, text) =>
-                  picture.mutateAsync({ file, text }).then(
-                    () => true,
-                    () => false,
-                  )
-                }
-                onClose={() => setOpen(null)}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {canSay && (
-                <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("merge")}>
-                  {t("merge.open")}
-                </button>
-              )}
-              <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("photo")}>
-                {t("photo.add")}
-              </button>
-              {/* A row has these on its own card. */}
-              {noted && (
-                <>
-                  <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("remark")}>
-                    {t("remark.add")}
-                  </button>
-                  {of.several && (
-                    <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "alone" })}>
-                      {t("detail.takeApart")}
-                    </button>
-                  )}
-                  <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "void", restore: false })}>
-                    {t("row.strike")}
-                  </button>
-                </>
               )}
             </div>
           )}
-          {open === "merge" && <MergePicker into={of} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />}
         </section>
       )}
 
-      {of.remarks.length > 0 && (
-        <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">
-          <h2 className="font-medium text-content-muted">{t("detail.remarks")}</h2>
-          <p className="text-xs text-content-muted">{t("detail.remarksNote")}</p>
-          <ul className="space-y-1">
-            {of.remarks.map((each, at) => (
-              <li key={at} className="flex justify-between gap-3">
-                <span className="min-w-0 break-words">
-                  <span className="badge-muted mr-2">{t(`remark.${each.kind as "receipt" | "remark" | "photo"}`)}</span>
-                  {each.text}
-                  {each.photo_id && (
-                    <a
-                      href={`/api/transactions/${of.id}/photos/${each.photo_id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 block"
+      {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
+
+      {open === "remark" && (
+        <div className="card p-3">
+          <RemarkForm busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
+        </div>
+      )}
+      {open === "photo" && (
+        <div className="card p-3">
+          <PhotoForm
+            busy={busy}
+            onSend={(file, text) =>
+              picture.mutateAsync({ file, text }).then(
+                () => true,
+                () => false,
+              )
+            }
+            onClose={() => setOpen(null)}
+          />
+        </div>
+      )}
+      {open === "merge" && <MergePicker into={of} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />}
+
+      {(folded > 0 || settled) && (
+        <details>
+          <summary className="card cursor-pointer p-3 text-sm font-medium">
+            {t(settled ? "detail.evidenceSettled" : "detail.evidence", { count: folded })}
+          </summary>
+          <div className="mt-3 space-y-4">
+            {rows.length > 0 && (
+              <section aria-label={t("detail.rows")} className="space-y-2">
+                <h2 className="text-sm font-medium text-content-muted">{t("detail.rowsCount", { count: rows.length })}</h2>
+                <ul className="space-y-2">
+                  {rows.map((each) => (
+                    <RowCard
+                      key={each.row_id}
+                      of={each}
+                      // Also the one line of a note can be taken off it.
+                      apart={rows.length > 1 || of.how === "typed"}
+                      splits={of.several && canSay ? categories : null}
+                      cash={mayBeCash ? [...accounts.values()] : null}
+                      open={open}
+                      setOpen={setOpen}
+                      busy={busy}
+                      onSay={onSay}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {cash.length > 0 && (
+              <section aria-label={t("detail.cashFrom")} className="card space-y-2 p-3 text-sm">
+                <p className="text-content-muted">{t("detail.cashNote")}</p>
+                {cash.map((each, at) => (
+                  <p key={at} className="break-words">
+                    {dates.day(each.day)} {each.text} {money(each.amount, each.currency)}
+                  </p>
+                ))}
+                <button type="button" disabled={busy} className="btn-secondary py-1" onClick={() => void onSay({ aspect: "alone" })}>
+                  {t("detail.notThatCash")}
+                </button>
+              </section>
+            )}
+
+            <Debts title={t("detail.settles")} none={t("detail.settlesUnknown")} of={of.settles} />
+            <Debts title={t("detail.settledBy")} none="" of={of.settled_by} />
+
+            {of.remarks.length > 0 && (
+              <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">
+                <h2 className="font-medium text-content-muted">{t("detail.remarks")}</h2>
+                <p className="text-xs text-content-muted">{t("detail.remarksNote")}</p>
+                <ul className="space-y-1">
+                  {of.remarks.map((each, at) => (
+                    <li key={at} className="flex justify-between gap-3">
+                      <span className="min-w-0 break-words">
+                        <span className="badge-muted mr-2">{t(`remark.${each.kind as "receipt" | "remark" | "photo"}`)}</span>
+                        {each.text}
+                        {each.photo_id && (
+                          <a
+                            href={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 block"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                              alt={each.text || t("remark.photo")}
+                              className="h-24 max-w-full rounded-md border object-contain"
+                            />
+                          </a>
+                        )}
+                      </span>
+                      {each.amount && (
+                        <span className="shrink-0 tabular-nums">
+                          {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0]?.currency ?? of.moved[0]?.currency)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </details>
+      )}
+
+      {main && open === null &&
+        ("href" in main ? (
+          <Link href={main.href} className="btn-primary block w-full text-center">
+            {main.label}
+          </Link>
+        ) : (
+          <button type="button" disabled={busy} className="btn-primary w-full" onClick={() => void main.run()}>
+            {main.label}
+          </button>
+        ))}
+
+      {menu && (
+        <Sheet title={t("detail.actions")} onClose={() => setMenu(false)}>
+          <div className="space-y-4">
+            {more.length > 0 && (
+              <ul className="card divide-y">
+                {more.map(([label, run]) => (
+                  <li key={label}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="w-full px-3 py-3 text-left text-sm hover:bg-surface-muted"
+                      onClick={() => {
+                        setMenu(false);
+                        void run();
+                      }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`/api/transactions/${of.id}/photos/${each.photo_id}`}
-                        alt={each.text || t("remark.photo")}
-                        className="h-24 max-w-full rounded-md border object-contain"
-                      />
-                    </a>
-                  )}
-                </span>
-                {each.amount && (
-                  <span className="shrink-0 tabular-nums">
-                    {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0]?.currency ?? of.moved[0]?.currency)}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {of.changes.length > 0 && (
-        <section aria-label={t("detail.changes")} className="space-y-2">
-          <h2 className="text-sm font-medium text-content-muted">{t("detail.changes")}</h2>
-          <ul className="card divide-y">
-            {[...of.changes].reverse().map((change) => (
-              <li key={change.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className={`min-w-0 break-words ${change.undone ? "text-content-muted line-through" : ""}`}>
-                  {aspect(change.aspect)} {said(change.aspect, change.value)}
-                  <span className="ml-2 text-xs text-content-muted">{dates.moment(change.at)}</span>
-                </span>
-                {!change.undone && (
-                  <button type="button" disabled={busy} className="btn-secondary shrink-0 py-1 text-xs" onClick={() => takeBack(change.id)}>
-                    {t("detail.undo")}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!of.reviewed && of.lines.length > 0 && (
-        <button type="button" disabled={busy} className="btn-primary w-full" onClick={() => void onSay({ aspect: "reviewed" })}>
-          {t("detail.looksRight")}
-        </button>
+                      {label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {of.changes.length > 0 && (
+              <section aria-label={t("detail.changes")} className="space-y-2">
+                <h3 className="text-sm font-medium text-content-muted">{t("detail.changes")}</h3>
+                <ul className="card divide-y">
+                  {[...of.changes].reverse().map((change) => (
+                    <li key={change.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className={`min-w-0 break-words ${change.undone ? "text-content-muted line-through" : ""}`}>
+                        {aspect(change.aspect)} {said(change.aspect, change.value)}
+                        <span className="ml-2 text-xs text-content-muted">{dates.moment(change.at)}</span>
+                      </span>
+                      {!change.undone && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="btn-secondary shrink-0 py-1 text-xs"
+                          onClick={() => {
+                            setMenu(false);
+                            takeBack(change.id);
+                          }}
+                        >
+                          {t("detail.undo")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </Sheet>
       )}
     </div>
   );
@@ -548,7 +642,9 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
 
 export default function TransactionPage() {
   const t = useTranslations("transactions");
-  const { id } = useParams<{ id: string }>();
+  const chosen = useContext(Chosen); // the first of the list on a wide screen: it has no address of its own
+  const params = useParams<{ id: string }>();
+  const id = chosen ?? params.id;
   const router = useRouter();
   const transaction = useTransaction(id);
   const accounts = useAccounts();
@@ -558,9 +654,11 @@ export default function TransactionPage() {
 
   return (
     <div className="space-y-4">
-      <button type="button" className="btn-secondary py-1 text-sm" onClick={() => router.back()}>
-        {t("detail.back")}
-      </button>
+      {!chosen && (
+        <button type="button" className="btn-secondary py-1 text-sm" onClick={() => router.back()}>
+          {t("detail.back")}
+        </button>
+      )}
       {failed && <ErrorAlert message={failed.message} />}
       {transaction.data && accounts.data && categories.data && tags.data ? (
         <>
@@ -576,6 +674,8 @@ export default function TransactionPage() {
             </p>
           )}
           <One
+            key={transaction.data.id}
+            heading={chosen ? "h2" : "h1"}
             of={transaction.data}
             accounts={new Map(accounts.data.map((account) => [account.id, account]))}
             categories={categories.data}

@@ -1,11 +1,13 @@
 "use client";
 
-// To do: the statements that are missing, what the books ask of the person, most money first, and all the payers.
+// To do: the statements that are missing and what the books ask of the person, most money first, each with one button.
+// Then what the app did on its own, and all the payers.
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { JudgeAgain } from "@/components/books/JudgeAgain";
+import { Notices } from "@/components/books/Notices";
 import { PointList } from "@/components/books/ToConfirm";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
@@ -90,8 +92,10 @@ export default function TodoPage() {
           onSay={onSay}
           onAsk={ask}
           paidFrom={paidFrom}
+          folded
         />
       )}
+      <Notices />
       {!!payers.data?.length && categories.data && (
         <details>
           <summary className="cursor-pointer text-sm font-medium text-accent">

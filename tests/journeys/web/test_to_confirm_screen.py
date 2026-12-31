@@ -69,6 +69,9 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
         ["broken.pdf", "No statement covers", "USD 60.00", "SGD 115.00", "SGD 40.00", "do not add up"]
     ):
         expect(open_points.nth(place)).to_contain_text(words)
+    # Each has one button, which opens what can be said of it.
+    for name in ("XK 4471", "QR 7F3K", "ZB TRADING"):
+        open_points.filter(has_text=name).get_by_role("button", name="Say what it was").click()
     payer = open_points.filter(has_text="XK 4471")
     payer.get_by_text("See each one").click()
     expect(payer.get_by_role("list", name="Each payment of XK 4471").get_by_role("listitem")).to_have_count(2)

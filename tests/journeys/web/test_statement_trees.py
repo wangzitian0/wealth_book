@@ -53,6 +53,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
 
     page.goto("/transactions?start=2026-03-01&end=2026-03-31")
     page.get_by_role("link", name="GREEN GROCER").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("GREEN GROCER")
     subject = page.get_by_role("region", name="Category")
     subject.get_by_role("button", name="Change category").click()
     form = page.get_by_role("form", name="Change category")

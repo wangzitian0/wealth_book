@@ -109,6 +109,9 @@ const home: typeof en = {
     save: "保存 {count} 个回答",
     ask: "问一下",
     askAbout: "问一下 {about}",
+    sayWhat: "去标",
+    answer: "回答",
+    go: "去看",
   },
   question: {
     file: "文件“{name}”出了什么问题，我该怎么办？{reason}",
@@ -159,6 +162,15 @@ const home: typeof en = {
       says: "目前没有需要你处理的事。",
       limit: "助手只读你的账本。",
     },
+  },
+  // What the app did on its own.
+  notices: {
+    title: "通知 · 系统自己做的，看一眼就好",
+    twice: "重复没有计：{memo} {amount}",
+    twiceSays: "{day} · 两条记录是同一笔钱，只算一次",
+    paired: "自动配对：{memo} {amount}",
+    pairedSays: "{day} · {where}，不算收支",
+    help: "点开是那笔交易；按「没问题」这条通知就消失。",
   },
 };
 

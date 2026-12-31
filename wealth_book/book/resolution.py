@@ -117,6 +117,7 @@ class Word:
     category: Category
     by_person: bool = False
     account: str | None = None  # of the category, as a person named it
+    reason: str = ""  # of the model: the few words in which it said why
 
 
 # A record beside the statements may say another day than the statement: a card books late.

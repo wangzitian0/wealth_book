@@ -138,12 +138,14 @@ def test_a_person_is_asked_what_a_file_does_not_name(page, work, model, rates): 
 
     # What no file says stands before the money, and is answered there.
     expect(listed.first).to_contain_text("The file names no currency, so the amounts are taken as SGD for now.")
+    listed.filter(has_text="foreign.csv").get_by_role("button", name="Answer").click()
     currency = page.get_by_role("form", name="Questions on foreign.csv")
     currency.get_by_role("combobox").select_option("JPY")
     currency.get_by_role("button", name="Confirm").click()
     expect(currency).to_have_count(0)
 
     # Where no account of theirs is the one, the person adds it where they are asked.
+    listed.filter(has_text="jar.csv").get_by_role("button", name="Answer").click()
     jar = page.get_by_role("form", name="Questions on jar.csv")
     jar.get_by_label("Which account jar.csv is of").select_option(label="Add a new account…")
     jar.get_by_label("Name of the new account of jar.csv").fill("Kitchen jar")

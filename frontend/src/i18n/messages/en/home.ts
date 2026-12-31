@@ -116,6 +116,9 @@ const home = {
     save: "{count, plural, one {Save # answer} other {Save # answers}}",
     ask: "Ask",
     askAbout: "Ask about {about}",
+    sayWhat: "Say what it was",
+    answer: "Answer",
+    go: "Go and see",
   },
   // The question to the chat about one point, or about one payment of a payer.
   question: {
@@ -168,6 +171,15 @@ const home = {
       says: "Nothing needs your attention right now.",
       limit: "The assistant only reads your books.",
     },
+  },
+  // What the app did on its own.
+  notices: {
+    title: "Notices: done by the app, for a look",
+    twice: "Listed twice, counted once: {memo} {amount}",
+    twiceSays: "{day} · two records say the same money",
+    paired: "Matched as a transfer: {memo} {amount}",
+    pairedSays: "{day} · {where}, neither income nor spending",
+    help: "Open one to see its transaction. “Looks right” there takes the notice away.",
   },
 };
 
