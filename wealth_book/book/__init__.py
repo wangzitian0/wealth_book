@@ -90,6 +90,9 @@ from wealth_book.book.matches import keep as keep_matches
 from wealth_book.book.matches import of_trades as trade_payments
 from wealth_book.book.on_transaction import (
     Act,
+    Exchange,
+    Refunds,
+    RefundSide,
     Share,
     State,
     acts,
@@ -98,13 +101,16 @@ from wealth_book.book.on_transaction import (
     categorize,
     correct,
     counterparties,
+    exchange,
     keep_apart,
+    link_refund,
     looked_at,
     merge,
     model_reason,
     pair,
     photo,
     put_together,
+    refunds,
     remarks,
     split,
     states,
@@ -116,6 +122,7 @@ from wealth_book.book.on_transaction import (
 )
 from wealth_book.book.purge import Gone, purge
 from wealth_book.book.questions import Question, questions
+from wealth_book.book.records import TypedRecord, typed_records
 from wealth_book.book.resolution import ALIKE_DAYS, ALIKE_SHARE, NEAR, payer
 from wealth_book.book.tags import (
     Filed,
@@ -215,6 +222,14 @@ __all__ = [
     "change_tag",
     "booked_files",
     "categorize",
+    "TypedRecord",
+    "typed_records",
+    "exchange",
+    "Exchange",
+    "link_refund",
+    "refunds",
+    "Refunds",
+    "RefundSide",
     "correct",
     "counterparties",
     "change_account",

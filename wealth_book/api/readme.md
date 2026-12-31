@@ -46,6 +46,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /tags/judged/{id}/undo` | put back the labels that the model moved then, but those said since (`204`) |
 | `GET /transactions/{id}` | one transaction: its lines with their days, where the model's word decides what it is, why it said so (`model_reason`), the `evidence` that it rests on (rows, or the `cash` of a withdrawal), what a person did on it (`changes`), its `history` and, when the books have it no more, the one that took its rows (`successor_id`). Of a payment of a card, `settles` says what it paid; of a purchase, `settled_by` says when it was paid |
 | `POST /transactions/{id}/words` | say one thing of it, by `aspect`: `merge` (`other_id`, whose rows join it), `remark` (`kind`, `text`, `amount` that counts nowhere), `category` (with `account` or `for_payer`), `split` (`shares`), `cash` (`account_id`: the cash account that the money of a withdrawal went to), `void` (`restore` takes it back; of a transaction of notes, the notes), `alone` (of a note, it takes off its line or the withdrawal that its cash is of; of a transaction with a receipt, the receipt), `pair` (`row_id`, `same`: whether a note is that line), `amount`, `day`, `reviewed` or `tag` (`group_id` and `tag_ids`, none for no label, more than one only of a group that takes several; `posting`, of one line of a split, as the line names it; `reset` takes it back); `row_id` when it is of one row (`204`) |
+| `GET /transactions/{id}/exchange` | of an exchange of currencies: what was `sold` and `bought`, the `deal_rate` and the `day_rate` (one `rate_of` in `rate_in`) with its `rate_day`, and the `difference` in the base currency; `404` for anything else |
+| `GET /transactions/{id}/refunds`, `PUT /transactions/{id}/refunds` | the purchase that a refund gives back (`refund_of`) and what gave a purchase back (`refunded_by`), as a person linked them; `PUT` with `purchase_id` links and books the refund under the category of the purchase, `null` takes it back |
+| `GET /records` | everything that was put in: files, notes, things added, trades, and the values, prices and rates that were stated; each with its `status` and `state`; `order` `period` or `added`, `state` `working`, `to_do`, `done` |
 | `POST /transactions/{id}/photos`, `GET /transactions/{id}/photos/{photo_id}` | keep a PNG or JPEG picture with it (multipart `file`, `text`, `row_id`; `204`), and give it back. It counts no money; `remarks` of the transaction names it |
 | `POST /transactions/{id}/undo` | take back one of its `changes`, by `act`: what held before it holds again (`204`). Where later changes would lose what they were done on, `409` names them and `with_later` takes them along |
 | `GET /book-rows` | for each row that is in the books, of the file `file_id` or of all files: its category, a named account, the account that it is of, the other side of a transfer, who is on the other side, whether a person said it, and its `state`: `counted`, `duplicate`, `evidence`, `struck` or `read_wrong` |
@@ -134,7 +137,7 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | one label | `GET /reports/tag` | contract |
 | audit list and its filters | `GET /transactions` (`status`, `tag_id`) | served |
 | transaction and its menu | `GET /transactions/{id}`, `words`, `photos`, `undo` | served |
-| exchange card of a transaction | `GET /transactions/{id}/exchange` | contract |
+| exchange card of a transaction | `GET /transactions/{id}/exchange` | served |
 | add a note, upload | `POST /journal-entries`, `preview`, `POST /files` | served |
 | add an asset | `POST /assets` | served |
 | kinds of assets of one's own (`custom_kind_id` of `POST /assets`) | `GET`, `POST`, `DELETE /asset-kinds` | contract |
@@ -144,7 +147,7 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | all lines, with base amounts | `GET /book-rows` | served |
 | group sums, settlement badges, category filter | `GET /transactions` (`group_by`, `node`, `settles`) | served |
 | before and after of each change | `GET /transactions/{id}` (`changes[].before`, `history[].lines`) | served |
-| refund and its purchase | `GET`, `PUT /transactions/{id}/refunds` | contract |
+| refund and its purchase | `GET`, `PUT /transactions/{id}/refunds` | served |
 | payment preview of an asset | `POST /assets/preview` | served |
 | assets and one asset | `GET /assets`, `GET /assets/item` | served |
 | let or lived in | `PUT /assets/use` | served |
@@ -152,7 +155,7 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | exchange rates | `GET`, `PUT /exchange-rates` | served |
 | remove a typed rate | `DELETE /exchange-rates` | served |
 | documents and records | `GET /files`, `GET /file-headers` | served |
-| files and typed records in one list | `GET /records` | contract |
+| files and typed records in one list | `GET /records` | served |
 | chat, classification, preferences, export | `/chat`, `/payers`, `/tags`, `/categories`, `/settings`, `/export` | served |
 
 A report of a period that starts after it ends is `422`.

@@ -148,6 +148,11 @@ each row keeps the category and labels that were its own. Taking a row out (`alo
 They can add what a receipt said, a remark or a photo to a line or a note (`add_remark`, `add_photo`): it is shown with
 the transaction and counts no money.
 
+A person can say which purchase a refund gives back (`link_refund`). The refund stays a transaction of its own day; it
+is booked under the category of the purchase, and the link and the category are taken back together. `refunds` reads the
+link from either end, `exchange` the two sides and rates of an exchange of currencies, and `typed_records` what a person
+typed with where each record stands.
+
 Words are added and never changed: what was said, when and by whom is kept, and taking one back is one more word that
 brings back what held before. Where later steps were done on what the step taken back made, as a split of a
 transaction that a merge put together, taking it back asks first (`Conflict`) and takes them along. A look holds for the state of the transaction that was seen: one that changes afterwards,
@@ -341,7 +346,7 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `omitted_balances`, `wor
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `counterparties`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
-`put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
+`put_together`, `restore_entry`, `merge_account`, `unmerge_account`, `link_refund`, `refunds`, `exchange`, `typed_records`,
 `balances`, `left_out`, `answer_omitted`, `answer_filing`, `payee_rules`, `forget_rule`, `tag_tree`,
 `tagging`, `file_under`, `judge_labels`, `judged`, `undo_judged`,
 `merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,

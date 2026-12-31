@@ -3,7 +3,7 @@
 server: `amount` is in the currency of the response, `native_amount` in `source_currency`.
 """
 
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -64,57 +64,6 @@ async def tag_statement(user_id: CurrentUser, tag_id: UUID, start_date: date, en
     _not_built()
 
 
-# Rates, one transaction, and the records
-
-
-class MoneyOf(BaseModel):
-    currency: str
-    amount: Decimal
-
-
-class ExchangeCard(BaseModel):
-    currency: str  # of `difference`
-    sold: MoneyOf
-    bought: MoneyOf
-    deal_rate: Decimal
-    day_rate: Decimal | None
-    rate_day: date | None
-    difference: Decimal | None  # what the deal got over the rate of the day; None without that rate
-
-
-@router.get("/transactions/{transaction_id}/exchange", response_model=ExchangeCard)
-async def transaction_exchange(transaction_id: UUID, user_id: CurrentUser):
-    """Of an exchange of currencies: both sides, the rate of the deal and that of the day. 404 for anything else."""
-    _not_built()
-
-
-class Record(BaseModel):
-    kind: Literal["file", "note", "price", "asset", "trade"]
-    id: UUID
-    title: str
-    accounts: list[str]
-    first_day: date | None
-    last_day: date | None
-    added_at: datetime
-    state: Literal["working", "to_do", "done"]
-    reason: str
-    rows: int
-
-
-class RecordList(BaseModel):
-    items: list[Record]
-
-
-@router.get("/records", response_model=RecordList)
-async def records(
-    user_id: CurrentUser,
-    order: Literal["period", "added"] = "period",
-    state: Literal["working", "to_do", "done"] | None = None,
-):
-    """Everything that was put in: the files, and what was typed."""
-    _not_built()
-
-
 # Kinds of assets of one's own
 
 
@@ -144,35 +93,4 @@ async def add_asset_kind(body: NewAssetKind, user_id: CurrentUser):
 
 @router.delete("/asset-kinds/{kind_id}", status_code=204)
 async def remove_asset_kind(kind_id: UUID, user_id: CurrentUser) -> None:
-    _not_built()
-
-
-# Refunds
-
-
-class RefundSide(BaseModel):
-    transaction_id: UUID
-    day: date
-    memo: str
-    amount: Decimal
-    currency: str
-
-
-class Refunds(BaseModel):
-    refund_of: RefundSide | None  # of a refund: the purchase that it gives back
-    refunded_by: list[RefundSide]  # of a purchase
-
-
-class RefundOf(BaseModel):
-    purchase_id: UUID | None  # None: it is the refund of no known purchase
-
-
-@router.get("/transactions/{transaction_id}/refunds", response_model=Refunds)
-async def refunds(transaction_id: UUID, user_id: CurrentUser):
-    """A refund is a transaction of its own, on its own day, linked to the purchase."""
-    _not_built()
-
-
-@router.put("/transactions/{transaction_id}/refunds", status_code=204)
-async def link_refund(transaction_id: UUID, body: RefundOf, user_id: CurrentUser) -> None:
     _not_built()

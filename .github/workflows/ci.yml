@@ -216,7 +216,7 @@ jobs:
           - area: statements
             files: test_statements.py test_csv.py test_pictures.py test_reread.py test_clean_file.py
           - area: files
-            files: test_files.py test_file_page.py test_coverage.py test_upload.py
+            files: test_files.py test_file_page.py test_coverage.py test_upload.py test_transaction_routes.py
           - area: books
             files: test_acceptance.py test_person_words.py test_transactions.py test_receipts.py
           - area: accounts-and-todo
