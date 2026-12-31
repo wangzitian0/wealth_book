@@ -21,7 +21,8 @@ def test_the_list_says_which_transactions_each_group_holds_and_which_are_paired(
 
     found = app.get("/transactions", params={"group_by": "category", "node": ["expense"]}).json()
     assert [(each["key"], each["count"], sorted(each["ids"])) for each in found["groups"]] == [
-        ("GROCERIES", 2, sorted([of["XK 4471"], of["QR 7F3K"]]))
+        ("GROCERIES", 2, sorted([of["XK 4471"], of["QR 7F3K"]])),
+        ("TO_CONFIRM", 1, [of["ZB TRADING"]]),  # a side of the tree has what nobody has said the use of
     ]
 
     assert app.get("/transactions", params={"status": "paired"}).json()["items"] == []
