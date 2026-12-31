@@ -8,12 +8,11 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict
 
 from wealth_book import ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser, period
 from wealth_book.api.rows import SourceRowOut
-from wealth_book.book.categories import Heading, heading_of
 from wealth_book.platform.errors import NotFound
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -40,6 +39,7 @@ class ReportLine(BaseModel):
     kind: pricing.Kind | None = None  # of such a thing
     # Of `amount`: what no record says, in the currency of the report. It is in the profit.
     unexplained: Decimal = Decimal(0)
+    node: str | None = None  # of the statement's tree that the line stands on; None: it stands by itself
 
 
 class UnexplainedLine(BaseModel):
@@ -55,10 +55,25 @@ class UnexplainedLine(BaseModel):
 
 class IncomeLine(ReportLine):
     category: str | None
+    own: bool = False  # True: it is its node's own money, not that of an account with a name of its own
 
-    @computed_field
-    def heading(self) -> Heading:
-        return heading_of(self.category, self.type is ledger.AccountType.INCOME)
+
+class TreeNode(BaseModel):
+    """A node of the tree that the lines of a statement stand in."""
+
+    key: str
+    parent: str | None
+    kind: Literal["side", "upper", "category", "own"]
+    label: str  # an upper node: what the standard calls it; a category: its code; the person's own: its name
+
+
+class ValueLine(BaseModel):
+    """What one thing changed in value by."""
+
+    key: str
+    name: str
+    kind: pricing.Kind | None  # None: the securities that are held
+    amount: Decimal
 
 
 class ExcludedHolding(BaseModel):
@@ -75,6 +90,7 @@ class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
+    nodes: list[TreeNode] = []  # current and non-current, as the accounting standard orders them
     excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     assets: list[ReportLine]
     liabilities: list[ReportLine]
@@ -101,7 +117,8 @@ class Trend(BaseModel):
     total_income: Decimal
     total_expenses: Decimal
     unexplained: Decimal = Decimal(0)
-    net_income: Decimal  # income less expenses, with what is unexplained
+    net_income: Decimal  # income less expenses, with what is unexplained: the operating profit
+    unexplained_months: list[str] = []  # of a total of several months, which is in the last one
 
 
 class IncomeStatement(BaseModel):
@@ -114,7 +131,15 @@ class IncomeStatement(BaseModel):
     total_expenses: Decimal
     unexplained: Decimal = Decimal(0)
     unexplained_of: list[UnexplainedLine] = []
-    net_income: Decimal
+    net_income: Decimal  # the operating profit: income less expenses, with what is unexplained
+    fair_value_change: Decimal = Decimal(0)
+    fair_value_lines: list[ValueLine] = []
+    exchange_gain: Decimal = Decimal(0)  # what the rates did, and the exchange differences that are booked
+    exchange_lines: list[IncomeLine] = []  # the booked ones
+    net_profit: Decimal  # the operating profit, the fair value change and the exchange gain
+    other_comprehensive_income: Decimal = Decimal(0)
+    comprehensive_lines: list[ValueLine] = []
+    nodes: list[TreeNode] = []
     fx_warnings: list[dict[str, str]]
     trends: list[Trend]
     categories: list[str] = []  # that the period has, filtered or not
@@ -522,7 +547,8 @@ async def income_statement_entries(
 ):
     start, end = period(start_date, end_date)
     found = reporting.income_statement(await reporting.books_for(user_id, end), start, end)
-    return await _behind(user_id, [*found["income"], *found["expenses"]], _of_account(account_id, currency))
+    lines = [*found["income"], *found["expenses"], *found["exchange_lines"]]
+    return await _behind(user_id, lines, _of_account(account_id, currency))
 
 
 @router.get("/cash-flow", response_model=CashFlow)

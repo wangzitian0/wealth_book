@@ -65,6 +65,7 @@ const words: typeof en = {
   },
   kind: {
     property_value: "房产",
+    let_property_value: "出租房产",
     mortgage_balance: "房贷",
     cpf_balance: "公积金",
     retirement_account: "退休账户",

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, llm, pricing, reporting
-from wealth_book.api.deps import CurrentUser, Offset, enqueue_job
+from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job
 from wealth_book.platform import errors, users
 from wealth_book.platform.database import session
 
@@ -310,11 +310,28 @@ class CategoryOut(BaseModel):
     side: Literal["in", "out", "either"]  # income, spending, or neither earned nor spent
     meaning: str
     takes_account: bool  # a person can name an account of their own under it
-    accounts: list[str]  # those that they have named
+    accounts: list[str]  # those that they have named, their own nodes among them
+
+
+class CategoryNode(BaseModel):
+    """A node of the category tree. A posting on it is one of `category`, on the account `account`."""
+
+    ref: str
+    parent: str | None
+    kind: Literal["side", "upper", "category", "own"]
+    label: str  # an upper node: what the standard calls it; a category: its code; one's own: its name
+    category: book.Category | None
+    account: str | None
 
 
 class CategoryList(BaseModel):
     items: list[CategoryOut]
+    nodes: list[CategoryNode]  # the tree, its upper levels as the chosen standard has them
+
+
+class NewCategoryNode(BaseModel):
+    parent: Name  # the `ref` of the node that it is under
+    name: Name
 
 
 class Word(BaseModel):
@@ -664,8 +681,13 @@ async def book_rows(user_id: CurrentUser, file_id: UUID | None = None):
 
 @router.get("/categories", response_model=CategoryList)
 async def categories(user_id: CurrentUser):
-    """The categories that a person can choose."""
+    """The categories that a person can choose, and the tree that they stand in with the person's own nodes."""
     named = await book.named_accounts(user_id)
+    own = await book.own_nodes(user_id)
+    for node in own:
+        named[node.category] = sorted({*named.get(node.category, []), node.name})
+    async with session() as db:
+        standard = (await users.settings_of(db, user_id)).accounting_standard
     return {
         "items": [
             CategoryOut(
@@ -678,8 +700,24 @@ async def categories(user_id: CurrentUser):
             )
             for code, of in book.CATEGORIES.items()
             if code is not book.Category.TO_CONFIRM
-        ]
+        ],
+        "nodes": book.category_nodes(book.Standard(standard), own),
     }
+
+
+@router.post("/category-nodes", response_model=CategoryNode, status_code=201)
+async def add_category_node(body: NewCategoryNode, user_id: CurrentUser):
+    """A node of one's own, under an upper node, a category or another of one's own."""
+    node = await book.add_node(user_id, body.parent, body.name)
+    return CategoryNode(
+        ref=node.ref, parent=node.parent, kind="own", label=node.name, category=node.category, account=node.name
+    )
+
+
+@router.delete("/category-nodes/{node_id}", status_code=204)
+async def remove_category_node(node_id: UUID, user_id: CurrentUser) -> None:
+    """With what is under it. What was posted there stays in its category."""
+    await book.remove_node(user_id, str(node_id))
 
 
 @router.get("/payers", response_model=PointList)

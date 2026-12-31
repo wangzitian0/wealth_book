@@ -139,7 +139,7 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert figures(flow["cash_bridge"], "classified_activity", "fx_effect", "discrepancy") == [-41, 299, 0]
     assert (flow["proof_state"], flow["fx_warnings"], flow["unconverted_cash"]) == ("proven", [], [])
 
-    # An exchange is no income and no spending, but what its two sides differ by is.
+    # An exchange is no income and no spending: what its two sides differ by is part of the exchange gain.
     rates.closes["USDSGD"]["2026-02-10"] = "1.5"
     upload(app, "dollars-february.csv", DOLLARS_IN_FEBRUARY)
     upload(app, "home-february.csv", HOME_IN_FEBRUARY)
@@ -150,12 +150,14 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert [of["transfer"] for of in listed] == [True]  # an exchange, whatever its rate leaves over
     income = report(app, "income-statement", **february)
     assert lines_of(income["income"]) == []
-    assert lines_of(income["expenses"]) == [("Expense - Exchange Differences", "SGD", 3, 3)]
+    assert lines_of(income["expenses"]) == []
+    assert lines_of(income["exchange_lines"]) == [("Expense - Exchange Differences", "SGD", 3, 3)]
     flow = report(app, "cash-flow", **february)
     assert flow["lines"] == flow["by_label"] == []
     # From 2068 to 1967: the dollars held lost 98 to the rate, and the exchange 3.
     assert figures(flow["summary"], "beginning_cash", "ending_cash") == [2068, 1967]
     assert figures(flow["cash_bridge"], "fx_effect", "discrepancy") == [-101, 0]
+    assert figures(income, "net_income", "exchange_gain", "net_profit") == [0, -101, -101]
 
     # A stated rate wins over every fetched one.
     stated = {"currency": "USD", "day": "2026-01-15", "rate": "2"}
@@ -176,9 +178,9 @@ def test_what_rounding_leaves_of_an_exchange_has_no_line(start, sign_in, work, m
     booked(app)
     february = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
     income = report(app, "income-statement", **february)
-    # It would read 0.00. The total still has it, and the sheet adds up.
-    assert (income["income"], income["expenses"]) == ([], [])
-    assert figures(income, "total_income", "total_expenses") == [Decimal("0.0001"), 0]
+    # It would read 0.00. The exchange gain still has it, and the sheet adds up.
+    assert (income["income"], income["expenses"], income["exchange_lines"]) == ([], [], [])
+    assert figures(income, "total_income", "total_expenses", "exchange_gain") == [0, 0, Decimal("0.0001")]
     assert report(app, "balance-sheet", as_of_date="2026-02-28")["is_balanced"]
 
 
@@ -442,14 +444,15 @@ def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, si
     assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
     assert (bridge["reconciles"], flow["proof_state"]) == (True, "proven")
 
-    # Every category stands under one fixed line of the income statement.
+    # Every category stands under one upper node of the accounting standard.
     statement = report(app, "income-statement", **JANUARY)
-    assert {(of["category"], of["heading"]) for side in ("income", "expenses") for of in statement[side]} == {
-        ("SALARY", "operating_income"),
-        ("INTEREST", "investment_income"),
-        ("INVESTMENT_INCOME", "investment_income"),
-        ("HOUSING", "operating_expense"),
-        ("INTEREST_EXPENSE", "other_expense"),
+    above = {of["key"]: of["parent"] for of in statement["nodes"]}
+    assert {(of["category"], above[of["node"]]) for side in ("income", "expenses") for of in statement[side]} == {
+        ("SALARY", "income.revenue"),
+        ("INTEREST", "income.investment"),
+        ("INVESTMENT_INCOME", "income.investment"),
+        ("HOUSING", "expense.operating"),
+        ("INTEREST_EXPENSE", "expense.finance"),
     }
 
     # A loan and the units are no income and no spending: they stand on the balance sheet.

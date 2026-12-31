@@ -1,55 +1,82 @@
 "use client";
 
-// The income statement: income and spending of a period by category, what no record says, and what net worth changed by.
+// The income statement: income and spending of a period as the category tree, what no record says, the operating
+// profit, what changed in value and by the rates, the net profit and the other comprehensive income.
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { Chart } from "@/components/reports/Chart";
 import { incomeLine, type Target } from "@/components/reports/lines";
-import { PeriodHeader, useLineName, useSpan, Views } from "@/components/statements/Frame";
-import { type Part, Shares } from "@/components/statements/Shares";
+import { PeriodHeader, useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
+import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useOverview } from "@/lib/api/queries";
 import { missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { figure, money, percent, signed } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 type Report = Overview["income_statement"];
+type Line = Report["income"][number];
 
-/** The fixed lines of the statement, in the order that they stand in. */
-const HEADINGS = ["operating_income", "investment_income", "operating_expense", "other_expense"] as const;
-
-/** The lines of one side under their headings, with what is unexplained on the side that it falls on. */
-function usePartsOf(report: Report | undefined, onOpen: (target: Target) => void) {
+/** The lines of one side under the nodes of the category tree, with what is unexplained on the side that it falls on. */
+function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void) {
   const t = useTranslations("statements");
   const { months: monthsText } = useCoverageText();
   const lineName = useLineName();
-  return (side: "income" | "expenses"): Part[] => {
+  const nodeName = useNodeName();
+  return (side: "income" | "expenses"): Item[] => {
     if (!report) return [];
-    const headingOf = new Map(report[side].map((line) => [`${line.account_id} ${line.source_currency}`, line.heading]));
-    const headings: Part[] = HEADINGS.flatMap((heading, rank) =>
-      report[side].some((line) => line.heading === heading)
-        ? [{ id: heading, parent: null, name: t(`incomeStatement.heading.${heading}`), amount: "0", rank }]
-        : [],
+    const root = side === "income" ? "income" : "expense";
+    const nodes = report.nodes ?? [];
+    const parentOf = new Map(nodes.map((node) => [node.key, node.parent]));
+    const sideOf = (key: string): string => (parentOf.get(key) ? sideOf(parentOf.get(key)!) : key);
+    const items = new Map<string, Item>(
+      nodes
+        .filter((node) => node.key !== root && sideOf(node.key) === root)
+        .map((node) => [
+          node.key,
+          {
+            id: node.key,
+            parent: node.parent === root ? null : node.parent,
+            name: nodeName(node),
+            amount: "0",
+            ranked: node.kind === "upper",
+          },
+        ]),
     );
-    const lines = report[side].map((line) => {
-      const above = `${line.parent_id} ${line.source_currency}`;
-      return {
-        id: `${line.account_id} ${line.source_currency}`,
-        // Under its account where that is of the same heading, so that a heading adds up to what is its own.
-        parent: headingOf.get(above) === line.heading ? above : line.heading,
-        name: lineName(line),
+    const lines: Line[] = report[side];
+    const keyOf = (line: Line) => `${line.account_id} ${line.source_currency}`;
+    for (const line of lines) {
+      const above = lines.find((each) => each.account_id === line.parent_id && each.source_currency === line.source_currency);
+      const node = line.node ? items.get(line.node) : undefined;
+      const onThis = lines.filter((each) => each.node === line.node);
+      const found = {
         amount: line.amount,
-        badge: line.confirmed ? undefined : t("toConfirm"),
-        kept: !line.confirmed || line.category === "TO_CONFIRM",
+        marks: line.confirmed ? undefined : <span className="badge-warning ml-2">{t("toConfirm")}</span>,
+        alone: !line.node || !line.confirmed,
         onOpen: () => onOpen({ ...incomeLine(line, report), name: lineName(line) }),
       };
-    });
+      // A node with nothing but its own money is the leaf itself.
+      if (node && line.own && onThis.length === 1 && !nodes.some((each) => each.parent === line.node)) {
+        items.set(node.id, { ...node, ...found, alone: false });
+        continue;
+      }
+      const several = onThis.filter((each) => each.own).length > 1;
+      const own = several ? `${t("notBrokenDown")} (${line.source_currency})` : t("notBrokenDown");
+      items.set(keyOf(line), {
+        ...found,
+        id: keyOf(line),
+        parent: above ? keyOf(above) : (line.node ?? null),
+        name: line.node && line.own ? own : lineName(line),
+      });
+    }
     const { unexplained } = report;
-    if (isZero(unexplained) || isNegative(unexplained) !== (side === "expenses")) return [...headings, ...lines];
+    if (isZero(unexplained) || isNegative(unexplained) !== (side === "expenses")) return [...items.values()];
     const year = report.end_date.slice(0, 4);
     const of = report.unexplained_of ?? [];
     const months = [...new Set(of.flatMap((each) => each.months))].sort();
@@ -62,11 +89,57 @@ function usePartsOf(report: Report | undefined, onOpen: (target: Target) => void
       name: each.name,
       amount: onThisSide(each.amount),
       note: monthsText(each.months, year),
-      kept: true,
+      alone: true,
     }));
     const whole = accounts.length > 0 ? "0" : onThisSide(unexplained);
-    const unsaid = { id: "unexplained", parent: null, name: t("unexplained"), amount: whole, note, kept: true };
-    return [...headings, ...lines, unsaid, ...accounts];
+    const unsaid = { id: "unexplained", parent: null, name: t("unexplained"), amount: whole, note, alone: true };
+    return [...items.values(), unsaid, ...accounts];
+  };
+}
+
+/** A figure of the statement that stands by itself. */
+function Result({ name, amount, currency }: { name: string; amount: string; currency: string }) {
+  return (
+    <section aria-label={name} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+      <span>{name}</span>
+      <span className={`tabular-nums ${isNegative(amount) ? "text-status-error" : ""}`}>{money(amount, currency)}</span>
+    </section>
+  );
+}
+
+/** What each thing changed in value by. A leaf leads to where its value is kept. */
+function useValueItems() {
+  const router = useRouter();
+  const { kind } = useNames();
+  const t = useTranslations("statements");
+  return (lines: NonNullable<Report["fair_value_lines"]>): Item[] =>
+    lines.map((line) => ({
+      id: line.key,
+      parent: null,
+      name: line.kind ? t("line.typed", { name: line.name, kind: kind(line.kind) }) : t("securities"),
+      amount: line.amount,
+      onOpen: () => router.push(line.kind ? "/values" : "/portfolio"),
+    }));
+}
+
+/** The exchange differences that are booked, and what the rates did to balances beside them. */
+function useExchangeItems(onOpen: (target: Target) => void) {
+  const t = useTranslations("statements");
+  return (report: Report): Item[] => {
+    const booked = (report.exchange_lines ?? []).map((line) => {
+      const amount = line.type === "expense" ? negate(line.amount) : line.amount;
+      const name = t("line.exchange");
+      return {
+        id: `${line.account_id} ${line.source_currency}`,
+        parent: null,
+        name: `${name} (${line.source_currency})`,
+        amount,
+        onOpen: () => onOpen({ ...incomeLine(line, report), name }),
+      };
+    });
+    if (booked.length === 0) return [];
+    const rest = add(report.exchange_gain ?? "0", ...booked.map((of) => negate(of.amount)));
+    return isZero(rest) ? booked : [...booked, { id: "rates", parent: null, name: t("onBalances"), amount: rest }];
   };
 }
 
@@ -75,6 +148,8 @@ function Months({ report }: { report: Report }) {
   const months = report.trends;
   const t = useTranslations("statements");
   const { month } = useDates();
+  const { months: monthsText } = useCoverageText();
+  const month_year = (each: (typeof months)[number]) => each.period_start.slice(0, 4);
   if (months.length < 2) return null;
   const latest = months.slice(-12); // what the chart has room for; the table below has every month
   const unsaid = months.some((each) => !isZero(each.unexplained ?? "0"));
@@ -89,7 +164,7 @@ function Months({ report }: { report: Report }) {
           { name: t("income"), values: latest.map((each) => each.total_income) },
           { name: t("spending"), values: latest.map((each) => each.total_expenses) },
         ]}
-        also={{ name: t("netProfit"), values: latest.map((each) => each.net_income) }}
+        also={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
       />
       <table className="w-full text-right text-xs tabular-nums">
         <thead className="text-content-muted">
@@ -98,7 +173,7 @@ function Months({ report }: { report: Report }) {
             <th className="py-1 font-medium">{t("income")}</th>
             <th className="py-1 font-medium">{t("spending")}</th>
             {unsaid && <th className="py-1 font-medium">{t("unexplained")}</th>}
-            <th className="py-1 font-medium">{t("netProfit")}</th>
+            <th className="py-1 font-medium">{t("operatingProfit")}</th>
           </tr>
         </thead>
         <tbody>
@@ -107,7 +182,15 @@ function Months({ report }: { report: Report }) {
               <th className="whitespace-nowrap py-1 text-left font-normal">{month(each.period_start)}</th>
               <td className="py-1">{figure(each.total_income, report.currency)}</td>
               <td className="py-1">{figure(each.total_expenses, report.currency)}</td>
-              {unsaid && <td className="py-1">{figure(each.unexplained ?? "0", report.currency)}</td>}
+              {unsaid && (
+                <td className="py-1">
+                  {figure(each.unexplained ?? "0", report.currency)}
+                  {/* A total of several months stands in the last one: which they are. */}
+                  {(each.unexplained_months ?? []).length > 0 && (
+                    <span className="block text-content-muted">{monthsText(each.unexplained_months ?? [], month_year(each))}</span>
+                  )}
+                </td>
+              )}
               <td className="py-1">{figure(each.net_income, report.currency)}</td>
             </tr>
           ))}
@@ -143,7 +226,7 @@ function Tie({ report }: { report: Overview }) {
       </p>
       {others.length > 0 && (
         <dl className="mt-2 space-y-1">
-          {[[t("netProfit"), parts.profit], ...others].map(([label, value]) => (
+          {[[t("operatingProfit"), parts.profit], ...others].map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3">
               <dt>{label}</dt>
               <dd className="tabular-nums">{signed(value, currency)}</dd>
@@ -164,7 +247,9 @@ function Statement() {
   const failed = error ?? report.error;
   const found = report.data;
   const statement = found?.income_statement;
-  const partsOf = usePartsOf(statement, setTarget);
+  const itemsOf = useItemsOf(statement, setTarget);
+  const valueItems = useValueItems();
+  const exchangeItems = useExchangeItems(setTarget);
   const lacking = missingIn(held, monthsBetween(span.start, span.end));
   const unexplained = statement?.unexplained ?? "0";
   const totals = statement && {
@@ -194,14 +279,41 @@ function Statement() {
               {t("missingRates")}
             </p>
           )}
-          <Shares title={t("totalIncome")} parts={partsOf("income")} total={totals.income} currency={statement.currency} />
-          <Shares title={t("totalSpending")} parts={partsOf("expenses")} total={totals.expenses} currency={statement.currency} />
-          <section aria-label={t("netProfit")} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
-            <span>{t("netProfit")}</span>
-            <span className={`tabular-nums ${isNegative(statement.net_income) ? "text-status-error" : ""}`}>
-              {money(statement.net_income, statement.currency)}
-            </span>
-          </section>
+          {(["income", "expenses"] as const).map((side) => (
+            <Part
+              key={side}
+              statement="income-statement"
+              title={side === "income" ? t("totalIncome") : t("totalSpending")}
+              total={totals[side]}
+              items={itemsOf(side)}
+              format={(amount) => money(amount, statement.currency)}
+            />
+          ))}
+          <Result name={t("operatingProfit")} amount={statement.net_income} currency={statement.currency} />
+          <Part
+            statement="income-statement"
+            title={t("fairValueChange")}
+            total={statement.fair_value_change ?? "0"}
+            items={valueItems(statement.fair_value_lines ?? [])}
+            format={(amount) => signed(amount, statement.currency)}
+          />
+          <Part
+            statement="income-statement"
+            title={t("exchangeGain")}
+            total={statement.exchange_gain ?? "0"}
+            items={exchangeItems(statement)}
+            format={(amount) => signed(amount, statement.currency)}
+          />
+          <Result name={t("netProfit")} amount={statement.net_profit} currency={statement.currency} />
+          {(statement.comprehensive_lines ?? []).length > 0 && (
+            <Part
+              statement="income-statement"
+              title={t("otherComprehensive")}
+              total={statement.other_comprehensive_income ?? "0"}
+              items={valueItems(statement.comprehensive_lines ?? [])}
+              format={(amount) => signed(amount, statement.currency)}
+            />
+          )}
           {found.savings_rate !== null && found.savings_rate !== undefined && (
             <p className="px-1 text-sm text-content-muted">
               {t("incomeStatement.savingsRate", { rate: percent(found.savings_rate) })}

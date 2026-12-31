@@ -750,12 +750,52 @@ export interface paths {
         };
         /**
          * Categories
-         * @description The categories that a person can choose.
+         * @description The categories that a person can choose, and the tree that they stand in with the person's own nodes.
          */
         get: operations["categories_categories_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/category-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Category Node
+         * @description A node of one's own, under an upper node, a category or another of one's own.
+         */
+        post: operations["add_category_node_category_nodes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/category-nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Category Node
+         * @description With what is under it. What was posted there stays in its category.
+         */
+        delete: operations["remove_category_node_category_nodes__node_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1970,7 +2010,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2017,6 +2057,11 @@ export interface components {
              * @default true
              */
             include_restricted: boolean;
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["TreeNode"][];
             /**
              * Excluded Holdings
              * @default []
@@ -2368,6 +2413,28 @@ export interface components {
         CategoryList: {
             /** Items */
             items: components["schemas"]["CategoryOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["CategoryNode"][];
+        };
+        /**
+         * CategoryNode
+         * @description A node of the category tree. A posting on it is one of `category`, on the account `account`.
+         */
+        CategoryNode: {
+            /** Ref */
+            ref: string;
+            /** Parent */
+            parent: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "side" | "upper" | "category" | "own";
+            /** Label */
+            label: string;
+            category: components["schemas"]["Category"] | null;
+            /** Account */
+            account: string | null;
         };
         /** CategoryOut */
         CategoryOut: {
@@ -2944,6 +3011,11 @@ export interface components {
              */
             include_restricted: boolean;
             /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["TreeNode"][];
+            /**
              * Excluded Holdings
              * @default []
              */
@@ -3196,11 +3268,17 @@ export interface components {
              * @default 0
              */
             unexplained: string;
+            /** Node */
+            node?: string | null;
             /** Category */
             category: string | null;
+            /**
+             * Own
+             * @default false
+             */
+            own: boolean;
             /** Files */
             files: string[];
-            readonly heading: components["schemas"]["Heading"];
         };
         /** FrozenIncomeStatement */
         FrozenIncomeStatement: {
@@ -3236,6 +3314,43 @@ export interface components {
             unexplained_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
+            /**
+             * Fair Value Change
+             * @default 0
+             */
+            fair_value_change: string;
+            /**
+             * Fair Value Lines
+             * @default []
+             */
+            fair_value_lines: components["schemas"]["ValueLine"][];
+            /**
+             * Exchange Gain
+             * @default 0
+             */
+            exchange_gain: string;
+            /**
+             * Exchange Lines
+             * @default []
+             */
+            exchange_lines: components["schemas"]["IncomeLine"][];
+            /** Net Profit */
+            net_profit: string;
+            /**
+             * Other Comprehensive Income
+             * @default 0
+             */
+            other_comprehensive_income: string;
+            /**
+             * Comprehensive Lines
+             * @default []
+             */
+            comprehensive_lines: components["schemas"]["ValueLine"][];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["TreeNode"][];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -3281,6 +3396,8 @@ export interface components {
              * @default 0
              */
             unexplained: string;
+            /** Node */
+            node?: string | null;
             /** Files */
             files: string[];
         };
@@ -3289,12 +3406,6 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /**
-         * Heading
-         * @description The fixed lines of the income statement: every category stands under one, and a person adds none.
-         * @enum {string}
-         */
-        Heading: "operating_income" | "investment_income" | "operating_expense" | "other_expense";
         /**
          * HealthResponse
          * @description Response body of ``/health`` and ``/api/health``.
@@ -3515,9 +3626,15 @@ export interface components {
              * @default 0
              */
             unexplained: string;
+            /** Node */
+            node?: string | null;
             /** Category */
             category: string | null;
-            readonly heading: components["schemas"]["Heading"];
+            /**
+             * Own
+             * @default false
+             */
+            own: boolean;
         };
         /** IncomeStatement */
         IncomeStatement: {
@@ -3553,6 +3670,43 @@ export interface components {
             unexplained_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
+            /**
+             * Fair Value Change
+             * @default 0
+             */
+            fair_value_change: string;
+            /**
+             * Fair Value Lines
+             * @default []
+             */
+            fair_value_lines: components["schemas"]["ValueLine"][];
+            /**
+             * Exchange Gain
+             * @default 0
+             */
+            exchange_gain: string;
+            /**
+             * Exchange Lines
+             * @default []
+             */
+            exchange_lines: components["schemas"]["IncomeLine"][];
+            /** Net Profit */
+            net_profit: string;
+            /**
+             * Other Comprehensive Income
+             * @default 0
+             */
+            other_comprehensive_income: string;
+            /**
+             * Comprehensive Lines
+             * @default []
+             */
+            comprehensive_lines: components["schemas"]["ValueLine"][];
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes: components["schemas"]["TreeNode"][];
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -3630,7 +3784,7 @@ export interface components {
          * Kind
          * @enum {string}
          */
-        Kind: "property_value" | "mortgage_balance" | "cpf_balance" | "retirement_account" | "social_security_personal_account" | "long_term_benefit_asset" | "long_term_savings" | "insurance_cash_value" | "esop" | "rsu" | "stock_options" | "tax_refund" | "tax_payable" | "other_asset" | "other_liability";
+        Kind: "property_value" | "let_property_value" | "mortgage_balance" | "cpf_balance" | "retirement_account" | "social_security_personal_account" | "long_term_benefit_asset" | "long_term_savings" | "insurance_cash_value" | "esop" | "rsu" | "stock_options" | "tax_refund" | "tax_payable" | "other_asset" | "other_liability";
         /** KindOut */
         KindOut: {
             kind: components["schemas"]["Kind"];
@@ -3878,6 +4032,13 @@ export interface components {
             code?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /** NewCategoryNode */
+        NewCategoryNode: {
+            /** Parent */
+            parent: string;
+            /** Name */
+            name: string;
         };
         /** NewPassword */
         NewPassword: {
@@ -4465,6 +4626,8 @@ export interface components {
              * @default 0
              */
             unexplained: string;
+            /** Node */
+            node?: string | null;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -4573,6 +4736,7 @@ export interface components {
             ai_classification: boolean;
             /** Fetch Prices */
             fetch_prices: boolean;
+            accounting_standard: components["schemas"]["Standard"];
         };
         /** SettingsChanges */
         SettingsChanges: {
@@ -4584,6 +4748,7 @@ export interface components {
             ai_classification?: boolean | null;
             /** Fetch Prices */
             fetch_prices?: boolean | null;
+            accounting_standard?: components["schemas"]["Standard"] | null;
         };
         /** SettledOut */
         SettledOut: {
@@ -4731,6 +4896,11 @@ export interface components {
          * @enum {string}
          */
         Stage: "uploaded" | "reading" | "read" | "failed";
+        /**
+         * Standard
+         * @enum {string}
+         */
+        Standard: "HK" | "US";
         /** Status */
         Status: {
             readiness: components["schemas"]["Readiness"];
@@ -5140,6 +5310,23 @@ export interface components {
             /** Rows */
             rows: number;
         };
+        /**
+         * TreeNode
+         * @description A node of the tree that the lines of a statement stand in.
+         */
+        TreeNode: {
+            /** Key */
+            key: string;
+            /** Parent */
+            parent: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "side" | "upper" | "category" | "own";
+            /** Label */
+            label: string;
+        };
         /** Trend */
         Trend: {
             /**
@@ -5163,6 +5350,11 @@ export interface components {
             unexplained: string;
             /** Net Income */
             net_income: string;
+            /**
+             * Unexplained Months
+             * @default []
+             */
+            unexplained_months: string[];
         };
         /**
          * TriedEntry
@@ -5330,6 +5522,19 @@ export interface components {
             source: string | null;
             /** Evidence Sha256 */
             evidence_sha256: string | null;
+        };
+        /**
+         * ValueLine
+         * @description What one thing changed in value by.
+         */
+        ValueLine: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["Kind"] | null;
+            /** Amount */
+            amount: string;
         };
         /** VersionOut */
         VersionOut: {
@@ -7059,6 +7264,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryList"];
+                };
+            };
+        };
+    };
+    add_category_node_category_nodes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCategoryNode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryNode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_category_node_category_nodes__node_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

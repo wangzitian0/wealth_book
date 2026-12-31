@@ -69,6 +69,12 @@ class FrozenIncomeStatement(IncomeStatement):
     income: list[FrozenIncomeLine]
     expenses: list[FrozenIncomeLine]
 
+    @model_validator(mode="before")
+    @classmethod
+    def frozen_at_the_operating_profit(cls, said: dict) -> dict:
+        """A package from before the statement went down to net profit has nothing below the operating one."""
+        return {"net_profit": said.get("net_income")} | said
+
 
 class FrozenCashFlow(CashFlow):
     lines: list[FrozenCashLine]

@@ -39,7 +39,8 @@ class Basis(StrEnum):
 
 
 class Kind(StrEnum):
-    PROPERTY_VALUE = "property_value"
+    PROPERTY_VALUE = "property_value"  # a home of one's own
+    LET_PROPERTY_VALUE = "let_property_value"
     MORTGAGE_BALANCE = "mortgage_balance"
     CPF_BALANCE = "cpf_balance"
     RETIREMENT_ACCOUNT = "retirement_account"
@@ -73,6 +74,7 @@ def _owed(label: str, asset_class: str = "liability") -> KindOf:
 
 KINDS: dict[Kind, KindOf] = {
     Kind.PROPERTY_VALUE: KindOf("Property", Liquidity.ILLIQUID, "real_estate"),
+    Kind.LET_PROPERTY_VALUE: KindOf("Let property", Liquidity.ILLIQUID, "real_estate"),
     Kind.MORTGAGE_BALANCE: _owed("Mortgage balance", "real_estate"),
     Kind.CPF_BALANCE: _restricted("CPF balance"),
     Kind.RETIREMENT_ACCOUNT: _restricted("Retirement account"),

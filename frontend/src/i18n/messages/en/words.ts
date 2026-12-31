@@ -69,6 +69,7 @@ const words = {
   // What a typed value is of.
   kind: {
     property_value: "Property",
+    let_property_value: "Let property",
     mortgage_balance: "Mortgage balance",
     cpf_balance: "CPF balance",
     retirement_account: "Retirement account",

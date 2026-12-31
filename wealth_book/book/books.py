@@ -416,8 +416,8 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
     Side.ON_STATEMENT: ("Unexplained on statements", AccountType.EXPENSE, Nature.UNEXPLAINED, False),
     Side.CONFIRM_INCOME: ("Income - To Confirm", AccountType.INCOME, None, False),
     Side.CONFIRM_EXPENSE: ("Expense - To Confirm", AccountType.EXPENSE, None, False),
-    Side.FX_GAIN: ("Income - Exchange Differences", AccountType.INCOME, None, True),
-    Side.FX_LOSS: ("Expense - Exchange Differences", AccountType.EXPENSE, None, True),
+    Side.FX_GAIN: ("Income - Exchange Differences", AccountType.INCOME, Nature.FX_GAIN, True),
+    Side.FX_LOSS: ("Expense - Exchange Differences", AccountType.EXPENSE, Nature.FX_LOSS, True),
 }
 
 

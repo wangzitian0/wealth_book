@@ -18,6 +18,7 @@ class Settings(BaseModel):
     look_budget_tokens: int
     ai_classification: bool
     fetch_prices: bool
+    accounting_standard: book.Standard
 
 
 class SettingsChanges(BaseModel):
@@ -25,6 +26,7 @@ class SettingsChanges(BaseModel):
     look_budget_tokens: int | None = Field(default=None, ge=0)
     ai_classification: bool | None = None
     fetch_prices: bool | None = None
+    accounting_standard: book.Standard | None = None
 
 
 @router.get("", response_model=Settings)

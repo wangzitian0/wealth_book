@@ -99,6 +99,8 @@ const transactions: typeof en = {
     takeOut: "移出",
   },
   forms: {
+    ownNodes: "你自己的分类",
+    upperNodes: "准则的层级",
     changeCategory: "改科目",
     category: "科目",
     chooseCategory: "选一个科目",
@@ -144,6 +146,9 @@ const transactions: typeof en = {
     delete: "删除",
     newLabel: "新标签",
     newGroup: "新分组",
+    categories: "分类",
+    categoriesHelp: "上层层级来自你选的会计准则。可以在任意一层下面加自己的分类。",
+    newCategory: "分类名称",
   },
   journal: {
     title: "手工记账",

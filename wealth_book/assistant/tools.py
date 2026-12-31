@@ -81,7 +81,8 @@ async def get_balance_sheet(context: Context, as_of_date: date | None = None) ->
 
 
 async def get_income_statement(context: Context, start_date: date | None = None, end_date: date | None = None) -> str:
-    """Income and spending of a period, a line for each category, and the totals of each month.
+    """Income and spending of a period, a line for each category, and the totals of each month. `net_income` is the
+    operating profit; `net_profit` adds the change of value of stock and let property and the exchange gain.
 
     Args:
         start_date: the first day; left out, 1 January of the year of the last day.
@@ -96,7 +97,10 @@ async def get_income_statement(context: Context, start_date: date | None = None,
         "total_income": found["total_income"],
         "total_expenses": found["total_expenses"],
         "unexplained": found["unexplained"],
-        "net_income": found["net_income"],
+        **{
+            name: found[name]
+            for name in ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
+        },
         "income": _lines(found["income"]),
         "expenses": _lines(found["expenses"]),
         "months": found["trends"],

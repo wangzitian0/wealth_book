@@ -80,6 +80,9 @@ const app = {
     budgetHelp:
       "After the reports are there, the AI looks at pictures of cheques and slips in your files to name money that is to confirm. More tokens name more. 0 turns this off.",
     saveAi: "Save AI settings",
+    standard: "Accounting standard",
+    standards: { HK: "Hong Kong", US: "United States" },
+    standardHelp: "The upper levels of the statements, their names and their order. Your own categories stay where they are.",
   },
 };
 

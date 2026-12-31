@@ -99,6 +99,8 @@ const transactions = {
     takeOut: "Move out",
   },
   forms: {
+    ownNodes: "Your own categories",
+    upperNodes: "Levels of the standard",
     changeCategory: "Change category",
     category: "Category",
     chooseCategory: "Choose a category",
@@ -145,6 +147,9 @@ const transactions = {
     delete: "Delete",
     newLabel: "New label",
     newGroup: "New group",
+    categories: "Categories",
+    categoriesHelp: "The upper levels are those of your accounting standard. Add your own under any of them.",
+    newCategory: "Category name",
   },
   journal: {
     title: "Journal",

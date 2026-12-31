@@ -24,6 +24,8 @@ class Books:
     labels: book.Tagging  # what files each transaction
     holdings: portfolio.Holdings = portfolio.Holdings()
     valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
+    standard: book.Standard = book.Standard.HK  # whose upper levels the statements stand under
+    nodes: Sequence[book.Node] = ()  # of the person's own in the category tree
 
 
 @dataclass
@@ -49,7 +51,8 @@ async def load(user_id: UUID, until: date) -> Books:
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
     base = chosen.base_currency
-    return Books(base, accounts, entries, rates, labels, held, typed)
+    standard, nodes = book.Standard(chosen.accounting_standard), await book.own_nodes(user_id)
+    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

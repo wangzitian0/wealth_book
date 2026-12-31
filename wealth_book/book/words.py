@@ -36,6 +36,7 @@ class Aspect(StrEnum):
     TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}
     # Of "pair <typed entry id> <movement subject>": true, the line is what the note says; false, it is not
     PAIR = "pair"
+    CATEGORY_NODE = "category_node"  # of "category node <uuid>": {"name": ..., "parent": ..., "category": ...}
 
 
 # The words that change what is booked of a row.
