@@ -24,6 +24,8 @@ const PAGE: Record<OpenPoint["kind"], string> = {
   account: "/accounts",
   holding: "/portfolio",
   note: "/todo",
+  omitted: "/todo",
+  filing: "/todo",
 };
 
 export function PackageStatus({ readiness, points }: { readiness: Readiness; points: OpenPoint[] }) {

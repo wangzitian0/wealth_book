@@ -4,16 +4,22 @@ A file that prints the number of its account says it itself. For the others the 
 with what another one closes with, or that lists the same rows on the days that both cover, goes on with that account,
 and one that shows another balance on the same days is of another account. One more file can change what is known of
 the earlier ones, so the answer is worked out again from all of them.
+
+One number may keep several balances apart under names of their own, as a time deposit beside the demand money: each is
+an account. The name says which of them a file shows. A new name that goes on from where a balance stops is taken to be
+that balance, and is asked about.
 """
 
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
+
+from wealth_book.extraction.table import name_key
 
 # What a bank may round away between a balance and the rows.
 _TOLERANCE = Decimal("0.001")
@@ -55,6 +61,19 @@ class Listing:
     beside: UUID | None = None  # a person said: this file is of the account that this other one is of
     receipt: bool = False  # a photo of one payment, which names no account
     said_account: UUID | None = None  # a person said: this file is of this account, which they made
+    name: str = ""  # of the balance, where the file names it apart from others of the number
+    total: Decimal | None = None  # that the file prints over the whole number, in `total_currency`
+    total_currency: str | None = None
+    export: bool = False  # a CSV export, which may list one balance of a number and leave the others out
+
+
+# What a person said of the name that a file gives a balance: "same", it is the one that it goes on from, "apart", it is
+# one of its own, or nothing.
+Filed = Callable[[Listing], str | None]
+
+
+def _nothing_said(listing: Listing) -> str | None:
+    return None
 
 
 def _only_lists(listings: Iterable["Listing"]) -> bool:
@@ -72,6 +91,8 @@ class OwnAccount:
     guessed: set[UUID] = field(default_factory=set)  # files that name no bank and are here for want of another one
     said: UUID | None = None  # the account that a person made, where they said that its files are of it
     also: list[str] = field(default_factory=list)  # the numbers of the accounts that a person merged into it
+    # By the reading of an account and its currency: how a file that names the balance is known to be of this one.
+    basis: dict[tuple[UUID, str], str] = field(default_factory=dict)
 
     @property
     def number(self) -> str | None:
@@ -243,7 +264,58 @@ def _place_in_time(listing: Listing) -> tuple:
     return (0, printed.start, printed.end, printed.opening, printed.closing, listing.order)
 
 
-def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
+@dataclass
+class _Balance:
+    """One balance of a number, with the names that the files give it."""
+
+    key: str  # the first name of it, which tells it from the other balances of the number; "" for none
+    names: set[str]
+    listings: list[Listing]
+    how: dict[tuple[UUID, str], str]
+
+
+def _by_name(files: Sequence[Listing], filed: Filed) -> list[_Balance]:
+    """Which balance of one number each of these files shows, in the order of their days.
+
+    "name": the name says it. "only": nothing else could be it. "continues": a new name, and it goes on from where a
+    balance stops that the same file does not show. "new": a balance that no file showed before. "opens": the same, but
+    it starts with money that no balance here ends with. "same" and "apart": what a person said of a new name.
+    """
+    listed: defaultdict[UUID, set[str]] = defaultdict(set)
+    answers: dict[str, str] = {}  # said on any statement of the name, so an earlier one that comes later keeps it
+    for of in files:
+        listed[of.file_id].add(name_key(of.name))
+        if answer := filed(of):
+            answers[name_key(of.name)] = answer
+    balances: list[_Balance] = []
+    for listing in files:
+        key = name_key(listing.name)
+        said = answers.get(key) if key else None
+        own = next((of for of in balances if key in of.names), None)
+        how = "name"
+        if own is None:
+            elsewhere = [of for of in balances if not of.names & listed[listing.file_id]]
+            before = [of for of in elsewhere if any(_goes_on(one, listing) for one in of.listings)]
+            if said != "apart" and len(before) == 1:
+                own = before[0]
+                how = "continues" if key and own.names - {""} else "only"
+            elif not key and len(balances) == 1:
+                own, how = balances[0], "only"
+            else:
+                own = _Balance(key, set(), [], {})
+                nothing = listing.printed is None or not listing.printed.opening
+                first = all(one.file_id == listing.file_id for of in balances for one in of.listings)
+                how = "new" if first or nothing or not key else "opens"  # no name: nothing to ask about
+                balances.append(own)
+        if said and how in ("continues", "opens", "new"):
+            how = said
+        own.names.add(key)
+        own.listings.append(listing)
+        own.how[(listing.reading_account_id, listing.currency)] = how
+    return balances
+
+
+def _numbered(listings: Sequence[Listing], filed: Filed) -> list[OwnAccount]:
     """One account for each number, currency and kind that files print, apart where two institutions use it.
 
     Two names are still of one institution when a file of the one goes on where a file of the other ends: a bank may
@@ -264,7 +336,14 @@ def _numbered(listings: Sequence[Listing]) -> list[OwnAccount]:
             names = min([bank, *(name for name, _ in near)])
             files = sorted([*of, *(one for _, group in near for one in group)], key=_place_in_time)
             joined = [group for group in joined if group not in near] + [(names, files)]
-        accounts += [OwnAccount(f"{bank}:{number}:{currency}:{card}", f"{bank}:{number}", of) for bank, of in joined]
+        for bank, files in joined:
+            holder, key = f"{bank}:{number}", f"{bank}:{number}:{currency}:{card}"
+            if not any(of.name for of in files):
+                accounts.append(OwnAccount(key, holder, files))
+                continue
+            for balance in _by_name(files, filed):
+                of_name = f"{key}:{balance.key}" if balance.key else key
+                accounts.append(OwnAccount(of_name, holder, balance.listings, basis=balance.how))
     return accounts
 
 
@@ -288,14 +367,19 @@ def _of_said(listings: Sequence[Listing]) -> list[OwnAccount]:
 def _as_told(accounts: list[OwnAccount]) -> list[OwnAccount]:
     """Put each file where a person said it belongs, whatever its own number or balances say."""
     beside = {of.file_id: of.beside for account in accounts for of in account.listings if of.beside}
-    home = {(of.file_id, account.currency): account for account in accounts for of in account.listings}
+    home = {
+        (of.file_id, account.currency, name_key(of.name)): account for account in accounts for of in account.listings
+    }
+    any_of = {(file_id, currency): account for (file_id, currency, _), account in home.items()}
     for account in accounts:
         for listing in list(account.listings):
             end, seen = listing.file_id, set()
             while end in beside and end not in seen:  # the other file may have been told of a third one
                 seen.add(end)
                 end = beside[end]
-            target = home.get((end, listing.currency))  # None: that file is gone, or has no such currency
+            # None: that file is gone, or has no such currency.
+            of_name = home.get((end, listing.currency, name_key(listing.name)))
+            target = of_name or any_of.get((end, listing.currency))
             if target is not None and target is not account and listing not in target.listings:
                 account.listings.remove(listing)
                 target.listings.append(listing)
@@ -312,7 +396,7 @@ def _of_receipts(receipts: Sequence[Listing]) -> list[OwnAccount]:
     return list(apart.values())
 
 
-def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
+def own_accounts(listings: Iterable[Listing], filed: Filed = _nothing_said) -> list[OwnAccount]:
     """Sort the files by account. The order in which they came does not matter."""
     listings = sorted(listings, key=_place_in_time)
     said = _of_said([of for of in listings if of.said_account])
@@ -321,7 +405,7 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
     listings = [of for of in listings if not of.receipt]
     # A later file can go on where one of an account that a person named stops. Receipts alone name no file's account.
     accounts = [of for of in said if not all(each.receipt for each in of.listings)]
-    accounts += _numbered([of for of in listings if of.number])
+    accounts += _numbered([of for of in listings if of.number], filed)
     kinds: dict[tuple[str, bool], list[Listing]] = defaultdict(list)
     for listing in listings:
         if not listing.number:
@@ -363,4 +447,5 @@ def own_accounts(listings: Iterable[Listing]) -> list[OwnAccount]:
         # A receipt that names no currency leaves no doubt about the account that lists its payment.
         account.confirmed |= any(of.beside for of in account.listings)  # a person said which account it is
         account.confirmed &= all(of.currency_said or of.receipt for of in account.listings)
+        account.confirmed &= not {"continues", "opens"} & set(account.basis.values())  # which balance it is, is asked
     return accounts

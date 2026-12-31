@@ -44,6 +44,9 @@ class ReportLine(BaseModel):
     # closed on, which is before that of the sheet. None without a rate.
     rate: Decimal | None = None
     rate_day: date | None = None
+    # Of the balance sheet: the last statement of the account number leaves this balance out and nobody has said yet what
+    # became of it, so it is the balance of the statement that ends this day.
+    carried_from: date | None = None
 
 
 class UnexplainedLine(BaseModel):

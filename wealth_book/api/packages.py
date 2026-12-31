@@ -102,7 +102,19 @@ class Readiness(BaseModel):
 
 
 class OpenPoint(BaseModel):
-    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding", "note"]
+    kind: Literal[
+        "file",
+        "currency",
+        "which_account",
+        "difference",
+        "payer",
+        "receipt",
+        "account",
+        "holding",
+        "note",
+        "omitted",
+        "filing",
+    ]
     says: str
     amount: Decimal | None
     currency: str | None

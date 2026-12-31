@@ -448,6 +448,20 @@ export function useUnmergeAccount() {
   return useBooksChange((id: string) => post(`/accounts/${id}/unmerge` as "/accounts/{account_id}/unmerge"));
 }
 
+/** Say of a balance that a later statement leaves out: still there, or closed. Null takes it back. */
+export function useAnswerOmitted() {
+  return useBooksChange(({ id, answer }: { id: string; answer: "still" | "closed" | null }) =>
+    post(`/accounts/${id}/omitted` as "/accounts/{account_id}/omitted", { answer }),
+  );
+}
+
+/** Say whether a name is of this balance, or of one of its own. Null takes it back. */
+export function useAnswerFiling() {
+  return useBooksChange(({ id, name, answer }: { id: string; name: string; answer: "same" | "apart" | null }) =>
+    post(`/accounts/${id}/filing` as "/accounts/{account_id}/filing", { name, answer }),
+  );
+}
+
 export function useOpeningBalances() {
   return useBooksChange((balances: NewOpeningBalances) =>
     put("/accounts/opening-balances", { ...balances, memo: "Opening balance" }),

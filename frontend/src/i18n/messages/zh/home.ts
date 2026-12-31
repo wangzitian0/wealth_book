@@ -74,6 +74,9 @@ const home: typeof en = {
     offer: "让模型再判断一遍每个收款方是什么。你定过的不变。",
   },
   point: {
+    omitted: "{day}的账单没有列出它。在你回答之前按上次余额结转。它还在吗？",
+    filing:
+      "{how, select, continues {账单称它为“{name}”。期初接上了某笔余额的期末，所以归在那里。是同一笔吗？} other {账单第一次列出“{name}”，期初金额接不上任何余额。它是单独一笔吗？}}",
     note: "{kind, select, receipt {这张收据} other {你记的这一笔}}{dated, select, yes {（{day}）} other {}}：{reason, select, covered {账单列全了那天的钱，没有一行对得上} several {账单里有好几行都可能是它} elsewhere {另一个账户里有一行很像它} other {账单里有一行很像它}}。你回答之前它不计入任何报表。",
     account: "说一下这是什么账户。",
     holding: "没有价格，所以不在合计里。",
@@ -113,6 +116,7 @@ const home: typeof en = {
     go: "去看",
   },
   question: {
+    balance: "关于“{name}”：{says}我该核对什么？",
     file: "文件“{name}”出了什么问题，我该怎么办？{reason}",
     account: "账户“{name}”是什么账户？",
     holding: "“{name}”为什么不在合计里，我该怎么办？",

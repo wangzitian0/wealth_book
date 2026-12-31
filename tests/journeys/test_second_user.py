@@ -54,6 +54,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/trades/{trade_id}/payment"}
     # These two need rows and a judging: the next journey asks them.
     only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
+    only_changes |= {"/accounts/{account_id}/omitted", "/accounts/{account_id}/filing"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
@@ -154,6 +155,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
         ("DELETE", "/accounts/{account_id}", None, first),
         ("POST", "/accounts/{account_id}/merge", {"into_id": second}, first),
         ("POST", "/accounts/{account_id}/unmerge", None, first),
+        ("POST", "/accounts/{account_id}/omitted", {"answer": "closed"}, first),
+        ("POST", "/accounts/{account_id}/filing", {"name": "Jar", "answer": "apart"}, first),
         ("DELETE", "/noted-totals/{total_id}", None, noted.json()["id"]),
         ("POST", "/journal-entries/{entry_id}/restore", None, entry.json()["id"]),
     ):

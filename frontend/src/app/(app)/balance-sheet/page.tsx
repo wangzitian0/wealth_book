@@ -63,7 +63,8 @@ function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
     }));
   const items: Item[] = lines.map((line) => {
     const above = lines.find((each) => each.account_id === line.parent_id && !each.holdings);
-    const carried = carriedFrom(held, line.account_id, line.source_currency, as_of_date);
+    // Carried: no file reaches the day of the sheet, or the last statement of the number leaves the balance out.
+    const carried = line.carried_from ?? carriedFrom(held, line.account_id, line.source_currency, as_of_date);
     const of = unsaid.find((each) => each.account_id === line.account_id && each.source_currency === line.source_currency);
     return {
       id: keyOf(line),

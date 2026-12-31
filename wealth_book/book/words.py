@@ -42,6 +42,9 @@ class Aspect(StrEnum):
     CATEGORY_NODE = "category_node"  # of "category node <uuid>": {"name": ..., "parent": ..., "category": ...}
     # The model's answer, of "judged <record> | <line>": {"record": ..., "line": ..., "same": bool}. Only it says these.
     JUDGED = "judged"
+    # Of "filed <file id>|<currency>|<name>": "same", the name is of the balance that it goes on from, or "apart"
+    FILED = "filed"
+    OMITTED = "omitted"  # of "account <id>": "still" or "closed", where a later statement leaves it out
 
 
 # The words that change what is booked of a row.

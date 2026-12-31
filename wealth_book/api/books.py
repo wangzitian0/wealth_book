@@ -27,6 +27,30 @@ class BalanceOut(BaseModel):
     base_amount: Decimal | None
 
 
+class OnStatementOut(BaseModel):
+    """What one statement called a balance of an account number, and on what basis it was filed there."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    file_id: UUID
+    name: str  # as written; empty where the statement names none
+    how: str  # "name", "only", "continues", "new", "opens", or what a person said: "same" or "apart"
+    end: date | None
+
+
+class LeftOutOut(BaseModel):
+    """A later statement of the number does not list the balance."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    balance: Decimal
+    listed_until: date
+    statement_end: date
+    file_id: UUID
+    state: Literal["ask", "still", "closed"]  # "ask": carried until a person says
+    by_total: bool  # the total that the statement prints says so
+
+
 class AccountOut(BaseModel):
     id: UUID
     type: ledger.AccountType
@@ -44,6 +68,9 @@ class AccountOut(BaseModel):
     file_ids: list[UUID]
     merged_ids: list[UUID]  # the accounts that a person merged into it, each of which can be taken out again
     balances: list[BalanceOut]
+    holder_id: UUID | None  # the same for the balances of one account number; None where no file is of the account
+    statements: list[OnStatementOut]  # the latest first
+    left_out: LeftOutOut | None
 
 
 class AccountList(BaseModel):
@@ -160,6 +187,19 @@ class MergedInto(BaseModel):
     into_id: UUID
 
 
+class OmittedAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: Literal["still", "closed"] | None  # None takes it back
+
+
+class FilingAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(min_length=1, max_length=200)]  # as a statement writes it
+    answer: Literal["same", "apart"] | None  # None takes it back
+
+
 class AccountChanges(BaseModel):
     """What is left out stays. None takes back what the person said."""
 
@@ -186,7 +226,19 @@ class MovementOut(BaseModel):
 class PointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    kind: Literal["file", "currency", "which_account", "difference", "payer", "receipt", "account", "holding", "note"]
+    kind: Literal[
+        "file",
+        "currency",
+        "which_account",
+        "difference",
+        "payer",
+        "receipt",
+        "account",
+        "holding",
+        "note",
+        "omitted",
+        "filing",
+    ]
     name: str
     file_id: UUID | None
     account_id: UUID | None
@@ -206,6 +258,7 @@ class PointOut(BaseModel):
     movements: list[MovementOut]
     transaction_id: UUID | None  # of a "note": the transaction that waits
     receipt: bool  # of a "note": it is a receipt, not something that a person typed
+    balance_name: str | None  # of a "filing": the name that the statement writes
 
 
 class PointList(BaseModel):
@@ -424,6 +477,7 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
     guessed = await book.guessed_kinds(user_id)
     # As the reports have them: a sale takes out of its account what was put in, not what it brought.
     books = await reporting.load(user_id, as_of or date.max)
+    of_number = await book.balances(user_id)
     unrated = {
         (line.account_id, line.currency)
         for entry in books.entries
@@ -453,6 +507,9 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 file_ids=files.get(account.id, []),
                 merged_ids=merged.get(account.id, []),
                 balances=balances.get(account.id, []),
+                holder_id=filed.holder_id if (filed := of_number.get(account.id)) else None,
+                statements=filed.statements if filed else [],
+                left_out=filed.left_out if filed else None,
             )
             for account in await ledger.accounts(user_id)
         ]
@@ -548,6 +605,18 @@ async def merge_account(account_id: UUID, body: MergedInto, user_id: CurrentUser
 async def unmerge_account(account_id: UUID, user_id: CurrentUser) -> None:
     """Take back that the account, which is in another one now, is the same as it."""
     await book.unmerge_account(user_id, account_id)
+
+
+@router.post("/accounts/{account_id}/omitted", status_code=204)
+async def answer_omitted(account_id: UUID, body: OmittedAnswer, user_id: CurrentUser) -> None:
+    """Say of a balance that a later statement leaves out whether it is still there or closed."""
+    await book.answer_omitted(user_id, account_id, body.answer)
+
+
+@router.post("/accounts/{account_id}/filing", status_code=204)
+async def answer_filing(account_id: UUID, body: FilingAnswer, user_id: CurrentUser) -> None:
+    """Say whether a name that statements give a balance is of this one, or of one of its own."""
+    await book.answer_filing(user_id, account_id, body.name, body.answer)
 
 
 @router.delete("/accounts/{account_id}", status_code=204)
