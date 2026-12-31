@@ -80,8 +80,8 @@ export default function FilesPage() {
         !failed && <Loading label={t("loading")} />
       ) : (
         <>
-          {all.length > 0 && groups.length === 0 && (
-            <p className="card p-8 text-center text-sm text-content-muted">{t("noneShown")}</p>
+          {groups.length === 0 && (
+            <p className="card p-8 text-center text-sm text-content-muted">{t(all.length > 0 ? "noneShown" : "empty")}</p>
           )}
           <div role="list" aria-label={t("label")} className="space-y-1">
             {groups.map(([name, of]) => (

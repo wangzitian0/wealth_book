@@ -104,6 +104,7 @@ export function DocSheet({ fileId, onClose }: { fileId: string; onClose: () => v
     : null;
   const card = file.data && (
     <FileList
+      label={t("list")}
       files={[file.data]}
       headers={headers}
       base={base}

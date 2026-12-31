@@ -9,6 +9,8 @@ from playwright.sync_api import expect
 from test_in_transit import TRANSFER, a_model_of_the_transfer
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    booked,
+    open_sheet,
     PHONE,
     assert_no_sideways_scroll,
     drop,
@@ -67,7 +69,7 @@ def book(page, work, model) -> None:  # noqa: F811
     sign_up(page)
     drop(page, {"everyday.csv": EVERYDAY})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
 
 
 def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  # noqa: F811
@@ -86,7 +88,7 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
     sign_up(page)
     drop(page, {"march.csv": SPENDING})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
 
     page.goto(f"/income-statement?{MARCH}")
     spent = page.get_by_role("region", name="Total spending")
@@ -195,7 +197,7 @@ def test_a_person_sees_the_money_that_is_on_its_way_at_the_end_of_a_month(page, 
     sign_up(page)
     drop(page, TRANSFER)
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
 
     assets = page.get_by_role("region", name="Total assets")
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
@@ -217,10 +219,10 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     sign_up(page)
     drop(page, {"first.csv": FIRST_ACCOUNT, "second.csv": SECOND_ACCOUNT})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(files)).to_have_count(2, timeout=120_000)
 
     # The tab of the page of a file has the name of the file.
-    files.get_by_role("link", name="second.csv", exact=True).click()
+    open_sheet(page, "second.csv").get_by_role("link", name="second.csv", exact=True).click()
     expect(page.get_by_role("navigation", name="Open tabs").get_by_role("link", name="second.csv")).to_be_visible()
 
     go(page, "Other assets")

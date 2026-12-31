@@ -128,8 +128,41 @@ def payloads(files: dict[str, bytes]) -> list[dict]:
 
 
 def drop(page: Page, files: dict[str, bytes]) -> None:
-    """Drag the files onto the area and let them go. It fails where the area does not take a drop."""
-    page.get_by_text(AREA).drop({"files": payloads(files)})
+    """Drag the files onto the area and let them go. It fails where the area does not take a drop. The list of files has
+    the area while it is empty; after that the files are sent from a page of their own, under Add."""
+    area = page.get_by_text(AREA)
+    expect(area.or_(page.locator("[data-record]").first).first).to_be_visible()
+    if area.is_visible():
+        area.drop({"files": payloads(files)})
+        return
+    page.get_by_role("navigation", name="Main").get_by_role("button", name="Add").click()
+    page.get_by_role("dialog").get_by_role("button", name="Upload files").click()
+    expect(page).to_have_url("/upload")
+    area.drop({"files": payloads(files)})
+    page.get_by_role("main").get_by_role("link", name="Files ›").click()
+    expect(page).to_have_url("/files")
+
+
+def booked(listed):
+    """The files of the list that the books have. What one of them still asks, or by how much it is off, is its tag."""
+    return listed.locator(", ".join(f'[data-status="{of}"]' for of in ("done", "gap", "ask")))
+
+
+def preference(page: Page, row: str) -> None:
+    """Open a row of the preferences: what changes it stands over the page."""
+    page.get_by_role("button", name=re.compile(f"^{row}")).click()
+
+
+def open_sheet(page: Page, name: str):
+    """Open a file from the list of files: it stands over the list, with what can be done with it."""
+    rows = page.get_by_role("list", name="Files", exact=True)
+    rows.get_by_role("button", name=re.compile(f"^{re.escape(name)}")).click()
+    return page.get_by_role("dialog").get_by_role("list", name="File", exact=True)
+
+
+def close_sheet(page: Page) -> None:
+    page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
 
 
 def show(page: Page, **days: str) -> None:
@@ -202,7 +235,7 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
     expect(refused.filter(has_text="again.csv")).to_contain_text("This file is already uploaded")
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_role("listitem")).to_have_count(len(STATEMENTS))
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(STATEMENTS), timeout=240_000)
+    expect(booked(listed)).to_have_count(len(STATEMENTS), timeout=240_000)
 
     truth, last = expected_reports(LEDGER), LEDGER.end.isoformat()
     span = f"start={LEDGER.start.isoformat()}&end={last}"
@@ -271,10 +304,13 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
         page.get_by_text(AREA).click()
     chooser.value.set_files(payloads({name: content}))
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
     # The list says what the file opens and closes with, and that its rows lead from the one to the other.
+    detail = open_sheet(page, name)
     for words in ("Opening: SGD 900.00", "Closing: SGD 717.00", "Adds up"):
-        expect(listed).to_contain_text(words)
+        expect(detail).to_contain_text(words)
+    # Under it stands what was read, line by line.
+    expect(page.get_by_role("dialog")).to_contain_text("PAYNOW TO HUI LING")
 
     def asked_again(holds) -> None:
         """Wait for the model to be asked: the list says "In the books" before a click too."""
@@ -285,33 +321,40 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
 
     # Read again, it waits, is read and is in the books once more.
     asked = len(model.prompts)
-    listed.get_by_role("button", name=f"Read {name} again").click()
+    detail.get_by_role("button", name=f"Read {name} again").click()
     asked_again(lambda: len(model.prompts) > asked)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(detail.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    close_sheet(page)
     expect(listed.get_by_role("listitem")).to_have_count(1)
 
     # A locked PDF asks for its password. A wrong one is said, the right one gets the file into the books.
     locked = locked_statement("s3same open")
     drop(page, {"locked.pdf": locked})
-    password = listed.get_by_label("Password of locked.pdf")
-    expect(password).to_be_visible(timeout=120_000)  # the file has been read and found locked
+    expect(listed.locator('[data-status="ask"]').filter(has_text="locked.pdf")).to_have_count(1, timeout=120_000)  # read, found locked
+    detail = open_sheet(page, "locked.pdf")
+    password = detail.get_by_label("Password of locked.pdf")
+    expect(password).to_be_visible()
     # The original of a file that is not read opens too, and its own page says why.
-    expect(listed.get_by_role("link", name="Open the original of locked.pdf")).to_have_attribute("target", "_blank")
+    expect(detail.get_by_role("link", name="Open the original of locked.pdf")).to_have_attribute("target", "_blank")
     with page.expect_download() as original:
-        listed.get_by_role("link", name="Download locked.pdf").click()
+        detail.get_by_role("link", name="Download locked.pdf").click()
     assert Path(original.value.path()).read_bytes() == locked
-    listed.get_by_role("link", name="locked.pdf", exact=True).click()
+    detail.get_by_role("link", name="locked.pdf", exact=True).click()
     expect(page.get_by_role("heading", level=1)).to_have_text("locked.pdf")
-    expect(listed).to_contain_text("This PDF is locked with a password.")
+    expect(page.get_by_role("main")).to_contain_text("This PDF is locked with a password.")
     page.get_by_role("link", name="All files").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("Files")  # the file's own page has the same field
+    expect(page.get_by_role("heading", level=1)).to_have_text("Files")
+    detail = open_sheet(page, "locked.pdf")
+    password = detail.get_by_label("Password of locked.pdf")
     password.fill("not it")
-    listed.get_by_role("button", name="Open").click()
-    refused = listed.get_by_role("listitem").filter(has_text="locked.pdf").get_by_role("alert")  # by its field
+    detail.get_by_role("button", name="Open").click()
+    refused = detail.get_by_role("listitem").filter(has_text="locked.pdf").get_by_role("alert")  # by its field
     expect(refused).to_have_text("That password does not open this file.")
     password.fill("s3same open")
-    listed.get_by_role("button", name="Open").click()
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    detail.get_by_role("button", name="Open").click()
+    expect(detail.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    close_sheet(page)
+    expect(booked(listed)).to_have_count(2)
 
     # The page of a file says what was read from it: whose it is, its days, its balances and its rows. An entry of the
     # journal leads there.
@@ -338,21 +381,25 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     go(page, "Files")
 
     # A person says which account a file is of and reads it again with that.
-    listed.get_by_role("listitem").filter(has_text=name).get_by_text("Read with a hint").click()
-    account = listed.get_by_label(f"Account of {name}")
+    detail = open_sheet(page, name)
+    detail.get_by_text("Read with a hint").click()
+    account = detail.get_by_label(f"Account of {name}")
     account.select_option(index=2)  # an own account, after the two choices that name none
-    listed.get_by_label(f"Note on {name}").fill("The dates are written day first.")
-    listed.get_by_role("form", name=f"Hint on {name}").get_by_role("button", name="Read with this hint").click()
+    detail.get_by_label(f"Note on {name}").fill("The dates are written day first.")
+    detail.get_by_role("form", name=f"Hint on {name}").get_by_role("button", name="Read with this hint").click()
     asked_again(lambda: any("written day first" in prompt for prompt in model.prompts))
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(detail.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
     # A file is deleted only when the person confirms it.
     page.once("dialog", lambda dialog: dialog.dismiss())
-    listed.get_by_role("button", name=f"Delete {name}").click()
+    detail.get_by_role("button", name=f"Delete {name}").click()
+    close_sheet(page)
     expect(listed.get_by_role("listitem")).to_have_count(2)
     for file in (name, "locked.pdf"):
+        detail = open_sheet(page, file)
         page.once("dialog", lambda dialog: dialog.accept())
-        listed.get_by_role("button", name=f"Delete {file}").click()
+        detail.get_by_role("button", name=f"Delete {file}").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.get_by_text("No files yet.")).to_be_visible()
 
 
@@ -364,7 +411,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     sign_up(page)
     drop(page, {"dollars.csv": DOLLARS, "home.csv": HOME})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(listed)).to_have_count(2, timeout=120_000)
 
     january = "start=2026-01-01&end=2026-01-31"
     page.goto(f"/balance-sheet?{january}")
@@ -392,7 +439,8 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(frozen.get_by_role("region", name="Notes and disclosures")).to_contain_text("not a regulated filing")
 
     go(page, "Preferences")
-    currency = page.get_by_label("Base currency")
+    preference(page, "Base currency")
+    currency = page.get_by_role("textbox", name="Base currency")
     expect(currency).to_have_value("SGD")
     currency.fill("xxq")
     page.get_by_role("button", name="Save", exact=True).click()
@@ -404,6 +452,7 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
     page.reload()
+    preference(page, "Base currency")
     expect(unprinted).to_have_value("HKD")
 
     page.goto(f"/balance-sheet?{january}")
@@ -411,12 +460,14 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     expect(page.get_by_text("✓ Assets")).to_be_visible()
 
     page.goto("/settings")
+    preference(page, "AI")
     budget = page.get_by_label("Tokens for the pictures of one upload")
     expect(budget).to_have_value("150000")
     budget.fill("500,000")  # grouped in threes, as every box of an amount takes it
     page.get_by_role("button", name="Save AI settings").click()
     expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
     page.reload()
+    preference(page, "AI")
     expect(budget).to_have_value("500000")
     budget.fill("0")
     classify = page.get_by_label("Enable AI classification")
@@ -427,10 +478,14 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
 
     page.set_viewport_size(PHONE)
     page.goto("/settings")
+    preference(page, "AI")
     expect(page.get_by_label("Tokens for the pictures of one upload")).to_have_value("0")
     expect(page.get_by_label("Enable AI classification")).not_to_be_checked()
-    expect(page.get_by_label("Base currency")).to_have_value("USD")
     assert_no_sideways_scroll(page)
+    page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
+    preference(page, "Base currency")
+    expect(page.get_by_role("textbox", name="Base currency")).to_have_value("USD")
+    page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
 
     # The theme is light, whatever the device says, until the person chooses the dark one, and the choice holds.
     ground, light, dark = page.locator("body"), "rgb(242, 243, 245)", "rgb(13, 19, 32)"
@@ -480,7 +535,7 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
             page.get_by_role("button", name="Take a picture").click()
         assert chooser.value.element.get_attribute("capture") == "environment"  # the camera opens, not the files
         chooser.value.set_files({"name": f"photo-{taken}.png", "mimeType": "image/png", "buffer": photo(width)})
-        expect(listed.get_by_text("In the books", exact=True)).to_have_count(taken, timeout=120_000)
+        expect(booked(listed)).to_have_count(taken, timeout=120_000)
     assert_no_sideways_scroll(page)
 
     # The receipt waits until the person says which account paid it: the reports hold the screen alone.
@@ -594,7 +649,7 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     expect(sheet).to_have_count(0)
     expect(page).to_have_url("/files")
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     # On a phone the button stands in the row of tabs, and the sheet stays on its page when something is saved.
     page.set_viewport_size(PHONE)
@@ -699,6 +754,7 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
 def test_the_pages_are_in_the_language_that_is_chosen(page):
     """A person picks Chinese on the sign-in page, and the pages stay so until English is picked again."""
     page.goto("/login")
+    preference(page, "Language")
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     page.get_by_role("button", name="我是新用户").click()
@@ -711,6 +767,7 @@ def test_the_pages_are_in_the_language_that_is_chosen(page):
     assert_no_sideways_scroll(page)
     page.goto("/settings")
     expect(page.get_by_role("heading", name="偏好")).to_be_visible()
+    preference(page, "语言")
     page.get_by_role("button", name="English").click()
     expect(page.get_by_role("heading", name="Preferences")).to_be_visible()
     expect(page.locator("html")).to_have_attribute("lang", "en")

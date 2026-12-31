@@ -10,6 +10,7 @@ from playwright.sync_api import Page, expect
 from test_holdings import EXPORT as HOLDINGS
 from test_holdings import MARCH_FIRST
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    booked,
     PHONE,
     STATEMENTS,
     assert_no_sideways_scroll,
@@ -55,7 +56,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     sign_up(page)
     drop(page, STATEMENTS)
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(STATEMENTS), timeout=240_000)
+    expect(booked(listed)).to_have_count(len(STATEMENTS), timeout=240_000)
     truth = expected_reports(LEDGER)
     february = date(2026, 2, 28)
     worth = {day: truth[balance_sheet_key(day), "net worth"] for day in (february, LEDGER.end)}
@@ -149,7 +150,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     sign_up(page)
     drop(page, FILES | {"held.csv": MARCH_FIRST})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(4, timeout=120_000)
+    expect(booked(listed)).to_have_count(4, timeout=120_000)
 
     nav = page.get_by_role("navigation", name="Main")
     nav.get_by_role("link", name="Chat").click()

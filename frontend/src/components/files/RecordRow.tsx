@@ -74,7 +74,7 @@ export function RecordRow({ of, onOpen }: { of: FileRecord; onOpen: (id: string)
   );
   const row = "flex w-full items-center gap-1.5 py-2 pl-3 pr-2.5 text-left hover:bg-surface-muted";
   return (
-    <div role="listitem" data-record={of.id}>
+    <div role="listitem" data-record={of.id} data-status={of.status}>
       {href ? (
         <Link href={href} className={row}>
           {inside}

@@ -4,7 +4,7 @@ wide screen the audit stands beside the transaction. The files are invented."""
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, drop, page, preference, sign_up, web, booked  # noqa: F401
 from test_to_confirm import a_model_of_these_files, export
 
 LAPTOP = {"width": 1440, "height": 900}
@@ -31,7 +31,7 @@ def a_month_with_something_to_look_at(page, work, model, rates) -> None:  # noqa
     sign_up(page)
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=180_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=180_000)
 
     def made(path: str, body: dict) -> dict:
         answered = page.request.post(f"/api{path}", data=body)
@@ -172,6 +172,7 @@ def test_the_audit_stands_beside_the_transaction_on_a_laptop(page, work, model, 
 def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
     a_month_with_something_to_look_at(page, work, model, rates)
     page.goto("/settings")
+    preference(page, "Language")
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     page.set_viewport_size(screen)

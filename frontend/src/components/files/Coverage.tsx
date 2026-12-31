@@ -22,9 +22,10 @@ export interface CoverageActions {
   onOpen: (fileId: string) => void;
 }
 
+/** A file of the month: the header of a file says the account of the books by its name. */
 function fileOf(headers: FileHeader[], account: string, month: string) {
   return headers.find(
-    (of) => of.account_id === account && of.start && of.end && of.start.slice(0, 7) <= month && of.end.slice(0, 7) >= month,
+    (of) => of.book_account === account && of.start && of.end && of.start.slice(0, 7) <= month && of.end.slice(0, 7) >= month,
   )?.file_id;
 }
 
@@ -76,7 +77,7 @@ function Grid({ items, headers, onUpload, onOpen }: GridProps) {
                 {months.map((month) => {
                   const held = of.months.includes(month);
                   const label = grid("held", { name, month: dates.month(month) });
-                  const file = held ? fileOf(headers, of.account_id, month) : undefined;
+                  const file = held ? fileOf(headers, of.name, month) : undefined;
                   return (
                     <td key={month} className="p-0 text-center">
                       {held && file ? (

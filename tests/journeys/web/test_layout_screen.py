@@ -7,12 +7,14 @@ from datetime import datetime
 import pytest
 from playwright.sync_api import expect
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    booked,
     PHONE,
     assert_no_sideways_scroll,
     bell,
     drop,
     go,
     page,
+    preference,
     sign_up,
     web,
 )
@@ -59,7 +61,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     sign_up(page)
     drop(page, FILES)  # January and March of one account, so February is in no file, and January of another
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
 
     # A phone: Home is one column, in this order, without what only a wide screen has room for.
@@ -189,6 +191,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
 
     # The same in Chinese.
     page.goto("/settings")
+    preference(page, "Language")
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     expect(menu).to_be_hidden()  # its name is another now

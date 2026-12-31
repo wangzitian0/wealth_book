@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 from test_accounts import REISSUED
 from test_every_action import HOUSEHOLD
-from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, preference, sign_up, web, booked  # noqa: F401
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 
@@ -25,7 +25,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     sign_up(page)
     drop(page, {"january.csv": JANUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     go(page, "Accounts")
     assets = page.get_by_role("region", name="Assets")
@@ -153,6 +153,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
 
     def classification(on: bool) -> None:
         go(page, "Preferences")
+        preference(page, "AI")
         page.get_by_label("Enable AI classification").set_checked(on)
         page.get_by_role("button", name="Save AI settings").click()
         expect(page.get_by_text("Saved your AI settings.")).to_be_visible()
@@ -183,7 +184,7 @@ def test_a_person_says_that_two_accounts_are_one_and_takes_it_back_on_a_phone(pa
     sign_up(page)
     drop(page, {"january.csv": JANUARY, "february.csv": REISSUED})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    expect(booked(listed)).to_have_count(2, timeout=120_000)
     page.set_viewport_size(PHONE)
     page.goto("/accounts")
     assets = page.get_by_role("region", name="Assets")
@@ -214,7 +215,7 @@ def test_a_person_opens_a_cash_account_under_assets_and_spends_the_cash_taken_ou
     sign_up(page)
     drop(page, {"january.csv": HOUSEHOLD})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     page.set_viewport_size(PHONE)
 
     def spent() -> str:

@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 from test_screens import (  # noqa: F401
+    booked,
     PHONE,
     assert_no_sideways_scroll,
     drop,
@@ -22,7 +23,7 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     sign_up(page)
     drop(page, {"january.csv": JANUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
     page.set_viewport_size(PHONE)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Audit").click()
@@ -75,7 +76,7 @@ def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, 
     sign_up(page)
     drop(page, {"january.csv": JANUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     def made(path: str, body: dict) -> dict:
         answered = page.request.post(f"/api{path}", data=body)
@@ -117,7 +118,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     sign_up(page)
     drop(page, {"january.csv": JANUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
     page.set_viewport_size(PHONE)
     page.goto("/transactions")
     page.get_by_role("link", name="XK 4471").click()

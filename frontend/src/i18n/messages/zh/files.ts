@@ -206,6 +206,7 @@ const files: typeof en = {
     overlap: "有两份账单都列了 {span}。两份都列出的部分只算一次。",
   },
   records: {
+    empty: "还没有记录。",
     title: "原始记录",
     uploadTitle: "上传文件",
     recent: "最近上传",
@@ -243,6 +244,7 @@ const files: typeof en = {
     noneShown: "没有符合的记录。",
   },
   doc: {
+    list: "这个文件",
     title: "原始记录 · {name}",
     loading: "正在读取文件",
     confirmDelete: "删除 {name}？它读出的内容会从账里拿掉。删掉的文件可以恢复。",

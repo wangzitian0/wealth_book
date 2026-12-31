@@ -2,7 +2,7 @@
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, sign_up, web, booked  # noqa: F401
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 
@@ -13,7 +13,7 @@ def test_a_person_types_an_entry_and_voids_it(page, work, model, rates):  # noqa
     sign_up(page)
     drop(page, {"january.csv": JANUARY})
     listed = page.get_by_role("list", name="Files", exact=True)
-    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
 
     go(page, "Journal")
     form = page.get_by_role("form", name="New entry")

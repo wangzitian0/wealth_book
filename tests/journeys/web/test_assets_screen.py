@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 from test_assets import EVERYDAY
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    booked,
     PHONE,
     assert_no_sideways_scroll,
     drop,
@@ -39,7 +40,7 @@ def test_a_person_adds_things_and_opens_each_from_the_list(page, work, model, ra
     sign_up(page)
     drop(page, {"january.csv": EVERYDAY})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     page.set_viewport_size(PHONE)
     page.goto("/assets")
 

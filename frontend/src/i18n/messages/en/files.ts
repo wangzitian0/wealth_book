@@ -209,6 +209,7 @@ const files = {
     overlap: "Two files both show {span}. What both list is counted once.",
   },
   records: {
+    empty: "No files yet.",
     title: "Files",
     uploadTitle: "Upload files",
     recent: "Latest uploads",
@@ -246,6 +247,7 @@ const files = {
     noneShown: "No record matches.",
   },
   doc: {
+    list: "File",
     title: "Source document · {name}",
     loading: "Loading the file",
     confirmDelete: "Delete {name}? What was read from it leaves the books. A deleted file can be restored.",

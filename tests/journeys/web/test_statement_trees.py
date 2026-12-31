@@ -9,10 +9,12 @@ from playwright.sync_api import Page, expect
 from test_report_views_screen import MARCH, SPENDING
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    booked,
     PHONE,
     assert_no_sideways_scroll,
     drop,
     page,
+    preference,
     sign_up,
     total,
     web,
@@ -39,7 +41,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     sign_up(page)
     drop(page, {"march.csv": SPENDING})
     files = page.get_by_role("list", name="Files", exact=True)
-    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    expect(booked(files)).to_have_count(1, timeout=120_000)
     page.set_viewport_size(PHONE)
 
     # A node of their own under a category, and a posting on it.
@@ -125,6 +127,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
 
     # The other standard names and orders the levels its own way.
     page.goto("/settings")
+    preference(page, "Accounting standard")
     page.get_by_label("United States").click()  # it is marked once it is saved
     expect(page.get_by_label("United States")).to_be_checked()
     page.goto(f"/balance-sheet?{MARCH}")
