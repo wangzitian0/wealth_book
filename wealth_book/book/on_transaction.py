@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
@@ -89,6 +89,52 @@ async def struck(user_id: UUID) -> set[UUID]:
     subjects = {of.subject for of in await words.holding(user_id) if of.aspect is Aspect.VOID}
     read = await _read(user_id)
     return {row_id for row_id, subject in read.subjects.items() if subject in subjects}
+
+
+@dataclass(frozen=True)
+class Remark:
+    """What a person added to say why a line is so: what a receipt said, or a few words. It counts no money."""
+
+    row_id: UUID  # a row of the movement that it is of
+    kind: str  # "receipt" or "remark"
+    text: str
+    amount: Decimal | None
+    at: datetime
+
+
+async def remarks(user_id: UUID, row_ids: Sequence[UUID]) -> list[Remark]:
+    """What was added to the movements of these rows and still stands, the first first."""
+    read = await _read(user_id)
+    of_subject = {read.subjects[row_id]: row_id for row_id in row_ids if row_id in read.subjects}
+    return [
+        Remark(
+            of_subject[of.value["of"]],
+            of.value["kind"],
+            of.value["text"],
+            Decimal(of.value["amount"]) if of.value["amount"] else None,
+            of.at,
+        )
+        for of in sorted(await words.holding(user_id), key=lambda of: of.number)
+        if of.aspect is Aspect.REMARK and of.value["of"] in of_subject
+    ]
+
+
+async def add_remark(
+    user_id: UUID,
+    transaction_id: UUID,
+    kind: str,
+    text: str,
+    *,
+    amount: Decimal | None = None,
+    row_id: UUID | None = None,
+) -> None:
+    """Keep what a person adds to a movement. Nothing is booked anew."""
+    rows, subjects = await _rows(user_id, transaction_id, row_id)
+    row = next((of for of in rows if of.id == row_id), rows[0])
+    value = {"of": subjects[row.id], "kind": kind, "text": text, "amount": str(amount) if amount else None}
+    async with session() as db:
+        said = [New(f"remark {uuid4()}", Aspect.REMARK, value)]
+        await words.add(db, user_id, said, by_person=True, transaction_id=transaction_id)
 
 
 async def acts(user_id: UUID, transaction_id: UUID, row_ids: Sequence[UUID]) -> list[Act]:

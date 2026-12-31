@@ -276,3 +276,38 @@ def test_two_movements_are_put_into_one_transaction_and_one_is_taken_out_again(s
 
     refused = app.post(f"/transactions/{pay}/words", json={"aspect": "merge", "other_id": pay})
     assert refused.status_code == 422, refused.text
+
+
+@pytest.mark.uc("UC-52")
+def test_evidence_that_a_person_adds_counts_no_money_and_goes_with_its_movement(
+    start, sign_in, work, model, read_files
+):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+    purchase, code = row(app, "XK 4471")["id"], row(app, "QR 7F3K")["id"]
+
+    say(app, purchase, "remark", kind="receipt", text="  Two chairs  ", amount="90")
+
+    def added(transaction_id: str) -> list[tuple]:
+        return [(of["kind"], of["text"], of["amount"]) for of in transaction(app, transaction_id)["remarks"]]
+
+    one = transaction(app, purchase)
+    assert added(purchase) == [("receipt", "Two chairs", "90")]
+    assert [of["category"] for of in one["lines"]] == [None, "TO_CONFIRM"] and spent(app) == 130
+    assert [of["aspect"] for of in one["changes"]] == ["remark"]
+    read_again(app, read_files)
+    assert len(added(purchase)) == 1
+
+    # It goes where its movement goes.
+    say(app, code, "merge", other_id=purchase)
+    assert len(added(code)) == 1
+    say(app, code, "alone", row_id=transaction(app, code)["remarks"][0]["row_id"])
+    assert added(code) == [] and len(added(purchase)) == 1
+
+    undo(app, purchase)  # taking it out
+    undo(app, code)  # the merge
+    act = [of for of in transaction(app, purchase)["changes"] if of["aspect"] == "remark"][0]["id"]
+    assert app.post(f"/transactions/{purchase}/undo", json={"act": act}).status_code == 204
+    assert added(purchase) == []
+
+    refused = app.post(f"/transactions/{purchase}/words", json={"aspect": "remark", "text": "   "})
+    assert refused.status_code == 422, refused.text
