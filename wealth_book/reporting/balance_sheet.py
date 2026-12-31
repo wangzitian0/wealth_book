@@ -159,6 +159,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         "cta_adjustment": translation,
         "investment_gain_loss": investment,
         "valuation_adjustment": adjustment,
+        "trades_to_reconcile": sum(1 for of in books.to_reconcile if of <= day),
         "fx_warnings": missing_rates(books, missing),
         "equation_delta": difference,
         "is_balanced": difference == 0,

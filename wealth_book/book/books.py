@@ -13,8 +13,8 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book import extraction, ledger, pricing
-from wealth_book.book import payers, typed, words
+from wealth_book import extraction, ledger, llm, pricing
+from wealth_book.book import matches, payers, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.postings import Book, Broker, Entry, Line, Named, Side, cash_of, evidence_of
@@ -30,6 +30,7 @@ from wealth_book.book.resolution import (
     from_withdrawals,
     held,
     judge,
+    may_be,
     move_of,
     of_several,
     or_elsewhere,
@@ -49,6 +50,7 @@ from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
 from wealth_book.platform.errors import Invalid, NotFound
 
 ZERO, ONE_DAY = Decimal(0), timedelta(days=1)
+_JUDGED = "judged by the model: "  # how the reason of a row begins that the model attached to a record
 
 
 class ResolutionRow(OwnedMixin, Base):
@@ -706,6 +708,11 @@ def _reason(event: Event, wrong: bool) -> str:
     return f"the same {same} in {files} files" if files > 1 else ""
 
 
+def judged_reason(reason: str) -> str | None:
+    """Why the model attached a row to a record, where the reason of the row says that it did."""
+    return reason.removeprefix(_JUDGED) if reason.startswith(_JUDGED) else None
+
+
 def _word(of: Said) -> Word:
     return Word(Category(of.value["category"]), of.by_person, of.value["account"])
 
@@ -806,7 +813,7 @@ def _pair_words(holding: Sequence[Said], read: Read) -> dict[tuple[UUID, UUID], 
         of_subject[subject].append(row_id)
     found = {}
     for of in sorted(holding, key=lambda of: of.number, reverse=True):
-        if of.aspect is Aspect.PAIR:
+        if of.aspect is Aspect.PAIR and of.subject.startswith("pair "):
             _, entry_id, subject = of.subject.split(" ", 2)
             found.update({(UUID(entry_id), row_id): of.value for row_id in of_subject.get(subject, ())})
     return found
@@ -831,6 +838,7 @@ class Books:
     read_wrong: frozenset[UUID]  # those of them whose rows were read with another amount than the person typed
     held: list[Held]  # the notes and receipts that are not counted until a person answers
     joined: dict[UUID, UUID]  # by the id of an entry that a person put into another transaction: the id of that one
+    judged: dict[UUID, str]  # by a row that the model attached to a record: why
 
 
 def _joined(
@@ -974,6 +982,7 @@ def books_of(
     pairs: Mapping[tuple[UUID, UUID], bool] = {},  # by a typed entry and a row: a person said it is that line, or not
     said_on: Collection[tuple[UUID, UUID]] = (),  # by a row and a transaction: what it is was said on the latter
     of_notes: Mapping[UUID, Mapping[Aspect, Any]] = {},  # by a typed entry: what a person said of it since
+    judged: Mapping[tuple[str, str], str] = {},  # by a record and a row: the model is sure that they are one, and why
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
@@ -1005,6 +1014,7 @@ def books_of(
         },
         {of.reading_account_id: (of.printed.start, of.printed.end) for of in read.listings if of.printed},
     )
+    events, attached = _with_judged_receipts(events, of_receipt, read.subjects, judged)
     _drop_listed_receipts(own, events)
     of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
     files = {of_file: [key for key in keys if key in own] for of_file, keys in files.items()}
@@ -1046,7 +1056,10 @@ def books_of(
     printed = {key: account.listings for key, account in own.items()}
     types = {now[of.account_id]: of.type for of in by_hand.known}
     types |= {key: of.type for key, of in (*of_ledger.items(), *said_accounts.items())}
-    stands = _what_notes_say(by_hand, now, events, moves, printed, pairs, of_receipt, own, types, book)
+    stands = _what_notes_say(
+        by_hand, now, events, moves, printed, pairs, of_receipt, own, types, book, read.subjects, judged
+    )
+    attached |= stands.judged
     accounts = dict(of_ledger) | said_accounts
     for row in rows:
         if row.cash and row.cash not in accounts:
@@ -1098,6 +1111,7 @@ def books_of(
         frozenset(stands.amounts),
         stands.held,
         joined,
+        {row.id: attached[event.id] for event in events if event.id in attached for row in event.rows},
     )
 
 
@@ -1111,6 +1125,64 @@ class _Notes:
     spent: dict[tuple[UUID, int], tuple[Decimal, list[Event]]]  # by note and line: how much is cash taken out, of what
     held: list[Held]  # those that are not counted until a person answers
     not_counted: set[tuple[UUID, int]]  # by note and line: what moves no money of its own
+    judged: dict[UUID, str]  # by the event of a line that the model attached a note to: why
+
+
+def _note_key(entry_id: UUID, line: int) -> str:
+    """What the model's answer about a line of a note is kept under."""
+    return f"note {entry_id} {line}"
+
+
+def _receipt_key(event: Event, subjects: Mapping[UUID, str]) -> str:
+    """What the model's answer about a receipt is kept under: what its row says, whatever id its event has."""
+    return f"receipt {subjects[event.first.id]}"
+
+
+def _sure_of(
+    record: str, events: Sequence[Event], subjects: Mapping[UUID, str], judged: Mapping[tuple[str, str], str]
+) -> tuple[Event, str] | None:
+    """The line that the model is sure a record is, of these lines, and why."""
+    return next(
+        (
+            (event, judged[record, subjects[row.id]])
+            for event in events
+            for row in event.rows
+            if (record, subjects[row.id]) in judged
+        ),
+        None,
+    )
+
+
+def _with_judged_receipts(
+    events: list[Event],
+    of_receipt: set[UUID],
+    subjects: Mapping[UUID, str],
+    judged: Mapping[tuple[str, str], str],
+) -> tuple[list[Event], dict[UUID, str]]:
+    """The events with each receipt that the model is sure is a line of a statement put into that line: one movement
+    then, with the amount and the day of the statement. One that a person made its own movement stays one. With them,
+    why, by the event of the line."""
+
+    def lines_alone(event: Event) -> bool:
+        return all(row.reading_account_id not in of_receipt for row in event.rows)
+
+    found = {event.id: event for event in events}
+    why: dict[UUID, str] = {}
+    for receipt in events:
+        if any(row.reading_account_id not in of_receipt or row.alone for row in receipt.rows) or receipt.void:
+            continue
+        way = receipt.first.currency, receipt.first.money_in
+        lines = [
+            event
+            for event in found.values()
+            if lines_alone(event) and not event.void and (event.first.currency, event.first.money_in) == way
+        ]
+        if sure := _sure_of(_receipt_key(receipt, subjects), lines, subjects, judged):
+            line, why[sure[0].id] = sure
+            paid = [replace(row, account_id=line.first.account_id) for row in receipt.rows]
+            found[line.id] = replace(line, rows=[*line.rows, *paid])
+            del found[receipt.id]
+    return list(found.values()), why
 
 
 def _what_notes_say(
@@ -1124,6 +1196,8 @@ def _what_notes_say(
     own: Mapping[UUID, OwnAccount],
     types: Mapping[UUID, AccountType],
     book: Book,
+    subjects: Mapping[UUID, str],
+    judged: Mapping[tuple[str, str], str],  # by record and row: the model is sure of it
 ) -> _Notes:
     """A line of a statement decides how much money moved; a note and a receipt say what for. So, of the notes that a
     person typed: which lines they are, which receipts are of them, which of the others is cash that was taken out
@@ -1197,6 +1271,23 @@ def _what_notes_say(
         if not event.void and own[event.first.account_id].receipts
     ]
 
+    # Of what the rules leave to be answered, the model answered what it is sure of.
+    attached: dict[UUID, str] = {}
+    for of in [of for of in waiting if not of.receipt]:
+        note = of.note
+        free = [
+            event
+            for event in statements
+            if event.id not in lines
+            and not event.void
+            and (event.first.currency, event.first.money_in) == (note.currency, note.money_in)
+            and not refused(note, event)
+        ]
+        if sure := _sure_of(_note_key(note.entry_id, note.line), free, subjects, judged):
+            event, attached[sure[0].id] = sure
+            lines[event.id] = note.entry_id, note.line
+            waiting.remove(of)
+
     # A note that waits counts nothing: the lines that it would have been are booked by themselves.
     notes = {of.note.entry_id for of in waiting}
     lines = {key: found for key, found in lines.items() if found[0] not in notes}
@@ -1248,7 +1339,7 @@ def _what_notes_say(
 
     stood = set(lines.values()) | set(backing.values())
     not_counted = stood | {(of.entry_id, of.line) for of in moves if of.entry_id in notes}
-    return _Notes(lines, backing, amounts, spent, waiting, not_counted)
+    return _Notes(lines, backing, amounts, spent, waiting, not_counted, attached)
 
 
 def _noted(
@@ -1415,6 +1506,71 @@ async def refresh_rates(
         await rebuild(user_id, "rates")
 
 
+def _to_judge(read: Read, holding: Sequence[Said], books: Books, memos: Mapping[UUID, str]) -> list[matches.Asked]:
+    """The records that wait, each with the lines that it can be, of those that the model was not asked about."""
+    of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
+    pairs = _pair_words(holding, read)
+    asked, _ = matches.judged(holding)
+    names = {account.id: account.name for account in books.accounts}
+    events = {event.id: event for event in books.events}
+    lines = [event for event in books.events if any(row.reading_account_id not in of_receipt for row in event.rows)]
+    receipted = {
+        event.id for event in lines if any(row.reading_account_id in of_receipt for row in event.rows)
+    }  # it has one
+
+    def said(account_id: UUID, on: date, amount: Decimal, currency: str, money_in: bool, text: str) -> dict[str, str]:
+        return {
+            "day": on.isoformat(),
+            "money": "in" if money_in else "out",
+            "amount": f"{amount.normalize():f}",
+            "currency": currency,
+            "text": llm.clean_user_text(text, 200),
+            "account": llm.clean_user_text(names.get(account_id, "")),
+        }
+
+    def refused(note: TypedMove, event: Event) -> bool:
+        return any(pairs.get((note.entry_id, row.id)) is False for row in event.rows)
+
+    records = []
+    for of in books.held:
+        note = of.note
+        if of.receipt and note.entry_id in events:
+            key, kind = _receipt_key(events[note.entry_id], read.subjects), "a receipt"
+            text = events[note.entry_id].first.text
+            free = [event for event in lines if event.id not in receipted]
+        else:
+            key, kind, text = _note_key(note.entry_id, note.line), "typed by hand", memos.get(note.entry_id, "")
+            free = [event for event in lines if event.id not in books.stood_for]
+        found = may_be(note, free, refused)[: matches.LINES]
+        shown = [
+            (
+                read.subjects[of_line.id],
+                said(of_line.account_id, of_line.on, of_line.amount, of_line.currency, of_line.money_in, of_line.text),
+            )
+            for of_line in (event.first for event in found)
+        ]
+        if any((key, line) not in asked for line, _ in shown):
+            what = said(note.account_id, note.on, note.amount, note.currency, note.money_in, text)
+            records.append(matches.Asked(key, {"kind": kind} | what, shown))
+    return records
+
+
+async def judge_matches(user_id: UUID) -> None:
+    """Have the model judge the notes and receipts that the rules leave to be answered, and work the books out again
+    where it is sure of one. The call holds no transaction."""
+    async with session() as db:
+        if not (await users.settings_of(db, user_id)).ai_classification:
+            return
+        read, holding, books = await _worked_out(db, user_id)
+        memos = {of.id: of.memo for of in await typed.hands(db, user_id)}
+    if not (records := _to_judge(read, holding, books, memos)):
+        return
+    answers = await matches.ask(records)
+    await matches.keep(user_id, records, answers)
+    if any(line for line, _ in answers.values()):
+        await rebuild(user_id, "matched")
+
+
 async def rebuild(user_id: UUID, cause: str) -> None:
     """Make the accounts and transactions of the user follow from all rows of all files. Calls no model. `cause`: what
     brought this about, as the history of a transaction that changes says it."""
@@ -1422,7 +1578,8 @@ async def rebuild(user_id: UUID, cause: str) -> None:
     async with session() as db:
         # Many files of one upload finish at once: one rebuild of a user at a time, and each reads what is there then.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
-        books, of_payers = await _worked_out(db, user_id)
+        _, holding, books = await _worked_out(db, user_id)
+        of_payers = _payer_words(holding)
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
         await db.execute(delete(FileAccountRow).where(FileAccountRow.user_id == user_id))
@@ -1436,7 +1593,9 @@ async def rebuild(user_id: UUID, cause: str) -> None:
                         "account_id": row.account_id,
                         "event_id": event.id,
                         "other_event_id": event.other.id if event.other else None,
-                        "reason": _reason(event, event.id in books.read_wrong),
+                        "reason": _JUDGED + books.judged[row.id]
+                        if row.id in books.judged
+                        else _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
                         "transaction_id": ids[_joined_to(books, _entry_of(event, books.stood_for))],
                         "said_by": _said_by(event, of_payers),
@@ -1455,13 +1614,12 @@ async def rebuild(user_id: UUID, cause: str) -> None:
 
 async def _worked_out(
     db: AsyncSession, user_id: UUID, tried: typed.Hand | None = None, on: Sequence[ledger.Account] = ()
-) -> tuple[Books, dict[tuple[str, bool], Word]]:
-    """The books that follow from what is there, and what the payers are. `tried`: one more note, which is not kept,
-    with the accounts `on` that it names."""
+) -> tuple[Read, list[Said], Books]:
+    """What the books follow from, and the books: nothing is written. `tried`: one more note, which is not kept, with
+    the accounts `on` that it names."""
     base = (await users.settings_of(db, user_id)).base_currency
     rates = await pricing.stored_rates(db, user_id, base)
     read, holding = await _read_as_said(user_id)
-    of_payers = _payer_words(holding)
     by_hand = await typed.load(db, user_id)
     if tried is not None:
         # As keeping it would leave them: the note among the entries, and its accounts spoken of.
@@ -1478,15 +1636,16 @@ async def _worked_out(
         user_id,
         base,
         read,
-        of_payers,
+        _payer_words(holding),
         _row_words(holding, read),
         rates,
         by_hand,
         _pair_words(holding, read),
         _said_on(holding, read),
         _note_words(holding),
+        matches.judged(holding)[1],
     )
-    return books, of_payers
+    return read, holding, books
 
 
 def _spoken_anew(of: ledger.Account, files: Sequence[UUID]) -> typed.Known:
@@ -1499,7 +1658,7 @@ def _spoken_anew(of: ledger.Account, files: Sequence[UUID]) -> typed.Known:
 async def with_note(user_id: UUID, note: typed.Hand, on: Sequence[ledger.Account]) -> Books:
     """The books as `rebuild` would make them with one more note, which names the accounts `on`. Nothing is written."""
     async with session() as db:
-        books, _ = await _worked_out(db, user_id, note, on)
+        _, _, books = await _worked_out(db, user_id, note, on)
     return books
 
 

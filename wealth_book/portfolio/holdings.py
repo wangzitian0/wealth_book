@@ -11,7 +11,7 @@ else what the list says.
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -128,6 +128,22 @@ async def fetch_prices(user_id: UUID, today: date) -> tuple[list[pricing.Price],
     return found, sorted({*missing, *(of.name.upper() for of in held if not of.symbol)})
 
 
+async def price_of_day(user_id: UUID, symbol: str, currency: str, day: date) -> Decimal | None:
+    """What one unit was worth for a trade of a day without a price: the close of the day before, else the latest
+    earlier price that is stored or that a list prints. None: none is known."""
+    before = day - timedelta(days=1)
+    await pricing.fetch_close(user_id, symbol, currency, before)
+    held = await load(user_id)
+    found = [(of.day, of.price) for of in held.prices if (of.symbol, of.currency) == (symbol, currency)]
+    found += [
+        (listed.on, of.price)
+        for listed in held.lists
+        for of in listed.holdings
+        if of.price and _security(of) == (symbol, currency)
+    ]
+    return max((each for each in found if each[0] <= before), key=lambda each: each[0], default=(None, None))[1]
+
+
 def listing_accounts(held: Holdings) -> list[tuple[UUID, str, list[str]]]:
     """The accounts that lists of holdings are of: one of its ledger accounts, its name, and every security that one of
     its lists ever showed. A trade can say that it is of one."""
@@ -215,8 +231,8 @@ async def broker_account(
 
 
 def unfound(held: Holdings, booked: Collection[UUID]) -> set[UUID]:
-    """The trades whose money the books do not have and that no list of their day or a later one covers: they change no
-    holding and no money. `booked` are those that a movement of the books is."""
+    """The trades whose money the books do not have and that no list of their day or a later one covers: they are to
+    reconcile. `booked` are those that a movement of the books is."""
     found = set()
     for trade in held.trades:
         accounts = _accounts_of(held, trade)
@@ -226,14 +242,14 @@ def unfound(held: Holdings, booked: Collection[UUID]) -> set[UUID]:
     return found
 
 
-def counted(held: Holdings, booked: Collection[UUID]) -> Holdings:
-    """What is held with the trades that count, which every figure of a report is made of. A sale that `unfound` names
-    took nothing and gained nothing; such a purchase stays only where a sale that counts took its units. The others are
-    set aside: they are in the history of what was disposed of, and in no figure."""
-    nowhere = unfound(held, booked)
-    trades = [of for of in held.trades if of.side is Side.BUY or of.id not in nowhere]
+def counted(held: Holdings, waiting: Collection[UUID]) -> Holdings:
+    """What is held with the trades that count, which every figure of a report is made of. `waiting` are those whose
+    payment may be a movement of the books, until that is answered: a sale of them took nothing and gained nothing; such
+    a purchase stays only where a sale that counts took its units. The others are set aside: they are in the history of
+    what was disposed of, and in no figure."""
+    trades = [of for of in held.trades if of.side is Side.BUY or of.id not in waiting]
     taken = {lot.purchase for sale in lots_of(trades).sales for lot in sale.taken or ()}
-    kept = [of for of in trades if of.id not in nowhere or of.id in taken]
+    kept = [of for of in trades if of.id not in waiting or of.id in taken]
     return replace(held, trades=kept, set_aside=[of for of in held.trades if of not in kept])
 
 

@@ -199,6 +199,28 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     expect(large).to_contain_text("at 1250.5 SGD · fees SGD 1,500.00")
 
 
+@pytest.mark.uc("UC-33")
+def test_a_trade_noted_by_hand_is_to_reconcile_and_net_worth_says_how_many_are(page):  # noqa: F811
+    sign_up(page)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
+    form = page.get_by_role("form", name="Record a trade")
+    form.get_by_label("Security").fill("qzw")
+    form.get_by_label("Day").fill(str(date.today()))
+    form.get_by_label("Units").fill("4")
+    form.get_by_label("Price of one").fill("50")
+    form.get_by_label("Currency").fill("sgd")
+    form.get_by_role("button", name="Save trade").click()
+
+    typed = page.get_by_role("list", name="Typed trades")
+    expect(typed.get_by_role("listitem")).to_contain_text("To reconcile")
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Home").click()
+    waiting = page.get_by_role("link", name="1 trade to reconcile")
+    expect(waiting).to_be_visible()
+    assert_no_sideways_scroll(page)
+    waiting.click()
+    expect(typed.get_by_role("listitem")).to_contain_text("Bought 4 QZW")
+
+
 @pytest.mark.uc("UC-39")
 def test_a_person_reads_how_the_investments_did(page, work, model):  # noqa: F811
     model.says("Holdings of", HOLDINGS)
@@ -333,10 +355,10 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
         expect(form.get_by_label("Units")).to_have_value("")
 
     buy("2026-02-10", paid_from=False, count=1)
-    expect(typed.first).to_contain_text("To confirm")
+    expect(typed.first).to_contain_text("To reconcile")
     buy("2026-02-12", paid_from=True, count=2)
     expect(typed.filter(has_text="Feb 12, 2026")).to_contain_text("paid from")
-    expect(typed.filter(has_text="Feb 12, 2026")).not_to_contain_text("To confirm")
+    expect(typed.filter(has_text="Feb 12, 2026")).not_to_contain_text("To reconcile")
     assert_no_sideways_scroll(page)
 
 

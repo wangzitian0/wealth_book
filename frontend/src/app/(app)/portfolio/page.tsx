@@ -16,6 +16,7 @@ import {
   useAccounts,
   useAllocation,
   useDeleteTrade,
+  useSayPayment,
   useDeleteWithheld,
   useDividends,
   useFetchPrices,
@@ -51,6 +52,7 @@ export default function PortfolioPage() {
   const addTrade = useSaveTrade();
   const removeTrade = useDeleteTrade();
   const method = useSetMethod();
+  const payment = useSayPayment();
   const dividends = useDividends();
   const save = useSaveWithheld();
   const remove = useDeleteWithheld();
@@ -66,6 +68,7 @@ export default function PortfolioPage() {
     addTrade.error ??
     removeTrade.error ??
     method.error ??
+    payment.error ??
     save.error ??
     remove.error ??
     record.error;
@@ -150,10 +153,11 @@ export default function PortfolioPage() {
           <Trades
             trades={trades.data}
             accounts={accounts.data ?? []}
-            disabled={addTrade.isPending || removeTrade.isPending || method.isPending}
+            disabled={addTrade.isPending || removeTrade.isPending || method.isPending || payment.isPending}
             onSave={(trade, saved) => addTrade.mutate(trade, { onSuccess: saved })}
             onDelete={confirmTradeDelete}
             onMethod={(symbol, chosen) => method.mutate({ symbol, method: chosen })}
+            onPayment={(trade, entry_id, same) => payment.mutate({ trade, entry_id, same })}
           />
         ) : (
           !error && <Loading label={t("loadingTrades")} />

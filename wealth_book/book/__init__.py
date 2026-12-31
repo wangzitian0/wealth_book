@@ -10,6 +10,8 @@ from wealth_book.book.books import (
     booked_files,
     files_of_accounts,
     holders,
+    investments_account,
+    judge_matches,
     named_accounts,
     not_booked,
     opening_account,
@@ -66,6 +68,13 @@ from wealth_book.book.category_tree import (
 from wealth_book.book.category_tree import nodes as category_nodes
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
 from wealth_book.book.file_rows import RowSaid, file_rows
+from wealth_book.book.matches import JOB as MATCH_JOB
+from wealth_book.book.matches import LINES as MATCH_LINES
+from wealth_book.book.matches import Asked, say_of_trade
+from wealth_book.book.matches import ask as ask_matches
+from wealth_book.book.matches import judged as matches_judged
+from wealth_book.book.matches import keep as keep_matches
+from wealth_book.book.matches import of_trades as trade_payments
 from wealth_book.book.on_transaction import (
     Act,
     Share,
@@ -91,7 +100,7 @@ from wealth_book.book.on_transaction import (
     undo,
 )
 from wealth_book.book.questions import Question, questions
-from wealth_book.book.resolution import NEAR, payer
+from wealth_book.book.resolution import ALIKE_DAYS, ALIKE_SHARE, NEAR, payer
 from wealth_book.book.tags import (
     Filed,
     Tag,
@@ -112,9 +121,22 @@ from wealth_book.book.tags import (
 )
 from wealth_book.book.to_confirm import Point, payer_list, to_confirm
 from wealth_book.book.words import Aspect
+from wealth_book.book.words import holding as words_held
 
 __all__ = [
+    "ALIKE_DAYS",
+    "ALIKE_SHARE",
+    "Asked",
     "CATEGORIES",
+    "MATCH_JOB",
+    "MATCH_LINES",
+    "ask_matches",
+    "investments_account",
+    "judge_matches",
+    "keep_matches",
+    "matches_judged",
+    "say_of_trade",
+    "trade_payments",
     "KINDS",
     "LABELS",
     "SIDES",
@@ -227,4 +249,5 @@ __all__ = [
     "undo",
     "void_entry",
     "voided",
+    "words_held",
 ]

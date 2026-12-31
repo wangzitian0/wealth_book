@@ -3,9 +3,9 @@
 A statement lists the money of a trade, not the units. So the units are typed, as their own record, and no row and no
 entry of the books is changed. A purchase opens a lot at its cost, fees included. A sale takes units from the open
 lots by the method that it names, and gains what it brought, less its fees, over their cost. Where a movement of
-the books is that money, of a row or typed (currency and amount, within the days in which a bank books late), the
-reports take the lots' cost out of the investments and have the rest as a realized gain. A purchase is such a
-movement too.
+the books is that money, the reports take the lots' cost out of the investments and have the rest as a realized gain.
+A purchase is such a movement too. Which movement that is, `payments_of` says; a trade that has none and that no list
+covers is to reconcile (`reconcile`).
 """
 
 from collections import defaultdict
@@ -16,12 +16,13 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import ARRAY, Numeric, String, Uuid, select
+from sqlalchemy import ARRAY, Numeric, String, Uuid, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from wealth_book import book, ledger
+from wealth_book import book, ledger, pricing
 from wealth_book.money import Currency, Money, for_display, to_money
+from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, TimeMixin, owned, session
 from wealth_book.platform.errors import Invalid, NotFound
 
@@ -47,6 +48,8 @@ class TradeRow(IdMixin, OwnedMixin, TimeMixin, Base):
     symbol: Mapped[str]  # in capitals, as a price names it
     units: Mapped[Decimal] = mapped_column(Numeric(23, 6))
     price: Mapped[Decimal] = mapped_column(Numeric(23, 8))  # of one unit
+    # False: the person said no price, and that of the day stands there.
+    price_stated: Mapped[bool] = mapped_column(default=True, server_default=true())
     currency: Mapped[str] = mapped_column(String(3))
     fees: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     method: Mapped[str]  # of a sale
@@ -70,12 +73,17 @@ class Trade:
     account_id: UUID | None = None
     account_files: tuple[UUID, ...] = ()
     cash_account_id: UUID | None = None
-    entry_id: UUID | None = None  # the typed entry that moves its money
+    entry_id: UUID | None = None  # the movement that is its money, where one is typed with it or said to be it
+    price_stated: bool = True  # False: the person said none, and the price of the day stands in
+    paid: Decimal | None = None  # what its payment moved, where that is another amount than price and units make
+    refused: frozenset[UUID] = frozenset()  # the movements that a person said are not its payment
 
     @property
     def amount(self) -> Decimal:
         """The money of the trade: what a purchase cost, or what a sale brought, in the smallest unit of its currency,
-        as a bank moves it."""
+        as a bank moves it. A payment that is attached says it."""
+        if self.paid is not None:
+            return self.paid
         fees = self.fees if self.side is Side.BUY else -self.fees
         return to_money(for_display(Money(self.units * self.price + fees, self.currency)))
 
@@ -166,6 +174,7 @@ async def stated_trades(db: AsyncSession, user_id: UUID) -> list[Trade]:
             tuple(row.account_files),
             row.cash_account_id,
             row.entry_id,
+            row.price_stated,
         )
         for row in await db.scalars(query)
     ]
@@ -197,6 +206,7 @@ async def add_trade(
     account_id: UUID | None = None,
     cash_account_id: UUID | None = None,
     into_id: UUID | None = None,  # the account of the broker, where the money of `cash_account_id` moves
+    price_stated: bool = True,
 ) -> UUID:
     accounts = {of.id: of for of in await ledger.accounts(user_id)} if account_id or cash_account_id else {}
     if account_id and account_id not in accounts:
@@ -205,6 +215,10 @@ async def add_trade(
     row = TradeRow(user_id=user_id, day=day, side=side, symbol=symbol.upper(), units=units, price=price)
     row.currency, row.fees, row.method, row.account_id = currency, fees, method, account_id
     row.account_files = (await book.files_of_accounts(user_id)).get(account_id, []) if account_id else []
+    row.price_stated = price_stated
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+    await pricing.fetch_missing(user_id, base, {currency: {day}})  # its worth counts before any money moves
     if cash_account_id:
         cash, buys = accounts.get(cash_account_id), side is Side.BUY
         amount = Trade(uuid4(), day, side, row.symbol, units, price, currency, fees, method).amount
@@ -244,13 +258,6 @@ async def set_method(user_id: UUID, symbol: str, method: Method) -> None:
             row.method = method
 
 
-def movements(
-    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], trades: Sequence[Trade]
-) -> set[UUID]:
-    """The trades that a movement of the books is."""
-    return set(_movements(accounts, entries, trades))
-
-
 @dataclass(frozen=True)
 class Booked:
     """The movement of the books that a trade is: its entry, and the line of it that puts the money into the
@@ -261,33 +268,39 @@ class Booked:
     brought: Decimal = Decimal(0)  # of a sale: what of its line came from the opening balances
 
 
-def _movements(
+def pays(trade: Trade, accounts: Mapping[UUID, ledger.Account], line: ledger.Line) -> bool:
+    """Whether a line of the books can be the money of a trade: it puts money of its currency into investments, for a
+    purchase, or takes it out of them, for a sale."""
+    way = ledger.Direction.DEBIT if trade.side is Side.BUY else ledger.Direction.CREDIT
+    of_securities = accounts[line.account_id].nature in ledger.SECURITIES
+    return of_securities and (line.direction, line.currency) == (way, trade.currency)
+
+
+def payments_of(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], trades: Sequence[Trade]
 ) -> dict[UUID, tuple[int, ledger.Line]]:
     """For each trade that a movement of the books is: the place of its entry, and its line of the investments. A trade
-    that moved money itself is its own entry. Else the nearest day first, within `book.NEAR` as for any two records of
-    one movement; an entry answers one trade."""
+    that moved money itself, or whose payment is said, is that entry, whatever it moves. Else a movement of its amount,
+    the nearest day first, within `book.NEAR` as for any two records of one movement. An entry answers one trade."""
     found: dict[UUID, tuple[int, ledger.Line]] = {}
     own = {of.entry_id for of in trades if of.entry_id}
     taken = {at for at, entry in enumerate(entries) if entry.id in own}
-    at_entry = {entries[at].id: at for at in taken}
+    at_entry: defaultdict[UUID, list[int]] = defaultdict(list)
+    for at in sorted(taken):
+        at_entry[entries[at].id].append(at)  # a transfer has two sides under one id
     for of in sorted(trades, key=lambda of: of.day):
-        way = ledger.Direction.DEBIT if of.side is Side.BUY else ledger.Direction.CREDIT
-        if of.entry_id in at_entry:
-            near = [(timedelta(), at_entry[of.entry_id])]
+        said = of.entry_id in at_entry
+        if said:
+            near = [(timedelta(), at) for at in at_entry[of.entry_id]]
         else:
             near = sorted((abs(entry.day - of.day), at) for at, entry in enumerate(entries) if at not in taken)
         for apart, at in near:
             if apart > book.NEAR:
                 break
+            if entries[at].id in of.refused:
+                continue
             line = next(
-                (
-                    line
-                    for line in entries[at].lines
-                    if line.direction is way
-                    and accounts[line.account_id].nature in ledger.SECURITIES
-                    and (line.currency, line.amount) == (of.currency, of.amount)
-                ),
+                (line for line in entries[at].lines if pays(of, accounts, line) and (said or line.amount == of.amount)),
                 None,
             )
             if line:
@@ -295,13 +308,6 @@ def _movements(
                 taken.add(at)
                 break
     return found
-
-
-def listed_sales(
-    accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry], sales: Sequence[Sale]
-) -> set[UUID]:
-    """The sales that a movement of the books is, so that the reports have their gain."""
-    return movements(accounts, entries, [sale.trade for sale in sales])
 
 
 def with_realized_gains(
@@ -316,7 +322,7 @@ def with_realized_gains(
     A sale takes out of the investments what was put into them. What it takes of units that no movement of the books
     paid for comes into them from the opening balances on its day, so that their account does not end below zero."""
     accounts, entries = dict(accounts), list(entries)
-    found = _movements(accounts, entries, trades)
+    found = payments_of(accounts, entries, trades)
     brought: dict[UUID, Decimal] = {}
     extra: list[ledger.Entry] = []
     for sale in lots_of(trades).sales:

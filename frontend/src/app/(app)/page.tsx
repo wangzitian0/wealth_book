@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
+import { ToReconcile } from "@/components/portfolio/ToReconcile";
 import { PeriodHeader, statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { type Overview, useFiles, useOverview } from "@/lib/api/queries";
@@ -89,6 +90,7 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
           </>
         )}
       </p>
+      <ToReconcile count={sheet.trades_to_reconcile} />
       <div className="mt-3 grid grid-cols-2 gap-3">
         {cells.map(([label, value]) => (
           <Figure key={label} label={label} value={value} />

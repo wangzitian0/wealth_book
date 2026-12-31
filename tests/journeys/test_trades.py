@@ -91,12 +91,13 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
     trade(app, "QZD", "BUY", "2026-01-05", "3", "10")
     oversold = trade(app, "QZE", "SELL", "2026-03-13", "2", "10")
 
+    # The bank has the money of QZA's trades alone: the others are to reconcile, and the reports have them all the same.
     assert sales(app) == {
         ("QZA", "2026-03-05"): (1270, 524, True),  # 10 of the first lot and 2 of the second
-        ("QZB", "2026-03-10"): (1502, 292, False),  # 10 of the second and 2 of the first
-        ("QZC", "2026-03-11"): (1386, 408, False),  # 12 at 115.50
-        ("QZC", "2026-03-12"): (462, 138, False),  # 4 at 115.50
-        ("QZE", "2026-03-13"): (None, None, False),  # more than is recorded as bought: the cost is not known
+        ("QZB", "2026-03-10"): (1502, 292, True),  # 10 of the second and 2 of the first
+        ("QZC", "2026-03-11"): (1386, 408, True),  # 12 at 115.50
+        ("QZC", "2026-03-12"): (462, 138, True),  # 4 at 115.50
+        ("QZE", "2026-03-13"): (None, None, True),  # more than is recorded as bought: the cost is not known
     }
     assert open_lots(app) == {
         "QZA": (8, 1040, "2026-02-05"),
@@ -104,8 +105,13 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
         "QZC": (4, 462, "2026-02-05"),
         "QZD": (3, 30, "2026-01-05"),
     }
-    # The bank lists the sale of QZA: the investments keep the cost of the 8 that are left, and the rest is income.
-    assert books(app) == ({"0111": 4484, "Investments": 1040}, [("Income - Realized Capital Gains", "SGD", 524, 524)])
+    # The investments keep the cost of what is left of each, less the units of QZE that nobody bought; the rest of the
+    # sales is income. The bank has moved no money but that of QZA.
+    gained = 524 + 292 + 408 + 138
+    assert books(app) == (
+        {"0111": 4484, "Investments": 1040 + 808 + 462 + 30 - 20},
+        [("Income - Realized Capital Gains", "SGD", gained, gained)],
+    )
 
     # The method of a holding can be said otherwise afterwards: its lots, the gain of its sale and the books follow.
     # What was frozen keeps what it said.
@@ -117,9 +123,13 @@ def test_typed_trades_say_what_was_sold_cost_by_the_method_named_and_the_books_h
 
     take("qza", "LIFO")
     assert sales(app)["QZA", "2026-03-05"] == (1502, 292, True)
-    assert sales(app)["QZB", "2026-03-10"] == (1502, 292, False)
+    assert sales(app)["QZB", "2026-03-10"] == (1502, 292, True)
     assert open_lots(app)["QZA"] == (8, 808, "2026-01-05")
-    assert books(app) == ({"0111": 4484, "Investments": 808}, [("Income - Realized Capital Gains", "SGD", 292, 292)])
+    gained = 292 + 292 + 408 + 138
+    assert books(app) == (
+        {"0111": 4484, "Investments": 808 + 808 + 462 + 30 - 20},
+        [("Income - Realized Capital Gains", "SGD", gained, gained)],
+    )
     assert app.get(f"/reports/packages/{kept['id']}").json() == kept
     take("QZA", "FIFO")
     assert app.put("/trades/method", json={"symbol": "QZY", "method": "FIFO"}).status_code == 404
@@ -512,8 +522,8 @@ def worth(app, day: str = "2026-02-28") -> Decimal:
 
 
 def typed_of(app) -> list[tuple[str, bool]]:
-    """Each typed trade, the newest day first: its day, and whether it is to confirm."""
-    return [(of["day"], of["to_confirm"]) for of in app.get("/trades").json()["items"]]
+    """Each typed trade, the newest day first: its day, and whether it is to reconcile."""
+    return [(of["day"], of["to_reconcile"]) for of in app.get("/trades").json()["items"]]
 
 
 @pytest.mark.uc("UC-33")
@@ -523,9 +533,10 @@ def test_a_purchase_that_the_books_have_adds_its_units_until_a_list_says_them(st
     read_files(app)
     booked(app)
 
-    # No statement has the money yet: the purchase changes nothing, and says why.
+    # No statement has the money yet: the units are there at the 150 of the list, no money moved, and it says so.
     trade(app, "QZM", "BUY", "2026-02-10", "10", "160")
-    assert units_on(app, "2026-02-28") == {"QZM": 10} and worth(app) == 6500
+    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 8000
+    assert report(app, "balance-sheet", as_of_date="2026-02-28")["trades_to_reconcile"] == 1
     assert typed_of(app) == [("2026-02-10", True)]
     # One of before the list is in it.
     trade(app, "QZM", "BUY", "2026-01-15", "10", "100")
@@ -622,11 +633,11 @@ def test_a_purchase_paid_from_the_brokers_own_money_is_replaced_once_by_its_list
     booked(app)
     [broker] = [of["id"] for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
 
-    # One that is like it but says no account does not take its movement.
+    # One that is like it but says no account does not take its movement: it is to reconcile, and no money moved for it.
     trade(app, "QZM", "BUY", "2026-02-09", "10", "160")
     trade(app, "QZM", "BUY", "2026-02-10", "10", "160", cash_account_id=broker)
     assert typed_of(app) == [("2026-02-10", False), ("2026-02-09", True)]
-    assert units_on(app, "2026-02-28") == {"QZM": 20} and worth(app) == 6400
+    assert units_on(app, "2026-02-28") == {"QZM": 30} and worth(app) == 7900
 
     upload(app, "later.csv", of_account("333", "2026-02-28", "QZM,Quartz Meadow Fund,20,155.00,3100.00,SGD"))
     read_files(app)

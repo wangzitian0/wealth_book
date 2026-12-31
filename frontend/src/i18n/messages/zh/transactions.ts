@@ -33,6 +33,7 @@ const transactions: typeof en = {
     split: "拆了 {count} 个科目",
   },
   detail: {
+    judged: "模型对上的：{why}。如果不是同一笔，可以把它拆出来。",
     back: "‹ 返回",
     mergedInto: "这笔已经并进另一笔。<link>去看那一笔</link>",
     category: "科目",

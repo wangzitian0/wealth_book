@@ -309,6 +309,7 @@ def read_wrong(
 
 # What a note may be a line of: a line of its account within the month, nearly of its amount or near its day.
 ALIKE_DAYS, ALIKE_SHARE = timedelta(days=31), Decimal("0.05")
+_WITHDRAWN = frozenset({Category.CASH_WITHDRAWAL})
 
 
 @dataclass(frozen=True)
@@ -397,6 +398,24 @@ def held(
     return found
 
 
+def may_be(record: TypedMove, events: Iterable[Event], refused: Callable[[TypedMove, Event], bool]) -> list[Event]:
+    """The lines that a record which the rules leave uncertain can be asked about: of its currency and way, within
+    `ALIKE_DAYS`, the nearest in amount and then in day first. Of another account, money between own ones is none."""
+    found = [
+        event
+        for event in events
+        if not event.void
+        and (event.first.currency, event.first.money_in) == (record.currency, record.money_in)
+        and _near(record, event.first.on, ALIKE_DAYS)
+        and (event.first.account_id == record.account_id or event.category not in OWN_MOVE | _WITHDRAWN)
+        and not refused(record, event)
+    ]
+    return sorted(
+        found,
+        key=lambda event: (abs(event.first.amount - record.amount), abs(event.first.on - record.on), str(event.id)),
+    )
+
+
 def move_of(event: Event) -> TypedMove:
     """A receipt that no line stands for, as what a note of it would say."""
     of = event.first
@@ -448,7 +467,7 @@ def or_elsewhere(
     """`waiting`, and of `notes`, which no line stands for, those on `money` that a line of another account looks like.
     Such a line is what the person is asked about, unless one of the note's own account already is."""
     found = {(of.note.entry_id, of.note.line): of for of in waiting}
-    moved = OWN_MOVE | {Category.CASH_WITHDRAWAL}  # money between own accounts is no payment that was noted
+    moved = OWN_MOVE | _WITHDRAWN  # money between own accounts is no payment that was noted
     on_accounts = {(note.entry_id, note.account_id) for note in notes}
     for note in notes:
         already = found.get((note.entry_id, note.line))

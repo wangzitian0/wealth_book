@@ -20,7 +20,7 @@ def first_day(books: Books, until: date) -> date | None:
 
 
 def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) -> dict:
-    """What net assets changed by after `since`, by what made it: the four add up to the change."""
+    """What net assets changed by after `since`, by what made it: the five add up to the change."""
     income = earned(books, since + ONE_DAY, until) if since < until else None
     profit, unexplained = (income["net_income"], income["unexplained"]) if income else (ZERO, ZERO)
     brokers, things = recorded_now(books, since, until, sheet["include_restricted"])
@@ -28,13 +28,21 @@ def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) ->
     above_paid = ("investment_gain_loss", "valuation_adjustment")
     valued = sum((sheet[name] - before[name] for name in above_paid), ZERO) - recorded
     added = sheet["total_equity"] - before["total_equity"] + recorded
+    # The trades that no payment has matched stand against equity too, and are said apart.
+    unmatched = [
+        sum((line["amount"] for line in of["equity"] if line["account_id"] in books.unreconciled), ZERO)
+        for of in (sheet, before)
+    ]
+    reconcile = unmatched[0] - unmatched[1]
+    added -= reconcile
     change = sheet["net_assets"] - before["net_assets"]
     return {
         "profit": profit,
         "unexplained": unexplained,  # of the profit
         "valuation": valued,
         "added": added,  # owned before and recorded now
-        "fx": change - profit - valued - added,
+        "reconcile": reconcile,  # trades that no payment has matched
+        "fx": change - profit - valued - added - reconcile,
     }
 
 

@@ -14,6 +14,9 @@ It stores what a person says of a dividend, the tax withheld and the security th
 
 - A statement lists the money of a trade, not the units, so a person types them (`POST /trades`). No row or entry is
   changed by it.
+- A trade needs a day and units; a price is optional. Without one it is worth the close of the day before (asked of the
+  market), else the latest earlier price that is stored or that a list prints; where none is known, the price is asked
+  for. The trade keeps that the person said none (`price_stated`).
 - A purchase opens a lot at its cost, fees included. A sale takes units from the open lots by the method that it
   names: FIFO, LIFO, or the average cost, after which every unit left has cost that average. It gains what it brought,
   less its fees, over that cost. The purchases of a day come before its sales. A sale of more units than are recorded
@@ -36,10 +39,19 @@ It stores what a person says of a dividend, the tax withheld and the security th
   their purchase beside the lists.
 - A trade can say which account paid it or received its money (`cash_account_id`, in the currency of the trade). The
   money then moves as an entry that the person typed (`book`): a row of that account of the same amount within three
-  days is that entry and counts once. Deleting the trade voids the entry. A trade that no movement of the books is and
-  that no list of its day or a later one covers is to confirm: it changes no holding and no money, and no report
-  counts it, as sold, as a gain or in a return. It stays in the list of trades and in the history of what was
-  disposed of.
+  days is that entry and counts once. Deleting the trade voids the entry.
+
+## Trades to reconcile
+
+- A trade that no movement of the books is and that no list of its day or a later one covers is to reconcile. It moves
+  no money: the reports have it at its worth in the investments, against `Trades to reconcile` of the equity, so net
+  worth has it, its change says so apart (`reconcile`), and the balance sheet says how many there are.
+- A movement into the investments (out of them, for a sale) of its amount and currency within three days is its
+  payment, and the trade is to reconcile no more.
+- Where a movement only looks like it (close in amount and day, or its amount within a month) the trade counts nothing
+  until that is answered, so it is never there twice. The model judges which movement of a month either way is the
+  payment (`book.match`): one that it is sure of is attached and marked, and the trade costs what was paid. A person
+  says so or otherwise (`POST /trades/{trade_id}/payment`), which beats the model and is not asked again.
 - A purchase that the books have, dated after the latest list of its account, adds its units to what the account
   holds, until a list of that day or later says what it holds. The account is the one that the purchase says, else the
   one that the bank names, else the one that shows the security; a purchase that nobody says, of a security that a list
@@ -61,8 +73,9 @@ It stores what a person says of a dividend, the tax withheld and the security th
 - It holds in any order of upload. A word that no file answers stands in the list and changes no report.
 
 Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, `disposed`, `Disposed`, `sold_since`, `bought_since`,
-`fetch_prices`, `broker_account`, `unfound`, `counted`, `movements`,
-`Holdings`, `Listed`, `Position`, `Booked`,
+`fetch_prices`, `price_of_day`, `broker_account`, `unfound`, `counted`, `payments_of`, `reconcile`, `reconciliation`, `with_unreconciled`,
+`unreconciled_account`, `judge_trades`, `say_payment`, `Holdings`, `Listed`, `Position`, `Booked`, `Payment`,
+`Reconciliation`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `record_dividend`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
-`load_trades`, `set_method`, `trade_days`, `lots_of`, `listed_sales`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
+`load_trades`, `set_method`, `trade_days`, `lots_of`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

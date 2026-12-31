@@ -11,8 +11,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from wealth_book import ledger, portfolio
-from wealth_book.api.deps import CurrentUser, Name, Text
+from wealth_book.api.deps import CurrentUser, Name, Text, enqueue_matching
 from wealth_book.money import to_money
+from wealth_book.platform.errors import Invalid
 
 router = APIRouter(tags=["portfolio"])
 
@@ -96,7 +97,8 @@ class TradeIn(BaseModel):
     side: portfolio.Side
     symbol: Name  # or the name of a security that has no symbol
     units: Decimal = Field(gt=0, max_digits=23, decimal_places=6)
-    price: Decimal = Field(gt=0, max_digits=23, decimal_places=8)  # of one unit
+    # Of one unit. None: its worth is that of the day before, as far as a price is known.
+    price: Decimal | None = Field(default=None, gt=0, max_digits=23, decimal_places=8)
     currency: str
     fees: Decimal = Field(default=Decimal(0), ge=0, max_digits=19, decimal_places=4)
     method: portfolio.Method = portfolio.Method.FIFO  # which units a sale takes
@@ -108,14 +110,32 @@ class TradeId(BaseModel):
     id: UUID
 
 
+class TradePayment(BaseModel):
+    """A movement of the books beside a trade: its payment, or one that may be."""
+
+    entry_id: UUID
+    day: date
+    memo: str
+    amount: Decimal  # what it moves into or out of the investments, in the currency of the trade
+
+
 class TradeOut(TradeIn):
     id: UUID
     symbol: str
+    price: Decimal
+    price_stated: bool  # False: the person said none, and it is the price of the day
     amount: Decimal  # what a purchase cost with its fees, or what a sale brought less them
     cost: Decimal | None  # of the units that a sale took; None for a purchase, and where too few are recorded
     gain: Decimal | None
-    in_reports: bool  # a sale that a movement of the books is: the reports have its gain
-    to_confirm: bool  # its money is found nowhere and no list covers its day: it changes no holding and no money
+    in_reports: bool  # a sale that the reports have the gain of
+    to_reconcile: bool  # no movement of the books is it yet, and no list covers its day: it moves no money
+    payment: TradePayment | None  # its payment; of one to reconcile, a movement that may be it
+    judged: str  # why the model attached the payment; "": it did not
+
+
+class SaidPayment(BaseModel):
+    entry_id: UUID
+    same: bool  # True: that movement is the payment of the trade; False: it is not
 
 
 class OpenLots(BaseModel):
@@ -180,21 +200,27 @@ def _sold(sale: portfolio.Sale) -> dict:
 
 @router.get("/trades", response_model=TradeList)
 async def trades(user_id: CurrentUser, as_of_date: date | None = None):
-    typed = await portfolio.load_trades(user_id)
+    found = await portfolio.reconciliation(user_id)
+    typed = found.trades
     lots = portfolio.lots_of(typed)
     sales = {sale.trade.id: sale for sale in lots.sales}
     on_day = portfolio.lots_of(typed, as_of_date or date.max)
-    accounts, entries = await ledger.journal(user_id, until=date.max)
-    listed = portfolio.listed_sales(accounts, entries, lots.sales)
-    nowhere = portfolio.unfound(await portfolio.load(user_id), portfolio.movements(accounts, entries, typed))
     items = []
     for of in sorted(typed, key=lambda of: of.day, reverse=True):
         sale = sales.get(of.id)
         cost, gain = (sale.cost, sale.gain) if sale else (None, None)
-        said = {**asdict(of), "amount": of.amount, "cost": cost, "gain": gain, "in_reports": of.id in listed}
-        said["to_confirm"] = of.id in nowhere
+        in_reports = sale is not None and (of.id in found.paid or of.id in found.standing)
+        payment = found.paid.get(of.id) or found.waiting.get(of.id)
+        said = {**asdict(of), "amount": of.amount, "cost": cost, "gain": gain, "in_reports": in_reports}
+        said |= {"to_reconcile": of.id in found.open, "judged": found.judged.get(of.id, "")}
+        said["payment"] = payment and {
+            "entry_id": payment.entry.id,
+            "day": payment.entry.day,
+            "memo": payment.entry.memo,
+            "amount": payment.amount,
+        }
         items.append(said)
-    found = []
+    lots_open = []
     purchases = []
     for (symbol, currency), of in sorted(on_day.open.items()):
         purchases += [
@@ -210,11 +236,11 @@ async def trades(user_id: CurrentUser, as_of_date: date | None = None):
         if of:
             units = sum((lot.units for lot in of), Decimal(0))
             cost = to_money(sum((lot.units * lot.unit_cost for lot in of), Decimal(0)))
-            found.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
+            lots_open.append({"symbol": symbol, "currency": currency, "units": units, "cost": cost, "since": of[0].day})
     holders = portfolio.listing_accounts(await portfolio.load(user_id))
     named = [{"id": key, "name": name, "symbols": symbols} for key, name, symbols in holders]
     sold = [_sold(sale) for sale in on_day.sales]
-    return {"items": items, "open": found, "lots": purchases, "sold": sold, "accounts": named}
+    return {"items": items, "open": lots_open, "lots": purchases, "sold": sold, "accounts": named}
 
 
 @router.post("/trades", response_model=TradeId, status_code=201)
@@ -224,7 +250,20 @@ async def add_trade(body: TradeIn, user_id: CurrentUser):
         into = await portfolio.broker_account(
             user_id, body.symbol, body.currency, body.account_id, body.cash_account_id
         )
-    return {"id": await portfolio.add_trade(user_id, **body.model_dump(), into_id=into)}
+    said = body.model_dump()
+    if body.price is None:
+        said["price"] = await portfolio.price_of_day(user_id, body.symbol.upper(), body.currency.upper(), body.day)
+        if said["price"] is None:
+            raise Invalid(f"No price of {body.symbol.upper()} before {body.day} is known: type the price")
+    trade_id = await portfolio.add_trade(user_id, **said, into_id=into, price_stated=body.price is not None)
+    await enqueue_matching(user_id)
+    return {"id": trade_id}
+
+
+@router.post("/trades/{trade_id}/payment", status_code=204)
+async def say_payment(trade_id: UUID, body: SaidPayment, user_id: CurrentUser) -> None:
+    """Say whether a movement of the books is the payment of a trade."""
+    await portfolio.say_payment(user_id, trade_id, body.entry_id, body.same)
 
 
 class HoldingMethod(BaseModel):

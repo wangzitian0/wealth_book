@@ -1,5 +1,6 @@
 // What a person bought and sold, in units: a statement lists the money of a trade and not the units.
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -16,6 +17,8 @@ interface Props {
   onDelete: (trade: TradeList["items"][number]) => void;
   /** Which units the sales of a holding take from now on, and so took. */
   onMethod: (symbol: string, method: Method) => void;
+  /** Whether a movement of the books is the payment of a trade. */
+  onPayment: (trade: string, entry: string, same: boolean) => void;
 }
 
 type Method = NonNullable<NewTrade["method"]>;
@@ -56,7 +59,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         event.preventDefault();
         const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
         const trade = { ...(said as unknown as NewTrade), currency: said.currency.toUpperCase() };
-        const numbers = { units: ungrouped(said.units), price: ungrouped(said.price), fees: ungrouped(said.fees) || "0" };
+        const numbers = { units: ungrouped(said.units), price: ungrouped(said.price) || null, fees: ungrouped(said.fees) || "0" };
         const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
         onSave({ ...trade, ...numbers, ...named }, () => {
           setSaved((count) => count + 1);
@@ -93,7 +96,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("price")}</span>
-          <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input" />
+          <input name="price" inputMode="decimal" pattern={grouped(8)} placeholder={t("dayPrice")} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("currency")}</span>
@@ -145,7 +148,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
   );
 }
 
-export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod }: Props) {
+export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod, onPayment }: Props) {
   const t = useTranslations("wealth.trades");
   const dates = useDates();
   // The method of a holding is that of its sales; none where they differ. A holding without a sale has no use for one.
@@ -203,7 +206,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod 
                   {t(of.side === "BUY" ? "bought" : "sold", { units: plain(of.units), symbol: of.symbol })}
                 </span>
                 <span className="block text-xs text-content-muted">
-                  {dates.day(of.day)} · {t("at", { price: plain(of.price), currency: of.currency })}
+                  {dates.day(of.day)} · {t(of.price_stated ? "at" : "atDayPrice", { price: plain(of.price), currency: of.currency })}
                   {Number(of.fees) !== 0 && ` · ${t("withFees", { amount: money(of.fees, of.currency) })}`}
                   {of.side === "SELL" && ` · ${t(`methodName.${of.method}`)}`}
                   {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${account.name}`)}
@@ -217,10 +220,32 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod 
               </span>
               <span className="shrink-0 tabular-nums">{money(of.amount, of.currency)}</span>
             </p>
-            {of.to_confirm && (
+            {of.to_reconcile && (
               <p className="flex flex-wrap items-center gap-2 text-xs text-content-muted">
-                <span className="badge-warning">{t("toConfirm")}</span>
-                {t("noMoney")}
+                <span className="badge-warning">{t("toReconcile")}</span>
+                {of.payment
+                  ? t("mayBePaid", { day: dates.day(of.payment.day), memo: of.payment.memo, amount: money(of.payment.amount, of.currency) })
+                  : t("noMoney")}
+              </p>
+            )}
+            {of.judged && of.payment && (
+              <p className="text-xs text-content-muted">
+                {t("judged", { why: of.judged })}{" "}
+                <Link href={`/transactions/${of.payment.entry_id}`} className="text-accent hover:underline">
+                  {of.payment.memo}
+                </Link>
+              </p>
+            )}
+            {of.payment && (of.to_reconcile || of.judged) && (
+              <p className="flex flex-wrap gap-2">
+                {of.to_reconcile && (
+                  <button type="button" disabled={disabled} className="btn-secondary py-1 text-xs" onClick={() => onPayment(of.id, of.payment!.entry_id, true)}>
+                    {t("samePayment")}
+                  </button>
+                )}
+                <button type="button" disabled={disabled} className="btn-secondary py-1 text-xs" onClick={() => onPayment(of.id, of.payment!.entry_id, false)}>
+                  {t("otherPayment")}
+                </button>
               </p>
             )}
             <p className="flex flex-wrap items-center justify-between gap-2">

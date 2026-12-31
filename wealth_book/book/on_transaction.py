@@ -17,6 +17,7 @@ from wealth_book.book.books import (
     Answer,
     ResolutionRow,
     _read,
+    judged_reason,
     note_subject,
     pair_subject,
     rebuild,
@@ -40,6 +41,7 @@ class State:
     changed: bool  # a person has said something of its rows that holds
     waiting: str = ""  # why it is not counted until a person answers, as `resolution.Held` says
     noted: tuple[str, Decimal] | None = None  # of one that waits: the currency and what it says moved, out below 0
+    judged: str = ""  # why the model attached a line to the record of it; "" where it did not
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,7 @@ async def states(user_id: UUID) -> dict[UUID, State]:
     held = {of.transaction_id: of for of in await waiting(user_id)}
     why = {key: of.why for key, of in held.items()}
     noted = {key: (of.currency, of.amount if of.money_in else -of.amount) for key, of in held.items()}
+    judged = {of.transaction_id: said_why for of in found if (said_why := judged_reason(of.reason)) is not None}
     return {
         key: State(
             next(how for how in order if how in said.get(key, {""})),
@@ -93,6 +96,7 @@ async def states(user_id: UUID) -> dict[UUID, State]:
             key in changed,
             why.get(key, ""),
             noted.get(key),
+            judged.get(key, ""),
         )
         for key in {*said, *seen, *held, *changed}
     }

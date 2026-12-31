@@ -168,8 +168,9 @@ and the whole document can be read before it is frozen (`/reports/packages/previ
 `overview` puts the three statements of one period side by side, with what net assets changed by from the day before it.
 Books that begin later are counted from the end of their first day: what they open with is no change. `change_parts`
 splits the change into the profit (of which `unexplained` is a part), the change of value of what is held, the
-exchange difference, and what was owned before and is recorded now, which is no income: the opening balances, what the
-first list of a broker shows over what the books had paid for it, and the first value that a person typed of a thing. The first day of
+exchange difference, what was owned before and is recorded now, which is no income (the opening balances, what the
+first list of a broker shows over what the books had paid for it, and the first value that a person typed of a thing),
+and the worth of the trades that no payment has matched (`reconcile`, see `portfolio`). The first day of
 the books, which `first_day` says, is that of the first entry or list of holdings. `savings_rate` is the operating
 profit in percent of income.
 

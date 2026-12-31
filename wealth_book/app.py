@@ -74,8 +74,17 @@ def _worker_telemetry() -> Telemetry:
     return Telemetry.init("wealth-book-worker", manifest=manifest(), log_level=logging.INFO)
 
 
+async def _match(user_id: UUID) -> None:
+    """What the rules leave uncertain, the model judges."""
+    if not await extraction.is_reading(user_id):  # a file that is still read can bring the line
+        await book.judge_matches(user_id)
+        await portfolio.judge_trades(user_id)
+
+
 async def _book(file_id: UUID) -> None:
-    await book.file_was_read(await extraction.owner_of(file_id), file_id)  # nobody presses anything
+    user_id = await extraction.owner_of(file_id)
+    await book.file_was_read(user_id, file_id)  # nobody presses anything
+    await _match(user_id)
 
 
 async def _read_file(payload: dict[str, str]) -> None:
@@ -100,6 +109,14 @@ async def _judge_again(payload: dict[str, str]) -> None:
     telemetry = _worker_telemetry()
     try:
         await book.judge_again(UUID(payload["user_id"]))
+    finally:
+        await asyncio.to_thread(telemetry.force_flush)
+
+
+async def _match_job(payload: dict[str, str]) -> None:
+    telemetry = _worker_telemetry()
+    try:
+        await _match(UUID(payload["user_id"]))
     finally:
         await asyncio.to_thread(telemetry.force_flush)
 
@@ -166,6 +183,7 @@ def run_worker() -> None:
         BOOK_JOB: _book_file,
         books.JUDGE_JOB: _judge_again,
         tags.TAG_JOB: _ask_about_tag,
+        book.MATCH_JOB: _match_job,
     }
     Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url).run(
         handlers,

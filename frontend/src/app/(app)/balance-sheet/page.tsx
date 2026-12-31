@@ -8,6 +8,7 @@ import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { balanceLine, causes, type Target } from "@/components/reports/lines";
+import { ToReconcile } from "@/components/portfolio/ToReconcile";
 import { NetWorth } from "@/components/reports/NetWorth";
 import { PeriodHeader, useLineName, useSpan, Views } from "@/components/statements/Frame";
 import { type Item, Part } from "@/components/statements/Tree";
@@ -132,6 +133,7 @@ function Check({ report }: { report: Overview }) {
       ["valuation", t("check.valuation"), parts.valuation],
       ["fx", t("check.fx"), parts.fx],
       ["added", t("check.added"), parts.added],
+      ["reconcile", t("check.reconcile"), parts.reconcile],
     ] as const
   ).filter(([key, , value]) => key === "profit" || key === "valuation" || !isZero(value));
   return (
@@ -207,6 +209,7 @@ function Statement() {
             <span>{t("netWorth")}</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
           </section>
+          <ToReconcile count={sheet.trades_to_reconcile} />
           {sheet.is_balanced ? (
             <p className="px-1 text-xs text-content-muted">
               {t("balanceSheet.balanced", {

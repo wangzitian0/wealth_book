@@ -1679,6 +1679,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trades/{trade_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say Payment
+         * @description Say whether a movement of the books is the payment of a trade.
+         */
+        post: operations["say_payment_trades__trade_id__payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trades/method": {
         parameters: {
             query?: never;
@@ -2010,7 +2030,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2095,6 +2115,11 @@ export interface components {
             investment_gain_loss: string;
             /** Valuation Adjustment */
             valuation_adjustment: string;
+            /**
+             * Trades To Reconcile
+             * @default 0
+             */
+            trades_to_reconcile: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -2466,6 +2491,8 @@ export interface components {
             valuation: string;
             /** Added */
             added: string;
+            /** Reconcile */
+            reconcile: string;
             /** Fx */
             fx: string;
         };
@@ -3048,6 +3075,11 @@ export interface components {
             investment_gain_loss: string;
             /** Valuation Adjustment */
             valuation_adjustment: string;
+            /**
+             * Trades To Reconcile
+             * @default 0
+             */
+            trades_to_reconcile: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -4706,6 +4738,16 @@ export interface components {
             /** Pages */
             pages?: number[] | null;
         };
+        /** SaidPayment */
+        SaidPayment: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Same */
+            same: boolean;
+        };
         /**
          * SecurityPerformance
          * @description One security, in the base currency. None: not known, and a note of the section says why.
@@ -5096,7 +5138,7 @@ export interface components {
             /** Units */
             units: number | string;
             /** Price */
-            price: number | string;
+            price?: number | string | null;
             /** Currency */
             currency: string;
             /**
@@ -5156,6 +5198,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Price Stated */
+            price_stated: boolean;
             /** Amount */
             amount: string;
             /** Cost */
@@ -5164,8 +5208,31 @@ export interface components {
             gain: string | null;
             /** In Reports */
             in_reports: boolean;
-            /** To Confirm */
-            to_confirm: boolean;
+            /** To Reconcile */
+            to_reconcile: boolean;
+            payment: components["schemas"]["TradePayment"] | null;
+            /** Judged */
+            judged: string;
+        };
+        /**
+         * TradePayment
+         * @description A movement of the books beside a trade: its payment, or one that may be.
+         */
+        TradePayment: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
         };
         /** TransactionLineOut */
         TransactionLineOut: {
@@ -5235,6 +5302,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Judged */
+            judged: string;
             /** Month Only */
             month_only: boolean;
             /**
@@ -5297,6 +5366,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Judged */
+            judged: string;
             /** Month Only */
             month_only: boolean;
             /**
@@ -9083,6 +9154,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TradeId"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_payment_trades__trade_id__payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trade_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaidPayment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
