@@ -18,7 +18,7 @@ from wealth_book.book.categories import CATEGORIES, Category
 from wealth_book.book.resolution import Row
 from wealth_book.book.words import OF_ROW, Aspect, New
 from wealth_book.platform.database import session
-from wealth_book.platform.errors import Invalid, NotFound
+from wealth_book.platform.errors import Conflict, Invalid, NotFound
 
 
 @dataclass(frozen=True)
@@ -347,13 +347,39 @@ async def looked_at(user_id: UUID, transaction_id: UUID) -> None:
         await words.add(db, user_id, words.changes(holding, new), by_person=True, transaction_id=transaction_id)
 
 
-async def undo(user_id: UUID, transaction_id: UUID, act: UUID) -> None:
-    """Take one act back: what held before it holds again. A later act on the same is not touched."""
+async def _done_on_what_goes(user_id: UUID, transaction_id: UUID, of_act: Sequence[words.Said]) -> list[str]:
+    """Of taking back a step that took a movement out of a transaction: what a person did since on the transaction that
+    it made, which is gone once the movements are one again."""
+    apart = {
+        of.subject
+        for of in of_act
+        if (of.aspect is Aspect.ALONE and of.value) or (of.aspect is Aspect.MERGE and of.value is None)
+    }
+    if not apart:
+        return []
+    read = await _read(user_id)
+    rows = [row_id for row_id, subject in read.subjects.items() if subject in apart]
+    query = select(ResolutionRow.transaction_id).where(ResolutionRow.user_id == user_id, ResolutionRow.row_id.in_(rows))
+    async with session() as db:
+        goes = set(await db.scalars(query)) - {transaction_id}
+    since = max(of.number for of in of_act)
+    return [
+        of.aspect.value
+        for of in sorted(await words.holding(user_id), key=lambda of: of.number)
+        if of.number > since and of.by_person and of.transaction_id in goes and of.aspect is not Aspect.REVIEWED
+    ]
+
+
+async def undo(user_id: UUID, transaction_id: UUID, act: UUID, *, with_later: bool = False) -> None:
+    """Take one act back: what held before it holds again. A later act on the same is not touched. Where later ones
+    would lose what they were done on, it asks first: `with_later` is the answer."""
     found = await ledger.transaction(user_id, transaction_id)
     mine = await acts(user_id, transaction_id, [of.row_id for of in found.evidence if of.row_id])
     if act not in {of.id for of in mine}:
         raise NotFound("There is no such change of this transaction")
     of_act = await words.of_act(user_id, act)
+    if not with_later and (lost := await _done_on_what_goes(user_id, transaction_id, of_act)):
+        raise Conflict(f"Changes were made since on the transaction that this takes away: {', '.join(lost)}")
     said = await words.history(user_id, [of.subject for of in of_act], transaction_id)
     stacks = words.standing(said)
     new = []

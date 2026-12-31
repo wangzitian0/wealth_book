@@ -241,6 +241,7 @@ Change = Annotated[
 
 class Undo(BaseModel):
     act: UUID
+    with_later: bool = False  # True: undo also where later changes lose what they were done on
 
 
 def _standing(
@@ -411,4 +412,4 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
 @router.post("/transactions/{transaction_id}/undo", status_code=204)
 async def undo(transaction_id: UUID, body: Undo, user_id: CurrentUser) -> None:
     """Take back one thing that was done to the transaction."""
-    await book.undo(user_id, transaction_id, body.act)
+    await book.undo(user_id, transaction_id, body.act, with_later=body.with_later)

@@ -311,3 +311,24 @@ def test_evidence_that_a_person_adds_counts_no_money_and_goes_with_its_movement(
 
     refused = app.post(f"/transactions/{purchase}/words", json={"aspect": "remark", "text": "   "})
     assert refused.status_code == 422, refused.text
+
+
+@pytest.mark.uc("UC-52")
+def test_an_undo_that_takes_later_changes_along_asks_first(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY, "again.csv": AGAIN})
+    one = ids_by_memo(app)["XK 4471"]
+    second = [of for of in transaction(app, one)["evidence"] if of["text"] == "XK 4471 PURCHASE"][0]["row_id"]
+    say(app, one, "alone", row_id=second)
+    other = next(of["id"] for of in listed(app)["items"] if of["memo"].startswith("XK 4471") and of["id"] != one)
+    apart = [of for of in transaction(app, one)["changes"] if of["aspect"] == "alone"][-1]["id"]
+    say(app, other, "category", category="DINING")
+
+    asked = app.post(f"/transactions/{one}/undo", json={"act": apart})
+
+    assert asked.status_code == 409 and "category" in asked.json()["detail"], asked.text
+    assert len([of for of in listed(app)["items"] if of["memo"].startswith("XK 4471")]) == 2
+
+    done = app.post(f"/transactions/{one}/undo", json={"act": apart, "with_later": True})
+
+    assert done.status_code == 204, done.text
+    assert len([of for of in listed(app)["items"] if of["memo"].startswith("XK 4471")]) == 1
