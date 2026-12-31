@@ -151,7 +151,7 @@ export default function RowsPage() {
             key={of}
             type="button"
             aria-pressed={by === of}
-            className={`${by === of ? "btn-primary" : "btn-secondary"} py-1 text-xs`}
+            className="chip"
             onClick={() => setBy(of)}
           >
             {t(`by.${of}`)}

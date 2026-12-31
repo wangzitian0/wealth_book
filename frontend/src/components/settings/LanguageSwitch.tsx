@@ -10,16 +10,14 @@ export function LanguageSwitch() {
   const t = useTranslations("app");
   const locale = useLocale();
   return (
-    <div role="group" aria-label={t("language")} className="flex gap-1">
+    <div role="group" aria-label={t("language")} className="flex gap-2">
       {LOCALES.map((of) => (
         <button
           key={of}
           type="button"
           lang={of === "zh" ? "zh-CN" : "en"}
           aria-pressed={of === locale}
-          className={`rounded-md px-3 py-1 text-sm ${
-            of === locale ? "bg-accent-muted font-medium text-accent" : "text-content-muted hover:bg-surface-muted"
-          }`}
+          className="chip"
           onClick={() => chooseLocale(of)}
         >
           {NAMES[of]}

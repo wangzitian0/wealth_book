@@ -114,7 +114,7 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
 /** A figure of the statement that stands by itself, and of what it is made. */
 function Result({ name, made, amount, currency }: { name: string; made: string; amount: string; currency: string }) {
   return (
-    <section aria-label={name} className="card flex items-center justify-between gap-3 px-4 py-3 font-semibold">
+    <section aria-label={name} className="card flex items-center justify-between gap-3 px-3.5 py-3 text-base font-bold">
       <span>
         {name}
         <span className="block text-xs font-normal text-content-muted">{made}</span>

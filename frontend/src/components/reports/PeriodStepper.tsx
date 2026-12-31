@@ -64,17 +64,16 @@ export function PeriodStepper({ span, onChange, held, all }: Props) {
   const t = useTranslations("statements.period");
   const on = all?.on ?? false;
   const label = on ? t("all") : span.label;
-  const step = "btn-secondary px-2.5 py-1.5 text-sm disabled:opacity-40";
+  const step = "rounded-xl px-1.5 py-1 text-2xl leading-none text-accent hover:bg-accent-muted disabled:text-content-faint disabled:opacity-50";
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:gap-2">
-      <div role="group" aria-label={t("length")} className="inline-flex shrink-0 gap-0.5 rounded-md bg-surface-muted p-0.5">
+      <div role="group" aria-label={t("length")} className="seg">
         {KINDS.map((key) => (
           <button
             key={key}
             type="button"
             aria-pressed={!on && span.by === key}
-            className={`rounded px-2 py-1.5 text-xs sm:px-3 sm:text-sm ${!on && span.by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
-            onClick={() => onChange(spanOf(key, span.end))}
+                        onClick={() => onChange(spanOf(key, span.end))}
           >
             {t(`by.${key}`)}
           </button>
@@ -84,11 +83,11 @@ export function PeriodStepper({ span, onChange, held, all }: Props) {
         ‹
       </button>
       {held ? (
-        <button type="button" className="min-w-0 flex-1 text-center text-sm font-medium underline-offset-4 hover:underline sm:min-w-28 sm:flex-none" onClick={() => setChoosing(true)}>
+        <button type="button" className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card px-0.5 py-1.5 text-center text-xs font-bold sm:text-sm sm:min-w-36 sm:flex-none hover:border-accent" onClick={() => setChoosing(true)}>
           {label}
         </button>
       ) : (
-        <span className="min-w-0 flex-1 text-center text-sm font-medium sm:min-w-28 sm:flex-none">{label}</span>
+        <span className="min-w-0 flex-1 whitespace-nowrap rounded-xl border bg-surface-card px-0.5 py-1.5 text-center text-xs font-bold sm:text-sm sm:min-w-36 sm:flex-none">{label}</span>
       )}
       <button type="button" aria-label={t("next")} disabled={on} className={step} onClick={() => onChange(spanOf(by, span.start, 1))}>
         ›

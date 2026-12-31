@@ -413,9 +413,9 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
           )}
         </div>
         <Heading className="mt-1 break-words text-xl font-semibold">{of.memo}</Heading>
-        <p className="mt-1 text-2xl tabular-nums">
+        <p className="mt-1 text-[30px] font-bold leading-tight tabular-nums">
           {of.moved.map(({ currency, amount }) => (
-            <span key={currency} className="mr-3">
+            <span key={currency} className={`mr-3 ${!of.transfer && Number(amount) > 0 ? "text-status-success" : ""}`}>
               {of.transfer ? money(amount, currency) : signed(amount, currency)}
             </span>
           ))}

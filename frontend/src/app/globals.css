@@ -3,24 +3,32 @@
 @tailwind utilities;
 
 :root {
-  /* Each color of the light theme and of the dark one. The device says which, until the person chooses. */
-  color-scheme: light dark;
-  --background: light-dark(#fafafa, #09090b);
-  --background-card: light-dark(#ffffff, #18181b);
-  --background-muted: light-dark(#f4f4f5, #27272a);
-  --foreground: light-dark(#09090b, #fafafa);
-  --foreground-muted: light-dark(#52525b, #a1a1aa);
-  --foreground-inverse: #ffffff;
-  --border: light-dark(#e4e4e7, #27272a);
-  --accent: light-dark(#7c3aed, #8b5cf6);
-  --accent-hover: light-dark(#6d28d9, #a78bfa);
-  --accent-muted: light-dark(rgba(124, 58, 237, 0.1), rgba(139, 92, 246, 0.15));
-  --success: light-dark(#15803d, #22c55e);
-  --success-muted: light-dark(rgba(22, 163, 74, 0.1), rgba(34, 197, 94, 0.15));
-  --warning: light-dark(#b45309, #f59e0b);
-  --warning-muted: light-dark(rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.15));
-  --error: light-dark(#dc2626, #ef4444);
-  --error-muted: light-dark(rgba(220, 38, 38, 0.1), rgba(239, 68, 68, 0.15));
+  /* The look of the agreed prototype: ink on a light ground, white cards, one blue. A new visitor has the light theme;
+   * the dark one, which the prototype does not draw, is the same ink turned over. */
+  color-scheme: light;
+  --background: light-dark(#f2f3f5, #0d1320);
+  --background-card: light-dark(#ffffff, #161e2f);
+  --background-muted: light-dark(#e9ebf0, #232d42);
+  /* A row under another one, and the row that sums up a part. */
+  --background-sunk: light-dark(#fafbfc, #131a29);
+  --background-sect: light-dark(#f7f8fa, #1b2437);
+  --foreground: light-dark(#141e2e, #eef1f6);
+  --foreground-muted: light-dark(#566274, #a7b2c6);
+  --foreground-faint: light-dark(#8792a2, #7a869c);
+  --foreground-inverse: light-dark(#ffffff, #0d1320);
+  --border: light-dark(#e4e7ec, #2a3449);
+  --accent: light-dark(#1f5cc4, #7aa7f5);
+  --accent-hover: light-dark(#1a4ea8, #9bbdf8);
+  --accent-muted: light-dark(#eaf1fc, #1f2f50);
+  --accent-line: light-dark(#c6d5ef, #35507f);
+  --hero: light-dark(#152441, #1c2d52);
+  --success: light-dark(#0a7350, #5fd0a2);
+  --success-muted: light-dark(#e3f3ec, #143329);
+  --warning: light-dark(#7d4e00, #f0c264);
+  --warning-muted: light-dark(#fdf2dc, #38290e);
+  --error: light-dark(#b02a21, #ff8f85);
+  --error-muted: light-dark(#fbe9e7, #3b1b1a);
+  --shadow: 0 1px 2px rgba(20, 30, 46, 0.05), 0 4px 14px rgba(20, 30, 46, 0.04);
   /* The parts of a chart, in this order: told apart also without full color vision. */
   --series-1: light-dark(#257de0, #338ced);
   --series-2: light-dark(#f47230, #e76624);
@@ -30,10 +38,6 @@
   --series-6: light-dark(#008a17, #0aac23);
   --series-7: light-dark(#6a4ce2, #9887ef);
   --series-8: light-dark(#ec4647, #eb6263);
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
 }
 
 :root[data-theme="dark"] {
@@ -47,6 +51,9 @@
 body {
   color: var(--foreground);
   background: var(--background);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -97,15 +104,55 @@ body {
   }
 
   .card {
-    @apply rounded-lg border bg-surface-card shadow-sm;
+    @apply rounded-2xl border bg-surface-card;
+    box-shadow: var(--shadow);
+  }
+
+  /* Net worth: white on navy, in either theme. What stands inside reads its colours from here. */
+  .hero {
+    --foreground: #ffffff;
+    --foreground-muted: #aab8d2;
+    --accent: #a8c6ff;
+    --success: #7ee0b4;
+    --error: #ffb4ab;
+    --warning: #ffd58a;
+    --warning-muted: rgba(255, 213, 138, 0.14);
+    --border: rgba(255, 255, 255, 0.13);
+    color: var(--foreground);
+    background: var(--hero);
+    border-color: var(--hero);
   }
 
   .btn-primary {
-    @apply rounded-md bg-accent px-4 py-2 font-medium text-content-inverse transition-colors hover:bg-accent-hover disabled:opacity-50;
+    @apply rounded-xl bg-accent px-4 py-2 font-semibold text-content-inverse transition-colors hover:bg-accent-hover disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply rounded-md border px-4 py-2 text-content-muted transition-colors hover:bg-surface-muted hover:text-content;
+    @apply rounded-xl border bg-surface-card px-4 py-2 font-semibold text-accent transition-colors hover:bg-accent-muted;
+    border-color: var(--accent-line);
+  }
+
+  /* One of a few that filter or choose: a pill, the chosen one in blue. */
+  .chip {
+    @apply rounded-full border bg-surface-card px-4 py-1.5 text-sm transition-colors hover:bg-surface-muted disabled:opacity-50;
+  }
+
+  .chip:is([aria-pressed="true"], [data-on="true"]) {
+    @apply border-accent bg-accent-muted font-bold text-accent;
+  }
+
+  /* A track of which one part is chosen. */
+  .seg {
+    @apply inline-flex shrink-0 gap-[3px] rounded-xl bg-surface-muted p-[3px];
+  }
+
+  .seg > button {
+    @apply rounded-[10px] px-2 py-1 text-xs text-content-muted sm:px-3 sm:text-sm;
+  }
+
+  .seg > button[aria-pressed="true"] {
+    @apply bg-surface-card font-bold text-content;
+    box-shadow: var(--shadow);
   }
 
   /* The way back from the page of one thing, at its head. */
@@ -119,15 +166,19 @@ body {
   }
 
   .input {
-    @apply rounded-md border bg-surface px-3 py-2 text-content;
+    @apply rounded-[10px] border bg-surface-card px-3 py-2 text-content;
   }
 
   .badge {
-    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium;
+    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-px text-xs font-semibold;
   }
 
   .badge-muted {
     @apply badge bg-surface-muted text-content-muted;
+  }
+
+  .badge-accent {
+    @apply badge bg-accent-muted text-accent;
   }
 
   .badge-success {
@@ -143,11 +194,11 @@ body {
   }
 
   .alert-error {
-    @apply rounded-md bg-status-error-muted p-3 text-sm text-status-error;
+    @apply rounded-xl bg-status-error-muted p-3 text-sm text-status-error;
   }
 
   .alert-warning {
-    @apply rounded-md bg-status-warning-muted p-3 text-sm text-status-warning;
+    @apply rounded-xl bg-status-warning-muted p-3 text-sm text-status-warning;
   }
 }
 
@@ -157,6 +208,7 @@ body {
   :root[data-theme="dark"] {
     color-scheme: light;
     --background: #ffffff;
+    --shadow: none;
     /* The bars and the legend of a chart are backgrounds, which a browser leaves off paper unless told. */
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

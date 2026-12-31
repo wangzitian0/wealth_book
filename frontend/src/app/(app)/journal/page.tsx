@@ -62,7 +62,7 @@ export default function JournalPage() {
             key={key}
             type="button"
             aria-pressed={shown === key}
-            className={`btn-secondary py-1 text-sm ${shown === key ? "border-accent font-medium text-accent" : ""}`}
+            className="chip"
             onClick={() => {
               setShown(key);
               setLimit(PAGE);

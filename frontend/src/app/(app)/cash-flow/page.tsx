@@ -207,7 +207,7 @@ function Statement() {
               key={of.id}
               type="button"
               aria-pressed={(group ?? groups[0].id) === of.id}
-              className={`btn-secondary rounded-full px-3 py-1 text-sm ${(group ?? groups[0].id) === of.id ? "border-accent font-medium text-accent" : ""}`}
+              className="chip"
               onClick={() => show({ start: span.start, end: span.end, group: of.id })}
             >
               {label(of.name)}

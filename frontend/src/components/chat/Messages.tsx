@@ -27,8 +27,8 @@ export function Messages({ messages }: { messages: Message[] }) {
           <li
             key={index}
             aria-label={message.role === "user" ? t("you") : t("assistant")}
-            className={`w-fit max-w-[90%] break-words rounded-lg px-4 py-3 text-sm ${
-              message.role === "user" ? "ml-auto whitespace-pre-wrap bg-accent-muted" : "card"
+            className={`w-fit max-w-[90%] break-words rounded-2xl px-3.5 py-2.5 text-sm ${
+              message.role === "user" ? "ml-auto whitespace-pre-wrap !rounded-br bg-accent text-content-inverse" : "card !rounded-bl"
             }`}
           >
             {message.role === "user" ? (

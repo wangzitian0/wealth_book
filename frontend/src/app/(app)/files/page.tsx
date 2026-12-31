@@ -48,7 +48,7 @@ function Show({ files, headers, shown, order, onShow, onOrder }: ShowProps) {
             key={group}
             type="button"
             aria-pressed={shown === group}
-            className={`${shown === group ? "btn-primary" : "btn-secondary"} py-1 text-xs`}
+            className="chip"
             onClick={() => onShow(group)}
           >
             {t(`groups.${group}`, { count: count(group) })}

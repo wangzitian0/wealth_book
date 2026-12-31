@@ -29,7 +29,7 @@ export function Spending({ report, period, href }: { report: IncomeStatement; pe
   const rows = [...sums].filter(([, amount]) => !isZero(amount) && !isNegative(amount)).sort((a, b) => bySize(a[1], b[1]));
   return (
     <section aria-label={t("title")} className="card overflow-hidden">
-      <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
+      <h2 className="flex justify-between gap-3 border-b bg-surface-sect px-3.5 py-2.5 text-sm font-bold">
         <span>{t("title")}</span>
         <Link href={href} className="tap shrink-0 text-xs font-medium text-accent">
           {period} ›

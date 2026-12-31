@@ -1,4 +1,4 @@
-// The theme of the pages: light or dark. It is the one of the device until the person chooses one; the choice stays in
+// The theme of the pages: light or dark. It is light until the person chooses one; the choice stays in
 // this browser. `globals.css` reads it from `data-theme` on the page.
 
 export type Theme = "light" | "dark";
@@ -8,7 +8,7 @@ export const APPLY_CHOSEN_THEME = `(function(){var t=localStorage.getItem("theme
 
 export function shownTheme(): Theme {
   const chosen = document.documentElement.dataset.theme as Theme | undefined;
-  return chosen ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  return chosen ?? "light";
 }
 
 export function chooseTheme(theme: Theme) {

@@ -11,20 +11,20 @@ export function MoreMenu({ current }: { current: string }) {
     <nav aria-label={t("nav.more")} className="space-y-4">
       {(["data", "settings"] as const).map((group) => (
         <section key={group} aria-label={t(`moreGroups.${group}`)}>
-          <h2 className="mb-1.5 px-1 text-sm font-semibold text-content-muted">{t(`moreGroups.${group}`)}</h2>
+          <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-content-muted">{t(`moreGroups.${group}`)}</h2>
           <ul className="card divide-y overflow-hidden">
             {NAV.filter((of) => of.more === group).map(({ href, label, icon: Icon }) => (
               <li key={href}>
                 <Link
                   href={href}
                   aria-current={href === chosen ? "page" : undefined}
-                  className={`flex items-center gap-3 px-4 py-3 text-sm font-medium ${
+                  className={`flex min-h-[52px] items-center gap-3 px-3.5 py-2 ${
                     href === chosen ? "bg-accent-muted text-accent" : "hover:bg-surface-muted"
                   }`}
                 >
-                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+                  <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-accent" />
                   <span className="min-w-0 grow break-words">{t(`nav.${label}`)}</span>
-                  <span aria-hidden="true" className="text-content-muted">
+                  <span aria-hidden="true" className="text-lg text-content-faint">
                     ›
                   </span>
                 </Link>
