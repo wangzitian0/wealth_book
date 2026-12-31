@@ -15,7 +15,7 @@ from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, closing
 from wealth_book.reporting.changes import _by_the_rate
 from wealth_book.reporting.income_statement import income_statement
-from wealth_book.reporting.unexplained import of_balances
+from wealth_book.reporting.unexplained import of_balances, of_statements
 
 _ONE_DAY = timedelta(days=1)
 _NOT_MONEY = (*SECURITIES, Nature.RESTRICTED_COMPENSATION)
@@ -41,7 +41,7 @@ def exchange_sources(books: Books, start: date, end: date) -> dict:
     after = _money(balance_sheet(books, end), books.base)
     moved = [entry for entry in books.entries if since < entry.day <= end]
     unsaid: defaultdict[Key, Decimal] = defaultdict(Decimal)
-    for of in of_balances(books, moved):
+    for of in (*of_balances(books, moved), *of_statements(books, moved)):
         unsaid[of.account_id, of.currency] += of.amount
     booked: defaultdict[Key, Decimal] = defaultdict(Decimal)  # as a debit, but for what no record says
     items: list[dict] = []

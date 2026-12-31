@@ -3,6 +3,7 @@ of the person, the categories, and the person's own nodes. Each line says which 
 lists the nodes that have something."""
 
 from collections.abc import Sequence
+from uuid import UUID
 
 from wealth_book import book, pricing
 from wealth_book.ledger import AccountType, Nature
@@ -24,6 +25,15 @@ _LEVEL = {
     pricing.Kind.STOCK_OPTIONS: "fair_value",
     pricing.Kind.LET_PROPERTY_VALUE: "investment_property",
 }
+
+
+# The node of what sales and redemptions gained or lost, beside that of dividends.
+REALIZED = "REALIZED_GAIN"
+
+
+def gain_accounts(books: Books) -> set[UUID]:
+    """The accounts of the gains that sales realized."""
+    return {of.gain.account_id for of in books.holdings.booked.values() if of.gain}
 
 
 def earned(books: Books, lines: Sequence[dict]) -> list[dict]:
@@ -54,11 +64,15 @@ def earned(books: Books, lines: Sequence[dict]) -> list[dict]:
             above = upper_node(of.parent) if of.parent in book.UPPER else category_node(book.Category(of.parent))
         return node(of.ref, above, "own", of.name)
 
+    gains = gain_accounts(books)
     for line in lines:
         category = book.Category(line["category"]) if line["category"] else None
         name = books.accounts[line["account_id"]].name
         line["own"] = False
-        if category is book.Category.TO_CONFIRM:
+        if line["account_id"] in gains:
+            above = upper_node(book.upper_of(category, book.SIDES[line["type"]]))
+            line["node"], line["own"] = node(REALIZED, above, "category", REALIZED), True
+        elif category is book.Category.TO_CONFIRM:
             line["node"] = None
         elif said := own.get((category, name)):
             line["node"], line["own"] = own_node(said), True

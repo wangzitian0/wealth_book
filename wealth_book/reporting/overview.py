@@ -20,9 +20,10 @@ def first_day(books: Books, until: date) -> date | None:
 
 
 def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) -> dict:
-    """What net assets changed by after `since`, by what made it: the five add up to the change."""
+    """What net assets changed by after `since`, by what made it: all but `unexplained` add up to the change."""
     income = earned(books, since + ONE_DAY, until) if since < until else None
-    profit, unexplained = (income["net_income"], income["unexplained"]) if income else (ZERO, ZERO)
+    figures = ("net_income", "unexplained", "statement_difference")
+    profit, unexplained, stated = (income[name] for name in figures) if income else (ZERO, ZERO, ZERO)
     brokers, things = recorded_now(books, since, until, sheet["include_restricted"])
     recorded = brokers + sum(things.values(), ZERO)
     above_paid = ("investment_gain_loss", "valuation_adjustment")
@@ -42,7 +43,8 @@ def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) ->
         "valuation": valued,
         "added": added,  # owned before and recorded now
         "reconcile": reconcile,  # trades that no payment has matched
-        "fx": change - profit - valued - added - reconcile,
+        "statement_difference": stated,  # what statements do not add up to: no profit
+        "fx": change - profit - valued - added - reconcile - stated,
     }
 
 

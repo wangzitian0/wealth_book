@@ -24,6 +24,7 @@ class BridgeStep(BaseModel):
         "loan_principal",
         "in_transit",
         "unexplained_not_in_bank",
+        "statement_difference",
         "rates",
     ]
     amount: Decimal

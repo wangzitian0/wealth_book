@@ -31,6 +31,8 @@ class Books:
     # By account: a balance that a statement leaves out and that nobody has spoken of, from that statement's last day on.
     carried: Mapping[UUID, book.LeftOut] = field(default_factory=dict)
     opened: frozenset[UUID] = frozenset()  # the accounts that a person opened: there also with nothing on them
+    # The accounts that are the other side of what a statement does not add up to: no income and no spending.
+    on_statements: frozenset[UUID] = frozenset()
 
 
 @dataclass
@@ -68,7 +70,9 @@ async def load(user_id: UUID, until: date) -> Books:
     days = [of.day for of in found.trades if of.id in found.open]
     others = frozenset(portfolio.unreconciled_account(user_id, of.currency).id for of in trades if of.id in standing)
     opened = frozenset(await book.made_accounts(user_id) - (await book.asset_kinds(user_id)).keys())
-    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others, carried, opened)
+    found = Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others, carried, opened)
+    on_statements = {book.on_statement_account(user_id, base, each.currency).id for each in accounts.values()}
+    return replace(found, on_statements=frozenset(on_statements & accounts.keys()))
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

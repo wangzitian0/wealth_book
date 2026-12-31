@@ -1529,6 +1529,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tag Statement
+         * @description One label of the cash flow statement, seen three ways.
+         */
+        get: operations["tag_statement_reports_tag_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/cash-flow/entries": {
         parameters: {
             query?: never;
@@ -2171,26 +2191,6 @@ export interface paths {
          *     first, those of no known time last.
          */
         get: operations["records_records_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/tag": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Tag Statement
-         * @description One label of the cash flow statement, seen three ways.
-         */
-        get: operations["tag_statement_reports_tag_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2909,6 +2909,11 @@ export interface components {
             net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
             /** Unrealized Fx Gain Loss */
             unrealized_fx_gain_loss: string;
             /** Cta Adjustment */
@@ -3099,7 +3104,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "non_cash_value" | "card_debt" | "fund_trades" | "asset_purchases" | "loan_principal" | "in_transit" | "unexplained_not_in_bank" | "rates";
+            key: "non_cash_value" | "card_debt" | "fund_trades" | "asset_purchases" | "loan_principal" | "in_transit" | "unexplained_not_in_bank" | "statement_difference" | "rates";
             /** Amount */
             amount: string;
         };
@@ -3169,6 +3174,11 @@ export interface components {
              * @default []
              */
             unexplained_of: components["schemas"]["UnexplainedLine"][];
+            /**
+             * Statement Difference Of
+             * @default []
+             */
+            statement_difference_of: components["schemas"]["UnexplainedLine"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["wealth_book__api__reports__CashBridge"];
             /** Unconverted Cash */
@@ -3353,6 +3363,11 @@ export interface components {
             added: string;
             /** Reconcile */
             reconcile: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
             /** Fx */
             fx: string;
         };
@@ -4050,6 +4065,11 @@ export interface components {
             net_assets_without_restricted: string;
             /** Net Income */
             net_income: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
             /** Unrealized Fx Gain Loss */
             unrealized_fx_gain_loss: string;
             /** Cta Adjustment */
@@ -4103,6 +4123,11 @@ export interface components {
              * @default []
              */
             unexplained_of: components["schemas"]["UnexplainedLine"][];
+            /**
+             * Statement Difference Of
+             * @default []
+             */
+            statement_difference_of: components["schemas"]["UnexplainedLine"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["wealth_book__api__reports__CashBridge"];
             /** Unconverted Cash */
@@ -4330,6 +4355,21 @@ export interface components {
              * @default []
              */
             unexplained_of: components["schemas"]["UnexplainedLine"][];
+            /**
+             * Realized Gain
+             * @default 0
+             */
+            realized_gain: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
+            /**
+             * Statement Difference Of
+             * @default []
+             */
+            statement_difference_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
             /**
@@ -4750,6 +4790,21 @@ export interface components {
              * @default []
              */
             unexplained_of: components["schemas"]["UnexplainedLine"][];
+            /**
+             * Realized Gain
+             * @default 0
+             */
+            realized_gain: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
+            /**
+             * Statement Difference Of
+             * @default []
+             */
+            statement_difference_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
             /**
@@ -6407,6 +6462,11 @@ export interface components {
             memo: string;
             /** Amount */
             amount: string;
+            /**
+             * Tag Id
+             * Format: uuid
+             */
+            tag_id: string;
         };
         /** TagFlow */
         TagFlow: {
@@ -6460,6 +6520,16 @@ export interface components {
             tag_id: string;
             /** Path */
             path: string[];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
             /** Currency */
             currency: string;
             paid: components["schemas"]["TagFlow"];
@@ -6467,6 +6537,10 @@ export interface components {
             owed: components["schemas"]["TagFlow"];
             /** Children */
             children: components["schemas"]["TagChild"][];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
         };
         /** TotalList */
         TotalList: {
@@ -7232,6 +7306,11 @@ export interface components {
              * @default 0
              */
             unexplained: string;
+            /**
+             * Statement Difference
+             * @default 0
+             */
+            statement_difference: string;
             /** Opening Stock Adjustment */
             opening_stock_adjustment: string;
             /** Opening Gap Months */
@@ -10283,6 +10362,40 @@ export interface operations {
             };
         };
     };
+    tag_statement_reports_tag_get: {
+        parameters: {
+            query: {
+                tag_id: string;
+                start_date: string;
+                end_date: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagStatement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cash_flow_entries_reports_cash_flow_entries_get: {
         parameters: {
             query: {
@@ -11588,46 +11701,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-        };
-    };
-    tag_statement_reports_tag_get: {
-        parameters: {
-            query: {
-                tag_id: string;
-                start_date: string;
-                end_date: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TagStatement"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

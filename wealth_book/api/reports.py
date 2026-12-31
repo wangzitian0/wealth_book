@@ -109,6 +109,7 @@ class BalanceSheet(BaseModel):
     restricted_assets: Decimal  # of the total assets: what is restricted or illiquid, so cannot be had
     net_assets_without_restricted: Decimal  # net assets without those, and without what is owed on them
     net_income: Decimal
+    statement_difference: Decimal = Decimal(0)  # what statements do not add up to, up to the day: no income
     unrealized_fx_gain_loss: Decimal
     cta_adjustment: Decimal
     investment_gain_loss: Decimal
@@ -139,6 +140,10 @@ class IncomeStatement(BaseModel):
     total_expenses: Decimal
     unexplained: Decimal = Decimal(0)
     unexplained_of: list[UnexplainedLine] = []
+    realized_gain: Decimal = Decimal(0)  # of the income: what sales and redemptions gained over cost, a loss below zero
+    # What statements do not add up to: in no income, spending or profit, and net worth moved by it.
+    statement_difference: Decimal = Decimal(0)
+    statement_difference_of: list[UnexplainedLine] = []
     net_income: Decimal  # the operating profit: income less expenses, with what is unexplained
     fair_value_change: Decimal = Decimal(0)
     fair_value_lines: list[ValueLine] = []
@@ -183,6 +188,7 @@ class CashBridge(BaseModel):
     classified_activity: Decimal
     fx_effect: Decimal
     unexplained: Decimal = Decimal(0)  # what moved and no record says
+    statement_difference: Decimal = Decimal(0)  # what moved and a statement does not add up to
     opening_stock_adjustment: Decimal  # the first balances of the accounts that start inside the period
     opening_gap_months: list[str]
     cash_delta: Decimal
@@ -204,12 +210,50 @@ class CashFlow(BaseModel):
     lines: list[CashFlowLine]  # the largest first
     by_label: list[CashFlowLabel] = []  # a label before those under it
     unexplained_of: list[UnexplainedLine] = []
+    statement_difference_of: list[UnexplainedLine] = []
     summary: CashFlowSummary
     cash_bridge: CashBridge
     unconverted_cash: list[UnconvertedCash]
     proof_state: str
     proof_reasons: list[str]
     late_accounts: list[str] = []  # their first balance is inside the period; a package of an earlier version has none
+    fx_warnings: list[dict[str, str]]
+
+
+class TagEntry(BaseModel):
+    transaction_id: UUID
+    day: date  # of the transaction
+    paid_on: date | None  # when cash moved; None: still owed
+    memo: str
+    amount: Decimal  # above zero: money to come in
+    tag_id: UUID  # the label of it: the asked one or one under it
+
+
+class TagFlow(BaseModel):
+    money_in: Decimal
+    money_out: Decimal
+    net: Decimal
+    items: list[TagEntry]  # the latest first
+
+
+class TagChild(BaseModel):
+    tag_id: UUID
+    name: str
+    money_in: Decimal
+    money_out: Decimal
+    net: Decimal
+
+
+class TagStatement(BaseModel):
+    tag_id: UUID
+    path: list[str]
+    start_date: date
+    end_date: date
+    currency: str
+    paid: TagFlow  # cash that moved in the period
+    incurred: TagFlow  # dated in the period
+    owed: TagFlow  # on a card and not paid at its end
+    children: list[TagChild]  # of the cash that moved
     fx_warnings: list[dict[str, str]]
 
 
@@ -348,6 +392,7 @@ class ChangeParts(BaseModel):
     valuation: Decimal  # what is held is worth more or less, or a typed value moved
     added: Decimal  # owned before and recorded now: no income
     reconcile: Decimal  # the worth of trades that no payment has matched
+    statement_difference: Decimal = Decimal(0)  # what statements do not add up to
     fx: Decimal
 
 
@@ -629,6 +674,15 @@ async def cash_flow(
     return reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end, group_id)
 
 
+@router.get("/tag", response_model=TagStatement)
+async def tag_statement(
+    user_id: CurrentUser, tag_id: UUID, start_date: date, end_date: date, view: ViewCurrency = None
+):
+    """One label of the cash flow statement, seen three ways."""
+    start, end = period(start_date, end_date)
+    return reporting.tag_statement(await reporting.books_for(user_id, end, start, view=view), tag_id, start, end)
+
+
 @router.get("/cash-flow/entries", response_model=Behind)
 async def cash_flow_entries(
     user_id: CurrentUser,
@@ -639,5 +693,6 @@ async def cash_flow_entries(
 ):
     start, end = period(start_date, end_date)
     flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end, group_id)
-    lines = [*flow["lines"], {"line_id": "unexplained", **flow["unexplained_behind"]}]
+    apart = [("unexplained", "unexplained_behind"), ("statement_difference", "statement_difference_behind")]
+    lines = [*flow["lines"], *({"line_id": line_id, **flow[name]} for line_id, name in apart)]
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

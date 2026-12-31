@@ -6,8 +6,10 @@ its own: unrealized FX on what is held or owed, and the translation adjustment, 
 lost on money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
 that things are worth, less what is typed as owed, a fourth (`typed_values`, less the repayments that a typed loan
-balance has taken off already), so
-assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
+balance has taken off already). What statements do not add up to is a line of its own (`statement_difference`), as it is
+no income. So
+assets = liabilities + equity + net income + statement differences + unrealized FX + translation adjustment +
+investment gain + typed values.
 Of a thing that a person added and then typed a value of, that last line holds the value less what was booked of it.
 
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
@@ -59,6 +61,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         unsaid[of.account_id, of.currency] += of.amount
     lines: dict[AccountType, list[dict]] = {AccountType.ASSET: [], AccountType.LIABILITY: [], AccountType.EQUITY: []}
     unrealized = settled = income_booked = net_income = ZERO  # settled: by the rates, on what is no longer held
+    differences = ZERO  # what statements do not add up to
     found = sums(books, held)
     paid = ZERO  # what the lists take the place of, as it was booked
     for key, of in securities.replaced.items():
@@ -93,7 +96,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
                 income_booked += side * of.booked
                 # What no record says is of its currency, and is said at the rate of the day of the sheet.
                 unsaid_here = account.nature is Nature.UNEXPLAINED
-                net_income += side * (closing(books, of.native, currency, day) if unsaid_here else of.booked)
+                amount = side * (closing(books, of.native, currency, day) if unsaid_here else of.booked)
+                if account_id in books.on_statements:
+                    differences += amount
+                else:
+                    net_income += amount
             continue
         if not rated:
             amount = ZERO
@@ -166,8 +173,9 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             lines[side] = [each for each in lines[side] if each not in left_out]
         adjustment += sum((each["amount"] for each in owed_on_it), ZERO) - sum((of["amount"] for of in held_back), ZERO)
     assets, liabilities, equity = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
-    translation = income_booked - net_income + settled
-    difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
+    translation = income_booked - net_income - differences + settled
+    profits = net_income + differences + unrealized + translation + investment
+    difference = assets - (liabilities + equity + profits + adjustment)
     held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
     restricted = sum((each["amount"] for each in held_back), ZERO)
     nodes = tree.held(books, lines[AccountType.ASSET], lines[AccountType.LIABILITY])
@@ -190,6 +198,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         - restricted
         + sum((of["amount"] for of in owed_on_it), ZERO),
         "net_income": net_income,
+        "statement_difference": differences,
         "unrealized_fx_gain_loss": unrealized,
         "cta_adjustment": translation,
         "investment_gain_loss": investment,

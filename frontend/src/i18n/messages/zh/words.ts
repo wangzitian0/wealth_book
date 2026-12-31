@@ -7,6 +7,7 @@ const words: typeof en = {
     GRANTS: "资助与捐赠",
     INTEREST: "利息收入",
     INVESTMENT_INCOME: "投资收益",
+    REALIZED_GAIN: "卖出收益",
     REFUND: "退款",
     OTHER_INCOME: "其他收入",
     DINING: "餐饮",

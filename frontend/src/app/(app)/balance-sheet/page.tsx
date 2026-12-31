@@ -143,6 +143,7 @@ function Check({ report }: { report: Overview }) {
       ["fx", t("check.fx"), parts.fx],
       ["added", t("check.added"), parts.added],
       ["reconcile", t("check.reconcile"), parts.reconcile],
+      ["statements", t("check.statementDifference"), parts.statement_difference ?? "0"],
     ] as const
   ).filter(([key, , value]) => key === "profit" || key === "valuation" || !isZero(value));
   return (

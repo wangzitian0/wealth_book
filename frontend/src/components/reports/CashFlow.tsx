@@ -29,6 +29,12 @@ export function CashFlow({ report }: { report: Report }) {
       amount: of.amount,
       native: inOwn(of),
     })),
+    ...(report.statement_difference_of ?? []).map((of) => ({
+      key: `statement ${of.account_id} ${of.source_currency}`,
+      label: t("cashFlow.statementOf", { name: of.name }),
+      amount: of.amount,
+      native: inOwn(of),
+    })),
   ];
   return (
     <div className="space-y-4">

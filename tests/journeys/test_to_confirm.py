@@ -147,8 +147,8 @@ def test_a_file_that_does_not_add_up_is_booked_and_says_what_it_leaves_open(star
         "Expense - To Confirm": 25,
     }
     # The 10 that the statement does not add up to is apart from income and spending.
-    unexplained = [(of["name"], Decimal(of["amount"])) for of in income["unexplained_of"]]
-    assert (Decimal(income["unexplained"]), unexplained) == (10, [("2333", 10)])
+    apart = [(of["name"], Decimal(of["amount"])) for of in income["statement_difference_of"]]
+    assert (Decimal(income["statement_difference"]), apart, income["unexplained_of"]) == (10, [("2333", 10)], [])
     sheet = report(app, "balance-sheet", as_of_date=march["end_date"])
     assert (sheet["is_balanced"], {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}) == (
         True,
@@ -441,17 +441,17 @@ def test_the_unexplained_of_the_cash_flow_opens_to_what_it_is_made_of(start, sig
     days = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
     flow = report(app, "cash-flow", **days)
     # February is in no file, and March does not add up to what it prints by 10.
-    assert Decimal(flow["cash_bridge"]["unexplained"]) == -360
+    figures = flow["cash_bridge"]
+    assert (Decimal(figures["unexplained"]), Decimal(figures["statement_difference"])) == (-370, 10)
 
     found = app.get("/reports/cash-flow/entries", params=days | {"line_id": "unexplained"})
 
     assert found.status_code == 200, found.text
     behind = found.json()
-    assert (behind["currency"], Decimal(behind["total"])) == ("SGD", -360)
-    found = {Decimal(of["amount"]): of for of in behind["items"]}
-    assert set(found) == {-370, 10}
-    assert found[-370]["memo"] == "Balance that no statement row explains"
-    assert [of["file_id"] for of in found[-370]["sources"]] == [files["march.csv"]["id"]]
+    assert (behind["currency"], Decimal(behind["total"])) == ("SGD", -370)
+    (only,) = behind["items"]
+    assert (Decimal(only["amount"]), only["memo"]) == (-370, "Balance that no statement row explains")
+    assert [of["file_id"] for of in only["sources"]] == [files["march.csv"]["id"]]
 
 
 # Names no account and no bank, and its balances go on with none of the books.
