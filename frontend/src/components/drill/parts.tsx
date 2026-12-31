@@ -16,8 +16,10 @@ export function Head({ title, said }: { title?: string; said?: string }) {
 }
 
 /** The figure of the page: what its rows add up to, and the way to ask about it. */
-export function Total({ label, total, currency, count, start, end }: {
+export function Total({ label, about, total, currency, count, start, end }: {
   label: string;
+  /** What a question calls the figure, where the label says more. */
+  about?: string;
   total: string;
   currency: string;
   count: number;
@@ -38,7 +40,7 @@ export function Total({ label, total, currency, count, start, end }: {
         <button
           type="button"
           className="text-accent"
-          onClick={() => ask(figure("between", { name: label, amount: money(total, currency), start: day(start), end: day(end) }))}
+          onClick={() => ask(figure("between", { name: about ?? label, amount: money(total, currency), start: day(start), end: day(end) }))}
         >
           {behind("ask")}
         </button>

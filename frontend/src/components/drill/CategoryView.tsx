@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
 import { Head, Row, Total } from "@/components/drill/parts";
+import { useDirect } from "@/components/trail/column";
 import { useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useCategoryStatement, useIncomeStatement } from "@/lib/api/queries";
@@ -27,6 +28,8 @@ function OfCategory({ category }: { category: string }) {
   const { months } = useCoverageText();
   const of = found.data;
   const failed = error ?? found.error;
+  const alone = of?.items.length === 1 && of.unexplained.length === 0 ? of.items[0] : undefined;
+  useDirect(Number(alone?.amount) === Number(of?.total) ? alone?.transaction_id : undefined);
   if (failed) return <ErrorAlert message={failed.message} />;
   if (!of || !report.data) return <Loading label={t("loading")} />;
   const node = (report.data.nodes ?? []).find((each) => each.key === category);
@@ -38,7 +41,7 @@ function OfCategory({ category }: { category: string }) {
   return (
     <div className="space-y-4">
       <Head title={name} said={span.label} />
-      <Total label={t("total", { name })} total={of.total} currency={of.currency} count={of.items.length + of.unexplained.length} start={span.start} end={span.end} />
+      <Total label={t("total", { name })} about={name} total={of.total} currency={of.currency} count={of.items.length + of.unexplained.length} start={span.start} end={span.end} />
       <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
         {of.items.map((item, at) => (
           <Row

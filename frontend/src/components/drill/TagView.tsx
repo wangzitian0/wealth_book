@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 
 import { Head, Row, Total } from "@/components/drill/parts";
+import { useDirect } from "@/components/trail/column";
 import { useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useTagStatement } from "@/lib/api/queries";
@@ -25,6 +26,9 @@ function OfTag({ id }: { id: string }) {
   const { label } = useNames();
   const of = found.data;
   const failed = error ?? found.error;
+  const [only, ...more] = of?.paid.items ?? [];
+  const alone = of && more.length === 0 && of.children.length === 0 && of.owed.items.length === 0 && of.incurred.items.length <= 1;
+  useDirect(alone && Number(only?.amount) === Number(of.paid.net) ? only?.transaction_id : undefined);
   if (failed) return <ErrorAlert message={failed.message} />;
   if (!of) return <Loading label={t("loading")} />;
   const names = of.path.map(label);
@@ -40,7 +44,7 @@ function OfTag({ id }: { id: string }) {
           </button>
         ))}
       </div>
-      <Total label={t("total", { name })} total={flow.net} currency={of.currency} count={flow.items.length} start={of.start_date} end={of.end_date} />
+      <Total label={t("total", { name })} about={name} total={flow.net} currency={of.currency} count={flow.items.length} start={of.start_date} end={of.end_date} />
       <p className="flex justify-between gap-3 px-1 text-xs text-content-muted">
         <span>{t("in", { amount: money(flow.money_in, of.currency) })}</span>
         <span>{t("out", { amount: money(flow.money_out, of.currency) })}</span>

@@ -18,6 +18,7 @@ const REPORTS = ["/balance-sheet", "/income-statement", "/cash-flow"];
 
 let held: Trail | undefined;
 let last: string | undefined; // the page that was open before this one
+let passed: string | undefined; // a page that handed on at once: it is no step
 const listeners = new Set<() => void>();
 
 const read = (): Trail => {
@@ -56,10 +57,22 @@ export function follow(paths: string[], to: string, from?: string): string[] {
 }
 
 export function arrive(path: string) {
+  if (path === passed) return;
+  passed = undefined;
   const trail = read();
   const paths = follow(trail.paths, path, last);
   last = path;
   if (paths.join() !== trail.paths.join()) write({ ...trail, paths });
+}
+
+/** A page that goes straight on to another is taken off the way. */
+export function skip(path: string) {
+  const trail = read();
+  const at = trail.paths.indexOf(path);
+  passed = path;
+  if (at < 0) return;
+  last = trail.paths[at - 1];
+  write({ ...trail, paths: trail.paths.slice(0, at) });
 }
 
 /** A row of an earlier column was chosen: the way ends at that column before the next page is added. */

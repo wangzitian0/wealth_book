@@ -72,8 +72,9 @@ export function TrailView({ path, children }: { path: string; children: React.Re
               <div
                 key={of}
                 className="max-h-[calc(100dvh-9rem)] min-w-0 overflow-y-auto overscroll-contain pb-4"
-                onClickCapture={(event) => {
-                  if (!last && (event.target as HTMLElement).closest("a")) cut(of);
+                // After the link took the click: cut before that, its column is gone and the browser loads the page anew.
+                onClick={(event) => {
+                  if (!last && event.defaultPrevented && (event.target as HTMLElement).closest("a")) cut(of);
                 }}
               >
                 <Column.Provider value={last ? {} : { path: of, next: columns[at + 1] }}>

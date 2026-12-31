@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
 import { Head, Row, Total } from "@/components/drill/parts";
+import { useDirect } from "@/components/trail/column";
 import { useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useAccountStatement } from "@/lib/api/queries";
@@ -21,6 +22,8 @@ function Account({ id }: { id: string }) {
   const { account } = useNames();
   const of = found.data;
   const failed = error ?? found.error;
+  const [only, ...more] = of?.steps ?? [];
+  useDirect(more.length === 0 && Number(only?.amount) === Number(of?.total) ? only?.transaction_id : undefined);
   if (failed) return <ErrorAlert message={failed.message} />;
   if (!of) return <Loading label={t("loading")} />;
   const name = account(of.name);
@@ -28,7 +31,7 @@ function Account({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <Head title={name} said={[of.institution, of.number_ending].filter((each) => each && !name.includes(each)).join(" ")} />
-      <Total label={t("balance", { day: day(of.end_date) })} total={of.total} currency={of.currency} count={of.steps.length} start={of.start_date} end={of.end_date} />
+      <Total about={name} label={t("balance", { day: day(of.end_date) })} total={of.total} currency={of.currency} count={of.steps.length} start={of.start_date} end={of.end_date} />
       <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
         {of.steps.map((step, at) => (
           <Row

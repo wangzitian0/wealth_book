@@ -104,11 +104,11 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     go(page, "Journal")
     expect(menu).to_be_hidden()  # a phone has the page alone
 
-    # A line leads to the page of what it is made of, with the way back in its bar.
+    # A line of one payment leads to that payment, with the way back in its bar.
     page.goto(f"/income-statement?{QUARTER}")
     region(page, "Total spending").get_by_role("link", name=re.compile("^Dining")).click()
-    expect(page.get_by_role("heading", level=1, name="Dining")).to_be_visible()
-    expect(page.get_by_role("list", name="What it is made of")).to_contain_text("QR 7F3K")
+    expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+$"))
+    expect(page.get_by_role("heading", level=1)).to_contain_text("QR 7F3K")
     assert_no_sideways_scroll(page)
     page.get_by_role("button", name="Previous page").click()
     expect(page).to_have_url(f"/income-statement?{QUARTER}")
@@ -152,16 +152,15 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     # The level under a line stands beside the statement, which stays in use.
     page.goto(f"/income-statement?{QUARTER}")
     spent = region(page, "Total spending")
-    dining = spent.get_by_role("link", name=re.compile("^Dining"))
-    dining.click()
-    behind = page.get_by_role("list", name="What it is made of")
-    expect(behind).to_contain_text("QR 7F3K")
-    expect(dining).to_have_attribute("aria-current", "true")
-    left_of(spent, behind)
+    spent.get_by_role("link", name=re.compile("^Dining")).click()
+    payment = page.get_by_role("heading", level=1, name=re.compile("QR 7F3K"))
+    expect(payment).to_be_visible()
+    left_of(spent, payment)
+    # Another line of the first column takes its place.
     spent.get_by_role("link", name=re.compile("^Shopping")).click()
-    expect(behind).to_contain_text("ZB TRADING")
-    expect(behind).to_have_count(1)
-    expect(dining).not_to_have_attribute("aria-current", "true")
+    expect(page.get_by_role("heading", level=1, name=re.compile("ZB TRADING"))).to_be_visible()
+    expect(payment).to_have_count(0)
+    expect(spent).to_be_visible()
 
     # A sheet stands in the middle of the screen.
     nav.get_by_role("button", name="Add").click()

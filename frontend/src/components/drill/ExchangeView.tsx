@@ -26,7 +26,7 @@ function Exchange() {
   return (
     <div className="space-y-4">
       <Head title={name} said={span.label} />
-      <Total label={t("total", { name })} total={of.total} currency={of.currency} count={of.items.length} start={span.start} end={span.end} />
+      <Total label={t("total", { name })} about={name} total={of.total} currency={of.currency} count={of.items.length} start={span.start} end={span.end} />
       {of.items.length > 0 && (
         <ul aria-label={t("steps")} className="card divide-y overflow-hidden">
           {of.items.map((item, at) => (

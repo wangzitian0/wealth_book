@@ -90,9 +90,11 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(page.get_by_role("dialog")).to_have_count(0)
     operating.click()
     vegetables.click()
-    expect(page).to_have_url(re.compile(r"/income-statement/.+start="))
-    expect(page.get_by_role("list", name="What it is made of")).to_contain_text("GREEN GROCER")
-    expect(vegetables).to_have_attribute("aria-current", "true")
+    # One transaction alone is all there is to it: its page is where the line leads.
+    expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("GREEN GROCER")
+    page.get_by_role("button", name="Previous page").click()
+    expect(vegetables).to_be_visible()
 
     for name, amount in (
         ("Operating profit", "SGD 1,955.00"),
@@ -111,7 +113,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(total(page, "Other comprehensive income")).to_contain_text("+SGD 50.00")
     expect(page.get_by_role("region", name="Net profit", exact=True)).to_contain_text("SGD 2,055.00")
     expect(total(page, "Exchange gain")).to_contain_text("SGD 0.00")
-    page.get_by_role("region", name="Fair value change").get_by_role("button", name="Quay unit").click()
+    page.get_by_role("region", name="Fair value change").get_by_role("link", name="Quay unit").click()
     expect(page).to_have_url(re.compile(r"/assets/item\?"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Quay unit")
 

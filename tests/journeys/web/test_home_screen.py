@@ -113,12 +113,14 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     for at in range(len(spent)):
         entries.nth(at).get_by_role("link").click()
         page.get_by_text(re.compile("^Evidence")).click()
-        source = page.get_by_role("main").locator('a[href^="/files/"]').last
-        name = source.inner_text().split(" row ")[0].strip()
-        if name not in names and name in STATEMENTS:
-            file_id = source.get_attribute("href").rsplit("/", 1)[1]
-            assert page.request.get(f"/api/files/{file_id}/content").body() == STATEMENTS[name], name
-            names.add(name)
+        sources = page.get_by_role("main").locator('a[href^="/files/"]')
+        expect(sources.first).to_be_visible()
+        for source in sources.all():
+            name = source.inner_text().split(" row ")[0].strip()
+            if name not in names and name in STATEMENTS:
+                file_id = source.get_attribute("href").rsplit("/", 1)[1]
+                assert page.request.get(f"/api/files/{file_id}/content").body() == STATEMENTS[name], name
+                names.add(name)
         page.goto(listing)
     assert any(name.endswith(".pdf") for name in names) and any(name.endswith(".csv") for name in names), names
 

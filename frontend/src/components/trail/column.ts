@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-import { name } from "@/lib/trail";
+import { name, skip } from "@/lib/trail";
 
 /** The address of the page of a column that is not the one of the address bar, and the page that stands after it. */
 export const Column = createContext<{ path?: string; next?: string }>({});
@@ -21,4 +21,16 @@ export function useCalled(said?: string) {
   useEffect(() => {
     if (said) name(path, said);
   }, [path, said]);
+}
+
+/** A page whose figure is one transaction alone is that transaction: go there at once. A column keeps what it has. */
+export function useDirect(id: string | null | undefined) {
+  const router = useRouter();
+  const current = usePathname();
+  const column = useContext(Column).path;
+  useEffect(() => {
+    if (!id || column !== undefined) return;
+    skip(current);
+    router.replace(`/transactions/${id}`);
+  }, [id, column, current, router]);
 }
