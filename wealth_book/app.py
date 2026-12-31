@@ -121,10 +121,10 @@ async def _match_job(payload: dict[str, str]) -> None:
         await asyncio.to_thread(telemetry.force_flush)
 
 
-async def _ask_about_tag(payload: dict[str, str]) -> None:
+async def _judge_labels(payload: dict[str, str]) -> None:
     telemetry = _worker_telemetry()
     try:
-        await book.ask_model_about_tag(UUID(payload["user_id"]), UUID(payload["tag_id"]))
+        await book.judge_labels(UUID(payload["user_id"]), UUID(payload["run_id"]))
     finally:
         await asyncio.to_thread(telemetry.force_flush)
 
@@ -182,7 +182,7 @@ def run_worker() -> None:
         files.READ_JOB: _read_file,
         BOOK_JOB: _book_file,
         books.JUDGE_JOB: _judge_again,
-        tags.TAG_JOB: _ask_about_tag,
+        tags.TAG_JOB: _judge_labels,
         book.MATCH_JOB: _match_job,
     }
     Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url).run(

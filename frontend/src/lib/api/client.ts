@@ -159,6 +159,10 @@ export function removeCategoryNode(id: string) {
   return send<undefined>(`/category-nodes/${id}`, { method: "DELETE" });
 }
 
+export function removePayeeRule(id: string) {
+  return send<undefined>(`/payee-rules/${id}`, { method: "DELETE" });
+}
+
 export function removeTag(id: string) {
   return send<undefined>(`/tags/${id}`, { method: "DELETE" });
 }

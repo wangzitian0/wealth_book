@@ -32,8 +32,10 @@ class Aspect(StrEnum):
     DAY = "day"  # "2026-01-12": the day it moved in truth
     MERGED_ACCOUNT = "merged_account"  # of "account <id>": the id of the account that it is part of
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
-    TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
-    TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}
+    # Of a movement, a posting of a movement, or a payer in one group of labels: the ids of the labels, [] for none
+    TAG = "tag"
+    # Of a label: {"name": ..., "parent": id or null}; "several": true of a group that takes several
+    TAG_NODE = "tag_node"
     # Of "pair <typed entry id> <movement subject>": true, the line is what the note says; false, it is not. Of
     # "trade <id> <entry id>": whether that movement of the books is the payment of the trade.
     PAIR = "pair"
@@ -72,6 +74,7 @@ class WordRow(IdMixin, OwnedMixin, Base):
 
 @dataclass(frozen=True)
 class Said:
+    id: UUID
     number: int
     subject: str
     aspect: Aspect
@@ -95,6 +98,7 @@ class New:
 
 def _said(row: WordRow) -> Said:
     return Said(
+        row.id,
         row.number,
         row.subject,
         Aspect(row.aspect),
@@ -152,6 +156,13 @@ async def of_act(user_id: UUID, act: UUID) -> list[Said]:
         return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]
 
 
+async def of_subjects(user_id: UUID, subjects: Sequence[str]) -> list[Said]:
+    """Every word of these subjects, the first said first."""
+    query = select(WordRow).where(WordRow.user_id == user_id, WordRow.subject.in_(subjects))
+    async with session() as db:
+        return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]
+
+
 def changes(holding: Sequence[Said], said: Sequence[New]) -> list[New]:
     """Those of the words that change what holds: what is so already needs no word."""
     now_so = {(of.subject, of.aspect): of.value for of in holding}
@@ -164,12 +175,18 @@ def changes(holding: Sequence[Said], said: Sequence[New]) -> list[New]:
 
 
 async def add(
-    db: AsyncSession, user_id: UUID, said: Sequence[New], *, by_person: bool, transaction_id: UUID | None = None
+    db: AsyncSession,
+    user_id: UUID,
+    said: Sequence[New],
+    *,
+    by_person: bool,
+    transaction_id: UUID | None = None,
+    act: UUID | None = None,  # None: these words are an act of their own
 ) -> None:
     """Add the words of one act."""
     if not said:
         return
-    at, act = now(), uuid4()
+    at, act = now(), act or uuid4()
     await db.execute(
         insert(WordRow),
         [

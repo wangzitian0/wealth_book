@@ -1,7 +1,8 @@
 """Where the cash of a period came from and went, from the entries that touch cash, by the labels of one group.
 
 Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it is filed by its
-other side: under the label of what was bought or received, and a repayment of a card under the labels of what it paid.
+other side: under the label of what was bought or received, each posting of a split under its own, and a repayment of a
+card under the labels of what it paid.
 What no record says of a balance is a figure of its own (`unexplained`). The first balance of an account that a file
 states is no movement: on the first day it is part of the cash at the beginning, later it is an adjustment. A movement is taken at the rate of its day and the two ends at the
 rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by.
@@ -15,7 +16,7 @@ from uuid import UUID
 from wealth_book import book, ledger
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
-from wealth_book.platform.errors import NotFound
+from wealth_book.platform.errors import Invalid, NotFound
 from wealth_book.reporting.books import ZERO, Books, closing, missing_rates, told_apart, unrated
 from wealth_book.reporting.settlement import settled
 from wealth_book.reporting.unexplained import months_between
@@ -69,11 +70,14 @@ def _by_label(tree: book.Tree, lines: list[dict]) -> list[dict]:
 
 
 def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None) -> dict:
-    """`group_id`: the group of labels that the movements are filed by; without one, the first of them."""
+    """`group_id`: the group of labels that the movements are filed by; without one, the first of them. A group that
+    takes several labels of a transaction would add the same money up more than once: it cannot head the statement."""
     tree = books.labels.tree
     group_id = group_id or tree.groups()[0].id
     if group_id not in tree.tags or tree.tags[group_id].parent_id is not None:
         raise NotFound("There is no such group of labels")
+    if tree.tags[group_id].several:
+        raise Invalid("A group that takes several labels of a transaction cannot head the cash flow statement")
     held = [entry for entry in books.entries if entry.day <= end]  # day by day
     paid = settled(books.accounts, held)
     missing = unrated(books, held)
@@ -149,8 +153,10 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
             continue
         in_transit = any(books.accounts[each.account_id].nature is Nature.IN_TRANSIT for each in cash)
         # The sides that are not cash say where it went. In the base currency they add up to what the cash moved by.
-        for other in others:
+        for other, posting in zip(entry.lines, book.postings(entry.lines), strict=True):
             account = books.accounts[other.account_id]
+            if account.nature in _CASH:
+                continue
             value = -_delta(other, ledger.base_amount(other, books.base) or ZERO)
             native = -_delta(other, other.amount)
             if in_transit and account.type in (AccountType.INCOME, AccountType.EXPENSE):
@@ -158,12 +164,13 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 continue
             debts = paid.get((entry.part, account.id, other.currency)) if other.direction is Direction.DEBIT else None
             if debts:  # a card was paid: each part is of what was bought
-                of_whom = [(of.entry, of.category, of.account_id or account.id) for of in debts]
+                of_whom = [(of.entry, of.category, of.posting, of.account_id or account.id) for of in debts]
                 parts = _shares([of.amount for of in debts], value, native)
             else:
-                of_whom, parts = [(entry, other.category, account.id)], [(value, native)]
-            for (bought, category, booked_to), (value, native) in zip(of_whom, parts, strict=True):
-                tag_id = books.labels.of(bought.id, group_id, category)[0] if bought else None
+                of_whom, parts = [(entry, other.category, posting, account.id)], [(value, native)]
+            for (bought, category, split_on, booked_to), (value, native) in zip(of_whom, parts, strict=True):
+                filed = books.labels.of(bought.id, group_id, category, split_on).tag_ids if bought else ()
+                tag_id = filed[0] if filed else None
                 direction = "in" if native > 0 else "out"
                 path = tree.path(tag_id) if tag_id else []
                 row = moved.setdefault(

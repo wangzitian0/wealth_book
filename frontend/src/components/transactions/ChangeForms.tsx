@@ -16,11 +16,11 @@ interface Sends {
 }
 
 /** The categories that money going this way can be of. */
-function offered(categories: Category[], moneyIn: boolean) {
+export function offered(categories: Category[], moneyIn: boolean) {
   return categories.filter((of) => of.code !== "TO_CONFIRM" && (of.side === "either" || of.side === (moneyIn ? "in" : "out")));
 }
 
-function CategorySelect({
+export function CategorySelect({
   label,
   categories,
   value,

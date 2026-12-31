@@ -873,6 +873,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payee-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payee Rules
+         * @description What the person said every movement of a payee is.
+         */
+        get: operations["payee_rules_payee_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payee-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Rule */
+        delete: operations["forget_rule_payee_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/exchange-rates": {
         parameters: {
             query?: never;
@@ -1069,8 +1106,28 @@ export interface paths {
         delete: operations["remove_tags__tag_id__delete"];
         options?: never;
         head?: never;
-        /** Rename */
-        patch: operations["rename_tags__tag_id__patch"];
+        /** Change */
+        patch: operations["change_tags__tag_id__patch"];
+        trace?: never;
+    };
+    "/tags/judged/{run_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Judged
+         * @description The labels that the model gave before a judging hold again. What a person said stays.
+         */
+        post: operations["undo_judged_tags_judged__run_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/reports/coverage": {
@@ -2988,6 +3045,11 @@ export interface components {
              * @enum {string}
              */
             by: "person" | "model" | "category" | "";
+            /**
+             * Own
+             * @default false
+             */
+            own: boolean;
         };
         /**
          * Foreseen
@@ -3805,6 +3867,23 @@ export interface components {
                 [key: string]: string;
             }[];
         };
+        /** JudgedOut */
+        JudgedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Tag Id */
+            tag_id: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Moved */
+            moved: number;
+        };
         /** JudgingOut */
         JudgingOut: {
             /** Running */
@@ -3896,6 +3975,10 @@ export interface components {
             name: string;
             /** Built In */
             built_in: boolean;
+            /** Several */
+            several: boolean;
+            /** Keeps One */
+            keeps_one: boolean;
             /** Filed */
             filed: number;
             /** Asking */
@@ -4299,6 +4382,26 @@ export interface components {
             /** Same */
             same: boolean;
         };
+        /** PayeeRuleList */
+        PayeeRuleList: {
+            /** Items */
+            items: components["schemas"]["PayeeRuleOut"][];
+        };
+        /** PayeeRuleOut */
+        PayeeRuleOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Payee */
+            payee: string;
+            /** Money In */
+            money_in: boolean;
+            category: components["schemas"]["Category"];
+            /** Account */
+            account: string | null;
+        };
         /** Performance */
         Performance: {
             /**
@@ -4619,11 +4722,6 @@ export interface components {
             at: string;
             /** Photo Id */
             photo_id: string | null;
-        };
-        /** Renamed */
-        Renamed: {
-            /** Name */
-            name: string;
         };
         /** ReportLine */
         ReportLine: {
@@ -4980,18 +5078,31 @@ export interface components {
              * Format: uuid
              */
             group_id: string;
-            /** Tag Id */
-            tag_id?: string | null;
+            /** Tag Ids */
+            tag_ids?: string[];
+            /** Posting */
+            posting?: string | null;
             /**
              * Reset
              * @default false
              */
             reset: boolean;
         };
+        /** TagChanges */
+        TagChanges: {
+            /** Name */
+            name?: string | null;
+            /** Several */
+            several?: boolean | null;
+        };
         /** TagList */
         TagList: {
             /** Items */
             items: components["schemas"]["ListedTag"][];
+            /** Judging */
+            judging: boolean;
+            /** Judged */
+            judged: components["schemas"]["JudgedOut"][];
         };
         /** TagOut */
         TagOut: {
@@ -5011,6 +5122,10 @@ export interface components {
             name: string;
             /** Built In */
             built_in: boolean;
+            /** Several */
+            several: boolean;
+            /** Keeps One */
+            keeps_one: boolean;
         };
         /** TotalList */
         TotalList: {
@@ -5257,6 +5372,10 @@ export interface components {
              * Format: date
              */
             day: string;
+            /** Posting */
+            posting: string | null;
+            /** Tags */
+            tags: components["schemas"]["FiledOut"][];
         };
         /** TransactionList */
         TransactionList: {
@@ -7512,6 +7631,55 @@ export interface operations {
             };
         };
     };
+    payee_rules_payee_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayeeRuleList"];
+                };
+            };
+        };
+    };
+    forget_rule_payee_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_rate_exchange_rates_put: {
         parameters: {
             query?: never;
@@ -7881,7 +8049,7 @@ export interface operations {
             };
         };
     };
-    rename_tags__tag_id__patch: {
+    change_tags__tag_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -7892,7 +8060,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Renamed"];
+                "application/json": components["schemas"]["TagChanges"];
             };
         };
         responses: {
@@ -7904,6 +8072,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TagOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_judged_tags_judged__run_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

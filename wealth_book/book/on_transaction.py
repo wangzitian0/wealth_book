@@ -340,7 +340,11 @@ async def categorize(
         for aspect, said in ((Aspect.CATEGORY, value), (Aspect.SPLIT, None))
     ]
     answers = [Answer(row.id, category, for_payer, account) for row in rows]
-    await say(user_id, answers, transaction_id=transaction_id, also=on_notes)
+    # Said here of the payer, it is the latest word on this transaction too: what was said of it alone is taken back.
+    alone = [
+        New(subjects[row.id], aspect, None) for row in rows if for_payer for aspect in (Aspect.CATEGORY, Aspect.SPLIT)
+    ]
+    await say(user_id, answers, transaction_id=transaction_id, also=[*on_notes, *alone])
 
 
 @dataclass(frozen=True)

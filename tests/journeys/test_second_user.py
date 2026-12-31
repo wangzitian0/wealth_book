@@ -6,6 +6,7 @@ import pytest
 from chat_client import answered, ask
 from conftest import PASSWORD
 from household_books import booked, report
+from test_classification import judged
 from test_csv import upload
 from test_file_page import sheets
 from test_reports import HOME, LAYOUT, SAID
@@ -51,6 +52,8 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
     only_changes |= {"/trades/{trade_id}/payment"}
+    # These two need rows and a judging: the next journey asks them.
+    only_changes |= {"/payee-rules/{rule_id}", "/tags/judged/{run_id}/undo"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
@@ -125,7 +128,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     own_group = other.get("/tags").json()["items"][0]["id"]  # a label of one's own does not open theirs
     for method, path, body in (
         ("GET", "/transactions/{id}", None),
-        ("POST", "/transactions/{id}/words", {"aspect": "tag", "group_id": own_group, "tag_id": None}),
+        ("POST", "/transactions/{id}/words", {"aspect": "tag", "group_id": own_group, "tag_ids": []}),
         ("POST", "/transactions/{id}/words", {"aspect": "void"}),
         ("POST", "/transactions/{id}/undo", {"act": str(uuid.uuid4())}),
     ):
@@ -258,3 +261,22 @@ def test_a_second_user_cannot_trace_a_figure_of_the_first(start, sign_in, work, 
     assert theirs["change_since"] is None
     for statement, part in (("balance_sheet", "assets"), ("income_statement", "expenses"), ("cash_flow", "lines")):
         assert theirs[statement][part] == [], statement
+
+    # What a person said of a payee and what the model judged are the owner's alone.
+    model.labels = lambda labels, payers: [{"index": of["index"], "label": 1} for of in payers]
+    project = next(of["id"] for of in owner.get("/tags").json()["items"] if of["name"] == "Projects")
+    assert owner.post("/tags", json={"name": "Trip", "parent_id": project}).status_code == 201
+    (run,) = judged(owner)
+    word = {"row_id": owner.get("/payers").json()["items"][0]["row_id"], "category": "DINING", "for_payer": True}
+    assert owner.put("/judgements", json={"items": [word]}).status_code == 204
+    (rule,) = owner.get("/payee-rules").json()["items"]
+    assert other.get("/payee-rules").json() == {"items": []}
+    assert other.get("/tags").json()["judged"] == []
+    for method, path, record in (
+        ("DELETE", "/payee-rules/{}", rule["id"]),
+        ("POST", "/tags/judged/{}/undo", run["id"]),
+    ):
+        theirs, nobodys = (other.request(method, path.format(of)) for of in (record, uuid.uuid4()))
+        assert (theirs.status_code, theirs.json()["error_id"]) == (404, "not_found"), (method, path)
+        assert theirs.json()["detail"] == nobodys.json()["detail"]
+    assert len(owner.get("/payee-rules").json()["items"]) == len(judged(owner)) == 1
