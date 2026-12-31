@@ -1,45 +1,56 @@
 "use client";
 
-// 现金流量表: what money was paid for and received for, by the labels of one group, on the day that it moved.
+// The cash flow statement: what money was paid for and received for, by the labels of one group, on the day that it moved.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
 import { LabelTree } from "@/components/reports/LabelTree";
 import { PeriodHeader } from "@/components/statements/Frame";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type CashFlow, useCashFlow, useCashFlowEntries, useCoverage, useTags, useTransactions } from "@/lib/api/queries";
+import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
+import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
-import { readSpan } from "@/lib/span";
-import { chineseDay, chineseMonth } from "@/lib/words";
+import { readSpan, useNamedSpan } from "@/lib/span";
 
 /** Why the figures are not proven, and what is left out of them. */
-function warnings(report: CashFlow): string[] {
-  const why = report.proof_reasons.map((reason) => {
-    if (reason === "missing_fx_rate") return "缺汇率，下面的合计不完整。";
-    const late = report.late_accounts.join("、");
-    return `${late} 的第一个余额在这段时间开始之后，之前的现金不知道。补一份更早的账单，或把时间往后选。`;
-  });
-  const out = report.unconverted_cash.map(
-    (of) =>
-      `${of.currency} 现金没有汇率，不在合计里：期初 ${money(of.beginning_cash, of.currency)}，期末 ${money(of.ending_cash, of.currency)}。`,
-  );
-  const gaps = report.cash_bridge.opening_gap_months;
-  return [
-    ...why,
-    ...out,
-    ...(gaps.length > 0 ? [`没有账单覆盖：${gaps.map(chineseMonth).join("、")}。`] : []),
-    ...(report.cash_bridge.reconciles ? [] : [`现金流量表对不上 ${money(report.cash_bridge.discrepancy, report.currency)}。`]),
-  ];
+function useWarnings() {
+  const t = useTranslations("statements");
+  const { month } = useDates();
+  return (report: CashFlow): string[] => {
+    const why = report.proof_reasons.map((reason) => {
+      if (reason === "missing_fx_rate") return t("cashFlow.missingRates");
+      const late = report.late_accounts;
+      return t("cashFlow.late", { count: late.length, accounts: late.join(t("separator")) });
+    });
+    const out = report.unconverted_cash.map((of) =>
+      t("cashFlow.unconverted", {
+        currency: of.currency,
+        start: money(of.beginning_cash, of.currency),
+        end: money(of.ending_cash, of.currency),
+      }),
+    );
+    const { opening_gap_months: gaps, reconciles, discrepancy } = report.cash_bridge;
+    return [
+      ...why,
+      ...out,
+      ...(gaps.length > 0 ? [t("cashFlow.gaps", { months: gaps.map(month).join(t("separator")) })] : []),
+      ...(reconciles ? [] : [t("cashFlow.off", { amount: money(discrepancy, report.currency) })]),
+    ];
+  };
 }
 
 /** The transactions behind the lines of one label. */
 function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] }) {
   const { data, error, isPending } = useCashFlowEntries(report, lineIds);
+  const t = useTranslations("statements");
+  const { day } = useDates();
   if (error) return <ErrorAlert message={error.message} />;
-  if (isPending) return <Loading label="正在读取" />;
+  if (isPending) return <Loading label={t("loading")} />;
   // A payment of a card stands as what it paid: each purchase, on the day that the money moved.
   const rows = data.flatMap((of) =>
     of.paid_for.length === 0
@@ -48,8 +59,8 @@ function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] })
           id: each.transaction_id ?? of.entry_id,
           day: of.day,
           what: each.transaction_id
-            ? `还 ${each.memo}（${chineseDay(each.day as string)}的消费）`
-            : `${of.memo}：还之前欠下的`,
+            ? t("cashFlow.repaid", { memo: each.memo, day: day(each.day as string) })
+            : t("cashFlow.earlierDebt", { memo: of.memo }),
           amount: each.amount,
           currency: of.currency,
         })),
@@ -60,7 +71,7 @@ function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] })
         <li key={`${of.id} ${at}`}>
           <Link href={`/transactions/${of.id}`} className="flex items-baseline justify-between gap-3 px-8 py-2 text-xs">
             <span className="min-w-0 break-words">
-              {chineseDay(of.day)} {of.what}
+              {day(of.day)} {of.what}
             </span>
             <span className="shrink-0 tabular-nums">{signed(of.amount, of.currency)}</span>
           </Link>
@@ -72,20 +83,21 @@ function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] })
 
 function Figures({ report }: { report: CashFlow }) {
   const { currency, summary, cash_bridge: bridge } = report;
+  const t = useTranslations("statements.cashFlow");
   // A part of the change that is nothing has no row.
   const parts = [
-    ...report.unexplained_of.map((of) => [`其中未说明 · ${of.name}上的`, of.amount]),
-    ["其中汇率影响", bridge.fx_effect],
-    ["其中新开账户的期初余额", bridge.opening_stock_adjustment],
+    ...report.unexplained_of.map((of) => [t("ofWhichUnexplained", { name: of.name }), of.amount]),
+    [t("ofWhichFx"), bridge.fx_effect],
+    [t("ofWhichNew"), bridge.opening_stock_adjustment],
   ].filter(([, value]) => Number(value) !== 0);
   const rows: [string, string, boolean][] = [
-    ["期初现金", summary.beginning_cash, false],
-    ["现金变化", summary.net_cash_flow, true],
+    [t("opening"), summary.beginning_cash, false],
+    [t("change"), summary.net_cash_flow, true],
     ...parts.map(([label, value]): [string, string, boolean] => [label, value, true]),
-    ["期末现金", summary.ending_cash, false],
+    [t("closing"), summary.ending_cash, false],
   ];
   return (
-    <section aria-label="现金" className="card divide-y">
+    <section aria-label={t("cash")} className="card divide-y">
       {rows.map(([label, value, change]) => (
         <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm">
           <span className="min-w-0 break-words">{label}</span>
@@ -104,8 +116,12 @@ function Statement() {
   const transactions = useTransactions();
   const held = useCoverage().data?.items ?? [];
   const tags = useTags();
+  const t = useTranslations("statements");
+  const { label } = useNames();
+  const named = useNamedSpan();
+  const warnings = useWarnings();
   // The month of the latest movement, where the address asks for no days.
-  const span = readSpan(params, transactions.data?.[0]?.day ?? today());
+  const span = named(readSpan(params, transactions.data?.[0]?.day ?? today()));
   const groups = (tags.data ?? []).filter((of) => of.parent_id === null);
   const asked = params.get("group");
   const group = groups.find((of) => of.id === asked)?.id;
@@ -121,10 +137,10 @@ function Statement() {
   const found = report.data;
   return (
     <div className="space-y-4">
-      <PageHeader title="现金流量表" />
+      <PageHeader title={t("report.cash_flow")} />
       <PeriodHeader span={span} go={(to) => go({ start: to.start, end: to.end })} held={held} />
       {groups.length > 1 && (
-        <div role="group" aria-label="标签组" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={t("cashFlow.groups")} className="flex flex-wrap gap-1.5">
           {groups.map((of) => (
             <button
               key={of.id}
@@ -133,14 +149,14 @@ function Statement() {
               className={`btn-secondary rounded-full px-3 py-1 text-sm ${(group ?? groups[0].id) === of.id ? "border-accent font-medium text-accent" : ""}`}
               onClick={() => go({ group: of.id })}
             >
-              {of.name}
+              {label(of.name)}
             </button>
           ))}
         </div>
       )}
       {failed && <ErrorAlert message={failed.message} />}
       {!found ? (
-        !failed && <Loading label="正在读取" />
+        !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
           {warnings(found).map((of) => (
@@ -149,9 +165,9 @@ function Statement() {
             </p>
           ))}
           {found.by_label.length === 0 ? (
-            <p className="card p-6 text-center text-sm text-content-muted">这段时间没有现金进出。</p>
+            <p className="card p-6 text-center text-sm text-content-muted">{t("cashFlow.empty")}</p>
           ) : (
-            <section aria-label="按标签" className="space-y-1.5">
+            <section aria-label={t("cashFlow.byLabel")} className="space-y-1.5">
               <LabelTree
                 labels={found.by_label}
                 currency={found.currency}
@@ -162,9 +178,7 @@ function Statement() {
                   />
                 )}
               />
-              <p className="px-1 text-xs text-content-muted">
-                按钱真正进出的那天算。刷卡那天不算；还信用卡那天，按还清的消费分到各自的标签。
-              </p>
+              <p className="px-1 text-xs text-content-muted">{t("cashFlow.basis")}</p>
             </section>
           )}
           <Figures report={found} />
@@ -173,7 +187,7 @@ function Statement() {
             download
             className="btn-secondary inline-block text-sm"
           >
-            下载 CSV
+            {t("downloadCsv")}
           </a>
         </div>
       )}

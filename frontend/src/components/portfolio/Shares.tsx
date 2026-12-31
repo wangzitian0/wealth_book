@@ -1,5 +1,7 @@
 // What the holdings are worth by their sector or by their country or region, as a ring and as a list.
 
+import { useTranslations } from "next-intl";
+
 import type { Holdings } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export function Shares({ title, unnamed, shares, currency }: Props) {
+  const t = useTranslations("wealth.shares");
   // The numbers only draw: what is written is the server's text. A ring of length 100 takes percents as they are.
   const lengths = shares.map((of) => Math.max(0, Number(of.percent ?? 0)));
   const starts = lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0));
@@ -24,7 +27,7 @@ export function Shares({ title, unnamed, shares, currency }: Props) {
     <section aria-label={title} className="card">
       <h2 className="border-b px-4 py-2 text-sm font-semibold">{title}</h2>
       {shares.length === 0 ? (
-        <p className="px-4 py-2 text-sm text-content-muted">Nothing that is held has a value.</p>
+        <p className="px-4 py-2 text-sm text-content-muted">{t("empty")}</p>
       ) : (
         <div className="space-y-3 px-4 py-3">
           <svg viewBox="0 0 42 42" className="mx-auto h-32 w-32 -rotate-90" aria-hidden="true">
@@ -41,7 +44,7 @@ export function Shares({ title, unnamed, shares, currency }: Props) {
                 strokeDasharray={`${Math.max(0, lengths[index] - gap)} 100`}
                 strokeDashoffset={-starts[index]}
               >
-                <title>{`${of.name ?? unnamed}: ${of.percent}%`}</title>
+                <title>{t("slice", { name: of.name ?? unnamed, percent: String(of.percent) })}</title>
               </circle>
             ))}
           </svg>

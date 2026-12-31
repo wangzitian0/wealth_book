@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { NewAccountForm } from "@/components/accounts/AccountForm";
@@ -19,6 +20,7 @@ import {
 } from "@/lib/api/queries";
 
 export default function AccountsPage() {
+  const t = useTranslations("wealth.accounts");
   const accounts = useAccounts();
   const settings = useSettings();
   const creation = useCreateAccount();
@@ -35,15 +37,12 @@ export default function AccountsPage() {
     );
 
   function confirmDelete(account: Account) {
-    if (window.confirm(`Delete ${account.name}? This works only while nothing is on it.`)) deletion.mutate(account.id);
+    if (window.confirm(t("confirmDelete", { name: account.name }))) deletion.mutate(account.id);
   }
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Accounts"
-        description="Your files and their rows make accounts. Add your own, name them and sort them under one another."
-      />
+      <PageHeader title={t("title")} description={t("description")} />
       {failed && <ErrorAlert message={failed.message} />}
       {accounts.data && settings.data ? (
         <>
@@ -75,7 +74,7 @@ export default function AccountsPage() {
             />
           ) : (
             <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setIsOpening(true)}>
-              Set opening balances
+              {t("setOpening")}
             </button>
           )}
           <AccountList
@@ -86,7 +85,7 @@ export default function AccountsPage() {
           />
         </>
       ) : (
-        !failed && <Loading label="Loading accounts" />
+        !failed && <Loading label={t("loading")} />
       )}
     </div>
   );

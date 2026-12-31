@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 
 import type { Said } from "@/lib/api/client";
@@ -27,14 +28,15 @@ export function saidIn(form: HTMLFormElement): Said {
 
 /** The fields in which a person says what `of` is. `again`: of a file that may have been spoken of before. */
 export function SaidFields({ of, again = false }: { of: string; again?: boolean }) {
+  const t = useTranslations("files.said");
   const accounts = useFileTargets();
   const banks = useBanks();
   const known = useId();
   return (
     <div className="flex flex-col gap-2 text-left">
-      <select name="account_id" aria-label={`Account of ${of}`} className="input py-1 text-sm">
-        <option value="">{again ? "Account: no change" : "Account: as the file says"}</option>
-        {again && <option value={AS_THE_FILE_SAYS}>Account: as the file says</option>}
+      <select name="account_id" aria-label={t("account", { of })} className="input py-1 text-sm">
+        <option value="">{again ? t("accountNoChange") : t("accountAsFile")}</option>
+        {again && <option value={AS_THE_FILE_SAYS}>{t("accountAsFile")}</option>}
         {accounts.data?.map((account) => (
           <option key={account.id} value={account.id}>
             {account.name}
@@ -44,16 +46,16 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
       <input
         name="currency"
         maxLength={3}
-        aria-label={`Currency of ${of}`}
-        placeholder="Currency, when the file names none"
+        aria-label={t("currency", { of })}
+        placeholder={t("currencyHint")}
         className="input py-1 text-sm"
       />
       <input
         name="institution"
         maxLength={200}
         list={known}
-        aria-label={`Bank of ${of}`}
-        placeholder="Bank or institution"
+        aria-label={t("bank", { of })}
+        placeholder={t("bankHint")}
         className="input py-1 text-sm"
       />
       <datalist id={known}>
@@ -65,15 +67,15 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
         <>
           <input
             name="keywords"
-            aria-label={`Keywords in ${of}`}
-            placeholder="Words that it prints, separated by commas"
+            aria-label={t("keywords", { of })}
+            placeholder={t("keywordsHint")}
             className="input py-1 text-sm"
           />
           <input
             name="pages"
             inputMode="numeric"
-            aria-label={`Pages of ${of} to look at closely`}
-            placeholder="Pages to look at closely, e.g. 2, 3"
+            aria-label={t("pages", { of })}
+            placeholder={t("pagesHint")}
             className="input py-1 text-sm"
           />
         </>
@@ -81,8 +83,8 @@ export function SaidFields({ of, again = false }: { of: string; again?: boolean 
       <input
         name="note"
         maxLength={500}
-        aria-label={`Note on ${of}`}
-        placeholder="A note that helps to read it"
+        aria-label={t("note", { of })}
+        placeholder={t("noteHint")}
         className="input py-1 text-sm"
       />
     </div>

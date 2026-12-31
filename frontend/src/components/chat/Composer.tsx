@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
@@ -9,6 +11,7 @@ interface Props {
 
 /** Where a question is written. Enter asks; with Shift it starts a new line. */
 export function Composer({ value, onChange, onAsk, disabled }: Props) {
+  const t = useTranslations("wealth.chat");
   const empty = !value.trim();
   return (
     <form
@@ -19,11 +22,11 @@ export function Composer({ value, onChange, onAsk, disabled }: Props) {
       }}
     >
       <textarea
-        aria-label="Question"
+        aria-label={t("question")}
         className="input min-w-0 flex-1 resize-none text-base md:text-sm"
         rows={3}
         maxLength={4000}
-        placeholder="Ask about your money"
+        placeholder={t("placeholder")}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -34,7 +37,7 @@ export function Composer({ value, onChange, onAsk, disabled }: Props) {
         }}
       />
       <button type="submit" className="btn-primary text-sm" disabled={disabled || empty}>
-        Ask
+        {t("ask")}
       </button>
     </form>
   );

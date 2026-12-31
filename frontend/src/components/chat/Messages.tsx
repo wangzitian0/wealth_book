@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import type { Message } from "@/lib/api/queries";
 
+import { useLinkLabel } from "./linkLabel";
 import { MarkdownMessage } from "./MarkdownMessage";
 
 /** What was asked and answered, the oldest first; the newest is kept in view. */
 export function Messages({ messages }: { messages: Message[] }) {
+  const t = useTranslations("wealth.chat");
+  const labelOf = useLinkLabel();
   const end = useRef<HTMLDivElement>(null);
   const said = messages.at(-1)?.content;
   useEffect(() => {
@@ -16,11 +20,11 @@ export function Messages({ messages }: { messages: Message[] }) {
   }, [said]);
   return (
     <>
-      <ol aria-label="Messages" className="space-y-3">
+      <ol aria-label={t("messages")} className="space-y-3">
         {messages.map((message, index) => (
           <li
             key={index}
-            aria-label={message.role === "user" ? "You" : "Assistant"}
+            aria-label={message.role === "user" ? t("you") : t("assistant")}
             className={`w-fit max-w-[90%] break-words rounded-lg px-4 py-3 text-sm ${
               message.role === "user" ? "ml-auto whitespace-pre-wrap bg-accent-muted" : "card"
             }`}
@@ -30,13 +34,13 @@ export function Messages({ messages }: { messages: Message[] }) {
             ) : message.content ? (
               <MarkdownMessage content={message.content} />
             ) : (
-              "Reading your books…"
+              t("reading")
             )}
             {message.links.length > 0 && (
-              <nav aria-label="Behind this answer" className="mt-3 flex flex-wrap gap-2">
+              <nav aria-label={t("behind")} className="mt-3 flex flex-wrap gap-2">
                 {message.links.map((link) => (
                   <Link key={link.href} href={link.href} className="btn-secondary text-xs">
-                    {link.label}
+                    {labelOf(link)}
                   </Link>
                 ))}
               </nav>

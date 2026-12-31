@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { FileList } from "@/components/files/FileList";
 import { Attempts } from "@/components/files/Attempts";
@@ -25,6 +26,7 @@ import {
 import { useAskAbout } from "@/lib/ask";
 
 export default function FilePage() {
+  const t = useTranslations("files");
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const file = useFile(id);
@@ -43,16 +45,16 @@ export default function FilePage() {
   const failed = deletion.error ?? again.error ?? say.error;
 
   function confirmDelete(of: FileState) {
-    if (window.confirm(`Delete ${of.name}? What it brought leaves your books and reports.`)) {
+    if (window.confirm(t("page.confirmDelete", { name: of.name }))) {
       deletion.mutate(of, { onSuccess: () => router.push("/files") });
     }
   }
   return (
     <div className="space-y-4">
       <Link href="/files" className="text-sm text-accent hover:underline">
-        All files
+        {t("detail.all")}
       </Link>
-      <PageHeader title={file.data?.name ?? "File"} description="What was read from this file." />
+      <PageHeader title={file.data?.name ?? t("detail.title")} description={t("detail.description")} />
       {error && <ErrorAlert message={error.message} />}
       {failed && <ErrorAlert message={failed.message} />}
       {file.data ? (
@@ -85,7 +87,7 @@ export default function FilePage() {
           </div>
         </>
       ) : (
-        !error && <Loading label="Loading the file" />
+        !error && <Loading label={t("detail.loading")} />
       )}
     </div>
   );

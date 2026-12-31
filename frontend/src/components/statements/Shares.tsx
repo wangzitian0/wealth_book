@@ -1,6 +1,7 @@
 // The lines of one side of the income statement as a tree. From the coarsest level: a part that is at least half is
-// opened, unless its largest part would be under a tenth of the whole, and parts under a twentieth stand together as 其他.
+// opened, unless its largest part would be under a tenth of the whole, and parts under a twentieth stand together.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { add, bySize, share } from "@/lib/decimal";
@@ -13,13 +14,14 @@ export interface Part {
   amount: string;
   note?: string;
   badge?: string;
-  /** Never put into 其他: it asks for something. */
+  /** Never put among the small parts that stand together: it asks for something. */
   kept?: boolean;
   onOpen?: () => void;
 }
 
 export function Shares({ title, parts, total, currency }: { title: string; parts: Part[]; total: string; currency: string }) {
   const [turned, setTurned] = useState<Set<string>>(new Set()); // what a person opened or closed
+  const t = useTranslations("statements");
   const turn = (key: string) =>
     setTurned((all) => {
       const next = new Set(all);
@@ -59,7 +61,7 @@ export function Shares({ title, parts, total, currency }: { title: string; parts
         {open && children.length > 0 && (
           <ul>
             {level(of.id, depth + 1)}
-            {bySize(of.amount, "0") !== 0 && row(`${key} own`, { ...of, id: `${of.id} own`, name: "没细分" }, depth + 1)}
+            {bySize(of.amount, "0") !== 0 && row(`${key} own`, { ...of, id: `${of.id} own`, name: t("notBrokenDown") }, depth + 1)}
           </ul>
         )}
       </li>
@@ -87,7 +89,7 @@ export function Shares({ title, parts, total, currency }: { title: string; parts
                 <span aria-hidden="true" className="mr-1.5 inline-block w-3 text-content-muted">
                   {turned.has(key) ? "▾" : "▸"}
                 </span>
-                其他 {merged.length} 项
+                {t("others", { count: merged.length })}
               </span>
               <span className="tabular-nums">{money(add(...merged.map(sum)), currency)}</span>
             </button>
@@ -104,7 +106,7 @@ export function Shares({ title, parts, total, currency }: { title: string; parts
         <span>{title}</span>
         <span className="tabular-nums">{money(total, currency)}</span>
       </h2>
-      <ul className="divide-y">{parts.length === 0 ? <li className="px-4 py-2.5 text-sm text-content-muted">没有</li> : level(null, 0)}</ul>
+      <ul className="divide-y">{parts.length === 0 ? <li className="px-4 py-2.5 text-sm text-content-muted">{t("none")}</li> : level(null, 0)}</ul>
     </section>
   );
 }

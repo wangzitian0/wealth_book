@@ -29,7 +29,7 @@ def type_value(screen: Page, kind: str, name: str, day: str, value: str, currenc
 @pytest.mark.uc("UC-36", "UC-37")
 def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apart(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     # What the box of the currency shows is in it: the currency of the reports. An amount may be grouped in threes.
     expect(page.get_by_label("Currency")).to_have_value("SGD")
     type_value(page, "Property", "Harbour flat", "2026-01-15", "500,000", currency=None)
@@ -46,19 +46,22 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     page.set_viewport_size(wide)
 
     page.goto("/balance-sheet")
-    assets = page.get_by_role("region", name="资产合计")
-    expect(assets).to_contain_text("Harbour flat（房产）")
-    expect(assets).to_contain_text("Orchard grant（限制性股票）")
-    said = "资产里有 SGD 542,000.00 受限或变现难。去掉它和对应的负债，净资产是 SGD 3,000.00。"
+    assets = page.get_by_role("region", name="Total assets")
+    expect(assets).to_contain_text("Harbour flat (Property)")
+    expect(assets).to_contain_text("Orchard grant (Restricted stock units)")
+    said = (
+        "Of the assets, SGD 542,000.00 is restricted or illiquid. "
+        "Net worth without it, and without what is owed on it: SGD 3,000.00."
+    )
     expect(page.get_by_text(said)).to_be_visible()
-    expect(page.get_by_text("✓ 资产")).to_be_visible()
+    expect(page.get_by_text("✓ Assets")).to_be_visible()
 
-    assets.get_by_role("button", name="Harbour flat（房产）").click()
+    assets.get_by_role("button", name="Harbour flat (Property)").click()
     expect(page.get_by_role("dialog")).to_contain_text("Harbour flat, typed")
-    page.get_by_role("dialog").get_by_role("button", name="关闭").click()
+    page.get_by_role("dialog").get_by_role("button", name="Close").click()
     assert_no_sideways_scroll(page)
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     # A value is deleted only when the person confirms it.
     delete = page.get_by_role("button", name="Delete Orchard grant of Feb 1, 2026")
     asked: list[str] = []
@@ -74,7 +77,7 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
 @pytest.mark.uc("UC-36")
 def test_a_person_gives_the_evidence_of_a_value(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     form = page.get_by_role("form", name="Add a value")
     form.get_by_label("Source", exact=True).fill("Harbour Valuers")
     document = {"name": "appraisal.pdf", "mimeType": "application/pdf", "buffer": b"invented appraisal"}

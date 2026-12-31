@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
@@ -29,11 +30,7 @@ import { readPeriod } from "@/lib/period";
 
 // What is held, how good the data is, and the reports that are frozen. The statements have pages of their own.
 
-const REPORTS = [
-  ["holdings", "Holdings"],
-  ["quality", "Data quality"],
-  ["packages", "Packages"],
-] as const;
+const REPORTS = ["holdings", "quality", "packages"] as const;
 
 /** The reports that are of one day, the end of the period. */
 const ONE_DAY: readonly string[] = ["holdings", "quality"];
@@ -52,8 +49,9 @@ interface TabProps {
 /** Around one report: what there is to show while it is not there. */
 function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; children: React.ReactNode }) {
   const { loaded, error, stale, children } = props;
+  const t = useTranslations("statements.reports");
   if (error) return <ErrorAlert message={error.message} />;
-  if (!loaded) return <Loading label="Loading the report" />;
+  if (!loaded) return <Loading label={t("loading")} />;
   return (
     // The report of the days asked for before is still shown while `stale`.
     <div aria-busy={stale} className={stale ? "opacity-40" : ""}>
@@ -121,8 +119,9 @@ const TABS = {
 function Reports() {
   const router = useRouter();
   const params = useSearchParams();
+  const t = useTranslations("statements.reports");
   const [target, setTarget] = useState<Target>();
-  const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "holdings";
+  const shown = REPORTS.find((key) => key === params.get("report")) ?? "holdings";
   // `All` starts on the first day of the books, which only the server knows.
   const now = new Date();
   const asked = readPeriod(params, now);
@@ -150,9 +149,9 @@ function Reports() {
       <div className="space-y-4">
         {/* Paper holds the report alone, not what chooses it. */}
         <div className="space-y-4 print:hidden">
-          <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
-          <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
-            {REPORTS.map(([key, label]) => (
+          <PageHeader title={t("title")} description={t("description")} />
+          <nav aria-label={t("title")} className="flex flex-wrap gap-1 border-b">
+            {REPORTS.map((key) => (
               <Link
                 key={key}
                 href={address({ report: key })}
@@ -161,7 +160,7 @@ function Reports() {
                   shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
                 }`}
               >
-                {label}
+                {t(`tabs.${key}`)}
               </Link>
             ))}
           </nav>
@@ -186,7 +185,7 @@ function Reports() {
             onOpen={setTarget}
           />
         ) : (
-          <Loading label="Loading the report" />
+          <Loading label={t("loading")} />
         )}
       </div>
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}

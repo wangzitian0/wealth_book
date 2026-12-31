@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function LoginForm({ onSubmit, busy, error }: Props) {
+  const t = useTranslations("app.login");
   const [create, setCreate] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,12 +27,12 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
       <div>
         <h1 className="text-2xl font-semibold">wealth_book</h1>
         <p className="mt-1 text-sm text-content-muted">
-          {create ? "Create the account of this household." : "Sign in to your books."}
+          {create ? t("createIntro") : t("signInIntro")}
         </p>
       </div>
       {create && (
         <label className="block text-sm font-medium">
-          Name
+          {t("name")}
           <input
             type="text"
             maxLength={40}
@@ -42,7 +44,7 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
         </label>
       )}
       <label className="block text-sm font-medium">
-        Email
+        {t("email")}
         <input
           type="email"
           required
@@ -53,7 +55,7 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
         />
       </label>
       <label className="block text-sm font-medium">
-        Password
+        {t("password")}
         <input
           type="password"
           required
@@ -63,7 +65,7 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
           onChange={(event) => setPassword(event.target.value)}
           className="input mt-1 block w-full font-normal"
         />
-        {create && <span className="mt-1 block text-xs font-normal text-content-muted">At least 8 characters</span>}
+        {create && <span className="mt-1 block text-xs font-normal text-content-muted">{t("atLeast")}</span>}
       </label>
       {error && (
         <p role="alert" className="alert-error">
@@ -71,10 +73,10 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
         </p>
       )}
       <button type="submit" disabled={busy} className="btn-primary w-full">
-        {create ? "Create account" : "Sign in"}
+        {create ? t("create") : t("signIn")}
       </button>
       <button type="button" onClick={() => setCreate(!create)} className="w-full text-sm text-accent hover:underline">
-        {create ? "I have an account" : "I am new here"}
+        {create ? t("haveAccount") : t("newHere")}
       </button>
     </form>
   );

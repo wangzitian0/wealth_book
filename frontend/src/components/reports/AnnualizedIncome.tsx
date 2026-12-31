@@ -1,21 +1,28 @@
 // The income of the 365 days up to the end of a period, and the stock and options that cannot be sold yet.
 
+import { useTranslations } from "next-intl";
+
 import type { Package } from "@/lib/api/queries";
-import { day, money } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 type Schedule = NonNullable<Package["document"]["annualized_income"]>;
 
 export function AnnualizedIncome({ report }: { report: Schedule }) {
+  const t = useTranslations("statements");
+  const { day } = useDates();
+  const { kind } = useNames();
   const parts = [
-    ["All income", report.total],
-    ["Salary", report.salary],
-    ["Bonus", report.bonus],
-    ["Dividends and coupons", report.dividend],
+    [t("annualized.total"), report.total],
+    [t("annualized.salary"), report.salary],
+    [t("annualized.bonus"), report.bonus],
+    [t("annualized.dividend"), report.dividend],
   ] as const;
   return (
-    <section aria-label="Annualized income schedule" className="card space-y-4 p-4">
+    <section aria-label={t("report.annualized_income")} className="card space-y-4 p-4">
       <p className="text-sm text-content-muted">
-        The 365 days from {day(report.start_date)} to {day(report.end_date)}.
+        {t("annualized.days", { start: day(report.start_date), end: day(report.end_date) })}
       </p>
       {report.fx_warnings.map((warning) => (
         <p key={warning.message} className="text-sm text-status-warning">
@@ -31,9 +38,9 @@ export function AnnualizedIncome({ report }: { report: Schedule }) {
         ))}
       </dl>
       <div>
-        <h4 className="text-sm font-semibold">Restricted holdings</h4>
+        <h4 className="text-sm font-semibold">{t("annualized.restricted")}</h4>
         {report.restricted.length === 0 ? (
-          <p className="text-sm text-content-muted">No restricted stock or option has a typed value.</p>
+          <p className="text-sm text-content-muted">{t("annualized.none")}</p>
         ) : (
           <ul className="divide-y">
             {report.restricted.map((of) => (
@@ -41,7 +48,7 @@ export function AnnualizedIncome({ report }: { report: Schedule }) {
                 <span className="min-w-0 break-words">
                   <span className="font-medium">{of.name}</span>
                   <span className="block text-xs text-content-muted">
-                    {of.label}
+                    {kind(of.kind)}
                     {of.note ? ` · ${of.note}` : ""}
                   </span>
                 </span>
@@ -56,7 +63,7 @@ export function AnnualizedIncome({ report }: { report: Schedule }) {
           </ul>
         )}
         <p className="flex justify-between gap-3 border-t pt-2 text-sm font-medium">
-          <span>Total restricted</span>
+          <span>{t("annualized.totalRestricted")}</span>
           <span className="tabular-nums">{money(report.restricted_total, report.currency)}</span>
         </p>
       </div>

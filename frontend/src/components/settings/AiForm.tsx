@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { grouped, ungrouped } from "@/lib/amount";
 import type { AiSettings } from "@/lib/api/queries";
 
@@ -9,9 +11,10 @@ interface Props {
 
 /** What the AI does after the reports are there. */
 export function AiForm({ current, saving, onSave }: Props) {
+  const t = useTranslations("app.settings");
   return (
     <form
-      aria-label="AI"
+      aria-label={t("ai")}
       className="card space-y-3 p-4 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
@@ -21,13 +24,11 @@ export function AiForm({ current, saving, onSave }: Props) {
     >
       <label className="flex items-center gap-2 font-medium">
         <input name="classify" type="checkbox" defaultChecked={current.ai_classification} />
-        Enable AI classification
+        {t("classify")}
       </label>
-      <p className="text-content-muted">
-        The AI says what the money of each new payer was. Turn this off to name every payer yourself.
-      </p>
+      <p className="text-content-muted">{t("classifyHelp")}</p>
       <label className="block font-medium">
-        Tokens for the pictures of one upload
+        {t("budget")}
         <input
           name="budget"
           required
@@ -37,12 +38,9 @@ export function AiForm({ current, saving, onSave }: Props) {
           className="input mt-2 block w-40"
         />
       </label>
-      <p className="text-content-muted">
-        After the reports are there, the AI looks at pictures of cheques and slips in your files to name money that is to
-        confirm. More tokens name more. 0 turns this off.
-      </p>
+      <p className="text-content-muted">{t("budgetHelp")}</p>
       <button type="submit" className="btn-primary" disabled={saving}>
-        {saving ? "Saving…" : "Save AI settings"}
+        {saving ? t("saving") : t("saveAi")}
       </button>
     </form>
   );

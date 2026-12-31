@@ -2,11 +2,13 @@
 
 // The labels of the person: a tree for each group. A new label is asked of the model at once.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { placed } from "@/components/tags/tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Tag, useAddTag, useRemoveTag, useRenameTag, useTags } from "@/lib/api/queries";
+import { useNames } from "@/lib/names";
 
 type Open = { add: string | null } | { rename: string } | null;
 
@@ -17,6 +19,7 @@ function NameForm({ label, from = "", busy, onDone, onClose }: {
   onDone: (name: string) => void;
   onClose: () => void;
 }) {
+  const t = useTranslations("transactions");
   const [name, setName] = useState(from);
   return (
     <form
@@ -36,16 +39,18 @@ function NameForm({ label, from = "", busy, onDone, onClose }: {
         onChange={(event) => setName(event.target.value)}
       />
       <button type="submit" disabled={busy || !name.trim()} className="btn-primary py-1 text-sm">
-        保存
+        {t("common.save")}
       </button>
       <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
-        取消
+        {t("common.cancel")}
       </button>
     </form>
   );
 }
 
 export default function TagsPage() {
+  const t = useTranslations("transactions");
+  const { label } = useNames();
   const tags = useTags();
   const add = useAddTag();
   const rename = useRenameTag();
@@ -59,7 +64,7 @@ export default function TagsPage() {
     if (open && "rename" in open && open.rename === tag.id) {
       return (
         <NameForm
-          label="标签名"
+          label={t("tags.name")}
           from={tag.name}
           busy={busy}
           onDone={(name) => rename.mutate({ id: tag.id, name }, { onSuccess: close })}
@@ -70,35 +75,35 @@ export default function TagsPage() {
     return (
       <div className="flex items-center gap-2 px-3 py-2 text-sm" style={{ paddingLeft: `${0.75 + depth}rem` }}>
         <span className="min-w-0 flex-1 break-words">
-          {tag.name}
-          {tag.asking && <span className="badge-muted ml-2">模型归类中…</span>}
+          {label(tag.name)}
+          {tag.asking && <span className="badge-muted ml-2">{t("tags.asking")}</span>}
         </span>
-        <span className="tabular-nums text-content-muted">{tag.filed} 笔</span>
-        <button type="button" className="btn-secondary py-1 text-xs" aria-label={`在「${tag.name}」下新建`} onClick={() => setOpen({ add: tag.id })}>
+        <span className="tabular-nums text-content-muted">{t("tags.filed", { count: tag.filed })}</span>
+        <button type="button" className="btn-secondary py-1 text-xs" aria-label={t("tags.addUnder", { name: label(tag.name) })} onClick={() => setOpen({ add: tag.id })}>
           ＋
         </button>
-        <button type="button" className="btn-secondary py-1 text-xs" aria-label={`改名「${tag.name}」`} onClick={() => setOpen({ rename: tag.id })}>
-          改名
+        <button type="button" className="btn-secondary py-1 text-xs" aria-label={t("tags.renameNamed", { name: label(tag.name) })} onClick={() => setOpen({ rename: tag.id })}>
+          {t("tags.rename")}
         </button>
         {!tag.built_in && (
           <button
             type="button"
             disabled={busy}
             className="btn-secondary py-1 text-xs"
-            aria-label={`删除「${tag.name}」`}
+            aria-label={t("tags.deleteNamed", { name: label(tag.name) })}
             onClick={() => remove.mutate(tag.id)}
           >
-            删除
+            {t("tags.delete")}
           </button>
         )}
       </div>
     );
   }
 
-  function newUnder(parentId: string | null, label: string) {
+  function newUnder(parentId: string | null, field: string) {
     return (
       <NameForm
-        label={label}
+        label={field}
         busy={busy}
         onDone={(name) => add.mutate({ name, parent_id: parentId }, { onSuccess: close })}
         onClose={close}
@@ -109,34 +114,34 @@ export default function TagsPage() {
   const adding = open && "add" in open ? open.add : undefined;
   return (
     <div className="space-y-4">
-      <PageHeader title="标签" description="每组里一笔交易打一个标签。新标签由模型判断哪些收付款方合适，你改过的以你为准。" />
+      <PageHeader title={t("tags.title")} description={t("tags.description")} />
       {failed && <ErrorAlert message={failed.message} />}
-      {!tags.data && !failed && <Loading label="正在读取" />}
+      {!tags.data && !failed && <Loading label={t("common.loading")} />}
       {tags.data
         ?.filter((group) => group.parent_id === null)
         .map((group) => (
-          <section key={group.id} aria-label={group.name} className="card divide-y">
+          <section key={group.id} aria-label={label(group.name)} className="card divide-y">
             <div className="flex items-center justify-between gap-3 px-3 py-2">
-              <h2 className="font-medium">{group.name}</h2>
+              <h2 className="font-medium">{label(group.name)}</h2>
               <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ add: group.id })}>
-                新标签
+                {t("tags.newLabel")}
               </button>
             </div>
-            {adding === group.id && newUnder(group.id, "新标签名")}
+            {adding === group.id && newUnder(group.id, t("tags.newName"))}
             {placed(tags.data, group.id).map(({ tag, depth }) => (
               <div key={tag.id}>
                 {row(tag, depth)}
-                {adding === tag.id && newUnder(tag.id, "新标签名")}
+                {adding === tag.id && newUnder(tag.id, t("tags.newName"))}
               </div>
             ))}
           </section>
         ))}
       {tags.data &&
         (adding === null ? (
-          <div className="card">{newUnder(null, "新分组名")}</div>
+          <div className="card">{newUnder(null, t("tags.newGroupName"))}</div>
         ) : (
           <button type="button" className="btn-secondary" onClick={() => setOpen({ add: null })}>
-            新分组
+            {t("tags.newGroup")}
           </button>
         ))}
     </div>

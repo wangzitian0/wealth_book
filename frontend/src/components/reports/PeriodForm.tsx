@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 interface Props {
   /** The first day. A report of one day has none. */
   from?: string;
@@ -6,6 +8,7 @@ interface Props {
 }
 
 export function PeriodForm({ from, to, onShow }: Props) {
+  const t = useTranslations("statements.period");
   return (
     <form
       className="flex flex-wrap items-end gap-3 text-sm"
@@ -17,16 +20,16 @@ export function PeriodForm({ from, to, onShow }: Props) {
     >
       {from !== undefined && (
         <label className="min-w-36 flex-1 sm:flex-none">
-          From
+          {t("from")}
           <input type="date" name="from" required defaultValue={from} className="input mt-1 block w-full" />
         </label>
       )}
       <label className="min-w-36 flex-1 sm:flex-none">
-        {from === undefined ? "As of" : "To"}
+        {from === undefined ? t("asOf") : t("to")}
         <input type="date" name="to" required defaultValue={to} className="input mt-1 block w-full" />
       </label>
       <button type="submit" className="btn-secondary">
-        Show
+        {t("show")}
       </button>
     </form>
   );

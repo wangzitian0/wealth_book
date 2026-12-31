@@ -1,17 +1,21 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { SaidFields, saidIn } from "@/components/files/SaidFields";
 import type { Said } from "@/lib/api/client";
 import type { FileHeader, FileState } from "@/lib/api/queries";
-import { money, moment } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
 
 /** The stage that the server names. A file that is read is not yet in the reports until the books have it. */
 function stage({ stage, booked }: FileState) {
-  if (stage === "failed") return { label: "Failed", tone: "badge-error" };
-  if (stage === "uploaded") return { label: "Waiting to be read", tone: "badge-muted" };
-  if (stage === "reading") return { label: "Reading", tone: "badge-warning" };
-  return booked ? { label: "In the books", tone: "badge-success" } : { label: "Booking", tone: "badge-warning" };
+  if (stage === "failed") return { name: "failed", tone: "badge-error" } as const;
+  if (stage === "uploaded") return { name: "uploaded", tone: "badge-muted" } as const;
+  if (stage === "reading") return { name: "reading", tone: "badge-warning" } as const;
+  return booked
+    ? ({ name: "booked", tone: "badge-success" } as const)
+    : ({ name: "booking", tone: "badge-warning" } as const);
 }
 
 /** A file can be read again once a worker is done with it. */
@@ -25,6 +29,7 @@ interface PasswordProps {
 }
 
 function PasswordForm({ file, refused, onUnlock }: PasswordProps) {
+  const t = useTranslations("files.list");
   return (
     <form
       className="mt-2 flex flex-wrap gap-2"
@@ -38,11 +43,11 @@ function PasswordForm({ file, refused, onUnlock }: PasswordProps) {
         name="password"
         required
         autoComplete="off"
-        aria-label={`Password of ${file.name}`}
+        aria-label={t("password", { name: file.name })}
         className="input min-w-0 flex-1 py-1 text-sm"
       />
       <button type="submit" className="btn-secondary py-1 text-xs">
-        Open
+        {t("open")}
       </button>
       {refused && (
         <p role="alert" className="basis-full text-xs text-status-error">
@@ -54,11 +59,12 @@ function PasswordForm({ file, refused, onUnlock }: PasswordProps) {
 }
 
 function HintForm({ file, onRead }: { file: FileState; onRead: (said: Said) => void }) {
+  const t = useTranslations("files.list");
   return (
     <details className="mt-2">
-      <summary className="cursor-pointer text-xs text-content-muted">Read with a hint</summary>
+      <summary className="cursor-pointer text-xs text-content-muted">{t("hintToggle")}</summary>
       <form
-        aria-label={`Hint on ${file.name}`}
+        aria-label={t("hintForm", { name: file.name })}
         className="mt-2 space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -67,7 +73,7 @@ function HintForm({ file, onRead }: { file: FileState; onRead: (said: Said) => v
       >
         <SaidFields of={file.name} again />
         <button type="submit" className="btn-secondary py-1 text-xs">
-          Read with this hint
+          {t("hintSubmit")}
         </button>
       </form>
     </details>
@@ -93,6 +99,7 @@ function balancesOf(header: FileHeader, base: string) {
 }
 
 function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
+  const t = useTranslations("files.list");
   const lines = headers.flatMap((header) => balancesOf(header, base).map((of) => ({ header, ...of })));
   return lines.map(({ header, currency, opening, closing, adds }) => (
     <p key={`${header.account_id} ${currency}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -102,15 +109,17 @@ function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
         </span>
       )}
       <span>
-        <span className="text-content-muted">Opening:</span> {opening ? money(opening, currency) : "Not printed"}
+        <span className="text-content-muted">{t("opening")}</span>{" "}
+        {opening ? money(opening, currency) : t("notPrinted")}
       </span>
       <span>
-        <span className="text-content-muted">Closing:</span> {closing ? money(closing, currency) : "Not printed"}
+        <span className="text-content-muted">{t("closing")}</span>{" "}
+        {closing ? money(closing, currency) : t("notPrinted")}
       </span>
       {adds === undefined ? (
-        <span className="badge-muted">Not checked</span>
+        <span className="badge-muted">{t("notChecked")}</span>
       ) : (
-        <span className={adds ? "badge-success" : "badge-warning"}>{adds ? "Adds up" : "Does not add up"}</span>
+        <span className={adds ? "badge-success" : "badge-warning"}>{adds ? t("addsUp") : t("doesNotAddUp")}</span>
       )}
     </p>
   ));
@@ -118,15 +127,22 @@ function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
 
 /** The file as it was uploaded: of every file, read or not, in the books or not. */
 function Original({ file }: { file: FileState }) {
+  const t = useTranslations("files.list");
   const address = `/api/files/${file.id}/content`;
   const link = "text-accent hover:underline";
   return (
     <p className="flex flex-wrap gap-x-3 text-xs">
-      <a href={address} target="_blank" rel="noreferrer" aria-label={`Open the original of ${file.name}`} className={link}>
-        Open original
+      <a
+        href={address}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={t("openOriginalOf", { name: file.name })}
+        className={link}
+      >
+        {t("openOriginal")}
       </a>
-      <a href={address} download={file.name} aria-label={`Download ${file.name}`} className={link}>
-        Download
+      <a href={address} download={file.name} aria-label={t("downloadOf", { name: file.name })} className={link}>
+        {t("download")}
       </a>
     </p>
   );
@@ -145,9 +161,11 @@ interface Props {
 }
 
 export function FileList({ files, headers, base, onUnlock, refused, onReadAgain, onDelete }: Props) {
-  if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">No files yet.</p>;
+  const t = useTranslations("files.list");
+  const dates = useDates();
+  if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>;
   return (
-    <ul aria-label="Files" className="card divide-y">
+    <ul aria-label={t("label")} className="card divide-y">
       {files.map((file) => (
         <li key={file.id} className="flex items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -156,7 +174,7 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
                 {file.name}
               </Link>
             </p>
-            <p className="text-xs text-content-muted">since {moment(file.stage_at)}</p>
+            <p className="text-xs text-content-muted">{t("since", { moment: dates.moment(file.stage_at) })}</p>
             <Original file={file} />
             {file.stage === "read" && base && (
               <Balances headers={headers?.filter((of) => of.file_id === file.id) ?? []} base={base} />
@@ -173,24 +191,24 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
             {settled(file) && <HintForm file={file} onRead={(said) => onReadAgain({ file, said })} />}
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className={stage(file).tone}>{stage(file).label}</span>
+            <span className={stage(file).tone}>{t(`stage.${stage(file).name}`)}</span>
             {settled(file) && (
               <button
                 type="button"
                 onClick={() => onReadAgain({ file })}
-                aria-label={`Read ${file.name} again`}
+                aria-label={t("readAgainOf", { name: file.name })}
                 className="btn-secondary py-1 text-xs"
               >
-                Read again
+                {t("readAgain")}
               </button>
             )}
             <button
               type="button"
               onClick={() => onDelete(file)}
-              aria-label={`Delete ${file.name}`}
+              aria-label={t("deleteOf", { name: file.name })}
               className="btn-secondary py-1 text-xs"
             >
-              Delete
+              {t("delete")}
             </button>
           </div>
         </li>

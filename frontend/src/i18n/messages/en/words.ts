@@ -64,17 +64,17 @@ const words = {
   // What a typed value is of.
   kind: {
     property_value: "Property",
-    mortgage_balance: "Mortgage",
-    cpf_balance: "CPF",
+    mortgage_balance: "Mortgage balance",
+    cpf_balance: "CPF balance",
     retirement_account: "Retirement account",
-    social_security_personal_account: "Social security account",
+    social_security_personal_account: "Social security personal account",
     long_term_benefit_asset: "Long-term benefit",
     long_term_savings: "Long-term savings",
     insurance_cash_value: "Insurance cash value",
-    esop: "Employee shares",
+    esop: "ESOP",
     rsu: "Restricted stock units",
     stock_options: "Stock options",
-    tax_refund: "Tax refund due",
+    tax_refund: "Tax refund",
     tax_payable: "Tax payable",
     other_asset: "Other asset",
     other_liability: "Other liability",
@@ -106,6 +106,23 @@ const words = {
     principal: "Loan principal",
     "loan-interest": "Loan interest",
     project: "Projects",
+  },
+  // The classes of net worth, as the allocation counts them.
+  assetClass: {
+    cash: "Cash",
+    public_equity: "Public equity",
+    restricted_comp: "Restricted compensation",
+    real_estate: "Real estate",
+    retirement_and_benefit_assets: "Retirement and benefit assets",
+    liability: "Liability",
+    other: "Other",
+  },
+  // Whether a thing can be had.
+  liquidity: {
+    liquid: "Liquid",
+    restricted: "Restricted",
+    illiquid: "Illiquid",
+    liability: "Liability",
   },
 };
 

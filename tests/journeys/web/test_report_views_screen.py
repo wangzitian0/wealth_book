@@ -88,19 +88,19 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
     expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
     page.goto(f"/income-statement?{MARCH}")
-    spent = page.get_by_role("region", name="支出合计")
-    expect(total(page, "支出合计")).to_have_text("SGD 1,045.00")
+    spent = page.get_by_role("region", name="Total spending")
+    expect(total(page, "Total spending")).to_have_text("SGD 1,045.00")
     # The rent is more than half; each of the three others is under a twentieth, so they stand together.
     expect(spent.get_by_role("listitem")).to_have_count(2)
-    expect(spent).to_contain_text("住房SGD 1,000.00")
-    other = spent.get_by_role("button", name="其他 3 项")
+    expect(spent).to_contain_text("HousingSGD 1,000.00")
+    other = spent.get_by_role("button", name="3 other items")
     expect(other).to_contain_text("SGD 45.00")
-    expect(spent).not_to_contain_text("日用食品")
+    expect(spent).not_to_contain_text("Groceries")
     other.click()
-    for name, amount in (("日用食品", "20.00"), ("餐饮", "15.00"), ("手续费", "10.00")):
+    for name, amount in (("Groceries", "20.00"), ("Dining", "15.00"), ("Fees", "10.00")):
         expect(spent.get_by_role("button", name=name)).to_contain_text(f"SGD {amount}")
-    expect(page.get_by_text("储蓄率 65%")).to_be_visible()
-    download = page.get_by_role("link", name="下载 CSV")
+    expect(page.get_by_text("Savings rate 65%")).to_be_visible()
+    download = page.get_by_role("link", name="Download CSV")
     expect(download).to_have_attribute("href", re.compile("start_date=2026-03-01&end_date=2026-03-31"))
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
@@ -109,27 +109,27 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
 @pytest.mark.uc("UC-37")
 def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model):  # noqa: F811
     book(page, work, model)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
     page.goto(f"/balance-sheet?{MARCH}")
-    assets = page.get_by_role("region", name="资产合计")
-    switch = page.get_by_label("包含受限和变现难的资产")
+    assets = page.get_by_role("region", name="Total assets")
+    switch = page.get_by_label("Include restricted and illiquid assets")
     expect(switch).to_be_checked()
-    expect(total(page, "资产合计")).to_have_text("SGD 3,715.00")
+    expect(total(page, "Total assets")).to_have_text("SGD 3,715.00")
     switch.click()
     expect(switch).not_to_be_checked()
-    expect(total(page, "资产合计")).to_have_text("SGD 3,090.00")
+    expect(total(page, "Total assets")).to_have_text("SGD 3,090.00")
     expect(assets).not_to_contain_text("Pelican grant")
-    expect(page.get_by_text("✓ 资产")).to_be_visible()
-    left = page.get_by_role("note", name="没算进来的")
-    expect(left.get_by_role("listitem")).to_have_text(["受限股权报酬 SGD 625.00"])
+    expect(page.get_by_text("✓ Assets")).to_be_visible()
+    left = page.get_by_role("note", name="Left out")
+    expect(left.get_by_role("listitem")).to_have_text(["Restricted compensation SGD 625.00"])
     href = re.compile("include_restricted=false")
-    expect(page.get_by_role("link", name="下载 CSV")).to_have_attribute("href", href)
+    expect(page.get_by_role("link", name="Download CSV")).to_have_attribute("href", href)
     page.reload()  # the address holds the choice
     expect(switch).not_to_be_checked()
     # And on the allocation of the portfolio, which has a switch of its own.
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="投资").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Portfolio").click()
     allocation = page.get_by_role("region", name="Allocation", exact=True)
     expect(allocation.get_by_role("note", name="Left out")).to_have_count(0)
     allocation.get_by_label("Include restricted and illiquid").click()
@@ -192,13 +192,13 @@ def test_a_person_sees_the_money_that_is_on_its_way_at_the_end_of_a_month(page, 
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
 
-    assets = page.get_by_role("region", name="资产合计")
+    assets = page.get_by_role("region", name="Total assets")
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
-    expect(assets.get_by_role("listitem").filter(has_text="在途")).to_contain_text("SGD 500.00")
-    expect(total(page, "资产合计")).to_have_text("SGD 1,200.00")
+    expect(assets.get_by_role("listitem").filter(has_text="In transit")).to_contain_text("SGD 500.00")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
     page.goto("/balance-sheet?start=2026-02-01&end=2026-02-28")
-    expect(total(page, "资产合计")).to_have_text("SGD 1,200.00")
-    expect(assets).not_to_contain_text("在途")
+    expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
+    expect(assets).not_to_contain_text("In transit")
 
 
 @pytest.mark.uc("UC-31", "UC-41", "UC-46")
@@ -218,12 +218,12 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     files.get_by_role("link", name="second.csv", exact=True).click()
     expect(page.get_by_role("navigation", name="Open tabs").get_by_role("link", name="second.csv")).to_be_visible()
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="资产价值").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
     type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-03-15", "300000")
 
     # A debt stands among what is owed.
     page.goto("/balance-sheet?start=2026-04-01&end=2026-04-30")
-    owed = page.get_by_role("region", name="负债合计")
+    owed = page.get_by_role("region", name="Total liabilities")
     expect(owed).to_contain_text("Flat loan")
     expect(owed).not_to_contain_text("0888")
 
@@ -234,10 +234,10 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     expect(page.get_by_text("nothing is open")).to_have_count(0)
 
     page.goto(f"/income-statement?{MARCH}")
-    expect(page.get_by_role("region", name="支出合计")).to_contain_text("待确认")
+    expect(page.get_by_role("region", name="Total spending")).to_contain_text("To confirm")
 
     page.goto(f"/cash-flow?{SPRING}")
-    expect(page.get_by_text("0999 的第一个余额在这段时间开始之后")).to_be_visible()
+    expect(page.get_by_text("The first balance of 0999 is after the start of this period")).to_be_visible()
 
     # The bars of a chart are on paper too.
     page.goto(f"/reports?report=packages&{SPRING}")
@@ -250,8 +250,8 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     # On a phone the words beside the button that judges the payers again have room to be read.
     page.set_viewport_size(PHONE)
     page.goto("/todo")
-    page.get_by_text("所有付款方", exact=False).click()
-    words = page.get_by_role("status").filter(has_text="让模型再判断一遍")
+    page.get_by_text("All payers", exact=False).click()
+    words = page.get_by_role("status").filter(has_text="Have the model judge again")
     expect(words).to_be_visible()
     assert words.bounding_box()["width"] >= 200, words.bounding_box()
     assert_no_sideways_scroll(page)

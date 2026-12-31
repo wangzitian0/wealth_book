@@ -18,7 +18,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     ]
     page.set_viewport_size(PHONE)
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="聊天").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
     # Under where the question is written, the page says that it goes to a model. Read once, the notice stays away.
     notice = page.get_by_role("region", name="Disclaimer")
     expect(notice).to_contain_text("is sent to the AI model provider")
@@ -48,10 +48,10 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
 
     # Under the answer: the pages that show what it was made from.
     behind = answer.get_by_role("navigation", name="Behind this answer")
-    expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "审计"])
+    expect(behind.get_by_role("link")).to_have_text(["Balance sheet, Mar 31, 2026", "Audit"])
     behind.get_by_role("link", name="Balance sheet, Mar 31, 2026").click()
     expect(page).to_have_url("/balance-sheet?start=2026-03-01&end=2026-03-31")
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="聊天").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Chat").click()
     expect(page).to_have_url("/chat")
 
     # The conversation is there after a reload, and goes on.
@@ -99,22 +99,25 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     rates.closes["USDSGD"] = "2"
     work(**model.settings, **rates.settings)
     page.set_viewport_size(PHONE)
-    page.clock.set_fixed_time(datetime(2026, 4, 15))  # a day of the year of the files is written without its year
+    page.clock.set_fixed_time(datetime(2026, 4, 15))  # a fixed today, in the year of the files
     sign_up(page)
     drop(page, FILES)
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES), timeout=120_000)
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="更多").click()  # a phone has the screens beside its tabs here
-    page.get_by_role("main").get_by_role("link", name="要你处理").click()
+    nav.get_by_role("link", name="More").click()  # a phone has the screens beside its tabs here
+    page.get_by_role("main").get_by_role("link", name="To do").click()
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
-    page.get_by_role("button", name="问一下 XK 4471", exact=True).click()
+    page.get_by_role("button", name="Ask about XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
     question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
     # A page writes a no-break space between a currency and its amount.
-    asked = "给“XK 4471”的钱一共 SGD\xa0115.00，是什么？付出 2 次，没有文件说是干什么的。该归哪一类？"
+    asked = (
+        'What is the SGD\xa0115.00 paid to "XK 4471"? '
+        "Paid 2 times. No file says what it was for. Which category fits it?"
+    )
     expect(question).to_have_value(asked)
     assert model.chats == []
 
@@ -134,17 +137,17 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    nav.get_by_role("link", name="更多").click()
-    page.get_by_role("main").get_by_role("link", name="要你处理").click()
-    page.get_by_text("所有付款方", exact=False).click()
-    xk = page.get_by_role("list", name="所有付款方", exact=True).locator(":scope > li").filter(has_text="XK 4471")
-    xk.get_by_text("逐笔看").click()
-    xk.get_by_role("button", name="问一下 3月12日 XK 4471").click()
-    expect(question).to_have_value("3月12日付出的 SGD\xa025.00“XK 4471”是什么？该归哪一类？")
+    nav.get_by_role("link", name="More").click()
+    page.get_by_role("main").get_by_role("link", name="To do").click()
+    page.get_by_text("All payers", exact=False).click()
+    xk = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
+    xk.get_by_text("See each one").click()
+    xk.get_by_role("button", name="Ask about Mar 12, 2026 XK 4471").click()
+    expect(question).to_have_value('What is the SGD\xa025.00 "XK 4471" paid on Mar 12, 2026? Which category fits it?')
     page.goto("/income-statement?start=2026-01-01&end=2026-03-31")
-    page.get_by_role("region", name="收入合计").get_by_role("button", name="工资").click()
+    page.get_by_role("region", name="Total income").get_by_role("button", name="Salary").click()
     page.get_by_role("dialog").get_by_role("button", name="Ask about this figure").click()
-    expect(question).to_have_value('What makes up "工资", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
+    expect(question).to_have_value('What makes up "Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
 
     # The chat says what needs attention, and each card leads to its page and to a question.
     page.goto("/chat")

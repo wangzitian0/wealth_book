@@ -2,6 +2,7 @@
 
 // Lines or bars of amounts over time. The amounts are the server's text: their numbers only place the marks.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { figure, money } from "@/lib/format";
@@ -25,6 +26,7 @@ const COLORS = ["var(--series-1)", "var(--series-2)"];
 
 export function Chart({ kind, currency, labels, series, also }: Props) {
   const [at, setAt] = useState<number>();
+  const t = useTranslations("statements.chart");
   // The scale holds zero and every amount, so that its two ends are amounts that the server said, or zero.
   const amounts = series.flatMap((each) => each.values);
   const top = amounts.reduce((found, each) => (Number(each) > Number(found) ? each : found), "0");
@@ -38,7 +40,7 @@ export function Chart({ kind, currency, labels, series, also }: Props) {
   return (
     <div>
       {series.length > 1 && (
-        <ul aria-label="Legend" className="mb-3 flex flex-wrap gap-4 text-xs text-content-muted">
+        <ul aria-label={t("legend")} className="mb-3 flex flex-wrap gap-4 text-xs text-content-muted">
           {series.map((each, index) => (
             <li key={each.name} className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[index] }} />

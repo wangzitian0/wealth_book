@@ -1,90 +1,95 @@
+import { useTranslations } from "next-intl";
+
 import type { BalanceSheet as Report } from "@/lib/api/queries";
-import { day, money } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money } from "@/lib/format";
 import { nested } from "@/lib/nested";
 
 import { ExcludedHoldings } from "./ExcludedHoldings";
 import { balanceLine, causes, type Target } from "./lines";
-import { accountRow, Section, Warnings } from "./Section";
+import { Section, useAccountRow, Warnings } from "./Section";
 
 /** Without `onOpen`, as in a frozen package, a line opens nothing. */
 export function BalanceSheet({ report, onOpen }: { report: Report; onOpen?: (target: Target) => void }) {
   const { currency, fx_warnings } = report;
+  const t = useTranslations("statements");
+  const { day } = useDates();
+  const accountRow = useAccountRow(currency, fx_warnings);
   // An account that is part of another one stands under it.
   const rows = (lines: Report["assets"]) =>
     nested(lines, (line) => line.account_id, (line) => line.parent_id).map(([line, depth]) => ({
-      ...accountRow(line, currency, fx_warnings),
+      ...accountRow(line),
       depth,
       onOpen: onOpen && (() => onOpen(balanceLine(line, report.as_of_date))),
     }));
   return (
     <div className="space-y-4">
       <p className="flex flex-wrap items-center gap-2 text-sm text-content-muted">
-        At the end of {day(report.as_of_date)}, in {currency}
+        {t("atEndIn", { day: day(report.as_of_date), currency })}
         {report.is_balanced ? (
-          <span className="badge-success">Balanced</span>
+          <span className="badge-success">{t("sheet.balanced")}</span>
         ) : (
           <>
-            <span className="badge-error">Off by {money(report.equation_delta, currency)}</span>
+            <span className="badge-error">{t("sheet.offBy", { amount: money(report.equation_delta, currency) })}</span>
             {onOpen && (
-              <button type="button" onClick={() => onOpen(causes(report.as_of_date))} className="font-medium text-accent hover:underline">
-                Why it is off
+              <button
+                type="button"
+                onClick={() => onOpen(causes(report.as_of_date, t("balanceSheet.difference")))}
+                className="font-medium text-accent hover:underline"
+              >
+                {t("whyOff")}
               </button>
             )}
           </>
         )}
       </p>
       {onOpen && !report.is_balanced && (
-        <p className="text-sm text-content-muted">
-          Some entries have debits and credits that differ. Reading a file of one of them again, on the Files page, works
-          the books out anew.
-        </p>
+        <p className="text-sm text-content-muted">{t("sheet.unequal")}</p>
       )}
       <Warnings messages={fx_warnings.map((each) => each.message)} />
       <ExcludedHoldings rows={report.excluded_holdings} currency={currency} />
       <Section
-        title="Assets"
+        title={t("sheet.assets")}
         currency={currency}
         rows={rows(report.assets)}
-        total={{ label: "Total assets", amount: report.total_assets }}
+        total={{ label: t("totalAssets"), amount: report.total_assets }}
       />
       {Number(report.restricted_assets) !== 0 && (
         <p className="text-sm text-content-muted">
-          Of the assets, {money(report.restricted_assets, currency)} is restricted or illiquid. Net worth without it, and
-          without what is owed on it:{" "}
-          {money(report.net_assets_without_restricted, currency)}.
+          {t("restrictedPart", {
+            amount: money(report.restricted_assets, currency),
+            net: money(report.net_assets_without_restricted, currency),
+          })}
         </p>
       )}
       <Section
-        title="Liabilities"
+        title={t("sheet.liabilities")}
         currency={currency}
         rows={rows(report.liabilities)}
-        total={{ label: "Total liabilities", amount: report.total_liabilities }}
+        total={{ label: t("totalLiabilities"), amount: report.total_liabilities }}
       />
       <Section
-        title="Equity"
+        title={t("sheet.equity")}
         currency={currency}
         rows={rows(report.equity)}
-        total={{ label: "Total equity", amount: report.total_equity }}
+        total={{ label: t("sheet.totalEquity"), amount: report.total_equity }}
       />
       <Section
-        title="Earned, holdings and exchange rates"
+        title={t("sheet.earned")}
         currency={currency}
         rows={[
-          { key: "income", label: "Net income", amount: report.net_income },
-          { key: "investment", label: "Holdings above what was paid for them", amount: report.investment_gain_loss },
+          { key: "income", label: t("netProfit"), amount: report.net_income },
+          { key: "investment", label: t("sheet.investment"), amount: report.investment_gain_loss },
           {
             key: "typed",
-            label: report.include_restricted ? "Typed values, less what is typed as owed" : "Typed values and what is left out",
+            label: report.include_restricted ? t("sheet.typedLessOwed") : t("sheet.typed"),
             amount: report.valuation_adjustment,
           },
-          { key: "unrealized", label: "Unrealized exchange gain or loss", amount: report.unrealized_fx_gain_loss },
-          { key: "translation", label: "Translation adjustment", amount: report.cta_adjustment },
+          { key: "unrealized", label: t("sheet.unrealized"), amount: report.unrealized_fx_gain_loss },
+          { key: "translation", label: t("sheet.translation"), amount: report.cta_adjustment },
         ]}
       />
-      <p className="text-xs text-content-muted">
-        Assets = liabilities + equity + net income + holdings above what was paid for them + typed values + unrealized
-        exchange gain or loss + translation adjustment.
-      </p>
+      <p className="text-xs text-content-muted">{t("sheet.equation")}</p>
     </div>
   );
 }

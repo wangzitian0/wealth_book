@@ -103,6 +103,21 @@ const words: typeof en = {
     "loan-interest": "利息支出",
     project: "专项",
   },
+  assetClass: {
+    cash: "现金",
+    public_equity: "股票基金",
+    restricted_comp: "受限股权报酬",
+    real_estate: "房产",
+    retirement_and_benefit_assets: "退休与福利资产",
+    liability: "负债",
+    other: "其他",
+  },
+  liquidity: {
+    liquid: "可随时动用",
+    restricted: "受限",
+    illiquid: "难变现",
+    liability: "负债",
+  },
 };
 
 export default words;

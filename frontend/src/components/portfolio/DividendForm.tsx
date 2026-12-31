@@ -1,5 +1,6 @@
 // A dividend that no file lists, or that a person has the advice of: its gross, the tax withheld, and where it went.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { grouped, ungrouped } from "@/lib/amount";
@@ -13,13 +14,14 @@ interface Props {
 }
 
 export function DividendForm({ securities, accounts, disabled, onRecord }: Props) {
+  const t = useTranslations("wealth.dividendForm");
   const [currency, setCurrency] = useState("");
   const received = accounts.filter(
     (of) => of.type === "asset" && of.nature === "bank" && of.currency === currency.toUpperCase() && of.active,
   );
   return (
     <form
-      aria-label="Record a dividend"
+      aria-label={t("title")}
       className="space-y-3 border-t px-4 py-3 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
@@ -42,10 +44,10 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
         );
       }}
     >
-      <h3 className="font-semibold">Record a dividend</h3>
+      <h3 className="font-semibold">{t("title")}</h3>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Security that paid</span>
+          <span className="text-xs text-content-muted">{t("security")}</span>
           <input name="security" required maxLength={200} list="dividend-securities" className="input uppercase" />
           <datalist id="dividend-securities">
             {securities.map((of) => (
@@ -54,11 +56,11 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
           </datalist>
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Paid on</span>
+          <span className="text-xs text-content-muted">{t("paidOn")}</span>
           <input type="date" name="day" required className="input" />
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Currency of the dividend</span>
+          <span className="text-xs text-content-muted">{t("currency")}</span>
           <input
             name="currency"
             required
@@ -69,17 +71,17 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
           />
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Gross amount</span>
+          <span className="text-xs text-content-muted">{t("gross")}</span>
           <input name="gross" required inputMode="decimal" pattern={grouped(4)} className="input" />
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Tax withheld</span>
+          <span className="text-xs text-content-muted">{t("tax")}</span>
           <input name="tax" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
         </label>
         <label className="grid gap-1">
-          <span className="text-xs text-content-muted">Received on</span>
+          <span className="text-xs text-content-muted">{t("receivedOn")}</span>
           <select name="account" className="input">
-            <option value="">Brokerage cash</option>
+            <option value="">{t("brokerageCash")}</option>
             {received.map((of) => (
               <option key={of.id} value={of.id}>
                 {of.name}
@@ -88,12 +90,9 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
           </select>
         </label>
       </div>
-      <p className="text-xs text-content-muted">
-        The gross less the tax is taken in as money received. Where a file lists the payment, name its account: it then
-        counts once.
-      </p>
+      <p className="text-xs text-content-muted">{t("explain")}</p>
       <button type="submit" disabled={disabled} className="btn-primary py-1 text-sm">
-        Record dividend
+        {t("record")}
       </button>
     </form>
   );

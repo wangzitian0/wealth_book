@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { useOpenTabs } from "@/lib/tabs";
 
@@ -13,6 +14,7 @@ interface Props {
 /** Above the page of a wide screen: the pages that were opened. The arrow keys go from one to the next. */
 export function OpenTabs({ current, name }: Props) {
   const router = useRouter();
+  const t = useTranslations("app.tabs");
   const { tabs, close } = useOpenTabs(current);
 
   function arrows(event: React.KeyboardEvent) {
@@ -24,9 +26,9 @@ export function OpenTabs({ current, name }: Props) {
   }
 
   return (
-    <nav aria-label="Open tabs" onKeyDown={arrows} className="hidden overflow-x-auto border-b bg-surface-card md:block">
+    <nav aria-label={t("label")} onKeyDown={arrows} className="hidden overflow-x-auto border-b bg-surface-card md:block">
       <ul className="flex min-h-11 items-center gap-1 px-2">
-        {tabs.length === 0 && <li className="px-2 text-sm text-content-muted">No tabs open</li>}
+        {tabs.length === 0 && <li className="px-2 text-sm text-content-muted">{t("none")}</li>}
         {tabs.map((href) => (
           <li
             key={href}
@@ -37,7 +39,7 @@ export function OpenTabs({ current, name }: Props) {
             <Link href={href} aria-current={href === current ? "page" : undefined} title={name(href)} className="max-w-48 truncate py-2 pl-3 pr-1">
               {name(href)}
             </Link>
-            <button type="button" aria-label={`Close ${name(href)} tab`} className="p-2" onClick={() => close(href)}>
+            <button type="button" aria-label={t("close", { name: name(href) })} className="p-2" onClick={() => close(href)}>
               <X className="h-3.5 w-3.5" />
             </button>
           </li>

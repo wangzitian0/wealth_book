@@ -1,6 +1,7 @@
 // A panel at the side of the page. It keeps the keyboard inside it, closes on Escape, and the page behind it does not
 // scroll meanwhile.
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function Sheet({ title, onClose, children }: Props) {
+  const t = useTranslations("app");
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -64,7 +66,7 @@ export function Sheet({ title, onClose, children }: Props) {
             {title}
           </h2>
           <button type="button" onClick={onClose} className="btn-secondary shrink-0 py-1 text-sm">
-            关闭
+            {t("close")}
           </button>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>

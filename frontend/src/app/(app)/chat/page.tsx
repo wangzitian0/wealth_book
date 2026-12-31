@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { AdvisorBrief } from "@/components/books/AdvisorBrief";
@@ -20,15 +21,10 @@ import { today } from "@/lib/period";
 const NOTICE_READ = "chat-notice";
 
 // Ways in for an empty conversation.
-const SUGGESTIONS = [
-  "What are my expenses this month?",
-  "What is my current net worth?",
-  "Which categories grew the most this month?",
-  "What money still has no category?",
-  "Any unusual spending trends?",
-];
+const SUGGESTIONS = ["spending", "netWorth", "grew", "uncategorized", "unusual"] as const;
 
 export default function ChatPage() {
+  const t = useTranslations("wealth.chat");
   // Not chosen yet: the newest conversation is open. `null`: a new one.
   const [chosen, setChosen] = useState<string | null>();
   // A question that another page wrote waits here. This page is built in the browser only, after the sign-in.
@@ -65,22 +61,22 @@ export default function ChatPage() {
   }
 
   function confirmDelete(session: string) {
-    if (window.confirm("Delete this conversation? Its questions and answers are gone.")) remove.mutate(session);
+    if (window.confirm(t("confirmDelete"))) remove.mutate(session);
   }
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Chat" description="Ask about your money. The assistant reads your books and changes nothing." />
+      <PageHeader title={t("title")} description={t("description")} />
       {conversations.data && conversations.data.length > 0 && (
         <div className="flex gap-2">
           <select
-            aria-label="Conversation"
+            aria-label={t("conversation")}
             className="input min-w-0 flex-1 text-sm"
             value={open ?? ""}
             disabled={asking.isPending}
             onChange={(event) => show(event.target.value || null)}
           >
-            <option value="">New conversation</option>
+            <option value="">{t("newConversation")}</option>
             {conversations.data.map((of) => (
               <option key={of.id} value={of.id}>
                 {of.title}
@@ -94,33 +90,33 @@ export default function ChatPage() {
               disabled={asking.isPending || remove.isPending}
               onClick={() => confirmDelete(open)}
             >
-              Delete
+              {t("delete")}
             </button>
           )}
         </div>
       )}
-      {!conversations.data && !conversations.error && <Loading label="Loading the conversations" />}
+      {!conversations.data && !conversations.error && <Loading label={t("loading")} />}
       {messages.length > 0 && <Messages messages={messages} />}
       {messages.length === 0 && !draft && (
-        <ul aria-label="Questions to start with" className="flex flex-wrap gap-2">
-          {SUGGESTIONS.map((suggestion) => (
-            <li key={suggestion}>
-              <button type="button" className="btn-secondary text-left text-sm" onClick={() => setDraft(suggestion)}>
-                {suggestion}
-              </button>
-            </li>
-          ))}
+        <ul aria-label={t("suggestions")} className="flex flex-wrap gap-2">
+          {SUGGESTIONS.map((suggestion) => {
+            const question = t(`suggestion.${suggestion}`);
+            return (
+              <li key={suggestion}>
+                <button type="button" className="btn-secondary text-left text-sm" onClick={() => setDraft(question)}>
+                  {question}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={setDraft} />}
       {error && <ErrorAlert message={error.message} />}
       <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
       {!noticed && (
-        <section aria-label="Disclaimer" className="card flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-          <p className="min-w-0 flex-1 basis-60 text-content-muted">
-            What you ask, and what the assistant reads of your books to answer, is sent to the AI model provider. An
-            answer can be wrong, and it is not professional financial advice.
-          </p>
+        <section aria-label={t("disclaimer")} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+          <p className="min-w-0 flex-1 basis-60 text-content-muted">{t("notice")}</p>
           <button
             type="button"
             className="btn-primary py-1 text-xs"
@@ -129,7 +125,7 @@ export default function ChatPage() {
               setNoticed(true);
             }}
           >
-            I understand
+            {t("understood")}
           </button>
         </section>
       )}

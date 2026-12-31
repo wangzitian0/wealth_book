@@ -1,10 +1,12 @@
 // What a person bought and sold, in units: a statement lists the money of a trade and not the units.
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewTrade, TradeList } from "@/lib/api/queries";
-import { day, money, plain, signed } from "@/lib/format";
+import { useDates } from "@/lib/dates";
+import { money, plain, signed } from "@/lib/format";
 
 interface Props {
   trades: TradeList;
@@ -18,11 +20,7 @@ interface Props {
 
 type Method = NonNullable<NewTrade["method"]>;
 
-const METHODS: [Method, string][] = [
-  ["FIFO", "The oldest first (FIFO)"],
-  ["LIFO", "The newest first (LIFO)"],
-  ["AvgCost", "At the average cost"],
-];
+const METHODS = ["FIFO", "LIFO", "AvgCost"] as const;
 
 const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
 
@@ -38,6 +36,7 @@ interface FormProps {
 
 /** A purchase or a sale, as a person types it. */
 export function TradeForm({ held, accounts, disabled, onSave, className = "" }: FormProps) {
+  const t = useTranslations("wealth.trades");
   // What the form says so far: a sale of what several accounts hold has to say which one sold.
   const [typed, setTyped] = useState(NOTHING_TYPED);
   // A form of its own after each save: what a reset leaves behind would not be heard when it is typed again.
@@ -51,7 +50,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
   return (
     <form
       key={saved}
-      aria-label="Record a trade"
+      aria-label={t("record")}
       className={`grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 ${className}`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -74,51 +73,51 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
       {/* Locked while it is saved: the reset that follows must not clear what is typed meanwhile. */}
       <fieldset disabled={disabled} className="contents">
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Side</span>
+          <span className="text-xs text-content-muted">{t("side")}</span>
           <select name="side" className="input">
-            <option value="BUY">Buy</option>
-            <option value="SELL">Sell</option>
+            <option value="BUY">{t("buy")}</option>
+            <option value="SELL">{t("sell")}</option>
           </select>
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Security</span>
+          <span className="text-xs text-content-muted">{t("security")}</span>
           <input name="symbol" required maxLength={200} className="input uppercase" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Day</span>
+          <span className="text-xs text-content-muted">{t("day")}</span>
           <input type="date" name="day" required className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Units</span>
+          <span className="text-xs text-content-muted">{t("units")}</span>
           <input name="units" required inputMode="decimal" pattern={grouped(6)} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Price of one</span>
+          <span className="text-xs text-content-muted">{t("price")}</span>
           <input name="price" required inputMode="decimal" pattern={grouped(8)} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Currency</span>
+          <span className="text-xs text-content-muted">{t("currency")}</span>
           <input name="currency" required maxLength={3} className="input uppercase" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">Fees</span>
+          <span className="text-xs text-content-muted">{t("fees")}</span>
           <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">A sale takes</span>
+          <span className="text-xs text-content-muted">{t("saleTakes")}</span>
           <select name="method" className="input">
-            {METHODS.map(([method, words]) => (
+            {METHODS.map((method) => (
               <option key={method} value={method}>
-                {words}
+                {t(`method.${method}`)}
               </option>
             ))}
           </select>
         </label>
         {held.length > 0 && (
           <label className="col-span-2 grid grid-cols-1 gap-1">
-            <span className="text-xs text-content-muted">{typed.sell ? "Sold from" : "Bought into"}</span>
+            <span className="text-xs text-content-muted">{typed.sell ? t("soldFrom") : t("boughtInto")}</span>
             <select name="account_id" required={listed.length > 1} className="input">
-              <option value="">{listed.length > 1 ? "Which account?" : "Not said"}</option>
+              <option value="">{listed.length > 1 ? t("whichAccount") : t("notSaid")}</option>
               {holders.map((of) => (
                 <option key={of.id} value={of.id}>
                   {of.name}
@@ -128,9 +127,9 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
           </label>
         )}
         <label className="col-span-2 grid grid-cols-1 gap-1">
-          <span className="text-xs text-content-muted">{typed.sell ? "Money received in" : "Money paid from"}</span>
+          <span className="text-xs text-content-muted">{typed.sell ? t("receivedIn") : t("paidFrom")}</span>
           <select name="cash_account_id" className="input">
-            <option value="">As a statement says</option>
+            <option value="">{t("asStatement")}</option>
             {paying.map((of) => (
               <option key={of.id} value={of.id}>
                 {of.name}
@@ -139,7 +138,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
           </select>
         </label>
         <button type="submit" className="btn-primary col-span-full">
-          Save trade
+          {t("save")}
         </button>
       </fieldset>
     </form>
@@ -147,27 +146,29 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
 }
 
 export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod }: Props) {
+  const t = useTranslations("wealth.trades");
+  const dates = useDates();
   // The method of a holding is that of its sales; none where they differ. A holding without a sale has no use for one.
   const methodOf = (symbol: string) => {
     const said = new Set(trades.items.filter((of) => of.symbol === symbol && of.side === "SELL").map((of) => of.method));
     return said.size === 0 ? undefined : said.size === 1 ? [...said][0] : "";
   };
   return (
-    <section aria-label="Trades" className="card">
-      <h2 className="border-b px-4 py-2 text-sm font-semibold">Trades and cost basis</h2>
+    <section aria-label={t("label")} className="card">
+      <h2 className="border-b px-4 py-2 text-sm font-semibold">{t("title")}</h2>
       {trades.open.length > 0 && (
-        <ul aria-label="Open lots" className="divide-y border-b bg-surface-muted">
+        <ul aria-label={t("openLots")} className="divide-y border-b bg-surface-muted">
           {trades.open.map((of) => {
             const method = methodOf(of.symbol);
             return (
               <li key={`${of.symbol} ${of.currency}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm">
                 <span className="min-w-0 flex-1 break-words">
-                  {of.symbol} · {plain(of.units)} units held since {day(of.since)}
+                  {t("heldSince", { symbol: of.symbol, units: plain(of.units), day: dates.day(of.since) })}
                 </span>
-                <span className="shrink-0 tabular-nums">Cost {money(of.cost, of.currency)}</span>
+                <span className="shrink-0 tabular-nums">{t("cost", { amount: money(of.cost, of.currency) })}</span>
                 {method !== undefined && (
                   <label className="flex w-full items-center gap-2 text-xs text-content-muted">
-                    <span>Cost basis of {of.symbol}</span>
+                    <span>{t("basisOf", { symbol: of.symbol })}</span>
                     <select
                       value={method}
                       disabled={disabled}
@@ -176,12 +177,12 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod 
                     >
                       {method === "" && (
                         <option value="" disabled>
-                          Set by each sale
+                          {t("perSale")}
                         </option>
                       )}
-                      {METHODS.map(([value, words]) => (
+                      {METHODS.map((value) => (
                         <option key={value} value={value}>
-                          {words}
+                          {t(`method.${value}`)}
                         </option>
                       ))}
                     </select>
@@ -192,42 +193,44 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod 
           })}
         </ul>
       )}
-      {trades.items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">No trade is typed yet.</p>}
-      <ul aria-label="Typed trades" className="divide-y">
+      {trades.items.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">{t("none")}</p>}
+      <ul aria-label={t("typed")} className="divide-y">
         {trades.items.map((of) => (
           <li key={of.id} className="space-y-1 px-4 py-3 text-sm">
             <p className="flex items-start justify-between gap-3">
               <span className="min-w-0 break-words">
                 <span className="font-medium">
-                  {of.side === "BUY" ? "Bought" : "Sold"} {plain(of.units)} {of.symbol}
+                  {t(of.side === "BUY" ? "bought" : "sold", { units: plain(of.units), symbol: of.symbol })}
                 </span>
                 <span className="block text-xs text-content-muted">
-                  {day(of.day)} · at {plain(of.price)} {of.currency}
-                  {Number(of.fees) !== 0 && ` · fees ${money(of.fees, of.currency)}`}
-                  {of.side === "SELL" && ` · ${of.method}`}
+                  {dates.day(of.day)} · {t("at", { price: plain(of.price), currency: of.currency })}
+                  {Number(of.fees) !== 0 && ` · ${t("withFees", { amount: money(of.fees, of.currency) })}`}
+                  {of.side === "SELL" && ` · ${t(`methodName.${of.method}`)}`}
                   {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${account.name}`)}
                   {accounts
                     .filter((account) => account.id === of.cash_account_id)
-                    .map((account) => ` · ${of.side === "BUY" ? "paid from" : "received in"} ${account.name}`)}
+                    .map(
+                      (account) =>
+                        ` · ${t(of.side === "BUY" ? "paidFromAccount" : "receivedInAccount", { account: account.name })}`,
+                    )}
                 </span>
               </span>
               <span className="shrink-0 tabular-nums">{money(of.amount, of.currency)}</span>
             </p>
             {of.to_confirm && (
               <p className="flex flex-wrap items-center gap-2 text-xs text-content-muted">
-                <span className="badge-warning">To confirm</span>
-                Its money is in no file and no entry, and no list of that day or later says what is held: it changes no
-                holding and no money. Upload the statement, or type it again with the account that the money moved on.
+                <span className="badge-warning">{t("toConfirm")}</span>
+                {t("noMoney")}
               </p>
             )}
             <p className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-content-muted">
                 {of.side === "BUY" ? null : of.gain === null || of.cost === null ? (
-                  "More sold than is recorded as bought: the gain is not known"
+                  t("gainUnknown")
                 ) : (
                   <>
-                    Cost {money(of.cost, of.currency)}, gain {signed(of.gain, of.currency)}
-                    {!of.in_reports && Number(of.gain) !== 0 && " (the books have no such money: no report has it)"}
+                    {t("result", { cost: money(of.cost, of.currency), gain: signed(of.gain, of.currency) })}
+                    {!of.in_reports && Number(of.gain) !== 0 && ` ${t("notInReports")}`}
                   </>
                 )}
               </span>
@@ -235,10 +238,10 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod 
                 type="button"
                 disabled={disabled}
                 onClick={() => onDelete(of)}
-                aria-label={`Delete the trade of ${of.symbol} of ${day(of.day)}`}
+                aria-label={t("deleteOf", { symbol: of.symbol, day: dates.day(of.day) })}
                 className="text-status-error hover:underline"
               >
-                Delete
+                {t("delete")}
               </button>
             </p>
           </li>

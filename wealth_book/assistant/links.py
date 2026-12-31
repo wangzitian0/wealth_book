@@ -17,7 +17,7 @@ _REPORTS = {
 _PAGES = {
     "get_statements_overview": ("Files", "/files"),
     "get_accounts": ("Accounts", "/accounts"),
-    "search_transactions": ("Transactions", "/transactions"),
+    "search_transactions": ("Audit", "/transactions"),
     "get_payer_history": ("To do", "/todo"),
 }
 _ORDER = (*_REPORTS, *_PAGES)  # of the links under an answer: tools that run side by side end in any order

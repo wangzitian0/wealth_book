@@ -61,44 +61,44 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     # Home shows the month of the latest file: net worth with what it changed by, and the statements in short.
     page.goto("/")
-    by = page.get_by_role("group", name="时间粒度")
-    expect(by.get_by_role("button", name="月")).to_have_attribute("aria-pressed", "true")
-    expect(page.get_by_role("button", name="2026年3月")).to_be_visible()
-    sheet = page.get_by_role("region", name="资产负债表")
+    by = page.get_by_role("group", name="Period length")
+    expect(by.get_by_role("button", name="Month")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("button", name="Mar 2026")).to_be_visible()
+    sheet = page.get_by_role("region", name="Balance sheet")
     expect(sheet).to_contain_text(money(worth[LEDGER.end]))
-    expect(sheet).to_contain_text(f"比期初 {signed(worth[LEDGER.end] - worth[february])}")
+    expect(sheet).to_contain_text(f"{signed(worth[LEDGER.end] - worth[february])} since the start")
 
     # The quarter holds all of the books. The address holds the choice.
-    by.get_by_role("button", name="季").click()
+    by.get_by_role("button", name="Quarter").click()
     expect(page).to_have_url(f"/?{quarter}")
-    income = page.get_by_role("region", name="利润表")
-    expect(figure(income, "收入")).to_have_text(money(truth["income statement", "total income"]))
-    expect(figure(income, "支出")).to_have_text(money(truth["income statement", "total expenses"]))
-    expect(figure(income, "净利润")).to_have_text(money(truth["income statement", "net income"]))
-    cash = page.get_by_role("region", name="现金流量表")
-    expect(cash).to_contain_text(f"净额 {signed(truth['cash flow', 'net change in cash'])}")
-    expect(page.get_by_role("region", name="账单记录")).to_contain_text("/12 个月账单齐")
+    income = page.get_by_role("region", name="Income statement")
+    expect(figure(income, "Income")).to_have_text(money(truth["income statement", "total income"]))
+    expect(figure(income, "Expenses")).to_have_text(money(truth["income statement", "total expenses"]))
+    expect(figure(income, "Net income")).to_have_text(money(truth["income statement", "net income"]))
+    cash = page.get_by_role("region", name="Cash flow")
+    expect(cash).to_contain_text(f"Net {signed(truth['cash flow', 'net change in cash'])}")
+    expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("/12 months complete")
 
     # A step back and forth, and a month chosen from the list of the year.
-    page.get_by_role("button", name="上一段").click()
+    page.get_by_role("button", name="Previous period").click()
     expect(page).to_have_url("/?start=2025-10-01&end=2025-12-31")
-    page.get_by_role("button", name="下一段").click()
-    page.get_by_role("button", name="2026年第1季度").click()
-    chooser = page.get_by_role("dialog", name="选时间 · 2026")
-    chooser.get_by_role("region", name="按月").get_by_role("button", name=re.compile(r"^2月")).click()
+    page.get_by_role("button", name="Next period").click()
+    page.get_by_role("button", name="Q1 2026").click()
+    chooser = page.get_by_role("dialog", name="Choose a period · 2026")
+    chooser.get_by_role("region", name="By month").get_by_role("button", name=re.compile(r"^Feb")).click()
     expect(page).to_have_url("/?start=2026-02-01&end=2026-02-28")
     expect(sheet).to_contain_text(money(worth[february]))
     page.reload()
-    expect(page.get_by_role("button", name="2026年2月")).to_be_visible()
+    expect(page.get_by_role("button", name="Feb 2026")).to_be_visible()
 
     # From a line of the income statement to its entries, their source rows, and a file as it was sent.
     page.goto(f"/income-statement?{quarter}")
     spent = [row for row in LEDGER.rows if row.category == "GROCERIES"]
     paid = money(-sum(row.amount for row in spent))
-    line = page.get_by_role("region", name="支出合计").get_by_role("button", name="日用食品")
+    line = page.get_by_role("region", name="Total spending").get_by_role("button", name="Groceries")
     expect(line).to_contain_text(paid)
     line.click()
-    drawer = page.get_by_role("dialog", name="Behind 日用食品")
+    drawer = page.get_by_role("dialog", name="Behind Groceries")
     expect(drawer).to_contain_text(f"{len(spent)} entries, adding up to{paid}")
     entries = drawer.get_by_role("list", name="Entries behind the figure").locator(":scope > li")
     expect(entries).to_have_count(len(spent))
@@ -109,7 +109,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     page.set_viewport_size(PHONE)
     assert_no_sideways_scroll(page)
-    drawer.get_by_role("button", name="关闭").click()
+    drawer.get_by_role("button", name="Close").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
     for address in (f"/?{quarter}", f"/balance-sheet?{quarter}", f"/income-statement?{quarter}"):
         page.goto(address)
@@ -141,7 +141,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(4, timeout=120_000)
 
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="聊天").click()
+    nav.get_by_role("link", name="Chat").click()
     brief = page.get_by_role("region", name="Advisor brief")
     card = brief.get_by_role("listitem")
     titles = ["Package not ready", "Needs review", "Refresh market data", "Holdings", "Cash flow"]
@@ -158,13 +158,13 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     expect(flow.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
 
     # A newer price is no longer out of date.
-    nav.get_by_role("link", name="投资").click()
+    nav.get_by_role("link", name="Portfolio").click()
     price = page.get_by_role("form", name="State a price")
     price.get_by_label("Price of").select_option("QZX")
     price.get_by_label("One unit").fill("600")
     price.get_by_role("button", name="Save price").click()
     expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
-    nav.get_by_role("link", name="聊天").click()
+    nav.get_by_role("link", name="Chat").click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
 
     # The card leads to the button that asks the market for the rest.
@@ -174,7 +174,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     page.get_by_role("button", name="Refresh market prices").click()
     fetched = page.get_by_role("status").filter(has_text="Prices fetched: 1.")
     expect(fetched).to_contain_text("The market gave none for QZW, QZX")
-    nav.get_by_role("link", name="聊天").click()
+    nav.get_by_role("link", name="Chat").click()
     expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
 
 
@@ -182,19 +182,19 @@ def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work,
     a_model_of_these_files(model)
     sign_up(page)
     nav = page.get_by_role("navigation", name="Main")
-    nav.get_by_role("link", name="首页").click()
-    empty = page.get_by_role("region", name="开始")
-    expect(empty).to_contain_text("先传两个月的账单")
-    empty.get_by_role("link", name="传账单").click()
+    nav.get_by_role("link", name="Home").click()
+    empty = page.get_by_role("region", name="Get started")
+    expect(empty).to_contain_text("Upload two months of statements")
+    empty.get_by_role("link", name="Upload statements").click()
     expect(page).to_have_url("/files")
 
     # No worker has taken it yet: it waits, and Home says that a file is not read yet.
     drop(page, {"january.csv": FILES["january.csv"]})
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("Waiting to be read", exact=True)).to_have_count(1)
-    nav.get_by_role("link", name="首页").click()
-    waiting = page.get_by_role("status").filter(has_text="个文件还在读")
-    expect(waiting).to_have_text("1 个文件还在读，读完报表会更新。")
+    nav.get_by_role("link", name="Home").click()
+    waiting = page.get_by_role("status").filter(has_text="still being read")
+    expect(waiting).to_have_text("1 file is still being read. The reports will update when it is done.")
     # The worker takes it, and the model does not answer yet: it is still being read.
     model.holds = 1
     work(**model.settings)
@@ -203,5 +203,5 @@ def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work,
     # Once it is done with, Home says no more of it, and shows what the file says.
     expect(waiting).to_have_count(0, timeout=120_000)
     expect(empty).to_have_count(0)
-    expect(page.get_by_role("region", name="资产负债表")).to_contain_text("SGD 1,870.00")
+    expect(page.get_by_role("region", name="Balance sheet")).to_contain_text("SGD 1,870.00")
     assert_no_sideways_scroll(page)

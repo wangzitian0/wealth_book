@@ -1,21 +1,22 @@
 "use client";
 
-// 资产负债表: what is held and owed at the end of a period, what no record says of it, and why net worth changed.
+// The balance sheet: what is held and owed at the end of a period, what no record says of it, and why net worth changed.
 
+import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { balanceLine, causes, type Target } from "@/components/reports/lines";
 import { NetWorth } from "@/components/reports/NetWorth";
-import { lineName, monthEnd, PeriodHeader, useSpan, Views } from "@/components/statements/Frame";
+import { PeriodHeader, useLineName, useSpan, Views } from "@/components/statements/Frame";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useNetWorth, useOverview } from "@/lib/api/queries";
-import { carriedFrom, type Held, missingIn, monthsBetween, monthsText } from "@/lib/coverage";
+import { useAssetWords } from "@/lib/assetClasses";
+import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
+import { useDates } from "@/lib/dates";
 import { add, bySize, isZero, negate } from "@/lib/decimal";
 import { money, signed } from "@/lib/format";
 import { nested } from "@/lib/nested";
-import { WORDS } from "@/lib/assetClasses";
-import { chineseMonth } from "@/lib/words";
 
 type Sheet = Overview["balance_sheet"];
 type Line = Sheet["assets"][number];
@@ -34,6 +35,10 @@ interface SideProps {
 /** One side of the sheet: the largest first, an account that is part of another one under it. */
 function Side({ title, lines, total, sheet, held, unsaid, onOpen }: SideProps) {
   const { currency, as_of_date } = sheet;
+  const t = useTranslations("statements");
+  const { month } = useDates();
+  const { months } = useCoverageText();
+  const lineName = useLineName();
   const rows = nested(
     [...lines].sort((a, b) => bySize(a.amount, b.amount)),
     (line) => line.account_id,
@@ -59,10 +64,10 @@ function Side({ title, lines, total, sheet, held, unsaid, onOpen }: SideProps) {
               >
                 <span className="min-w-0 break-words">
                   {lineName(line)}
-                  {!line.confirmed && <span className="badge-warning ml-2">待确认</span>}
-                  {carried && <span className="badge-muted ml-2">沿用 {chineseMonth(carried)}底</span>}
+                  {!line.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
+                  {carried && <span className="badge-muted ml-2">{t("balanceSheet.carried", { month: month(carried) })}</span>}
                   {line.nature === "in_transit" && (
-                    <span className="block text-xs text-content-muted">已转出，对方还没到账</span>
+                    <span className="block text-xs text-content-muted">{t("balanceSheet.onTheWay")}</span>
                   )}
                 </span>
                 <span className="shrink-0 text-right tabular-nums">
@@ -75,7 +80,7 @@ function Side({ title, lines, total, sheet, held, unsaid, onOpen }: SideProps) {
               {of && (
                 <p className="flex items-start justify-between gap-3 py-1.5 pr-4 text-xs text-content-muted" style={{ paddingLeft: `${2 + depth}rem` }}>
                   <span className="min-w-0">
-                    未说明 · {monthsText(of.months, as_of_date.slice(0, 4))}没有账单说到
+                    {t("balanceSheet.unsaid", { months: months(of.months, as_of_date.slice(0, 4)) })}
                   </span>
                   <span className="shrink-0 tabular-nums">{signed(of.amount, currency)}</span>
                 </p>
@@ -83,38 +88,32 @@ function Side({ title, lines, total, sheet, held, unsaid, onOpen }: SideProps) {
             </li>
           );
         })}
-        {rows.length === 0 && <li className="px-4 py-2.5 text-sm text-content-muted">没有</li>}
+        {rows.length === 0 && <li className="px-4 py-2.5 text-sm text-content-muted">{t("none")}</li>}
       </ul>
     </section>
   );
 }
 
-const CLASSES: Record<string, string> = {
-  cash: "现金",
-  public_equity: "股票基金",
-  restricted_comp: "受限股权报酬",
-  real_estate: "房产",
-  retirement_and_benefit_assets: "退休与福利资产",
-  liability: "负债",
-  other: "其他",
-};
-
 /** What the sheet without the restricted leaves out, by class. */
 function LeftOut({ sheet }: { sheet: Sheet }) {
   const rows = sheet.excluded_holdings ?? [];
+  const t = useTranslations("statements.leftOut");
+  const { assetClass } = useAssetWords();
   if (rows.length === 0) return null;
   return (
-    <div role="note" aria-label="没算进来的" className="card px-4 py-2 text-sm text-content-muted">
-      <p>没算受限和变现难的资产：</p>
+    <div role="note" aria-label={t("name")} className="card px-4 py-2 text-sm text-content-muted">
+      <p>{t("heading")}</p>
       <ul>
         {rows.map((row) => {
-          const name = CLASSES[row.asset_class] ?? WORDS[row.asset_class] ?? row.asset_class;
-          if (row.net_worth === null) return <li key={row.asset_class}>{name}：缺汇率，算不出</li>;
+          const name = assetClass(row.asset_class);
+          if (row.net_worth === null) return <li key={row.asset_class}>{t("noRate", { name })}</li>;
+          const amount = money(row.net_worth, sheet.currency);
           const owed = row.total_liabilities !== null && !isZero(row.total_liabilities);
           return (
             <li key={row.asset_class}>
-              {name} {money(row.net_worth, sheet.currency)}
-              {owed && `（已扣掉负债 ${money(row.total_liabilities!, sheet.currency)}）`}
+              {owed
+                ? t("net", { name, amount, owed: money(row.total_liabilities!, sheet.currency) })
+                : t("amount", { name, amount })}
             </li>
           );
         })}
@@ -127,29 +126,33 @@ function LeftOut({ sheet }: { sheet: Sheet }) {
 function Check({ report }: { report: Overview }) {
   const { currency } = report.balance_sheet;
   const { change_parts: parts, change_in_net_assets: change, change_since: since } = report;
+  const t = useTranslations("statements");
+  const { month } = useDates();
   if (!parts || change === null || change === undefined || !since) return null;
-  const rows = [
-    ["净利润", parts.profit],
-    ["其中未说明", parts.unexplained],
-    ["估值变动（按价格现算）", parts.valuation],
-    ["汇兑", parts.fx],
-    ["补记资产（不算收入）", parts.added],
-  ].filter(([label, value]) => label === "净利润" || label.startsWith("估值") || !isZero(value));
+  const rows = (
+    [
+      ["profit", t("netProfit"), parts.profit],
+      ["unexplained", t("check.ofWhichUnexplained"), parts.unexplained],
+      ["valuation", t("check.valuation"), parts.valuation],
+      ["fx", t("check.fx"), parts.fx],
+      ["added", t("check.added"), parts.added],
+    ] as const
+  ).filter(([key, , value]) => key === "profit" || key === "valuation" || !isZero(value));
   return (
-    <section aria-label="核对" className="card p-4 text-sm">
+    <section aria-label={t("check.name")} className="card p-4 text-sm">
       <h2 className="flex justify-between gap-3 font-semibold">
-        <span>核对 · 和 {monthEnd(since)}比</span>
-        <span className="tabular-nums">净资产变动 {signed(change, currency)}</span>
+        <span>{t("check.since", { month: month(since) })}</span>
+        <span className="tabular-nums">{t("check.change", { amount: signed(change, currency) })}</span>
       </h2>
       <dl className="mt-2 space-y-1">
-        {rows.map(([label, value]) => (
-          <div key={label} className={`flex justify-between gap-3 ${label === "其中未说明" ? "pl-3 text-content-muted" : ""}`}>
+        {rows.map(([key, label, value]) => (
+          <div key={key} className={`flex justify-between gap-3 ${key === "unexplained" ? "pl-3 text-content-muted" : ""}`}>
             <dt>{label}</dt>
             <dd className="tabular-nums">{signed(value, currency)}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-xs text-content-muted">净资产变动 = 净利润 + 估值变动 + 汇兑 + 补记资产。未说明已含在净利润里。</p>
+      <p className="mt-2 text-xs text-content-muted">{t("check.formula")}</p>
     </section>
   );
 }
@@ -159,6 +162,9 @@ function Statement() {
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
   const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
   const [target, setTarget] = useState<Target>();
+  const t = useTranslations("statements");
+  const { month } = useDates();
+  const { months } = useCoverageText();
   const failed = error ?? report.error;
   const found = report.data;
   const sheet = found?.balance_sheet;
@@ -166,47 +172,62 @@ function Statement() {
   const unsaid = found?.income_statement.unexplained_of ?? [];
   return (
     <div className="space-y-4">
-      <PageHeader title="资产负债表" description={sheet ? `${monthEnd(sheet.as_of_date)}的余额` : undefined} />
+      <PageHeader
+        title={t("report.balance_sheet")}
+        description={sheet ? t("balanceSheet.description", { month: month(sheet.as_of_date) }) : undefined}
+      />
       <PeriodHeader span={span} go={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {!found || !sheet ? (
-        !failed && <Loading label="正在读取" />
+        !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
           {lacking.length > 0 && (
             <p className="card border-warning/40 px-4 py-2 text-sm">
-              缺 {lacking.map((of) => `${of.name} ${monthsText(of.months, span.end.slice(0, 4))}`).join("、")}
-              账单。下面只算传上来的账单和你记过的。
+              {t("lacking", {
+                list: lacking
+                  .map((of) => t("lackingItem", { name: of.name, months: months(of.months, span.end.slice(0, 4)) }))
+                  .join(t("separator")),
+              })}
             </p>
           )}
           {sheet.fx_warnings.length > 0 && (
             <p role="alert" className="alert-warning">
-              缺汇率，合计不完整。
+              {t("missingRates")}
             </p>
           )}
           <LeftOut sheet={sheet} />
-          <Side title="资产合计" lines={sheet.assets} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <Side title={t("totalAssets")} lines={sheet.assets} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
           {!isZero(sheet.restricted_assets) && (
             <p className="px-1 text-sm text-content-muted">
-              资产里有 {money(sheet.restricted_assets, sheet.currency)} 受限或变现难。去掉它和对应的负债，净资产是{" "}
-              {money(sheet.net_assets_without_restricted, sheet.currency)}。
+              {t("restrictedPart", {
+                amount: money(sheet.restricted_assets, sheet.currency),
+                net: money(sheet.net_assets_without_restricted, sheet.currency),
+              })}
             </p>
           )}
-          <Side title="负债合计" lines={sheet.liabilities} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
-          <section aria-label="净资产" className="card flex justify-between gap-3 px-4 py-3 font-semibold">
-            <span>净资产</span>
+          <Side title={t("totalLiabilities")} lines={sheet.liabilities} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <section aria-label={t("netWorth")} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+            <span>{t("netWorth")}</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
           </section>
           {sheet.is_balanced ? (
             <p className="px-1 text-xs text-content-muted">
-              ✓ 资产 {money(sheet.total_assets, sheet.currency)} − 负债 {money(sheet.total_liabilities, sheet.currency)} = 净资产{" "}
-              {money(add(sheet.total_assets, negate(sheet.total_liabilities)), sheet.currency)}
+              {t("balanceSheet.balanced", {
+                assets: money(sheet.total_assets, sheet.currency),
+                liabilities: money(sheet.total_liabilities, sheet.currency),
+                net: money(add(sheet.total_assets, negate(sheet.total_liabilities)), sheet.currency),
+              })}
             </p>
           ) : (
             <p className="alert-error">
-              资产负债表对不上 {money(sheet.equation_delta, sheet.currency)}。
-              <button type="button" className="ml-2 font-medium underline" onClick={() => setTarget(causes(sheet.as_of_date))}>
-                看原因
+              {t("balanceSheet.off", { amount: money(sheet.equation_delta, sheet.currency) })}
+              <button
+                type="button"
+                className="ml-2 font-medium underline"
+                onClick={() => setTarget(causes(sheet.as_of_date, t("balanceSheet.difference")))}
+              >
+                {t("whyOff")}
               </button>
             </p>
           )}
@@ -222,7 +243,7 @@ function Statement() {
             download
             className="btn-secondary inline-block text-sm"
           >
-            下载 CSV
+            {t("downloadCsv")}
           </a>
         </div>
       )}

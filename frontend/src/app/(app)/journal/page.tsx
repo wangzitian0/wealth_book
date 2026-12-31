@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { EntryForm } from "@/components/journal/EntryForm";
@@ -17,15 +18,12 @@ import {
   useVoidEntry,
 } from "@/lib/api/queries";
 
-const SHOWN = [
-  ["typed", "Typed"],
-  ["draft", "Drafts"],
-  ["void", "Voided"],
-] as const;
+const SHOWN = ["typed", "draft", "void"] as const;
 
 const PAGE = 100;
 
 export default function JournalPage() {
+  const t = useTranslations("transactions");
   const [shown, setShown] = useState<JournalShown>("typed");
   const [limit, setLimit] = useState(PAGE);
   const accounts = useAccounts();
@@ -39,10 +37,7 @@ export default function JournalPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="手工记账"
-        description="What no file lists. What you type is one more source beside your files; it is voided, never changed."
-      />
+      <PageHeader title={t("journal.title")} description={t("journal.description")} />
       {accounts.data && settings.data && (
         <EntryForm
           accounts={accounts.data}
@@ -58,8 +53,8 @@ export default function JournalPage() {
         />
       )}
       {accounts.data && <Totals accounts={accounts.data} />}
-      <div role="group" aria-label="Entries shown" className="flex flex-wrap gap-1">
-        {SHOWN.map(([key, label]) => (
+      <div role="group" aria-label={t("journal.shownLabel")} className="flex flex-wrap gap-1">
+        {SHOWN.map((key) => (
           <button
             key={key}
             type="button"
@@ -70,7 +65,7 @@ export default function JournalPage() {
               setLimit(PAGE);
             }}
           >
-            {label}
+            {t(`journal.shown.${key}`)}
           </button>
         ))}
       </div>
@@ -87,12 +82,12 @@ export default function JournalPage() {
           />
           {entries.data.length === limit && limit < 5000 && (
             <button type="button" className="btn-secondary text-sm" onClick={() => setLimit(limit + PAGE)}>
-              Show more
+              {t("journal.more")}
             </button>
           )}
         </>
       ) : (
-        !failed && <Loading label="Loading the journal" />
+        !failed && <Loading label={t("journal.loading")} />
       )}
     </div>
   );
