@@ -187,10 +187,10 @@ function Statement() {
           <LeftOut sheet={sheet} />
           <Side title="资产合计" lines={sheet.assets} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
           <Side title="负债合计" lines={sheet.liabilities} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
-          <p className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+          <section aria-label="净资产" className="card flex justify-between gap-3 px-4 py-3 font-semibold">
             <span>净资产</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
-          </p>
+          </section>
           {sheet.is_balanced ? (
             <p className="px-1 text-xs text-content-muted">
               ✓ 资产 {money(sheet.total_assets, sheet.currency)} − 负债 {money(sheet.total_liabilities, sheet.currency)} = 净资产{" "}
