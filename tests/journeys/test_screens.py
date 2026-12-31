@@ -41,13 +41,9 @@ def test_what_is_agreed_and_not_built_says_so(start, sign_in):
     asked = [
         app.get("/reports/cash-flow/bridge", params=days),
         app.get("/reports/tag", params=days | {"tag_id": NOBODY}),
-        app.get(f"/transactions/{NOBODY}/exchange"),
-        app.get("/records"),
         app.get("/asset-kinds"),
         app.post("/asset-kinds", json={"name": "Watch", "unit": "piece", "price_source": "typed"}),
         app.delete(f"/asset-kinds/{NOBODY}"),
-        app.get(f"/transactions/{NOBODY}/refunds"),
-        app.put(f"/transactions/{NOBODY}/refunds", json={"purchase_id": None}),
     ]
     for response in asked:
         said = (response.status_code, response.json().get("error_id"))
@@ -94,8 +90,8 @@ def test_the_audit_list_sums_and_a_closed_account_is_no_longer_expected(start, s
     assert app.post(f"/transactions/{first}/words", json=words).status_code < 300
     words = {"aspect": "category", "category": "DINING"}
     assert app.post(f"/transactions/{first}/words", json=words).status_code < 300
-    # What nobody has sorted stands on no node.
-    for node, total in (("expense", 1), ("DINING", 1), ("GROCERIES", 0), ("income", 0)):
+    # What nobody has sorted stands on its side alone.
+    for node, total in (("expense", 3), ("DINING", 1), ("GROCERIES", 0), ("income", 0)):
         assert app.get("/transactions", params={"node": node}).json()["total"] == total, node
     found = app.get(f"/transactions/{first}").json()
     assert [of["before"] is None for of in found["changes"]] == [True, False]

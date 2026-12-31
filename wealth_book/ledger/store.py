@@ -726,3 +726,15 @@ async def transaction(user_id: UUID, transaction_id: UUID) -> Transaction:
         ],
         head.successor_id,
     )
+
+
+async def first_kept(user_id: UUID) -> dict[UUID, datetime]:
+    """When each transaction of a user was first in the books, by its id."""
+    query = (
+        select(VersionRow.transaction_id, func.min(AuditRow.at))
+        .join(AuditRow, AuditRow.id == VersionRow.audit_id)
+        .where(VersionRow.user_id == user_id)
+        .group_by(VersionRow.transaction_id)
+    )
+    async with session() as db:
+        return dict((await db.execute(query)).tuples().all())

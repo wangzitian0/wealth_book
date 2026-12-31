@@ -57,6 +57,7 @@ const words = {
     merge: "Put together",
     remark: "Added evidence",
     cash: "Put into cash",
+    refund: "Linked as a refund",
   },
   // Why a note is counted nowhere until the person answers.
   waiting: {

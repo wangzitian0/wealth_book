@@ -26,6 +26,7 @@ class Aspect(StrEnum):
     ALONE = "alone"  # true: the row is a movement of its own, whatever else says the same
     MERGE = "merge"  # "row ..." or "note <id>": its transaction is part of that of this other movement
     CASH = "cash"  # the id of the cash account that the money of the row went to
+    REFUND = "refund"  # of a movement: "row ..." or "note <id>" of the purchase that it gives back
     COUNTERPARTY = "counterparty"  # of "note <id>": who is on the other side, as the person typed it
     AMOUNT = "amount"  # "12.50": what the row moved in truth
     # Of "remark <uuid>": {"of": the movement, "kind": "receipt" or "remark", "text": ..., "amount": "12.50" or null}
@@ -58,6 +59,7 @@ OF_ROW = (
     Aspect.AMOUNT,
     Aspect.DAY,
     Aspect.CASH,
+    Aspect.REFUND,
 )
 
 
