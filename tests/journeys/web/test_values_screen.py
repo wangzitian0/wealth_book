@@ -152,8 +152,9 @@ def test_a_value_typed_before_the_list_has_come_is_in_it(page):  # noqa: F811
         else:
             held.append(route)  # the list that was asked before the value: it does not come in time
 
-    sign_up(page)
+    # Before the sign-in: the menu beside the first page already asks for the list, to say how much it holds.
     page.route("**/api/assets", first_list)
+    sign_up(page)
     go(page, "Other assets")
     type_value(page, "Mortgage balance", "Flat loan", "2026-03-15", "300000")
     assert held, "the list was not held"
