@@ -226,7 +226,7 @@ jobs:
           - area: reports
             files: >-
               test_reports.py test_packages.py test_package_sections.py test_quality.py
-              test_disclosures.py test_report_filters.py test_view_currency.py test_two_currencies.py test_exports.py
+              test_disclosures.py test_report_filters.py test_view_currency.py test_two_currencies.py test_exports.py test_drills.py
           - area: trades
             files: test_trades.py test_performance.py test_dividends.py test_chat_investments.py
           - area: holdings-and-sources

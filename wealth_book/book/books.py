@@ -482,6 +482,11 @@ def opening_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
     return _other_account(user_id, base, Side.OPENING, currency)
 
 
+def on_statement_account(user_id: UUID, base: str, currency: str) -> ledger.Account:
+    """The other side of what a printed balance says and the rows of its own statement do not reach."""
+    return _other_account(user_id, base, Side.ON_STATEMENT, currency)
+
+
 def to_confirm_account(user_id: UUID, base: str, money_in: bool, currency: str) -> ledger.Account:
     """The other side of money of which nobody has said what it was for."""
     return _other_account(user_id, base, Side.CONFIRM_INCOME if money_in else Side.CONFIRM_EXPENSE, currency)

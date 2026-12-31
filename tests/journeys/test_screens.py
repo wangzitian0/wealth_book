@@ -39,11 +39,6 @@ def test_what_is_agreed_and_not_built_says_so(start, sign_in):
     app = sign_in(start())
     days = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
     asked = [
-        app.get("/reports/position", params={"as_of_date": "2026-01-31", "compare_to": "2025-12-31"}),
-        app.get("/reports/account", params=days | {"account_id": NOBODY}),
-        app.get("/reports/gaps", params=days),
-        app.get("/reports/income-statement/category", params=days | {"category": "GROCERIES"}),
-        app.get("/reports/income-statement/exchange", params=days),
         app.get("/reports/tag", params=days | {"tag_id": NOBODY}),
         app.get(f"/transactions/{NOBODY}/exchange"),
         app.get("/records"),
