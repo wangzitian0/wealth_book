@@ -297,10 +297,6 @@ const wealth = {
     deleteOf: "Delete the trade of {symbol} of {day}",
   },
   values: {
-    title: "Values",
-    description:
-      "What no statement says: property, a loan, a pension, restricted stock. A value counts from its day until a newer one of the same name.",
-    loading: "Loading your values",
     confirmDelete: "Delete {name} of {day}? It leaves your books and reports.",
     add: "Add a value",
     kind: "Kind",

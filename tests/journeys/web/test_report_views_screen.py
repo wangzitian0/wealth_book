@@ -113,7 +113,7 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
 @pytest.mark.uc("UC-37")
 def test_a_person_leaves_what_cannot_be_had_out_of_the_reports(page, work, model):  # noqa: F811
     book(page, work, model)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Other assets").click()
     type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
 
     page.goto(f"/balance-sheet?{MARCH}")
@@ -222,7 +222,7 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
     files.get_by_role("link", name="second.csv", exact=True).click()
     expect(page.get_by_role("navigation", name="Open tabs").get_by_role("link", name="second.csv")).to_be_visible()
 
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Other assets").click()
     type_value(page, "Mortgage balance (owed)", "Flat loan", "2026-03-15", "300000")
 
     # A debt stands among what is owed.

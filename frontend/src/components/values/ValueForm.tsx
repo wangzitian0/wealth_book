@@ -20,6 +20,8 @@ interface Props {
   /** The currency of the reports: what a value is in unless another one is typed. */
   base: string;
   disabled: boolean;
+  /** The thing that a newer value is of, on its own page. */
+  of?: { kind: Valuation["kind"]; name: string; currency: string };
   onSave: (typed: Omit<Valuation, "id">, saved: () => void) => void;
 }
 
@@ -30,7 +32,7 @@ async function sha256(file: File): Promise<string> {
 }
 
 /** What a thing is worth on a day, as a person types it, with what says so. The document itself is not sent. */
-export function ValueForm({ kinds, base, disabled, onSave }: Props) {
+export function ValueForm({ kinds, base, disabled, of: thing, onSave }: Props) {
   const t = useTranslations("wealth.values");
   const names = useNames();
   const [document, setDocument] = useState<{ sha256?: string; failed?: boolean }>({});
@@ -66,7 +68,7 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
       <fieldset disabled={disabled} className="contents">
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("kind")}</span>
-          <select name="kind" required className="input">
+          <select name="kind" required className="input" defaultValue={thing?.kind}>
             {kinds.map((of) => {
               const kind = names.kind(of.kind);
               return (
@@ -83,7 +85,14 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("name")}</span>
-          <input name="name" required maxLength={200} placeholder={t("nameHint")} className="input" />
+          <input
+            name="name"
+            required
+            maxLength={200}
+            placeholder={t("nameHint")}
+            defaultValue={thing?.name}
+            className="input"
+          />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("worthOn")}</span>
@@ -104,7 +113,7 @@ export function ValueForm({ kinds, base, disabled, onSave }: Props) {
               required
               maxLength={3}
               aria-label={t("currency")}
-              defaultValue={base}
+              defaultValue={thing?.currency ?? base}
               className="input w-20 uppercase"
             />
           </span>

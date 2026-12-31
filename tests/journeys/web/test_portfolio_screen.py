@@ -94,7 +94,7 @@ def test_a_person_reads_the_unrealized_gain_and_states_a_newer_price(page, work,
 @pytest.mark.uc("UC-38")
 def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricted(page):  # noqa: F811
     sign_up(page)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="Values").click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Other assets").click()
     type_value(page, "Other asset", "Coin collection", "2026-02-01", "3000")
     type_value(page, "Restricted stock units (restricted)", "Orchard grant", "2026-02-01", "9000")
 

@@ -7,6 +7,11 @@ const files: typeof en = {
     description: "银行和信用卡的账单。每一份都会自动识别并记账。",
     loading: "正在加载账单",
     confirmDelete: "删除 {name}？它带来的内容会从账本和报表里去掉。",
+    show: "显示",
+    groups: { all: "全部（{count}）", reading: "处理中（{count}）", act: "需要处理（{count}）", done: "已完成（{count}）" },
+    sort: "排序",
+    orders: { upload: "最新上传", period: "账单期间" },
+    noneShown: "这一组没有文件。",
   },
   deleted: {
     title: "删掉的文件",
@@ -26,6 +31,10 @@ const files: typeof en = {
   list: {
     label: "账单",
     empty: "还没有账单。",
+    rows: "{count} 行",
+    holdings: "{count} 项持仓",
+    off: "差 {amount}",
+    holdingsOff: "持仓合计差 {amount}",
     since: "{moment}起",
     stage: {
       failed: "失败",
@@ -171,9 +180,6 @@ const files: typeof en = {
     upToDate: "最新",
     latest: "最新的账单记到 {day}{days, plural, =0 {} other {（# 天前）}}。",
     latestBalance: "期末余额 {amount}。",
-    months: "{name} 的月份",
-    missing: " 缺 · ",
-    upload: "上传",
     uploadOf: "上传 {name} {month}的账单",
     gap: "没有账单覆盖 {span}。",
     overlap: "有两份账单都列了 {span}。两份都列出的部分只算一次。",
