@@ -385,7 +385,7 @@ def test_an_account_that_is_not_there_yet_is_made_while_answering(start, sign_in
     assert named() == {"HOUSING": ["Storage unit"], "INVESTMENT_TRADE": ["Club share"]}
     assert spent_and_earned(app) == {"Income - Salary": 1000, "Storage unit": 90}
     flow = report(app, "cash-flow", start_date="2026-01-01", end_date="2026-01-31")
-    assert [(of["description"], Decimal(of["amount"])) for of in flow["lines"] if "投资" in of["description"]] == [
+    assert [(of["description"], Decimal(of["amount"])) for of in flow["lines"] if "Investing" in of["description"]] == [
         ("Investing › Investment trades", -40)
     ]
 

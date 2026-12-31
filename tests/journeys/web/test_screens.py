@@ -626,3 +626,23 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
     page.get_by_role("button", name="Sign out").click()
     expect(page).to_have_url("/login")
     assert page.evaluate("localStorage.getItem('open-tabs')") is None
+
+
+def test_the_pages_are_in_the_language_that_is_chosen(page):
+    """A person picks Chinese on the sign-in page, and the pages stay so until English is picked again."""
+    page.goto("/login")
+    page.get_by_role("button", name="中文").click()
+    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+    page.get_by_role("button", name="我是新用户").click()
+    page.get_by_label("邮箱").fill("owner@example.com")
+    page.get_by_label("密码").fill(PASSWORD)
+    page.get_by_role("button", name="创建账号").click()
+    expect(page).to_have_url("/files")
+    page.goto("/")
+    expect(page.get_by_role("link", name="首页").first).to_be_visible()
+    assert_no_sideways_scroll(page)
+    page.goto("/settings")
+    expect(page.get_by_role("heading", name="设置")).to_be_visible()
+    page.get_by_role("button", name="English").click()
+    expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+    expect(page.locator("html")).to_have_attribute("lang", "en")

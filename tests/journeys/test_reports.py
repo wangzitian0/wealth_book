@@ -427,11 +427,11 @@ def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, si
         ("Borrowing and repayment › Loan interest", -80),
         ("Borrowing and repayment › Loan principal", -1000),
         ("Borrowing and repayment › Loan principal", 20000),
-        ("Work income › Salary", 5000),
+        ("Investing › Interest and dividends", 123),  # the interest and the dividend
         ("Investing › Investment trades", -8000),
         ("Investing › Investment trades", 3000),
-        ("Investing › Interest and dividends", 123),  # the interest and the dividend
         ("Living › Home", -1500),
+        ("Work income › Salary", 5000),
     ]
     # A label comes to what is under it: what came in less what went out.
     top = {of["name"]: Decimal(of["total"]) for of in flow["by_label"] if of["parent_id"] is None}
