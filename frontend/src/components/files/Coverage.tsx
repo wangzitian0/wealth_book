@@ -8,6 +8,7 @@ import type { Coverage as Report } from "@/lib/api/queries";
 import { monthsBetween } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
+import { missingStatements } from "@/lib/todo";
 
 type Held = Report["items"][number];
 
@@ -20,10 +21,12 @@ function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] 
   const t = useTranslations("files.coverage");
   const grid = useTranslations("pages.coverage");
   const dates = useDates();
-  const spoken = items.flatMap((of) => [...of.months, ...of.missing]).sort();
+  // What is missing is what the to-do list and Home say is missing: up to the month before this one.
+  const lacking = new Map(missingStatements(items).map((of) => [of.account_id, of.months]));
+  const spoken = [...items.flatMap((of) => of.months), ...[...lacking.values()].flat()].sort();
   const months = spoken.length ? monthsBetween(`${spoken[0]}-01`, `${spoken.at(-1)}-01`) : [];
   const held = items.reduce((sum, of) => sum + of.months.length, 0);
-  const missing = items.reduce((sum, of) => sum + of.missing.length, 0);
+  const missing = [...lacking.values()].reduce((sum, of) => sum + of.length, 0);
   return (
     <section aria-label={t("title")} className="card">
       <p className="border-b px-4 py-2 text-sm font-semibold">
@@ -61,17 +64,17 @@ function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] 
                         >
                           ✓
                         </span>
-                      ) : of.missing.includes(month) ? (
+                      ) : lacking.get(of.account_id)?.includes(month) ? (
                         <button
                           type="button"
                           aria-label={t("uploadOf", { month: dates.month(month), name: of.name })}
-                          className="rounded-md border border-dashed border-status-warning px-2 py-0.5 text-status-warning"
+                          className="rounded-md border border-dashed border-status-warning px-2 py-0.5 text-status-warning max-md:w-11"
                           onClick={() => onUpload(of.name, month)}
                         >
                           +
                         </button>
                       ) : (
-                        // Before the first file of the account, or after its last one: nothing is expected.
+                        // Before the first file of the account, or this month and after: nothing is expected.
                         <span aria-hidden="true" className="text-content-muted">
                           ·
                         </span>

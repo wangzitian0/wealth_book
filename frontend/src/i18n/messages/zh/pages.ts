@@ -35,7 +35,7 @@ const pages: typeof en = {
     description: "每个账户有哪些月份的账单。点缺的月份即可上传。",
     loading: "正在读取账单覆盖情况",
     empty: "账本里还没有账单。",
-    summary: "{missing, plural, =0 {不缺月份} other {缺 # 个月}} · 已有 {held}/{expected}",
+    summary: "{missing, plural, =0 {不缺账单} other {缺 # 份账单}} · 已有 {held}/{expected}",
     grid: "各账户的月份",
     account: "账户",
     held: "{name}，{month}：已有",

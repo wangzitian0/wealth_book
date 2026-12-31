@@ -38,7 +38,7 @@ const pages = {
     loading: "Loading the coverage",
     empty: "No statement is in the books yet.",
     summary:
-      "{missing, plural, =0 {No month is missing} one {# month is missing} other {# months are missing}} · {held} of {expected} held",
+      "{missing, plural, =0 {No statement is missing} one {# statement is missing} other {# statements are missing}} · {held} of {expected} held",
     grid: "Months of each account",
     account: "Account",
     held: "{name}, {month}: held",
