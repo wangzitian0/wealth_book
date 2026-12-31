@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { choiceOf, NodeOptions } from "@/components/books/NodeOptions";
 import { accountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import { type Account, type Category, type ChangeSaid, useCreateAccount } from "@/lib/api/queries";
@@ -28,12 +29,12 @@ function CategorySelect({
   label: string;
   categories: Category[];
   value: string;
-  onChange: (code: Category["code"]) => void;
+  onChange: (choice: string) => void;
 }) {
   const t = useTranslations("transactions");
   const { category } = useNames();
   return (
-    <select aria-label={label} className="input min-w-0 flex-1 py-1 text-sm" value={value} onChange={(event) => onChange(event.target.value as Category["code"])}>
+    <select aria-label={label} className="input min-w-0 flex-1 py-1 text-sm" value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="" disabled>
         {t("forms.chooseCategory")}
       </option>
@@ -42,6 +43,7 @@ function CategorySelect({
           {category(of.code)}
         </option>
       ))}
+      <NodeOptions offered={categories} />
     </select>
   );
 }
@@ -55,7 +57,7 @@ export function CategoryForm({
   onClose,
 }: Sends & { categories: Category[]; moneyIn: boolean; payer: boolean }) {
   const t = useTranslations("transactions");
-  const [code, setCode] = useState<Category["code"] | "">("");
+  const [choice, setChoice] = useState("");
   const [forPayer, setForPayer] = useState(false);
   return (
     <form
@@ -63,10 +65,10 @@ export function CategoryForm({
       className="space-y-2"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (code && (await onSay({ aspect: "category", category: code, for_payer: forPayer }))) onClose();
+        if (choice && (await onSay({ aspect: "category", ...choiceOf(choice), for_payer: forPayer }))) onClose();
       }}
     >
-      <CategorySelect label={t("forms.category")} categories={offered(categories, moneyIn)} value={code} onChange={setCode} />
+      <CategorySelect label={t("forms.category")} categories={offered(categories, moneyIn)} value={choice} onChange={setChoice} />
       {payer && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={forPayer} onChange={(event) => setForPayer(event.target.checked)} />
@@ -74,7 +76,7 @@ export function CategoryForm({
         </label>
       )}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy || !code} className="btn-primary py-1 text-sm">
+        <button type="submit" disabled={busy || !choice} className="btn-primary py-1 text-sm">
           {t("common.save")}
         </button>
         <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
@@ -86,7 +88,7 @@ export function CategoryForm({
 }
 
 interface Share {
-  category: Category["code"] | "";
+  choice: string; // as `NodeOptions` says one, "" before one is chosen
   amount: string;
 }
 
@@ -104,12 +106,12 @@ export function SplitForm({
 }: Sends & { rowId?: string; categories: Category[]; moneyIn: boolean; amount: string }) {
   const t = useTranslations("transactions");
   const [shares, setShares] = useState<Share[]>([
-    { category: "", amount: "" },
-    { category: "", amount: "" },
+    { choice: "", amount: "" },
+    { choice: "", amount: "" },
   ]);
   // The only sum that a page makes: what is left while a split is typed. The server does the split.
   const left = units(amount) - shares.reduce((sum, of) => sum + (Number(of.amount) > 0 ? units(of.amount) : 0), 0);
-  const ready = shares.every((of) => of.category && Number(of.amount) > 0);
+  const ready = shares.every((of) => of.choice && Number(of.amount) > 0);
   const change = (at: number, changes: Partial<Share>) =>
     setShares(shares.map((of, index) => (index === at ? { ...of, ...changes } : of)));
   return (
@@ -119,7 +121,7 @@ export function SplitForm({
       onSubmit={async (event) => {
         event.preventDefault();
         if (!ready) return;
-        const said = shares.map((of) => ({ category: of.category as Category["code"], amount: of.amount }));
+        const said = shares.map((of) => ({ ...choiceOf(of.choice), amount: of.amount }));
         if (await onSay({ aspect: "split", shares: said, row_id: rowId })) onClose();
       }}
     >
@@ -128,8 +130,8 @@ export function SplitForm({
           <CategorySelect
             label={t("forms.partCategory", { part: at + 1 })}
             categories={offered(categories, moneyIn)}
-            value={share.category}
-            onChange={(category) => change(at, { category })}
+            value={share.choice}
+            onChange={(choice) => change(at, { choice })}
           />
           <input
             aria-label={t("forms.partAmount", { part: at + 1 })}
@@ -144,7 +146,7 @@ export function SplitForm({
       <button
         type="button"
         className="btn-secondary py-1 text-xs"
-        onClick={() => setShares([...shares, { category: "", amount: "" }])}
+        onClick={() => setShares([...shares, { choice: "", amount: "" }])}
       >
         {t("forms.addPart")}
       </button>

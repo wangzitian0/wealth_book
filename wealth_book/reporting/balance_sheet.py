@@ -26,6 +26,7 @@ from uuid import UUID
 
 from wealth_book import ledger
 from wealth_book.ledger import AccountType, Nature
+from wealth_book.reporting import tree
 from wealth_book.reporting.books import (
     ZERO,
     Books,
@@ -134,9 +135,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     difference = assets - (liabilities + equity + net_income + unrealized + translation + investment + adjustment)
     held_back, owed_on_it = out_of_reach(lines[AccountType.ASSET], lines[AccountType.LIABILITY])
     restricted = sum((each["amount"] for each in held_back), ZERO)
+    nodes = tree.held(books, lines[AccountType.ASSET], lines[AccountType.LIABILITY])
     return {
         "as_of_date": day,
         "currency": books.base,
+        "nodes": nodes,
         "include_restricted": include_restricted,
         "excluded_holdings": excluded_holdings,  # what is left out, by class
         "assets": by_name(lines[AccountType.ASSET]),

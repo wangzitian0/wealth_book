@@ -52,6 +52,18 @@ from wealth_book.book.by_hand import (
     voided,
 )
 from wealth_book.book.categories import CATEGORIES, Category
+from wealth_book.book.category_tree import (
+    LABELS,
+    SIDES,
+    UPPER,
+    Node,
+    Standard,
+    add_node,
+    own_nodes,
+    remove_node,
+    upper_of,
+)
+from wealth_book.book.category_tree import nodes as category_nodes
 from wealth_book.book.coverage import STALE_AFTER_DAYS, Coverage, coverage
 from wealth_book.book.file_rows import RowSaid, file_rows
 from wealth_book.book.on_transaction import (
@@ -104,11 +116,21 @@ from wealth_book.book.words import Aspect
 __all__ = [
     "CATEGORIES",
     "KINDS",
+    "LABELS",
+    "SIDES",
+    "UPPER",
     "STALE_AFTER_DAYS",
     "Act",
     "Answer",
     "Aspect",
     "Category",
+    "Node",
+    "Standard",
+    "add_node",
+    "category_nodes",
+    "own_nodes",
+    "remove_node",
+    "upper_of",
     "Coverage",
     "Filed",
     "Tag",

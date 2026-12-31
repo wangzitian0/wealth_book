@@ -16,7 +16,7 @@ const home: typeof en = {
   income: {
     income: "收入",
     expenses: "支出",
-    net: "净利润",
+    net: "营业利润",
   },
   cash: {
     net: "净额 {amount}",

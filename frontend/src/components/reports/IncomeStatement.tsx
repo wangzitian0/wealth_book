@@ -54,10 +54,23 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
           total={{ label: t("incomeStatement.totalUnexplained"), amount: report.unexplained }}
         />
       )}
-      <p className="card flex justify-between gap-3 px-4 py-3 font-semibold">
-        <span>{t("netProfit")}</span>
-        <span className="tabular-nums">{money(report.net_income, currency)}</span>
-      </p>
+      <dl className="card space-y-1 px-4 py-3 text-sm">
+        {(
+          [
+            [t("operatingProfit"), report.net_income],
+            [t("fairValueChange"), report.fair_value_change ?? "0"],
+            [t("exchangeGain"), report.exchange_gain ?? "0"],
+            // A package of an earlier version has no figure below the operating one.
+            [t("netProfit"), report.net_profit],
+            [t("otherComprehensive"), report.other_comprehensive_income ?? "0"],
+          ] as const
+        ).map(([label, amount]) => (
+          <div key={label} className={`flex justify-between gap-3 ${label === t("netProfit") ? "font-semibold" : ""}`}>
+            <dt>{label}</dt>
+            <dd className="tabular-nums">{money(amount, currency)}</dd>
+          </div>
+        ))}
+      </dl>
       {latest.length > 1 && (
         <section aria-label={t("monthly")} className="card p-4">
           <h2 className="mb-3 text-sm font-semibold">{t("monthly")}</h2>
@@ -69,7 +82,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
               { name: t("income"), values: latest.map((each) => each.total_income) },
               { name: t("spending"), values: latest.map((each) => each.total_expenses) },
             ]}
-            also={{ name: t("netProfit"), values: latest.map((each) => each.net_income) }}
+            also={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
           />
         </section>
       )}
@@ -83,7 +96,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
                 <th className="px-2 py-2 font-medium sm:px-4">{t("income")}</th>
                 <th className="px-2 py-2 font-medium sm:px-4">{t("spending")}</th>
                 {someMonth && <th className="px-2 py-2 font-medium sm:px-4">{t("unexplained")}</th>}
-                <th className="px-2 py-2 font-medium sm:px-4">{t("netProfit")}</th>
+                <th className="px-2 py-2 font-medium sm:px-4">{t("operatingProfit")}</th>
               </tr>
             </thead>
             <tbody>

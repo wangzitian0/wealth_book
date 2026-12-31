@@ -17,7 +17,7 @@ const home = {
   income: {
     income: "Income",
     expenses: "Expenses",
-    net: "Net income",
+    net: "Operating profit",
   },
   cash: {
     net: "Net {amount}",

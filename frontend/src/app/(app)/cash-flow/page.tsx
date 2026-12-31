@@ -7,10 +7,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
-import { LabelTree } from "@/components/reports/LabelTree";
 import { PeriodHeader } from "@/components/statements/Frame";
+import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type CashFlow, useCashFlow, useCashFlowEntries, useCoverage, useTags, useTransactions } from "@/lib/api/queries";
+import { useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -84,9 +85,14 @@ function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] })
 function Figures({ report }: { report: CashFlow }) {
   const { currency, summary, cash_bridge: bridge } = report;
   const t = useTranslations("statements.cashFlow");
+  const { months } = useCoverageText();
   // A part of the change that is nothing has no row.
   const parts = [
-    ...report.unexplained_of.map((of) => [t("ofWhichUnexplained", { name: of.name }), of.amount]),
+    ...report.unexplained_of.map((of) => {
+      const name = t("ofWhichUnexplained", { name: of.name });
+      // A total of several months says which they are.
+      return [of.months.length > 1 ? `${name} (${months(of.months)})` : name, of.amount];
+    }),
     [t("ofWhichFx"), bridge.fx_effect],
     [t("ofWhichNew"), bridge.opening_stock_adjustment],
   ].filter(([, value]) => Number(value) !== 0);
@@ -107,6 +113,29 @@ function Figures({ report }: { report: CashFlow }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** The labels as a tree: a label with none under it opens to the transactions that make it up. */
+function ByLabel({ report }: { report: CashFlow }) {
+  const { label } = useNames();
+  const labels = report.by_label;
+  const items: Item[] = labels.map((of) => {
+    const branch = of.tag_id !== null && labels.some((each) => each.tag_id !== null && each.parent_id === of.tag_id);
+    const lineIds = report.lines.filter((line) => line.tag_id === of.tag_id).map((line) => line.line_id);
+    return {
+      id: of.tag_id ?? "none",
+      parent: of.parent_id,
+      name: label(of.name),
+      // What is filed under a label that has labels under it, but under none of those, stands as its own part.
+      amount: branch ? of.own : of.total,
+      under: () => <Movements report={report} lineIds={lineIds} />,
+    };
+  });
+  return (
+    <div className="card overflow-hidden">
+      <Tree statement="cash-flow" items={items} format={(amount) => signed(amount, report.currency)} />
+    </div>
   );
 }
 
@@ -168,16 +197,7 @@ function Statement() {
             <p className="card p-6 text-center text-sm text-content-muted">{t("cashFlow.empty")}</p>
           ) : (
             <section aria-label={t("cashFlow.byLabel")} className="space-y-1.5">
-              <LabelTree
-                labels={found.by_label}
-                currency={found.currency}
-                madeOf={(tagId) => (
-                  <Movements
-                    report={found}
-                    lineIds={found.lines.filter((of) => of.tag_id === tagId).map((of) => of.line_id)}
-                  />
-                )}
-              />
+              <ByLabel report={found} />
               <p className="px-1 text-xs text-content-muted">{t("cashFlow.basis")}</p>
             </section>
           )}

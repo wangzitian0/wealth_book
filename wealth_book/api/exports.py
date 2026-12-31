@@ -45,7 +45,7 @@ async def income_statement(
     tags: Tags = None,
 ):
     start, end = reporting.period_of(start_date, end_date)
-    books = await reporting.books_for(user_id, end, view=view)
+    books = await reporting.books_for(user_id, end, start, view=view)
     report = reporting.income_statement(books, start, end, account_type, tags or ())
     return await _csv(user_id, "income_statement", report, f"{start}-to-{end}")
 

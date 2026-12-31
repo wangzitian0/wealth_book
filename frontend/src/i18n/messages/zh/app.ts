@@ -78,6 +78,9 @@ const app: typeof en = {
     budget: "每次上传看图可用的 token 数",
     budgetHelp: "报表出来之后，AI 会看账单里的支票和票据图片，认出待确认的钱。token 越多认得越多。填 0 即关闭。",
     saveAi: "保存 AI 设置",
+    standard: "会计准则",
+    standards: { HK: "香港", US: "美国" },
+    standardHelp: "报表上层的层级、名称和顺序。你自己加的分类保持原位。",
   },
 };
 

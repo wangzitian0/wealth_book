@@ -31,6 +31,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     api_key_id = owner.post("/auth/api-keys", json={"name": "Owner key", "password": PASSWORD}).json()["id"]
     gone_id = owner.post("/files", files={"file": ("gone.csv", b"date,amount\n\n")}).json()["id"]
     assert owner.delete(f"/files/{gone_id}").status_code == 204
+    node_id = owner.post("/category-nodes", json={"parent": "GROCERIES", "name": "Hidden shelf"}).json()["ref"]
 
     other = sign_in(start(REGISTRATION_OPEN="true"), "other@example.com")
     assert other.get("/files").json() == {"items": []}
@@ -60,6 +61,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     taken_back = {"/valuations/{valuation_id}": typed_id, "/dividends/{record_id}": withheld_id}
     taken_back["/trades/{trade_id}"] = trade_id
     taken_back["/auth/api-keys/{key_id}"] = api_key_id
+    taken_back["/category-nodes/{node_id}"] = node_id
     of_every = {"/files/{file_id}", "/files/{file_id}/content"} | only_changes | of_packages | typed | of_chat
     of_every |= of_page | of_reading | of_photo
     of_every.add("/transactions/{transaction_id}")
@@ -71,6 +73,9 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert len(owner.get("/valuations").json()["items"]) == len(owner.get("/dividends").json()["items"]) == 1
     assert len(owner.get("/trades").json()["items"]) == 1
     assert len(owner.get("/auth/api-keys").json()) == 1
+    assert "Hidden shelf" in owner.get("/categories").text and "Hidden shelf" not in other.get("/categories").text
+    # Nor is a node of theirs one to put a node under.
+    assert other.post("/category-nodes", json={"parent": node_id, "name": "Under theirs"}).status_code == 404
     # Another user's security is nobody's: the method of their trades stays.
     assert other.put("/trades/method", json={"symbol": "QZX", "method": "LIFO"}).status_code == 404
     assert owner.get("/trades").json()["items"][0]["method"] == "FIFO"

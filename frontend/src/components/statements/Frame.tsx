@@ -101,6 +101,18 @@ interface Named {
   category?: string | null;
 }
 
+/** The name of a node of the category tree: an upper one as the standard calls it, a category, or what the person
+ * called their own. */
+export function useNodeName() {
+  const t = useTranslations("statements");
+  const { category } = useNames();
+  return (node: { kind: string; label: string }): string => {
+    if (node.kind === "side") return t(node.label === "income" ? "income" : "spending");
+    if (node.kind === "upper") return t(`tree.${node.label}` as Parameters<typeof t>[0]);
+    return node.kind === "category" ? category(node.label) : node.label;
+  };
+}
+
 /** The name of a line: the accounts that the books make have English names, so they are named here. */
 export function useLineName() {
   const t = useTranslations("statements");

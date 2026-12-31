@@ -50,7 +50,8 @@ def test_the_income_statement_is_of_one_side_or_of_some_categories_where_asked(s
         ("Expense - Fees (USD)", Decimal("37.5")),
         ("Total income", 0),
         ("Total expenses", Decimal("47.5")),
-        ("Net income", Decimal("-47.5")),
+        ("Operating profit", Decimal("-47.5")),
+        ("Net profit", Decimal("-47.5")),
     ]
 
 

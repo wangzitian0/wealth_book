@@ -172,14 +172,21 @@ def _left_out(of: Mapping) -> Iterator[dict]:
 def _income_statement(of: Mapping) -> Iterator[dict]:
     for side in ("income", "expenses"):
         yield from (_line(side.capitalize(), line) for line in of[side])
-    unexplained = ("Unexplained", "unexplained")
+
+    def where_some(*fields: tuple[str, str]) -> list[tuple[str, str]]:
+        return [each for each in fields if Decimal(of.get(each[1], 0))]
+
     yield from _totals(
         "Totals",
         of,
         ("Total income", "total_income"),
         ("Total expenses", "total_expenses"),
-        *((unexplained,) if Decimal(of.get(unexplained[1], 0)) else ()),  # only where something is
-        ("Net income", "net_income"),
+        *where_some(("Unexplained", "unexplained")),
+        ("Operating profit", "net_income"),
+        *where_some(("Fair value change", "fair_value_change"), ("Exchange gain", "exchange_gain")),
+        # A package from before the statement went further has its operating profit only.
+        *((("Net profit", "net_profit"),) if "net_profit" in of else ()),
+        *where_some(("Other comprehensive income", "other_comprehensive_income")),
     )
 
 

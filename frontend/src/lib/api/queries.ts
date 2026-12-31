@@ -22,6 +22,7 @@ import {
   removeConversation,
   removeDraft,
   removeFile,
+  removeCategoryNode,
   removeTag,
   removeTotal,
   removeTrade,
@@ -51,6 +52,7 @@ export type PackageSummary = components["schemas"]["PackageSummary"];
 export type PackageReadiness = components["schemas"]["Status"];
 export type PackageDocument = Package["document"];
 export type Category = components["schemas"]["CategoryOut"];
+export type CategoryNode = components["schemas"]["CategoryNode"];
 export type Word = components["schemas"]["Word"];
 export type BookRow = components["schemas"]["BookRowOut"];
 export type Account = components["schemas"]["AccountOut"];
@@ -623,6 +625,31 @@ export function useCategories() {
   return useQuery({ queryKey: ["categories"], queryFn: async () => (await get("/categories")).items });
 }
 
+/** The category tree of the chosen accounting standard, with the person's own nodes. */
+export function useCategoryTree() {
+  return useQuery({ queryKey: ["categories", "tree"], queryFn: async () => (await get("/categories")).nodes });
+}
+
+function useNodeChange<Given>(change: (given: Given) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["reports"] }),
+        client.invalidateQueries({ queryKey: ["categories"] }),
+      ]),
+  });
+}
+
+export function useAddCategoryNode() {
+  return useNodeChange((node: components["schemas"]["NewCategoryNode"]) => post("/category-nodes", node));
+}
+
+export function useRemoveCategoryNode() {
+  return useNodeChange((id: string) => removeCategoryNode(id));
+}
+
 /** The words of a person on payers and on movements, given at once. The books follow before the answer comes. */
 export function useSay() {
   const client = useQueryClient();
@@ -651,6 +678,21 @@ export function useSaveBaseCurrency() {
     onSuccess: (saved) => {
       client.setQueryData(["settings"], saved);
       return client.invalidateQueries({ queryKey: ["reports"] });
+    },
+  });
+}
+
+/** Which standard's upper levels the statements stand under. */
+export function useSaveStandard() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (accounting_standard: "HK" | "US") => patch("/settings", { accounting_standard }),
+    onSuccess: (saved) => {
+      client.setQueryData(["settings"], saved);
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ["reports"] }),
+        client.invalidateQueries({ queryKey: ["categories"] }),
+      ]);
     },
   });
 }

@@ -1,6 +1,7 @@
 "use client";
 
-// The balance sheet: what is held and owed at the end of a period, what no record says of it, and why net worth changed.
+// The balance sheet: what is held and owed at the end of a period as a tree of the standard's levels, what no record says
+// of it, and why net worth changed.
 
 import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
@@ -9,22 +10,22 @@ import { Behind } from "@/app/(app)/Behind";
 import { balanceLine, causes, type Target } from "@/components/reports/lines";
 import { NetWorth } from "@/components/reports/NetWorth";
 import { PeriodHeader, useLineName, useSpan, Views } from "@/components/statements/Frame";
+import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useNetWorth, useOverview } from "@/lib/api/queries";
 import { useAssetWords } from "@/lib/assetClasses";
 import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
-import { add, bySize, isZero, negate } from "@/lib/decimal";
+import { add, isZero, negate } from "@/lib/decimal";
 import { money, signed } from "@/lib/format";
-import { nested } from "@/lib/nested";
 
 type Sheet = Overview["balance_sheet"];
 type Line = Sheet["assets"][number];
 type Unsaid = NonNullable<Overview["income_statement"]["unexplained_of"]>[number];
 
 interface SideProps {
+  side: "assets" | "liabilities";
   title: string;
-  lines: Line[];
   total: string;
   sheet: Sheet;
   held: Held[];
@@ -32,65 +33,60 @@ interface SideProps {
   onOpen: (target: Target) => void;
 }
 
-/** One side of the sheet: the largest first, an account that is part of another one under it. */
-function Side({ title, lines, total, sheet, held, unsaid, onOpen }: SideProps) {
+/** One side of the sheet under its levels: current and not current, an account that is part of another one under it. */
+function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
   const { currency, as_of_date } = sheet;
   const t = useTranslations("statements");
   const { month } = useDates();
   const { months } = useCoverageText();
   const lineName = useLineName();
-  const rows = nested(
-    [...lines].sort((a, b) => bySize(a.amount, b.amount)),
-    (line) => line.account_id,
-    (line) => line.parent_id,
-  );
+  const lines: Line[] = sheet[side];
+  const keyOf = (line: Line) => `${line.account_id} ${line.name} ${line.source_currency}`;
+  const levels: Item[] = (sheet.nodes ?? [])
+    .filter((node) => node.key.startsWith(`${side}.`))
+    .map((node) => ({
+      id: node.key,
+      parent: null,
+      name: t(`tree.${node.label}` as Parameters<typeof t>[0]),
+      amount: "0",
+      ranked: true,
+    }));
+  const items: Item[] = lines.map((line) => {
+    const above = lines.find((each) => each.account_id === line.parent_id && !each.holdings);
+    const carried = carriedFrom(held, line.account_id, line.source_currency, as_of_date);
+    const of = unsaid.find((each) => each.account_id === line.account_id && each.source_currency === line.source_currency);
+    return {
+      id: keyOf(line),
+      parent: above ? keyOf(above) : (line.node ?? null),
+      name: lineName(line),
+      amount: line.amount,
+      native: line.source_currency === currency ? undefined : money(line.native_amount, line.source_currency),
+      note: line.nature === "in_transit" ? t("balanceSheet.onTheWay") : undefined,
+      marks: (
+        <>
+          {!line.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
+          {carried && <span className="badge-muted ml-2">{t("balanceSheet.carried", { month: month(carried) })}</span>}
+        </>
+      ),
+      // What asks for something is never among the small ones.
+      alone: !line.confirmed || of !== undefined,
+      after: of && (
+        <p className="flex items-start justify-between gap-3 py-1.5 pl-8 pr-4 text-xs text-content-muted">
+          <span className="min-w-0">{t("balanceSheet.unsaid", { months: months(of.months, as_of_date.slice(0, 4)) })}</span>
+          <span className="shrink-0 tabular-nums">{signed(of.amount, currency)}</span>
+        </p>
+      ),
+      onOpen: () => onOpen({ ...balanceLine(line, as_of_date), name: lineName(line) }),
+    };
+  });
   return (
-    <section aria-label={title} className="card">
-      <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
-        <span>{title}</span>
-        <span className="tabular-nums">{money(total, currency)}</span>
-      </h2>
-      <ul className="divide-y">
-        {rows.map(([line, depth]) => {
-          const carried = carriedFrom(held, line.account_id, line.source_currency, as_of_date);
-          const of = unsaid.find((each) => each.account_id === line.account_id && each.source_currency === line.source_currency);
-          return (
-            <li key={`${line.account_id} ${line.name} ${line.source_currency}`}>
-              <button
-                type="button"
-                className="flex w-full items-start justify-between gap-3 py-2.5 pr-4 text-left text-sm hover:bg-surface-muted"
-                style={{ paddingLeft: `${1 + depth}rem` }}
-                onClick={() => onOpen({ ...balanceLine(line, as_of_date), name: lineName(line) })}
-              >
-                <span className="min-w-0 break-words">
-                  {lineName(line)}
-                  {!line.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
-                  {carried && <span className="badge-muted ml-2">{t("balanceSheet.carried", { month: month(carried) })}</span>}
-                  {line.nature === "in_transit" && (
-                    <span className="block text-xs text-content-muted">{t("balanceSheet.onTheWay")}</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  {money(line.amount, currency)}
-                  {line.source_currency !== currency && (
-                    <span className="block text-xs text-content-muted">{money(line.native_amount, line.source_currency)}</span>
-                  )}
-                </span>
-              </button>
-              {of && (
-                <p className="flex items-start justify-between gap-3 py-1.5 pr-4 text-xs text-content-muted" style={{ paddingLeft: `${2 + depth}rem` }}>
-                  <span className="min-w-0">
-                    {t("balanceSheet.unsaid", { months: months(of.months, as_of_date.slice(0, 4)) })}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{signed(of.amount, currency)}</span>
-                </p>
-              )}
-            </li>
-          );
-        })}
-        {rows.length === 0 && <li className="px-4 py-2.5 text-sm text-content-muted">{t("none")}</li>}
-      </ul>
-    </section>
+    <Part
+      statement="balance-sheet"
+      title={title}
+      total={total}
+      items={[...levels, ...items]}
+      format={(amount) => money(amount, currency)}
+    />
   );
 }
 
@@ -131,7 +127,7 @@ function Check({ report }: { report: Overview }) {
   if (!parts || change === null || change === undefined || !since) return null;
   const rows = (
     [
-      ["profit", t("netProfit"), parts.profit],
+      ["profit", t("operatingProfit"), parts.profit],
       ["unexplained", t("check.ofWhichUnexplained"), parts.unexplained],
       ["valuation", t("check.valuation"), parts.valuation],
       ["fx", t("check.fx"), parts.fx],
@@ -197,7 +193,7 @@ function Statement() {
             </p>
           )}
           <LeftOut sheet={sheet} />
-          <Side title={t("totalAssets")} lines={sheet.assets} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
           {!isZero(sheet.restricted_assets) && (
             <p className="px-1 text-sm text-content-muted">
               {t("restrictedPart", {
@@ -206,7 +202,7 @@ function Statement() {
               })}
             </p>
           )}
-          <Side title={t("totalLiabilities")} lines={sheet.liabilities} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
           <section aria-label={t("netWorth")} className="card flex justify-between gap-3 px-4 py-3 font-semibold">
             <span>{t("netWorth")}</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
