@@ -30,6 +30,8 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
     no file: it is what was typed. Of an added thing, what was added after the day of its value stands beside it.
     """
     typed = [_typed(line["typed"])] if "typed" in line else []
+    if "entries" not in line:  # a typed value of its own: nothing else is behind it
+        return typed
     held: dict[tuple, tuple[ledger.Entry, Decimal]] = {}  # by `Entry.part`
     for entry, amount in line["entries"]:
         held[entry.part] = entry, amount + held.get(entry.part, (entry, Decimal(0)))[1]
