@@ -34,6 +34,8 @@ withheld from a dividend (`portfolio`).
   `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
   accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
   gain. Of another currency it is worked out in that one and said at the rate of the last day of the report.
+- **Carried**: a line of the balance sheet of a balance that a later statement of its number leaves out, and that nobody
+  has spoken of (`book`), says from when it is carried (`carried_from`), on the days from that statement on.
 - **Income statement** of a period: a line for each category and currency, under a node of the category tree (`node`),
   each movement at the rate of its day, and `trends` month by month. `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV
   are then of those. What rounding leaves of an exchange, under half a cent, is in the totals and has no line. Below

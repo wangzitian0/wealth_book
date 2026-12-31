@@ -95,6 +95,25 @@ const wealth: typeof en = {
     loading: "正在加载交易",
     side: { debit: "借方", credit: "贷方" },
     view: "在审计里查看",
+    onStatements: "账单上的名称",
+    unnamed: "未单独命名",
+    basis:
+      "{how, select, name {名称一致} only {该账号下只可能是这一笔余额} continues {新名称；期初接上了上一期的期末。尚未确认} new {首次列出} opens {期初金额接不上任何余额。尚未确认} same {你已确认} apart {你已把它分成单独一笔} said {你指定的} history {余额前后衔接} unsure {不确定} other {账号一致}}",
+    siblings: "同一账号下的其他余额：",
+    leftOut: "最新账单未列出",
+    gone: {
+      ask: "{day}的账单没有列出这笔余额。暂按{since}的余额 {amount} 结转。它还在吗？",
+      still: "{by, select, total {{day}账单的总额仍包含它} other {你说它还在}}：按{since}的余额 {amount} 结转。",
+      closed: "{by, select, total {{day}账单的总额已不包含它} other {已关闭}}：{since}的余额 {amount} 在{day}结束。",
+    },
+  },
+  balanceAnswer: {
+    still: "还在",
+    closed: "已关闭",
+    same: "是同一笔",
+    another: "不是，另开一笔",
+    own: "是单独一笔",
+    undo: "撤销",
   },
   opening: {
     title: "期初余额",

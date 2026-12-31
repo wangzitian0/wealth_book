@@ -1,6 +1,8 @@
 """What a read gives, from a CSV export or from the pages of a statement, and what both say of an account."""
 
 import json
+import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -82,6 +84,16 @@ class Account:
     listed: HoldingList | None = None  # None: the file prints no list of securities of this account
     receipt: bool = False  # a photo of one payment: which account paid, it does not say
     turned: bool = False  # not said to be a card, and its rows reach the printed balances only as what is owed
+    # The name that the file gives this balance, where one number keeps several apart, as a time deposit.
+    name: str | None = None
+    # What the file prints as the total over the whole number, all its balances, and the currency of that total.
+    total: Decimal | None = None
+    total_currency: str | None = None
+
+
+def name_key(name: str | None) -> str:
+    """The name of a balance without what one statement prints and another leaves out: case and punctuation."""
+    return " ".join(filter(None, re.split(r"[\W_]+", unicodedata.normalize("NFKC", name or "").casefold())))
 
 
 def named_as_card(institution: str | None) -> bool:

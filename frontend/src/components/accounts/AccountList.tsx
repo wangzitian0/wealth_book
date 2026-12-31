@@ -36,11 +36,14 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
   const [merging, setMerging] = useState<string>();
   const shown = accounts.find((of) => of.id === opened);
   const merged = accounts.find((of) => of.id === merging);
+  // The other balances of its account number: the likeliest to be the same one.
+  const siblingsOf = (one: Account) =>
+    one.holder_id ? accounts.filter((of) => of.id !== one.id && of.holder_id === one.holder_id) : [];
   const sameAs = (one: Account) =>
     ofStatements(one)
-      ? accounts.filter(
-          (of) => of.id !== one.id && ofStatements(of) && of.type === one.type && of.currency === one.currency,
-        )
+      ? accounts
+          .filter((of) => of.id !== one.id && ofStatements(of) && of.type === one.type && of.currency === one.currency)
+          .sort((a, b) => Number(b.holder_id === one.holder_id) - Number(a.holder_id === one.holder_id))
       : [];
   const rows = nested(
     accounts,
@@ -158,7 +161,15 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
           </section>
         );
       })}
-      {shown && <AccountSheet account={shown} onClose={() => setOpened(undefined)} />}
+      {shown && (
+        <AccountSheet
+          key={shown.id}
+          account={shown}
+          siblings={siblingsOf(shown)}
+          onOpen={setOpened}
+          onClose={() => setOpened(undefined)}
+        />
+      )}
       {merged && (
         <MergeSheet
           account={merged}

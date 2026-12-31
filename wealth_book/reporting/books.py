@@ -28,6 +28,8 @@ class Books:
     nodes: Sequence[book.Node] = ()  # of the person's own in the category tree
     to_reconcile: Sequence[date] = ()  # the days of the trades that no payment has matched yet
     unreconciled: frozenset[UUID] = frozenset()  # the accounts that are the other side of those that count
+    # By account: a balance that a statement leaves out and that nobody has spoken of, from that statement's last day on.
+    carried: Mapping[UUID, book.LeftOut] = field(default_factory=dict)
 
 
 @dataclass
@@ -61,9 +63,10 @@ async def load(user_id: UUID, until: date) -> Books:
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
     standard, nodes = book.Standard(chosen.accounting_standard), await book.own_nodes(user_id)
+    carried = {key: of for key, of in (await book.left_out(user_id)).items() if of.state == "ask"}
     days = [of.day for of in found.trades if of.id in found.open]
     others = frozenset(portfolio.unreconciled_account(user_id, of.currency).id for of in trades if of.id in standing)
-    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others)
+    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others, carried)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

@@ -3,6 +3,7 @@ what a person typed."""
 
 from wealth_book.book.after_reading import file_was_read
 from wealth_book.book.again import Judging, judge_again, judging, judging_asked, judging_not_queued
+from wealth_book.book.balances import Balance, LeftOut, answer_filing, answer_omitted, balances, left_out
 from wealth_book.book.books import (
     Answer,
     Holder,
@@ -136,6 +137,12 @@ __all__ = [
     "ALIKE_DAYS",
     "ALIKE_SHARE",
     "Asked",
+    "Balance",
+    "LeftOut",
+    "answer_filing",
+    "answer_omitted",
+    "left_out",
+    "balances",
     "CATEGORIES",
     "MATCH_JOB",
     "MATCH_LINES",
