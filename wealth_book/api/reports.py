@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
-from wealth_book import ledger, pricing, reporting
+from wealth_book import book, ledger, pricing, reporting
 from wealth_book.api.deps import CurrentUser, period
 from wealth_book.api.rows import SourceRowOut
 from wealth_book.platform.errors import NotFound
@@ -432,10 +432,60 @@ def _of_account(account_id: UUID, currency: str, holdings: bool = False) -> Call
     return lambda line: (line["account_id"], line["source_currency"], line.get("holdings", False)) == wanted
 
 
+PeriodState = Literal["full", "part", "none"]
+
+
+class MonthState(BaseModel):
+    month: str  # "2026-01"
+    state: PeriodState
+    held: int  # the accounts that hold it
+
+
+class QuarterState(BaseModel):
+    quarter: int
+    state: PeriodState
+
+
+class Periods(BaseModel):
+    year: int
+    state: PeriodState
+    accounts: int  # that files are of
+    quarters: list[QuarterState]
+    months: list[MonthState]
+
+
 @router.get("/coverage", response_model=Coverage)
 async def coverage(user_id: CurrentUser, as_of_date: date | None = None):
     day = as_of_date or date.today()
     return {"first_day": reporting.first_day(await reporting.load(user_id, day), day)}
+
+
+@router.get("/periods", response_model=Periods)
+async def periods(user_id: CurrentUser, year: Annotated[int, Query(ge=1900, le=9999)]):
+    """Of each month, quarter and the whole of a year: how much of it the files hold. `full`: every account that files
+    are of holds every month of it. `part`: one of them holds one. `none`: none does."""
+    found = await book.coverage(user_id, date.today())
+    held = {
+        f"{year}-{number:02d}": {of.account_id for of in found if f"{year}-{number:02d}" in of.months}
+        for number in range(1, 13)
+    }
+    accounts = len(found)
+
+    def state(months: list[str]) -> str:
+        if accounts and all(len(held[month]) == accounts for month in months):
+            return "full"
+        return "part" if any(held[month] for month in months) else "none"
+
+    months = list(held)
+    return {
+        "year": year,
+        "state": state(months),
+        "accounts": accounts,
+        "quarters": [
+            {"quarter": number + 1, "state": state(months[number * 3 : number * 3 + 3])} for number in range(4)
+        ],
+        "months": [{"month": month, "state": state([month]), "held": len(held[month])} for month in months],
+    }
 
 
 @router.get("/currencies", response_model=Currencies)

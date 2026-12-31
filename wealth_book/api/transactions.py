@@ -1,5 +1,6 @@
 """`/transactions`: each movement of money once, what decided what it is, and what a person says back to it."""
 
+from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -12,6 +13,7 @@ from wealth_book import book, extraction, ledger, reporting
 from wealth_book.api.books import AccountName, Amount, LineOut, line_out
 from wealth_book.api.deps import CurrentUser, Offset
 from wealth_book.api.tags import judge_labels_again
+from wealth_book.platform.errors import NotFound
 
 router = APIRouter(tags=["transactions"])
 
@@ -342,8 +344,13 @@ async def transactions(
     end: date | None = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
+    status: Literal["to_look", "changed", "listed_twice"] | None = None,
+    tag_id: Annotated[list[UUID] | None, Query()] = None,
 ):
-    """The transactions of these days, the latest first: those of rows of files and those that a person typed. What
+    """`status` and `tag_id` narrow the list, and `total` and `to_look` are of what is left. A transaction stays if, in
+    each group of labels that is asked about, it has one of the labels asked for, or one under it.
+
+    The transactions of these days, the latest first: those of rows of files and those that a person typed. What
     only a printed balance makes is no movement to look at."""
     states = await book.states(user_id)
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
@@ -360,6 +367,19 @@ async def transactions(
                 number, [entry], accounts, entry.typed, rows, state, tagging, entry.id, month_only, named.get(entry.id)
             )
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
+    if status:
+        flag = {"to_look": "needs_look", "changed": "changed", "listed_twice": "listed_twice"}[status]
+        found = [of for of in found if getattr(of, flag)]
+    wanted: defaultdict[UUID, set[UUID]] = defaultdict(set)  # by group, with what is under each label asked for
+    for tag in tag_id or ():
+        if tag not in tagging.tree.tags:
+            raise NotFound("There is no such label")
+        group = tag
+        while tagging.tree.tags[group].parent_id:
+            group = tagging.tree.tags[group].parent_id
+        wanted[group] |= {tag, *tagging.tree.below(tag)}
+    for group, labels in wanted.items():
+        found = [of for of in found if any(f.group_id == group and labels & set(f.tag_ids) for f in of.tags)]
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
     return {
         "items": found[offset : offset + limit],

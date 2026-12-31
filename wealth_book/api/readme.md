@@ -23,7 +23,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /source-rows` | the lines read from the user's files, file by file (`limit`, `offset`); with `file_id`, those of one file; `picture`: what a picture in the file says of the row |
 | `GET /file-headers` | for each account of each file read: last four of its number, institution, card or not, the first and last day that the file shows of it, printed balances, whether its rows add up to them, the holdings it lists, what of that list does not add up and its account of the books (of a receipt that a statement lists, the account that paid); with `file_id`, those of one file |
 | `GET /accounts` | the accounts of the books with their files and their balances as the reports have them, of one day when `as_of` is given; `made`: a person made it; `parent_id`: what it is part of; `code`, `description`, `active`: `false` after a person deactivated it; `kind_guessed`: only the model has said its kind; `holder_id`: the same for the balances of one account number; `statements`: what each called the balance and why it is filed there; `left_out`: a later statement of the number does not list it |
-| `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, how old the latest one is on `as_of_date` (today) and the balance that it ends with |
+| `GET /accounts/coverage` | for each account that files are of: the months that are held and missing, the days that no file covers and those that two do, how old the latest one is on `as_of_date` (today) and the balance that it ends with, its `institution` and the last four of its number (`number_ending`) |
 | `POST /accounts` | make an account: `name`, `type`, `currency`, and if wanted `kind` (it has to fit the type), `parent_id`, `code` and `description` |
 | `PATCH /accounts/{id}` | rename any account, give it a `code` or `description`, say what kind it is, put it under another, or deactivate it (`active`); `null` takes back what was said |
 | `POST /accounts/kind-suggestions` | ask the model what kind the accounts are that nobody knows the kind of (`asked`, `suggested`); its answers hold until a person says otherwise. `503` without a model |
@@ -40,7 +40,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
 | `POST /journal-entries/{id}/restore` | take a voided entry into the books again (`204`) |
 | `GET /resolutions` | for each row in the books: its own account, its event, the other side of a transfer and the transaction that it is booked in (`limit`, `offset`) |
-| `GET /transactions` | the movements of money of the days `start` to `end`, each once, the latest first: lines, what it did to own accounts (`moved`, `paid_from`, `paid_to`, `transfer`), who decided what it is (`how`), whether it was looked at (`reviewed`), changed (`changed`) or wants a look (`needs_look`); the labels of each group (`tags`, with who filed it); why one is not counted (`waiting`) and what it says moved (`noted`); whether two statements, or a statement and a note, record one movement of it, which counts once (`listed_twice`); `total` and `to_look` count the days asked for (`limit`, `offset`) |
+| `GET /transactions` | the movements of money of the days `start` to `end`, each once, the latest first: lines, what it did to own accounts (`moved`, `paid_from`, `paid_to`, `transfer`), who decided what it is (`how`), whether it was looked at (`reviewed`), changed (`changed`) or wants a look (`needs_look`); the labels of each group (`tags`, with who filed it); why one is not counted (`waiting`) and what it says moved (`noted`); whether two statements, or a statement and a note, record one movement of it, which counts once (`listed_twice`); `total` and `to_look` count the days asked for and left by `status` (`to_look`, `changed`, `listed_twice`) and by labels (`tag_id`, once for each: in each group asked about, one of them or one under it) (`limit`, `offset`) |
 | `GET /tags`, `POST /tags` | the labels, a parent before its children, with how many transactions each files, whether a group takes `several` and whether the model is being asked; whether it is `judging` and what it `judged` (`id`, `tag_id`, `moved`); make a label (`name`, `parent_id`; without one, a new group) |
 | `PATCH /tags/{id}`, `DELETE /tags/{id}` | rename a label (`name`) or set whether a group takes several labels (`several`); take a label of the person's own away with what is under it |
 | `POST /tags/judged/{id}/undo` | put back the labels that the model moved then, but those said since (`204`) |
@@ -73,6 +73,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /trades/{id}/payment` | say whether the movement `entry_id` is the payment of the trade (`same`) (`204`) |
 | `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
+| `GET /reports/periods` | of each month and quarter of `year`, and of the whole of it: `full`, `part` or `none` of the accounts that files are of hold it |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
 | `GET /reports/quality` | how good the books of `as_of_date` (today) are: a score of 100, a grade, and what each part of it lacks |
 | `GET /reports/balance-sheet` | at the end of `as_of_date` (today). `currency` reads it, and the income statement, the cash flow, the holdings, the overview, the exports and a new package, in another currency than the base one. `include_restricted=false`, here and on the overview, net worth and the sheet's CSV, leaves out what cannot be had and what is owed on it, and `excluded_holdings` names it by class |
@@ -98,6 +99,38 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/cash-flow/entries` | the same, of the line `line_id` of the period; `stated` is the difference to the stated balances (`cash_bridge.opening_stock_adjustment`) |
 | `POST /chat` | a question about the books (`message`, and `session_id` of the conversation that it goes on); the reply comes as server-sent events: `delta` with a piece of its `text`, then `done` with the `session_id`, or `error` with a `detail`, and then nothing is kept |
 | `GET /chat/sessions`, `GET /chat/sessions/{id}`, `DELETE /chat/sessions/{id}` | the conversations, the one with the newest message first (`limit`, `offset`), the messages of one, and its end. An answer has `links` (`label`, `href`) to the pages that show what it was made from, and `proposals` of changes; `POST /chat/messages/{id}/proposals/{n}` keeps whether the person confirmed one or left it |
+
+## Screens of the redesign
+
+The routes marked *contract* check their input and answer `501` (`not_implemented`); their shapes are in
+`contract.py`. *Served* routes answer now.
+
+| Screen | Route | Status |
+|---|---|---|
+| period picker | `GET /reports/periods` | served |
+| bell and to-do cards | `GET /to-confirm` | served |
+| missing statements | `GET /accounts/coverage` (`institution`, `number_ending`) | served |
+| missing statements, with amounts | `GET /reports/gaps` | contract |
+| home and balance sheet groups | `GET /reports/position` | contract |
+| home, statements | `GET /reports/overview`, `net-worth`, `balance-sheet`, `income-statement`, `cash-flow` | served |
+| how an account comes to its total | `GET /reports/account` (replaces `balance-sheet/entries` for accounts) | contract |
+| one category | `GET /reports/income-statement/category` | contract |
+| exchange gain | `GET /reports/income-statement/exchange` | contract |
+| profit to cash | `GET /reports/cash-flow/bridge` | contract |
+| one label | `GET /reports/tag` | contract |
+| audit list and its filters | `GET /transactions` (`status`, `tag_id`) | served |
+| transaction and its menu | `GET /transactions/{id}`, `words`, `photos`, `undo` | served |
+| exchange card of a transaction | `GET /transactions/{id}/exchange` | contract |
+| add a note, upload | `POST /journal-entries`, `preview`, `POST /files` | served |
+| add an asset | `POST /assets` | served |
+| payment preview of an asset | `POST /assets/preview` | contract |
+| assets and one asset | `GET /assets`, `GET /assets/item` | contract |
+| change a trade | `PUT /trades/{id}` | contract |
+| exchange rates | `GET`, `PUT /exchange-rates` | served |
+| remove a typed rate | `DELETE /exchange-rates` | contract |
+| documents and records | `GET /files`, `GET /file-headers` | served |
+| files and typed records in one list | `GET /records` | contract |
+| chat, classification, preferences, export | `/chat`, `/payers`, `/tags`, `/categories`, `/settings`, `/export` | served |
 
 A report of a period that starts after it ends is `422`.
 

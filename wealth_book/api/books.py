@@ -98,6 +98,8 @@ class CoverageOut(BaseModel):
     days_old: int
     stale: bool
     balance: Decimal | None  # what the latest file says the account ends with
+    institution: str | None
+    number_ending: str | None  # the last four of its number
 
 
 class CoverageList(BaseModel):
