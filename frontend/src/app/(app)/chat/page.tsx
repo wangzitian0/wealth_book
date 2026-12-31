@@ -42,8 +42,8 @@ export default function ChatPage() {
   const messages = [...((open && kept.data) || [])];
   if (asking.isPending) {
     messages.push(
-      { role: "user", content: asking.variables.message, created_at: "", links: [] },
-      { role: "assistant", content: asking.reply, created_at: "", links: [] },
+      { id: "", role: "user", content: asking.variables.message, created_at: "", links: [], proposals: [] },
+      { id: "", role: "assistant", content: asking.reply, created_at: "", links: [], proposals: [] },
     );
   }
 

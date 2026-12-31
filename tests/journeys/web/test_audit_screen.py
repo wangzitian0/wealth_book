@@ -84,3 +84,57 @@ def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, 
     expect(page.get_by_role("region", name="Category")).to_contain_text("SGD 40.00")
     expect(page.get_by_role("region", name="Rows")).to_contain_text("QR 7F3K")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-52")
+def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"january.csv": JANUARY})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    page.set_viewport_size(PHONE)
+    page.goto("/transactions")
+    page.get_by_role("link", name="XK 4471").click()
+    rows = page.get_by_role("region", name="Rows")
+
+    # What a receipt said is kept with the line, and counts no money.
+    rows.get_by_role("button", name="Add evidence").click()
+    form = page.get_by_role("form", name="Add evidence")
+    form.get_by_label("Kind").select_option("receipt")
+    form.get_by_label("Text").fill("Two chairs")
+    form.get_by_label("Amount (optional)").fill("90")
+    form.get_by_role("button", name="Save").click()
+    added = page.get_by_role("region", name="Added evidence")
+    for shown in ("Receipt", "Two chairs", "SGD 90.00", "counts no money"):
+        expect(added).to_contain_text(shown)
+
+    page.get_by_role("button", name="Merge", exact=True).click()
+    picker = page.get_by_role("dialog", name="Merge another transaction into this one")
+    picker.get_by_label("Search").fill("QR")
+    expect(picker.get_by_role("listitem")).to_have_count(1)
+    picker.get_by_role("button", name="QR 7F3K").click()
+    expect(picker).to_have_count(0)
+    expect(rows.get_by_role("listitem")).to_have_count(2)
+    assert_no_sideways_scroll(page)
+    rows.get_by_role("listitem").filter(has_text="QR 7F3K").get_by_role("button", name="Move out").click()
+    expect(rows.get_by_role("listitem")).to_have_count(1)
+    here = page.url
+
+    # Something is said of the one that came out: taking the step back would lose it, so the page asks first.
+    page.goto("/transactions")
+    page.get_by_role("link", name="QR 7F3K").click()
+    subject = page.get_by_role("region", name="Category")
+    subject.get_by_role("button", name="Change category").click()
+    form = page.get_by_role("form", name="Change category")
+    form.get_by_label("Category").select_option(label="Dining")
+    form.get_by_role("button", name="Save").click()
+    expect(subject).to_contain_text("Dining")
+    page.goto(here)
+    asked: list[str] = []
+    page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.accept()))
+    page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").first.click()
+    expect(rows.get_by_role("listitem")).to_have_count(2)
+    assert asked[0].startswith("Changes made later depend on this step. Undo anyway?")
+    assert_no_sideways_scroll(page)

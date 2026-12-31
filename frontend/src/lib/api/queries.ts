@@ -61,6 +61,8 @@ export type ChangeSaid =
   | components["schemas"]["VoidChange"]
   | components["schemas"]["TagChange"]
   | components["schemas"]["AloneChange"]
+  | components["schemas"]["MergeChange"]
+  | components["schemas"]["RemarkChange"]
   | components["schemas"]["PairChange"]
   | components["schemas"]["AmountChange"]
   | components["schemas"]["DayChange"]
@@ -74,6 +76,7 @@ export type AccountChanges = components["schemas"]["AccountChanges"];
 export type KindSuggestions = components["schemas"]["KindSuggestions"];
 export type NewOpeningBalances = Omit<components["schemas"]["OpeningBalances"], "memo">;
 export type Message = components["schemas"]["MessageOut"];
+export type Proposal = components["schemas"]["Proposal"];
 export type Conversation = components["schemas"]["ConversationOut"];
 export type Valuations = components["schemas"]["ValuationList"];
 export type Valuation = components["schemas"]["ValuationOut"];
@@ -410,6 +413,17 @@ export function useDeleteAccount() {
   return useBooksChange((id: string) => removeAccount(id));
 }
 
+/** Say that two accounts are one: the files of both are of `into` then. */
+export function useMergeAccount() {
+  return useBooksChange(({ id, into }: { id: string; into: string }) =>
+    post(`/accounts/${id}/merge` as "/accounts/{account_id}/merge", { into_id: into }),
+  );
+}
+
+export function useUnmergeAccount() {
+  return useBooksChange((id: string) => post(`/accounts/${id}/unmerge` as "/accounts/{account_id}/unmerge"));
+}
+
 export function useOpeningBalances() {
   return useBooksChange((balances: NewOpeningBalances) =>
     put("/accounts/opening-balances", { ...balances, memo: "Opening balance" }),
@@ -481,9 +495,21 @@ export function useSayOfTransaction(id: string) {
   );
 }
 
+/** Keep what a person answered to a proposal of the chat, so that its card does not ask again. */
+export function useAnswerProposal(messageId: string, number: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (answer: "done" | "left") =>
+      post(`/chat/messages/${messageId}/proposals/${number}` as "/chat/messages/{message_id}/proposals/{number}", {
+        answer,
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["chat"] }),
+  });
+}
+
 export function useUndoOfTransaction(id: string) {
-  return useBooksChange((act: string) =>
-    post(`/transactions/${id}/undo` as "/transactions/{transaction_id}/undo", { act }),
+  return useBooksChange((undone: components["schemas"]["Undo"]) =>
+    post(`/transactions/${id}/undo` as "/transactions/{transaction_id}/undo", undone),
   );
 }
 

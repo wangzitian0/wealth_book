@@ -7,6 +7,7 @@ import { nested } from "@/lib/nested";
 
 import { EditAccountForm } from "./AccountForm";
 import { AccountSheet } from "./AccountSheet";
+import { MergeSheet } from "./MergeSheet";
 
 const GROUPS = ["asset", "liability", "equity", "income", "expense"] as const;
 
@@ -16,15 +17,31 @@ interface Props {
   /** True when what was said is in the books. */
   onChange: (id: string, changes: AccountChanges) => Promise<boolean>;
   onDelete: (account: Account) => void;
+  onMerge: (id: string, into: string) => Promise<boolean>;
+  onUnmerge: (mergedId: string) => void;
 }
 
+/** A bank account or card that files are of: two of them, of one type and currency, can be said to be one. */
+const ofStatements = (of: Account) =>
+  of.file_ids.length > 0 &&
+  (of.type === "asset" || of.type === "liability") &&
+  (of.nature === null || of.nature === "bank" || of.nature === "card");
+
 /** The accounts by their type, each under the one that it is part of. */
-export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
+export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge }: Props) {
   const t = useTranslations("wealth.accountList");
   const titles = useTranslations("wealth.accounts.group");
   const [editing, setEditing] = useState<string>();
   const [opened, setOpened] = useState<string>();
+  const [merging, setMerging] = useState<string>();
   const shown = accounts.find((of) => of.id === opened);
+  const merged = accounts.find((of) => of.id === merging);
+  const sameAs = (one: Account) =>
+    ofStatements(one)
+      ? accounts.filter(
+          (of) => of.id !== one.id && ofStatements(of) && of.type === one.type && of.currency === one.currency,
+        )
+      : [];
   const rows = nested(
     accounts,
     (of) => of.id,
@@ -107,6 +124,31 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
                             {t("delete")}
                           </button>
                         )}
+                        {sameAs(account).length > 0 && (
+                          <button
+                            type="button"
+                            className="btn-secondary py-1 text-xs"
+                            aria-label={t("mergeOf", { name: account.name })}
+                            onClick={() => setMerging(account.id)}
+                          >
+                            {t("merge")}
+                          </button>
+                        )}
+                        {account.merged_ids.map((id, at) => {
+                          const which = { many: account.merged_ids.length > 1 ? "yes" : "no", n: at + 1 };
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              disabled={saving}
+                              className="btn-secondary py-1 text-xs"
+                              aria-label={t("unmergeOf", { ...which, name: account.name })}
+                              onClick={() => onUnmerge(id)}
+                            >
+                              {t("unmerge", which)}
+                            </button>
+                          );
+                        })}
                       </span>
                     </>
                   )}
@@ -117,6 +159,15 @@ export function AccountList({ accounts, saving, onChange, onDelete }: Props) {
         );
       })}
       {shown && <AccountSheet account={shown} onClose={() => setOpened(undefined)} />}
+      {merged && (
+        <MergeSheet
+          account={merged}
+          targets={sameAs(merged)}
+          saving={saving}
+          onMerge={(into) => onMerge(merged.id, into)}
+          onClose={() => setMerging(undefined)}
+        />
+      )}
     </div>
   );
 }

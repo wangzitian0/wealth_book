@@ -53,6 +53,24 @@ const transactions = {
     takenBack: "taken back",
     undo: "Undo",
     looksRight: "Looks right",
+    remarks: "Added evidence",
+    remarksNote: "What you added here counts no money.",
+    undoAnyway: "Changes made later depend on this step. Undo anyway?",
+  },
+  remark: {
+    add: "Add evidence",
+    kind: "Kind",
+    receipt: "Receipt",
+    remark: "Remark",
+    text: "Text",
+    amount: "Amount (optional)",
+  },
+  merge: {
+    open: "Merge",
+    title: "Merge another transaction into this one",
+    explain: "The one you pick becomes part of this one. You can undo it.",
+    search: "Search",
+    none: "No transaction within a month of this day matches.",
   },
   row: {
     fileRow: "{file} row {row}",
@@ -62,7 +80,7 @@ const transactions = {
     restore: "Restore",
     correct: "Correct amount/date",
     strike: "Strike out",
-    takeOut: "Take out of this transaction",
+    takeOut: "Move out",
   },
   forms: {
     changeCategory: "Change category",

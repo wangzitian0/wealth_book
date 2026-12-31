@@ -19,24 +19,37 @@ import { figure, money, percent, signed } from "@/lib/format";
 
 type Report = Overview["income_statement"];
 
-/** The lines of one side, with what is unexplained on the side that it falls on. */
+/** The fixed lines of the statement, in the order that they stand in. */
+const HEADINGS = ["operating_income", "investment_income", "operating_expense", "other_expense"] as const;
+
+/** The lines of one side under their headings, with what is unexplained on the side that it falls on. */
 function usePartsOf(report: Report | undefined, onOpen: (target: Target) => void) {
   const t = useTranslations("statements");
   const { months: monthsText } = useCoverageText();
   const lineName = useLineName();
   return (side: "income" | "expenses"): Part[] => {
     if (!report) return [];
-    const lines = report[side].map((line) => ({
-      id: `${line.account_id} ${line.source_currency}`,
-      parent: line.parent_id ? `${line.parent_id} ${line.source_currency}` : null,
-      name: lineName(line),
-      amount: line.amount,
-      badge: line.confirmed ? undefined : t("toConfirm"),
-      kept: !line.confirmed || line.category === "TO_CONFIRM",
-      onOpen: () => onOpen({ ...incomeLine(line, report), name: lineName(line) }),
-    }));
+    const headingOf = new Map(report[side].map((line) => [`${line.account_id} ${line.source_currency}`, line.heading]));
+    const headings: Part[] = HEADINGS.flatMap((heading, rank) =>
+      report[side].some((line) => line.heading === heading)
+        ? [{ id: heading, parent: null, name: t(`incomeStatement.heading.${heading}`), amount: "0", rank }]
+        : [],
+    );
+    const lines = report[side].map((line) => {
+      const above = `${line.parent_id} ${line.source_currency}`;
+      return {
+        id: `${line.account_id} ${line.source_currency}`,
+        // Under its account where that is of the same heading, so that a heading adds up to what is its own.
+        parent: headingOf.get(above) === line.heading ? above : line.heading,
+        name: lineName(line),
+        amount: line.amount,
+        badge: line.confirmed ? undefined : t("toConfirm"),
+        kept: !line.confirmed || line.category === "TO_CONFIRM",
+        onOpen: () => onOpen({ ...incomeLine(line, report), name: lineName(line) }),
+      };
+    });
     const { unexplained } = report;
-    if (isZero(unexplained) || isNegative(unexplained) !== (side === "expenses")) return lines;
+    if (isZero(unexplained) || isNegative(unexplained) !== (side === "expenses")) return [...headings, ...lines];
     const year = report.end_date.slice(0, 4);
     const of = report.unexplained_of ?? [];
     const months = [...new Set(of.flatMap((each) => each.months))].sort();
@@ -53,7 +66,7 @@ function usePartsOf(report: Report | undefined, onOpen: (target: Target) => void
     }));
     const whole = accounts.length > 0 ? "0" : onThisSide(unexplained);
     const unsaid = { id: "unexplained", parent: null, name: t("unexplained"), amount: whole, note, kept: true };
-    return [...lines, unsaid, ...accounts];
+    return [...headings, ...lines, unsaid, ...accounts];
   };
 }
 

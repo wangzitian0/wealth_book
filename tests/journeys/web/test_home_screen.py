@@ -95,6 +95,11 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     page.goto(f"/income-statement?{quarter}")
     spent = [row for row in LEDGER.rows if row.category == "GROCERIES"]
     paid = money(-sum(row.amount for row in spent))
+    # Each side stands under its fixed headings; the one with most of the side is open.
+    for side, heading in (("Total income", "Operating income"), ("Total spending", "Operating spending")):
+        expect(page.get_by_role("region", name=side).get_by_role("button", name=heading)).to_have_attribute(
+            "aria-expanded", "true"
+        )
     line = page.get_by_role("region", name="Total spending").get_by_role("button", name="Groceries")
     expect(line).to_contain_text(paid)
     line.click()

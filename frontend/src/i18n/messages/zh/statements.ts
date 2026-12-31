@@ -98,6 +98,12 @@ const statements: typeof en = {
   },
   chart: { legend: "图例" },
   incomeStatement: {
+    heading: {
+      operating_income: "经营收入",
+      investment_income: "投资收益",
+      operating_expense: "经营支出",
+      other_expense: "其他支出",
+    },
     description: "{period}整段",
     inferred: "缺账单，推出来的：{months}",
     savingsRate: "储蓄率 {rate}（净利润占收入）",

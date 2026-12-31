@@ -55,6 +55,7 @@ const words = {
     tag: "Labels",
     pair: "Matched to a statement",
     merge: "Put together",
+    remark: "Added evidence",
   },
   // Why a note is counted nowhere until the person answers.
   waiting: {

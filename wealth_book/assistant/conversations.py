@@ -29,6 +29,7 @@ class ChatMessage(IdMixin, OwnedMixin, Base):
 
 @dataclass(frozen=True)
 class Turn:
+    id: UUID
     role: str
     content: str
     created_at: datetime
@@ -52,10 +53,21 @@ async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> 
         .limit(last)
     )
     async with session() as db:
-        found = [Turn(of.role, of.content, of.created_at, of.links, of.proposals) for of in await db.scalars(query)]
+        found = [
+            Turn(of.id, of.role, of.content, of.created_at, of.links, of.proposals) for of in await db.scalars(query)
+        ]
     if not found:
         raise NotFound("Conversation not found")
     return found[::-1]
+
+
+async def answered(user_id: UUID, message_id: UUID, number: int, answer: str) -> None:
+    """Keep what the person answered to a proposal under an answer of the chat."""
+    async with session() as db:
+        of = await db.get(ChatMessage, message_id)
+        if of is None or of.user_id != user_id or number >= len(of.proposals):
+            raise NotFound("There is no such proposal")
+        of.proposals = [said | {"answer": answer} if at == number else said for at, said in enumerate(of.proposals)]
 
 
 async def keep(

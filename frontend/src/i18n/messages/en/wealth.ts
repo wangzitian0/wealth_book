@@ -71,6 +71,15 @@ const wealth = {
     editOf: "Edit {name}",
     delete: "Delete",
     deleteOf: "Delete {name}",
+    merge: "Merge into…",
+    mergeOf: "Merge {name} into…",
+    unmerge: "{many, select, yes {Take out merged account {n}} other {Take out the merged account}}",
+    unmergeOf:
+      "{many, select, yes {Take merged account {n} out of {name}} other {Take the merged account out of {name}}}",
+  },
+  accountMerge: {
+    title: "Merge {name} into…",
+    explain: "The files of both become one account, the one you choose here. You can take it back.",
   },
   accountSheet: {
     type: "Type",
@@ -331,7 +340,16 @@ const wealth = {
   },
   chat: {
     title: "Chat",
-    description: "Ask about your money. The assistant reads your books and changes nothing.",
+    description: "Ask about your money. The assistant changes nothing by itself: what it proposes waits for you.",
+    proposal: {
+      name: "Proposed change",
+      category: "Change the category to {category}",
+      remark: "Add a remark: {text}",
+      confirm: "Confirm",
+      leave: "Leave it",
+      done: "Done.",
+      see: "View the transaction",
+    },
     // Ways in for an empty conversation.
     suggestion: {
       spending: "What are my expenses this month?",

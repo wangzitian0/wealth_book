@@ -410,3 +410,10 @@ def test_a_change_that_the_chat_proposes_is_made_only_when_the_person_confirms_i
 
     assert said.status_code == 204, said.text
     assert "MEMBERSHIP" in [category for category, _ in lines()]
+    # The answer is kept, so the card does not ask again.
+    assert proposed["answer"] is None
+    path = f"/chat/messages/{answer['id']}/proposals"
+    assert owner.post(f"{path}/0", json={"answer": "done"}).status_code == 204
+    assert owner.post(f"{path}/1", json={"answer": "done"}).status_code == 404
+    kept = owner.get(f"/chat/sessions/{session}").json()["items"][-1]["proposals"]
+    assert [of["answer"] for of in kept] == ["done"]

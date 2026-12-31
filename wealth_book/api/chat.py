@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 from fastapi.responses import StreamingResponse
 from infra2_sdk.service import sse_response
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -53,11 +53,13 @@ class Proposal(BaseModel):
     category: str | None = None  # of a change of category
     text: str | None = None  # of a remark
     about: str  # which movement it is: its day, its amount and its words
+    answer: Literal["done", "left"] | None = None  # what the person answered, so that it is not asked again
 
 
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: UUID
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
@@ -67,6 +69,10 @@ class MessageOut(BaseModel):
 
 class Messages(BaseModel):
     items: list[MessageOut]
+
+
+class ProposalAnswer(BaseModel):
+    answer: Literal["done", "left"]
 
 
 def _on_error(error: BaseException) -> tuple[int, str, str]:
@@ -99,6 +105,14 @@ async def list_conversations(
 @router.get("/sessions/{session_id}", response_model=Messages)
 async def read(session_id: UUID, user_id: CurrentUser):
     return {"items": await assistant.turns(user_id, session_id)}
+
+
+@router.post("/messages/{message_id}/proposals/{number}", status_code=204)
+async def answer_proposal(
+    message_id: UUID, number: Annotated[int, Path(ge=0)], body: ProposalAnswer, user_id: CurrentUser
+) -> None:
+    """Keep that a person confirmed or left a proposal. The change itself is made on the transaction."""
+    await assistant.answered(user_id, message_id, number, body.answer)
 
 
 @router.delete("/sessions/{session_id}", status_code=204)

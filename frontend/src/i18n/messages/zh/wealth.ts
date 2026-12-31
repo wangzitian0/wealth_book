@@ -72,6 +72,14 @@ const wealth: typeof en = {
     editOf: "编辑 {name}",
     delete: "删除",
     deleteOf: "删除 {name}",
+    merge: "并入…",
+    mergeOf: "把「{name}」并入…",
+    unmerge: "{many, select, yes {拆出第 {n} 个并入的账户} other {拆出并入的账户}}",
+    unmergeOf: "{many, select, yes {从「{name}」拆出第 {n} 个并入的账户} other {从「{name}」拆出并入的账户}}",
+  },
+  accountMerge: {
+    title: "把「{name}」并入…",
+    explain: "两个账户的账单会合成一个账户，也就是你在这里选的那个。可以撤销。",
   },
   accountSheet: {
     type: "类型",
@@ -327,7 +335,16 @@ const wealth: typeof en = {
   },
   chat: {
     title: "聊天",
-    description: "问问你的钱。助手只读取账本，不做任何改动。",
+    description: "问问你的钱。助手不会自己改账：它提的改动，你确认了才生效。",
+    proposal: {
+      name: "建议的改动",
+      category: "把科目改为{category}",
+      remark: "添加备注：{text}",
+      confirm: "确认",
+      leave: "算了",
+      done: "已完成。",
+      see: "查看这笔交易",
+    },
     suggestion: {
       spending: "这个月我花了多少钱？",
       netWorth: "我现在的净资产是多少？",

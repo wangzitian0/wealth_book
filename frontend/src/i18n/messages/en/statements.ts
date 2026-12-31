@@ -104,6 +104,12 @@ const statements = {
   },
   chart: { legend: "Legend" },
   incomeStatement: {
+    heading: {
+      operating_income: "Operating income",
+      investment_income: "Investment income",
+      operating_expense: "Operating spending",
+      other_expense: "Other spending",
+    },
     description: "All of {period}",
     inferred: "Inferred, as statements are missing: {months}",
     savingsRate: "Savings rate {rate} (net profit as a share of income)",

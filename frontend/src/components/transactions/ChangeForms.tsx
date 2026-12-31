@@ -89,13 +89,14 @@ interface Share {
 const units = (amount: string) => Math.round(Number(amount) * 10_000);
 
 export function SplitForm({
+  rowId,
   categories,
   moneyIn,
   amount,
   busy,
   onSay,
   onClose,
-}: Sends & { categories: Category[]; moneyIn: boolean; amount: string }) {
+}: Sends & { rowId?: string; categories: Category[]; moneyIn: boolean; amount: string }) {
   const t = useTranslations("transactions");
   const [shares, setShares] = useState<Share[]>([
     { category: "", amount: "" },
@@ -114,7 +115,7 @@ export function SplitForm({
         event.preventDefault();
         if (!ready) return;
         const said = shares.map((of) => ({ category: of.category as Category["code"], amount: of.amount }));
-        if (await onSay({ aspect: "split", shares: said })) onClose();
+        if (await onSay({ aspect: "split", shares: said, row_id: rowId })) onClose();
       }}
     >
       {shares.map((share, at) => (
@@ -147,6 +148,67 @@ export function SplitForm({
           {left > 0 ? t("forms.left", { amount: String(left / 10_000) }) : t("forms.over", { amount: String(-left / 10_000) })}
         </p>
       )}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !ready} className="btn-primary py-1 text-sm">
+          {t("common.save")}
+        </button>
+        <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const KINDS = ["remark", "receipt"] as const;
+
+/** What a receipt said, or a few words, kept with the movement of a row. It counts no money. */
+export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId: string }) {
+  const t = useTranslations("transactions");
+  const [kind, setKind] = useState<(typeof KINDS)[number]>("remark");
+  const [text, setText] = useState("");
+  const [amount, setAmount] = useState("");
+  const ready = text.trim() !== "" && (amount === "" || Number(amount) > 0);
+  return (
+    <form
+      aria-label={t("remark.add")}
+      className="space-y-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const said = { aspect: "remark", kind, text: text.trim(), amount: amount || null, row_id: rowId } as const;
+        if (ready && (await onSay(said))) onClose();
+      }}
+    >
+      <div className="flex gap-2">
+        <select
+          aria-label={t("remark.kind")}
+          className="input py-1 text-sm"
+          value={kind}
+          onChange={(event) => setKind(event.target.value as (typeof KINDS)[number])}
+        >
+          {KINDS.map((of) => (
+            <option key={of} value={of}>
+              {t(`remark.${of}`)}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label={t("remark.amount")}
+          className="input min-w-0 flex-1 py-1 text-right text-sm tabular-nums"
+          inputMode="decimal"
+          placeholder={t("remark.amount")}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value.trim())}
+        />
+      </div>
+      <input
+        aria-label={t("remark.text")}
+        className="input w-full py-1 text-sm"
+        maxLength={500}
+        placeholder={t("remark.text")}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !ready} className="btn-primary py-1 text-sm">
           {t("common.save")}

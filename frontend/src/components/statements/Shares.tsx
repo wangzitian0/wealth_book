@@ -1,5 +1,6 @@
-// The lines of one side of the income statement as a tree. From the coarsest level: a part that is at least half is
-// opened, unless its largest part would be under a tenth of the whole, and parts under a twentieth stand together.
+// The lines of one side of the income statement as a tree under its fixed headings. A heading is opened when it is at
+// least half of its side, or the only one. Below, a part that is at least half is opened, unless its largest part would
+// be under a tenth of the whole, and parts under a twentieth stand together.
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -16,6 +17,8 @@ export interface Part {
   badge?: string;
   /** Never put among the small parts that stand together: it asks for something. */
   kept?: boolean;
+  /** Of a heading: its place among the headings. It stands by itself, in this order. */
+  rank?: number;
   onOpen?: () => void;
 }
 
@@ -35,7 +38,10 @@ export function Shares({ title, parts, total, currency }: { title: string; parts
   function row(key: string, of: Part, depth: number): React.ReactNode {
     const children = under(of.id);
     const amount = sum(of);
-    const large = share(amount, total) >= 0.5 && children.some((each) => share(sum(each), total) >= 0.1);
+    const large =
+      of.rank === undefined
+        ? share(amount, total) >= 0.5 && children.some((each) => share(sum(each), total) >= 0.1)
+        : share(amount, total) >= 0.5 || parts.filter((each) => each.rank !== undefined).length === 1;
     const open = turned.has(key) !== (children.length > 0 && large);
     return (
       <li key={key}>
@@ -69,8 +75,10 @@ export function Shares({ title, parts, total, currency }: { title: string; parts
   }
 
   function level(id: string | null, depth: number): React.ReactNode {
-    const beside = [...under(id)].sort((a, b) => Number(a.kept) - Number(b.kept) || bySize(sum(a), sum(b)));
-    const small = beside.filter((of) => !of.kept && share(sum(of), total) < 0.05);
+    const beside = [...under(id)].sort(
+      (a, b) => (a.rank ?? 9) - (b.rank ?? 9) || Number(a.kept) - Number(b.kept) || bySize(sum(a), sum(b)),
+    );
+    const small = beside.filter((of) => !of.kept && of.rank === undefined && share(sum(of), total) < 0.05);
     const merged = small.length > 1 ? small : [];
     const key = `${id} other`;
     return (

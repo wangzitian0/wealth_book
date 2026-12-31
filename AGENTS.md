@@ -22,7 +22,7 @@ The pipeline runs one way, in four steps. A step reads the step before it and wr
 
 1. **Raw rows.** Every line of every file is one row with its own ID. A row is added, never merged and never edited.
 2. **Resolution.** All rows of all accounts are read together: which rows are one event, which two are a transfer between own accounts. The answer and its reason are records of their own, and can be taken back.
-3. **Accounts.** An event gets a category and is booked as a transaction, which keeps its identity and its history from one working out to the next. A payer is judged once, not once per row, and a person's answer wins. What a row does not say is marked `to confirm`.
+3. **Accounts.** An event gets a category and is booked as a transaction, which keeps its identity and its history from one working out to the next. A payer is judged once, not once per row, and a person's answer wins: what a person says of a transaction, a split, a merge or a remark among it, is a record of its own and holds at the next working out. What a row does not say is marked `to confirm`; what no record says is booked as unexplained.
 4. **Reports.** They add up the events. They guess nothing.
 
 **Four numbers** say whether a pipeline change is good. The pull request states them before and after. The first three come from real public files; the command that measures them arrives with the reports.
@@ -51,6 +51,7 @@ A new guard, lock, fallback, retry or exception class names in its pull request 
 - **Test through the product.** Upload files and read reports over the API. Do not test private functions, and do not write a test for a checker. A test that only fails because the inside changed is deleted with the inside. One kind of test goes around the API: `tests/replies` reads replies of a model that a person wrote by hand and books them in memory, to show what a wrong reply puts in the books. A fault of reading or booking a reply is shown there.
 - **One pass.** A corner found on the way becomes an issue. It is fixed now only when a real file hits it on the main line. Product code gets no extra review rounds: CI decides.
 - **Docs say what the product does**, in the `readme.md` of the package. They do not list cases, locks or history.
+- **Pages speak English and Chinese.** A sentence of a page is in `frontend/src/i18n/messages`, in both; the type check holds the two to the same keys. What the server writes itself is English.
 - This repository is public: no secret, no real financial data, no personal data. Test data is invented.
 - Every dependency carries a permissive licence: no GPL, no AGPL.
 - Before `git push`, run `make check`: it needs no container. CI runs the journeys.

@@ -123,6 +123,7 @@ class SettledOut(BaseModel):
 
 
 class TransactionOut(Standing):
+    several: bool  # several movements that a person put together: a split says which row
     settles: list[SettledOut]  # of a repayment of a card: what it paid, oldest debt first
     settled_by: list[SettledOut]  # of a purchase on a card: the repayments that paid it
     evidence: list[EvidenceOut]
@@ -364,6 +365,7 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
         id=found.id,
         day=found.day,
         memo=found.memo,
+        several=await book.put_together(user_id, rows),
         evidence=await _evidence(user_id, list(found.evidence)),
         remarks=[RemarkOut.model_validate(of) for of in await book.remarks(user_id, rows)],
         history=[VersionOut.model_validate(of) for of in found.history],

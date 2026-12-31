@@ -14,9 +14,11 @@ import {
   useChangeAccount,
   useCreateAccount,
   useDeleteAccount,
+  useMergeAccount,
   useOpeningBalances,
   useSettings,
   useSuggestKinds,
+  useUnmergeAccount,
 } from "@/lib/api/queries";
 
 export default function AccountsPage() {
@@ -26,10 +28,12 @@ export default function AccountsPage() {
   const creation = useCreateAccount();
   const change = useChangeAccount();
   const deletion = useDeleteAccount();
+  const merge = useMergeAccount();
+  const unmerge = useUnmergeAccount();
   const opening = useOpeningBalances();
   const suggestion = useSuggestKinds();
   const [isOpening, setIsOpening] = useState(false);
-  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error;
+  const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? merge.error ?? unmerge.error;
   const done = (action: Promise<unknown>) =>
     action.then(
       () => true,
@@ -79,9 +83,11 @@ export default function AccountsPage() {
           )}
           <AccountList
             accounts={accounts.data}
-            saving={change.isPending}
+            saving={change.isPending || merge.isPending || unmerge.isPending}
             onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
             onDelete={confirmDelete}
+            onMerge={(id, into) => done(merge.mutateAsync({ id, into }))}
+            onUnmerge={(id) => unmerge.mutate(id)}
           />
         </>
       ) : (

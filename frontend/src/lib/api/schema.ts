@@ -1405,6 +1405,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/messages/{message_id}/proposals/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Proposal
+         * @description Keep that a person confirmed or left a proposal. The change itself is made on the transaction.
+         */
+        post: operations["answer_proposal_chat_messages__message_id__proposals__number__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valuations": {
         parameters: {
             query?: never;
@@ -3511,6 +3531,11 @@ export interface components {
         /** MessageOut */
         MessageOut: {
             /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
              * Role
              * @enum {string}
              */
@@ -3524,6 +3549,8 @@ export interface components {
             created_at: string;
             /** Links */
             links: components["schemas"]["AnswerLink"][];
+            /** Proposals */
+            proposals: components["schemas"]["Proposal"][];
         };
         /** Messages */
         Messages: {
@@ -3969,6 +3996,41 @@ export interface components {
             currency: string;
             /** Price */
             price: number | string;
+        };
+        /**
+         * Proposal
+         * @description A change of one transaction that the model proposes. Nothing is changed until a person confirms it: the page
+         *     sends it to the transaction then, as it sends a change that the person made there.
+         */
+        Proposal: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /** Row Id */
+            row_id?: string | null;
+            /**
+             * Aspect
+             * @enum {string}
+             */
+            aspect: "category" | "remark";
+            /** Category */
+            category?: string | null;
+            /** Text */
+            text?: string | null;
+            /** About */
+            about: string;
+            /** Answer */
+            answer?: ("done" | "left") | null;
+        };
+        /** ProposalAnswer */
+        ProposalAnswer: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "done" | "left";
         };
         /** Quality */
         Quality: {
@@ -4755,6 +4817,8 @@ export interface components {
             noted: components["schemas"]["MovedOut"] | null;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
+            /** Several */
+            several: boolean;
             /** Settles */
             settles: components["schemas"]["SettledOut"][];
             /** Settled By */
@@ -7975,6 +8039,40 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_proposal_chat_messages__message_id__proposals__number__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalAnswer"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

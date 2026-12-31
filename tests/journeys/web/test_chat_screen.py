@@ -26,7 +26,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     notice.get_by_role("button", name="I understand").click()
     expect(notice).to_have_count(0)
     messages = page.get_by_role("list", name="Messages")
-    question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
+    question, ask = page.get_by_role("textbox", name="Question"), page.get_by_role("button", name="Ask", exact=True)
     expect(ask).to_be_disabled()  # there is nothing to ask yet
     brief = page.get_by_role("region", name="Advisor brief")
     expect(brief).to_contain_text("Nothing needs your attention right now.")
@@ -112,7 +112,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     # The question about an item waits in the chat: the person sends it, or changes it first.
     page.get_by_role("button", name="Ask about XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
-    question, ask = page.get_by_label("Question"), page.get_by_role("button", name="Ask", exact=True)
+    question, ask = page.get_by_role("textbox", name="Question"), page.get_by_role("button", name="Ask", exact=True)
     # A page writes a no-break space between a currency and its amount.
     asked = (
         'What is the SGD\xa0115.00 paid to "XK 4471"? '
@@ -160,3 +160,42 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     assert question.input_value().startswith("Explain this from my books: ")
     assert_no_sideways_scroll(page)
     assert len(model.chats) == 2  # nothing was sent by itself
+
+
+@pytest.mark.uc("UC-50")
+def test_a_change_that_the_chat_proposes_waits_for_the_person(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    page.set_viewport_size(PHONE)
+    sign_up(page)
+    drop(page, {"january.csv": FILES["january.csv"]})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    found = page.request.get("/api/transactions").json()["items"]
+    one = next(of["id"] for of in found if of["memo"] == "XK 4471")
+    model.turns = [
+        [
+            ("propose_change", {"transaction_id": one, "category": "DINING"}),
+            ("propose_change", {"transaction_id": one, "remark": "Two chairs"}),
+        ],
+        "Confirm it on the card below.",
+    ]
+
+    page.goto("/chat")
+    question = page.get_by_role("textbox", name="Question")
+    question.fill("That one was dinner.")
+    expect(page.get_by_role("button", name="Ask", exact=True)).to_be_enabled()
+    question.press("Enter")
+    cards = page.get_by_role("region", name="Proposed change")
+    expect(cards).to_have_count(2)
+    expect(cards.first).to_contain_text("Change the category to Dining")
+    expect(cards.first).to_contain_text("XK 4471")
+    assert_no_sideways_scroll(page)
+
+    cards.nth(1).get_by_role("button", name="Leave it").click()
+    expect(cards).to_have_count(1)
+    assert page.request.get(f"/api/transactions/{one}").json()["changes"] == []  # nothing without the click
+    cards.get_by_role("button", name="Confirm").click()
+    expect(cards).to_contain_text("Done.")
+    cards.get_by_role("link", name="View the transaction").click()
+    expect(page.get_by_role("region", name="Category")).to_contain_text("Dining")

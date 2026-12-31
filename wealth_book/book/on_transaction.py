@@ -119,6 +119,13 @@ async def remarks(user_id: UUID, row_ids: Sequence[UUID]) -> list[Remark]:
     ]
 
 
+async def put_together(user_id: UUID, row_ids: Sequence[UUID]) -> bool:
+    """Whether these rows are of several movements that a person put into one transaction."""
+    read = await _read(user_id)
+    joins = await _joins(user_id)
+    return any(read.subjects.get(row_id) in joins for row_id in row_ids)
+
+
 async def add_remark(
     user_id: UUID,
     transaction_id: UUID,

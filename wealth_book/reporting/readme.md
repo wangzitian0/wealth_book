@@ -33,7 +33,8 @@ withheld from a dividend (`portfolio`).
   `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
   accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
   gain.
-- **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
+- **Income statement** of a period: a line for each category and currency, each under one of four fixed headings
+  (`heading`: operating income, investment income, operating spending, other spending), at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
   What rounding leaves of an exchange, under half a cent, is in the totals and has no line.

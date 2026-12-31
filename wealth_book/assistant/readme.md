@@ -17,6 +17,7 @@ last 20 messages of the conversation, the question and these tools:
 | `get_accounts` | every account, also one made by hand with nothing on it: its name, kind, balances and typed opening balance |
 | `search_transactions` | the movements of money, by words, direction, category, days and amounts, or only the typed ones; how many match and their totals, and a part of them |
 | `get_payer_history` | each payer with all of its payments by day, and how far the books reach |
+| `propose_change` | nothing: it puts a change to one movement, a category or a remark, under the answer |
 | `read_skill` | the instructions of a skill |
 
 Each movement names the own accounts that it went through, by the names that the person gave them. Spending and income are what the income statement counts; money that only moved between what the person owns or owes, a
@@ -33,7 +34,8 @@ dividend. The movements have each of those as one of its own, marked as worked o
 income statement counts it (a loss is income below zero), and the balances of the
 accounts have the cost of what was sold taken out, not what the sale brought.
 
-The tools read and write nothing, and each one reads for the user who asks. The figures are those of the reports: the
+The tools write nothing, and each one reads for the user who asks. A proposal is done only when the person confirms
+it on its card, which calls the same API as the transaction page. The figures are those of the reports: the
 code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
 addresses and account numbers masked.
 

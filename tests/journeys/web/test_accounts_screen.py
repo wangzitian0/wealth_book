@@ -3,6 +3,7 @@ files, and deletes what they added."""
 
 import pytest
 from playwright.sync_api import expect
+from test_accounts import REISSUED
 from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
 from test_to_confirm import JANUARY, a_model_of_these_files
 
@@ -158,3 +159,29 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     expect(page.get_by_role("form", name="Edit Holiday fund").get_by_label("What is this account?")).to_have_value(
         "bank"
     )
+
+
+@pytest.mark.uc("UC-03")
+def test_a_person_says_that_two_accounts_are_one_and_takes_it_back_on_a_phone(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"january.csv": JANUARY, "february.csv": REISSUED})
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(listed.get_by_text("In the books", exact=True)).to_have_count(2, timeout=120_000)
+    page.set_viewport_size(PHONE)
+    page.goto("/accounts")
+    assets = page.get_by_role("region", name="Assets")
+
+    assets.get_by_role("button", name="Merge 8999 into…").click()
+    dialog = page.get_by_role("dialog", name="Merge 8999 into…")
+    expect(dialog).to_contain_text("You can take it back.")
+    dialog.get_by_role("button", name="2333").click()
+    one = assets.get_by_role("listitem", name="2333 (also 8999)")
+    expect(one).to_contain_text("SGD 1,800.00")
+    expect(assets.get_by_role("listitem", name="8999", exact=True)).to_have_count(0)
+    assert_no_sideways_scroll(page)
+
+    one.get_by_role("button", name="Take the merged account out of 2333 (also 8999)").click()
+    expect(assets.get_by_role("listitem", name="8999", exact=True)).to_contain_text("SGD 1,800.00")
+    expect(assets.get_by_role("listitem", name="2333", exact=True)).to_contain_text("SGD 1,870.00")

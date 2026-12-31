@@ -41,13 +41,23 @@ function reason(body: unknown, status: number): string {
   return `Request failed with ${status}`;
 }
 
+/** A request that the server refused: its reason, and the status that says of what kind it is. */
+export class Refused extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** A request that the server took. What it refuses is thrown, with its reason. */
 async function answer(path: string, init: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, init);
   if (response.status === 401 && window.location.pathname !== "/login") window.location.assign("/login");
   if (!response.ok) {
     // A body over the bound of the server is refused in plain text.
-    throw new Error(reason(await response.json().catch(() => null), response.status));
+    throw new Refused(reason(await response.json().catch(() => null), response.status), response.status);
   }
   return response;
 }
