@@ -160,12 +160,12 @@ function Statement() {
           )}
           <Shares title="收入合计" parts={partsOf(statement, "income", setTarget)} total={totals.income} currency={statement.currency} />
           <Shares title="支出合计" parts={partsOf(statement, "expenses", setTarget)} total={totals.expenses} currency={statement.currency} />
-          <p className="card flex justify-between gap-3 px-4 py-3 font-semibold">
+          <section aria-label="净利润" className="card flex justify-between gap-3 px-4 py-3 font-semibold">
             <span>净利润</span>
             <span className={`tabular-nums ${isNegative(statement.net_income) ? "text-status-error" : ""}`}>
               {money(statement.net_income, statement.currency)}
             </span>
-          </p>
+          </section>
           {found.savings_rate !== null && found.savings_rate !== undefined && (
             <p className="px-1 text-sm text-content-muted">储蓄率 {percent(found.savings_rate)}（净利润占收入）</p>
           )}
