@@ -283,6 +283,7 @@ class TypedEntry(BaseModel):
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
     draft: bool = False  # True: kept, and in the books only once it is posted
     month_only: bool = False  # True: only the month of `day` is known; it is kept as the last day of the month
+    counterparty: Name | None = None  # who is on the other side
 
 
 class TriedEntry(BaseModel):
@@ -663,7 +664,9 @@ async def journal_entries(
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
     lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
-    entry_id = await book.type_entry(user_id, body.day, body.memo, lines, body.draft, body.month_only)
+    entry_id = await book.type_entry(
+        user_id, body.day, body.memo, lines, body.draft, body.month_only, body.counterparty
+    )
     if not body.draft:
         await enqueue_matching(user_id)
     return {"id": entry_id}

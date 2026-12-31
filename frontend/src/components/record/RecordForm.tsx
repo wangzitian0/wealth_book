@@ -110,7 +110,8 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
     const memo = [payer, payee].map((each) => each.trim()).filter(Boolean).join(" → ");
     record.mutate(
       {
-        entry: { day, month_only: monthOnly, memo, lines, draft: false },
+        // The other side of the money: who was paid, or who paid.
+        entry: { day, month_only: monthOnly, memo, lines, draft: false, counterparty: (way === "out" ? payee : payer).trim() || null },
         category: (category || null) as Parameters<typeof record.mutate>[0]["category"],
         labels: Object.entries(labels)
           .filter(([, tag_id]) => tag_id)

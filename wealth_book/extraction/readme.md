@@ -22,9 +22,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
   which are drawn larger. It holds over every reading until they say otherwise. The
   rows and headers name that currency only where the file names none; the bank that a person names counts over the
   printed one. The words go to the model that reads the file, as data and not as an instruction.
-- Where neither the file nor a person names a currency, its amounts are read in the base currency as it was when the
-  file was uploaded. That is kept with the file, so a later change of the base currency converts them and does not
-  rename them. The rows and headers themselves name none, and a header says so (`currency_unsaid`).
+- Where neither the file nor a person names a currency, its amounts are read in the default currency of the settings,
+  else the base currency, as it was when the file was uploaded. That is kept with the file, so a later change of either
+  converts them and does not rename them. The rows and headers themselves name none, and a header says so (`currency_unsaid`).
 - A PDF that opens only with a password fails and says so. With the password, a copy without it takes its place, is
   read, and is what is given back. The password is used for that alone: it is neither stored nor logged. The same
   locked bytes stay a conflict.

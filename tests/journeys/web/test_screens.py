@@ -396,8 +396,13 @@ def test_a_person_chooses_the_base_currency_of_their_reports(page, work, model, 
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("alert").filter(has_text="That is not a currency code.")).to_be_visible()
     currency.fill("usd")
+    unprinted = page.get_by_label("Currency of statements that print none")
+    expect(unprinted).to_have_value("")
+    unprinted.fill("hkd")
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Saved. Your reports are in USD.")).to_be_visible()
+    page.reload()
+    expect(unprinted).to_have_value("HKD")
 
     page.goto(f"/balance-sheet?{january}")
     expect(total(page, "Total assets")).to_have_text("USD 1,380.00")

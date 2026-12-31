@@ -53,8 +53,8 @@ class File(IdMixin, OwnedMixin, TimeMixin, Base):
     stage_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     reason: Mapped[str | None]  # why the file could not be read, for the person
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # The base currency at the upload: that of the amounts for which neither the file nor a person names one. A later
-    # change of the base currency converts them, and does not rename them.
+    # The default currency at the upload, else the base one: that of the amounts for which neither the file nor a
+    # person names one. A later change of either converts them, and does not rename them.
     taken_currency: Mapped[str] = mapped_column(String(3))
     # What a person said of the file. It holds until they say otherwise, over every reading of it.
     said_currency: Mapped[str | None]  # of the amounts for which the file names no currency
@@ -121,7 +121,8 @@ async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, 
     async with session() as db:
         if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == digest, LIVE)):
             raise Conflict(_DUPLICATE)
-        taken = (await users.settings_of(db, user_id)).base_currency
+        chosen = await users.settings_of(db, user_id)
+        taken = chosen.default_currency or chosen.base_currency
     file_id = uuid4()
     key = f"files/{file_id}"
     await store.put(key, content, content_type)  # no transaction is open while the store is called

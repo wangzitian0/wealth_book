@@ -53,6 +53,9 @@ class Standing(BaseModel):
     needs_look: bool
     judged: str  # why the model attached a line to the record of it; "": it did not
     month_only: bool  # the person knows its month alone: `day` is the last of it
+    counterparty: (
+        str | None
+    )  # who is on the other side; None: nothing says it, or it is a transfer between own accounts
     # A note or receipt that is in no report: a statement says all the money of its day, a line may be it, or a receipt
     # has no account yet.
     waiting: Literal["", "covered", "alike", "several", "elsewhere", "account"]
@@ -273,6 +276,7 @@ def _standing(
     tagging: book.Tagging,
     transaction_id: UUID,
     month_only: bool,
+    counterparty: str | None,
 ) -> dict:
     lines = _lines(parts, tagging, transaction_id)
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
@@ -294,6 +298,7 @@ def _standing(
         "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or bool(judged) or moved_since),
         "judged": judged,
         "month_only": month_only,
+        "counterparty": counterparty if typed or not moved.transfer else None,
         "waiting": waiting,
         "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,
         "listed_twice": bool(state and state.listed_twice),
@@ -344,12 +349,16 @@ async def transactions(
     accounts = {of.id: of for of in await ledger.accounts(user_id)}
     tagging = await book.tagging(user_id)
     months = await book.month_notes(user_id)
+    held = await ledger.held(user_id)
+    named = await book.counterparties(user_id, [entry for _, entry in held])
     found = []
-    for number, entry in await ledger.held(user_id):
+    for number, entry in held:
         rows = sum(1 for of in entry.evidence if of.row_id)
         if (rows or entry.typed) and (start is None or entry.day >= start) and (end is None or entry.day <= end):
             state, month_only = states.get(entry.id), not rows and months.get(entry.id) == entry.day
-            said = _standing(number, [entry], accounts, entry.typed, rows, state, tagging, entry.id, month_only)
+            said = _standing(
+                number, [entry], accounts, entry.typed, rows, state, tagging, entry.id, month_only, named.get(entry.id)
+            )
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
     found.sort(key=lambda of: (of.day, str(of.id)), reverse=True)
     return {
@@ -397,7 +406,10 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
     number = found.history[-1].number
     tagging = await book.tagging(user_id)
     month_only = not rows and (await book.month_notes(user_id)).get(found.id) == found.day
-    said = _standing(number, list(found.parts), accounts, found.typed, len(rows), state, tagging, found.id, month_only)
+    name = (await book.counterparties(user_id, list(found.parts))).get(found.id)
+    said = _standing(
+        number, list(found.parts), accounts, found.typed, len(rows), state, tagging, found.id, month_only, name
+    )
     settles, settled_by = await reporting.of_transaction(user_id, transaction_id)
     return TransactionOut(
         model_reason=await book.model_reason(user_id, rows) if said["how"] == "model" else "",

@@ -182,7 +182,9 @@ long as a word names it, is of the type of the category, and takes what its word
 
 An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
 debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
-exchange difference. It can be voided, with why: it then is in no report, still listed as voided, and can be restored.
+exchange difference. It can say who is on the other side (`counterparty`), which is kept as a word on the note. A
+transaction gives that name, else the payer of its rows, and none for a move between own accounts. It can be voided,
+with why: it then is in no report, still listed as voided, and can be restored.
 What files say is not voided. A line whose account is left out is to confirm. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
 A thing that a person has (`POST /assets`: a property, a car, gold, a wealth product, money lent or something else) is
@@ -337,7 +339,7 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `omitted_balances`, `wor
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `purge`, `Gone`, `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `add_asset`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
-`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
+`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `counterparties`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
 `put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
 `balances`, `left_out`, `answer_omitted`, `answer_filing`, `payee_rules`, `forget_rule`, `tag_tree`,

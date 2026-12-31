@@ -38,6 +38,7 @@ class User(Base):
 @dataclass(frozen=True)
 class UserSettings:
     base_currency: str
+    default_currency: str | None  # of a file that prints none; None: the base currency
     look_budget_tokens: int
     ai_classification: bool
     fetch_prices: bool  # ask the market for prices and exchange rates without being told
@@ -58,6 +59,7 @@ async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
     user = await get_user(db, user_id)
     return UserSettings(
         user.base_currency,
+        user.settings.get("default_currency"),
         user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
         user.settings.get("ai_classification", True),
         user.settings.get("fetch_prices", True),
@@ -74,6 +76,9 @@ async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str,
         for name in ("look_budget_tokens", "ai_classification", "fetch_prices", "accounting_standard")
         if name in changes
     }
+    if "default_currency" in changes:  # None takes it back
+        said = changes["default_currency"]
+        kept["default_currency"] = None if said is None else Currency(said).code
     if kept:
         user.settings = {**user.settings, **kept}
     return await settings_of(db, user_id)

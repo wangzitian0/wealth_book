@@ -70,6 +70,8 @@ const app: typeof en = {
     savedAi: "AI 设置已保存。",
     baseCurrency: "本位币",
     baseCurrencyHelp: "报表合计所用的币种，例如 SGD、USD 或 EUR。",
+    defaultCurrency: "账单未标明时使用的货币",
+    defaultCurrencyHelp: "留空则按本位币计。只对之后上传的文件生效。",
     save: "保存",
     saving: "正在保存…",
     ai: "AI",
