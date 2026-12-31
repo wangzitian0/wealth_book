@@ -123,6 +123,27 @@ def test_a_balance_that_a_statement_leaves_out_is_carried_until_a_person_says(ap
 
 
 @pytest.mark.uc("UC-03")
+def test_a_currency_of_a_number_that_a_statement_leaves_out_is_asked_about_once(app, model):
+    def month(last: str, *ends: tuple[str, str]) -> dict:
+        balances = [{"currency": code, "opening": amount, "closing": amount} for code, amount in ends]
+        one = {"account_number": NUMBER, "balances": balances, "transactions": []}
+        return statement(last, one)
+
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "7"}).status_code == 204
+    read(app, model, month("2026-01-31", ("SGD", "1000.00"), ("USD", "200.00")), "january.pdf")
+    read(app, model, month("2026-02-28", ("SGD", "1000.00")), "february.pdf")
+    (point,) = asked(app, "omitted")
+    assert (point["currency"], Decimal(point["amount"]), point["day"]) == ("USD", Decimal(200), "2026-02-28")
+    assert Decimal(sheet(app)["total_assets"]) == 2400
+
+    answer(app, point["account_id"], "omitted", answer="still")
+    read(app, model, month("2026-03-31", ("SGD", "1000.00")), "march.pdf")
+    assert asked(app, "omitted") == []
+    found = report(app, "balance-sheet", as_of_date="2026-03-31")
+    assert (found["is_balanced"], Decimal(found["total_assets"])) == (True, 2400)
+
+
+@pytest.mark.uc("UC-03")
 def test_a_closed_balance_whose_money_came_nowhere_is_unexplained(app, model):
     read(app, model, JANUARY, "january.pdf")
     read(app, model, statement("2026-02-28", QUIET), "february.pdf")
