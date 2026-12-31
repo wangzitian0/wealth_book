@@ -725,7 +725,7 @@ export function useSettings() {
 export function useSaveBaseCurrency() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (base_currency: string) => patch("/settings", { base_currency }),
+    mutationFn: (said: { base_currency: string; default_currency: string | null }) => patch("/settings", said),
     onSuccess: (saved) => {
       client.setQueryData(["settings"], saved);
       return client.invalidateQueries({ queryKey: ["reports"] });

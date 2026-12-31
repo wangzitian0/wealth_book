@@ -25,7 +25,12 @@ export default function SettingsPage() {
       {error && <ErrorAlert message={error.message} />}
       {settings.data ? (
         <>
-          <BaseCurrencyForm current={settings.data.base_currency} saving={save.isPending} onSave={save.mutate} />
+          <BaseCurrencyForm
+            current={settings.data.base_currency}
+            byDefault={settings.data.default_currency}
+            saving={save.isPending}
+            onSave={save.mutate}
+          />
           {save.isSuccess && <p className="text-sm">{t("settings.saved", { currency: save.data.base_currency })}</p>}
           <StandardForm
             current={settings.data.accounting_standard}

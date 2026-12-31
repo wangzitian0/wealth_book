@@ -28,7 +28,7 @@ from wealth_book.book.books import (
     waiting,
 )
 from wealth_book.book.categories import CATEGORIES, Category
-from wealth_book.book.resolution import Row, speaks
+from wealth_book.book.resolution import Row, payer_of, speaker, speaks
 from wealth_book.book.words import OF_ROW, Aspect, New
 from wealth_book.platform import files
 from wealth_book.platform.database import session
@@ -117,6 +117,36 @@ async def states(user_id: UUID) -> dict[UUID, State]:
         )
         for key in {*said, *seen, *held, *changed}
     }
+
+
+async def counterparties(user_id: UUID, found: Sequence[ledger.Entry]) -> dict[UUID, str]:
+    """Who is on the other side of each of these transactions, by its id: whom the person who typed a note of it
+    named, else whom the rows name, as their payer is told. One that nothing names is missing."""
+    holding = await words.holding(user_id)
+    typed_names = {
+        UUID(of.subject.removeprefix("note ")): of.value for of in holding if of.aspect is Aspect.COUNTERPARTY
+    }
+    of_payers = _payer_words(holding)
+    rows = {row.id: row for row in (await _read(user_id)).rows}
+    query = select(ResolutionRow).where(ResolutionRow.user_id == user_id)
+    async with session() as db:
+        resolved = list(await db.scalars(query))
+    of_rows: dict[UUID, list[Row]] = {}
+    notes: dict[UUID, list[UUID]] = {}
+    for of in resolved:
+        if row := rows.get(of.row_id):
+            of_rows.setdefault(of.transaction_id, []).append(row)
+        if of.typed_id:
+            notes.setdefault(of.transaction_id, []).append(of.typed_id)
+    named = {}
+    for entry in found:
+        ids = (entry.id, entry.source_id, *notes.get(entry.id, ()), *(line.source_id for line in entry.lines))
+        name = next((typed_names[key] for key in ids if key in typed_names), None)
+        if name is None and entry.id in of_rows:
+            name = payer_of(speaker(of_rows[entry.id], of_payers))
+        if name and name != "?":  # a row without a word of who it was
+            named[entry.id] = name
+    return named
 
 
 async def model_reason(user_id: UUID, row_ids: Collection[UUID]) -> str:
@@ -252,7 +282,8 @@ async def acts(user_id: UUID, transaction_id: UUID) -> list[Act]:
     stands = {of.number for stack in words.standing(said).values() for of in stack}
     found: dict[UUID, list[words.Said]] = {}
     for of in said:
-        if of.by_person and of.undoes is None and of.aspect is not Aspect.REVIEWED:
+        # Who is on the other side is part of what was typed, and no step taken on it.
+        if of.by_person and of.undoes is None and of.aspect not in (Aspect.REVIEWED, Aspect.COUNTERPARTY):
             found.setdefault(of.act, []).append(of)
     return [
         # A category takes back the split of its movement with it: the act is what was said, not what it cleared.

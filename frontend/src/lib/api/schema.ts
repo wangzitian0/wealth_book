@@ -2162,7 +2162,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "counterparty" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
         /**
          * AssetKind
          * @enum {string}
@@ -5085,6 +5085,8 @@ export interface components {
         Settings: {
             /** Base Currency */
             base_currency: string;
+            /** Default Currency */
+            default_currency: string | null;
             /** Look Budget Tokens */
             look_budget_tokens: number;
             /** Ai Classification */
@@ -5097,6 +5099,8 @@ export interface components {
         SettingsChanges: {
             /** Base Currency */
             base_currency?: string | null;
+            /** Default Currency */
+            default_currency?: string | null;
             /** Look Budget Tokens */
             look_budget_tokens?: number | null;
             /** Ai Classification */
@@ -5640,6 +5644,8 @@ export interface components {
             judged: string;
             /** Month Only */
             month_only: boolean;
+            /** Counterparty */
+            counterparty: string | null;
             /**
              * Waiting
              * @enum {string}
@@ -5708,6 +5714,8 @@ export interface components {
             judged: string;
             /** Month Only */
             month_only: boolean;
+            /** Counterparty */
+            counterparty: string | null;
             /**
              * Waiting
              * @enum {string}
@@ -5806,6 +5814,8 @@ export interface components {
              * @default false
              */
             month_only: boolean;
+            /** Counterparty */
+            counterparty?: string | null;
         };
         /** TypedLine */
         TypedLine: {

@@ -207,7 +207,13 @@ async def _placed(
 
 
 async def type_entry(
-    user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False, month_only: bool = False
+    user_id: UUID,
+    day: date,
+    memo: str,
+    lines: Sequence[NewLine],
+    draft: bool = False,
+    month_only: bool = False,
+    counterparty: str | None = None,
 ) -> UUID:
     """Keep the entry that a person typed, and book anew. Its debits equal its credits. A draft is kept and booked
     nowhere until it is posted. Of an entry of a month alone, `day` is any day of it: it is kept as its last."""
@@ -223,6 +229,10 @@ async def type_entry(
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {day} differ")
+    if counterparty:
+        async with session() as db:
+            said = words.New(books.note_subject(entry_id), words.Aspect.COUNTERPARTY, counterparty)
+            await words.add(db, user_id, [said], by_person=True)
     await _keep(user_id, [entry], accounts, draft=draft, month_only=month_only)
     return entry_id
 

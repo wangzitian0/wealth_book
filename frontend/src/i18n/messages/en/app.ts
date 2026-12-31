@@ -71,6 +71,8 @@ const app = {
     savedAi: "Saved your AI settings.",
     baseCurrency: "Base currency",
     baseCurrencyHelp: "The currency of your reports, such as SGD, USD or EUR.",
+    defaultCurrency: "Currency of statements that print none",
+    defaultCurrencyHelp: "Left empty, their amounts are in the base currency. It holds for files uploaded from now on.",
     save: "Save",
     saving: "Saving…",
     ai: "AI",
