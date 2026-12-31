@@ -56,6 +56,7 @@ const words = {
     pair: "Matched to a statement",
     merge: "Put together",
     remark: "Added evidence",
+    cash: "Put into cash",
   },
   // Why a note is counted nowhere until the person answers.
   waiting: {

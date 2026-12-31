@@ -3,7 +3,9 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import type { Category, ChangeSaid } from "@/lib/api/queries";
+import { accountLabel } from "@/components/journal/accountLabel";
+import { ErrorAlert } from "@/components/ui";
+import { type Account, type Category, type ChangeSaid, useCreateAccount } from "@/lib/api/queries";
 import { useNames } from "@/lib/names";
 
 interface Sends {
@@ -47,10 +49,11 @@ function CategorySelect({
 export function CategoryForm({
   categories,
   moneyIn,
+  payer,
   busy,
   onSay,
   onClose,
-}: Sends & { categories: Category[]; moneyIn: boolean }) {
+}: Sends & { categories: Category[]; moneyIn: boolean; payer: boolean }) {
   const t = useTranslations("transactions");
   const [code, setCode] = useState<Category["code"] | "">("");
   const [forPayer, setForPayer] = useState(false);
@@ -64,10 +67,12 @@ export function CategoryForm({
       }}
     >
       <CategorySelect label={t("forms.category")} categories={offered(categories, moneyIn)} value={code} onChange={setCode} />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={forPayer} onChange={(event) => setForPayer(event.target.checked)} />
-        {t("forms.forPayer")}
-      </label>
+      {payer && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={forPayer} onChange={(event) => setForPayer(event.target.checked)} />
+          {t("forms.forPayer")}
+        </label>
+      )}
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !code} className="btn-primary py-1 text-sm">
           {t("common.save")}
@@ -163,7 +168,7 @@ export function SplitForm({
 const KINDS = ["remark", "receipt"] as const;
 
 /** What a receipt said, or a few words, kept with the movement of a row. It counts no money. */
-export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId: string }) {
+export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId?: string }) {
   const t = useTranslations("transactions");
   const [kind, setKind] = useState<(typeof KINDS)[number]>("remark");
   const [text, setText] = useState("");
@@ -211,6 +216,108 @@ export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId: str
       />
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !ready} className="btn-primary py-1 text-sm">
+          {t("common.save")}
+        </button>
+        <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A picture kept with a movement, as of a receipt or of what was bought. It counts no money. */
+export function PhotoForm({
+  busy,
+  onSend,
+  onClose,
+}: Pick<Sends, "busy" | "onClose"> & { onSend: (file: File, text: string) => Promise<boolean> }) {
+  const t = useTranslations("transactions");
+  const [file, setFile] = useState<File | null>(null);
+  const [text, setText] = useState("");
+  return (
+    <form
+      aria-label={t("photo.add")}
+      className="space-y-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (file && (await onSend(file, text.trim()))) onClose();
+      }}
+    >
+      <input
+        type="file"
+        accept="image/png,image/jpeg"
+        aria-label={t("photo.file")}
+        className="block w-full text-sm"
+        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+      />
+      <input
+        aria-label={t("remark.text")}
+        className="input w-full py-1 text-sm"
+        maxLength={500}
+        placeholder={t("photo.text")}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || !file} className="btn-primary py-1 text-sm">
+          {t("common.save")}
+        </button>
+        <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A value of the list of cash accounts that stands for one that is not there yet. */
+const NEW = "new";
+
+/** The cash account that the money of a withdrawal went to; one can be made here. */
+export function CashForm({
+  rowId,
+  currency,
+  accounts,
+  busy,
+  onSay,
+  onClose,
+}: Sends & { rowId: string; currency: string; accounts: Account[] }) {
+  const t = useTranslations("transactions");
+  const create = useCreateAccount();
+  // The accounts of money that the person made, in the money of the line.
+  const offered = accounts.filter((of) => of.made && of.active && of.type === "asset" && of.currency === currency);
+  const [chosen, setChosen] = useState(offered[0]?.id ?? NEW);
+  return (
+    <form
+      aria-label={t("cash.open")}
+      className="space-y-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const id =
+          chosen === NEW
+            ? (await create.mutateAsync({ name: t("cash.name", { currency }), type: "asset", currency })).id
+            : chosen;
+        if (await onSay({ aspect: "cash", account_id: id, row_id: rowId })) onClose();
+      }}
+    >
+      <p className="text-xs text-content-muted">{t("cash.explain")}</p>
+      <select
+        aria-label={t("cash.account")}
+        className="input w-full py-1 text-sm"
+        value={chosen}
+        onChange={(event) => setChosen(event.target.value)}
+      >
+        {offered.map((of) => (
+          <option key={of.id} value={of.id}>
+            {accountLabel(of)}
+          </option>
+        ))}
+        <option value={NEW}>{t("cash.new", { currency })}</option>
+      </select>
+      {create.error && <ErrorAlert message={create.error.message} />}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || create.isPending} className="btn-primary py-1 text-sm">
           {t("common.save")}
         </button>
         <button type="button" className="btn-secondary py-1 text-sm" onClick={onClose}>

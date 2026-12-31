@@ -13,6 +13,7 @@ import {
   useDeleteDraft,
   useJournal,
   usePostEntry,
+  useRestoreEntry,
   useSettings,
   useTypeEntry,
   useVoidEntry,
@@ -33,7 +34,9 @@ export default function JournalPage() {
   const voiding = useVoidEntry();
   const posting = usePostEntry();
   const deleting = useDeleteDraft();
-  const failed = entries.error ?? accounts.error ?? settings.error ?? voiding.error ?? posting.error ?? deleting.error;
+  const restoring = useRestoreEntry();
+  const changing = [voiding, posting, deleting, restoring];
+  const failed = entries.error ?? accounts.error ?? settings.error ?? changing.find((of) => of.error)?.error;
 
   return (
     <div className="space-y-4">
@@ -75,10 +78,11 @@ export default function JournalPage() {
           <EntryList
             entries={entries.data}
             accounts={accounts.data}
-            busy={voiding.isPending || posting.isPending || deleting.isPending}
+            busy={changing.some((of) => of.isPending)}
             onVoid={(id, reason) => voiding.mutate({ id, reason })}
             onPost={(id) => posting.mutate(id)}
             onDelete={(id) => deleting.mutate(id)}
+            onRestore={(id) => restoring.mutate(id)}
           />
           {entries.data.length === limit && limit < 5000 && (
             <button type="button" className="btn-secondary text-sm" onClick={() => setLimit(limit + PAGE)}>

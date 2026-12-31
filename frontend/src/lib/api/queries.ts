@@ -7,6 +7,7 @@ import type { Target } from "@/components/reports/lines";
 import { forgetTabs } from "@/lib/tabs";
 
 import {
+  addPhoto,
   answerFile,
   ask,
   changeAccount,
@@ -14,20 +15,21 @@ import {
   patch,
   post,
   postForm,
+  purgeFile,
   put,
   readFileAgain,
   removeAccount,
   removeConversation,
   removeDraft,
   removeFile,
-  removeTotal,
   removeTag,
+  removeTotal,
   removeTrade,
   removeValuation,
   removeWithheld,
-  type Said,
   unlockFile,
   upload,
+  type Said,
 } from "./client";
 import type { components } from "./schema";
 
@@ -66,7 +68,8 @@ export type ChangeSaid =
   | components["schemas"]["PairChange"]
   | components["schemas"]["AmountChange"]
   | components["schemas"]["DayChange"]
-  | components["schemas"]["ReviewedChange"];
+  | components["schemas"]["ReviewedChange"]
+  | components["schemas"]["CashChange"];
 export type JournalEntry = components["schemas"]["EntryOut"];
 export type NewEntry = components["schemas"]["TypedEntry"];
 export type NotedTotal = components["schemas"]["TotalOut"];
@@ -273,6 +276,22 @@ export function useDeleteFile() {
   return useFileAction((file: FileState) => removeFile(file.id));
 }
 
+/** The files that were deleted and are still kept: each can be restored, or purged for good. */
+export function useDeletedFiles() {
+  return useQuery({
+    queryKey: ["files", "deleted"],
+    queryFn: async () => (await get("/files", { limit: 500, deleted: true })).items,
+  });
+}
+
+export function useRestoreFile() {
+  return useFileAction((file: FileState) => post(`/files/${file.id}/restore` as "/files/{file_id}/restore"));
+}
+
+export function usePurgeFile() {
+  return useFileAction((file: FileState) => purgeFile(file.id));
+}
+
 export function useReadFileAgain() {
   return useFileAction(({ file, said = {} }: { file: FileState; said?: Said }) => readFileAgain(file.id, said));
 }
@@ -456,6 +475,10 @@ export function useVoidEntry() {
   );
 }
 
+export function useRestoreEntry() {
+  return useBooksChange((id: string) => post(`/journal-entries/${id}/restore` as "/journal-entries/{entry_id}/restore"));
+}
+
 export function useNotedTotals() {
   return useQuery({
     queryKey: ["reports", "noted-totals"],
@@ -493,6 +516,10 @@ export function useSayOfTransaction(id: string) {
   return useBooksChange((said: ChangeSaid) =>
     post(`/transactions/${id}/words` as "/transactions/{transaction_id}/words", said),
   );
+}
+
+export function useAddPhoto(id: string) {
+  return useBooksChange(({ file, text }: { file: File; text: string }) => addPhoto(id, file, text));
 }
 
 /** Keep what a person answered to a proposal of the chat, so that its card does not ask again. */

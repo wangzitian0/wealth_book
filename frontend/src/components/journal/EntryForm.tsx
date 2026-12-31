@@ -23,6 +23,9 @@ const line = (key: number, direction: Line["direction"]): Line => ({
   rate: "",
 });
 
+/** The choice of a line whose account nobody has said: the server books it as to confirm. */
+const UNSAID = "unsaid";
+
 /** Today, where the person is. */
 const today = () => new Date().toLocaleDateString("en-CA");
 
@@ -54,7 +57,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
       memo,
       draft: !posts,
       lines: lines.map((each) => ({
-        account_id: each.account,
+        account_id: each.account === UNSAID ? null : each.account,
         direction: each.direction,
         amount: ungrouped(each.amount),
         rate: each.rate || null,
@@ -115,6 +118,7 @@ export function EntryForm({ accounts, base, saving, error, onType }: Props) {
               <option value="" disabled>
                 {t("journal.form.account")}
               </option>
+              <option value={UNSAID}>{t("journal.form.unsaid")}</option>
               {/* What is unexplained is worked out: nobody types on it. */}
               {accounts.filter((of) => of.active && of.nature !== "unexplained").map((account) => (
                 <option key={account.id} value={account.id}>

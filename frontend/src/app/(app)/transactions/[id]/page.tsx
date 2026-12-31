@@ -7,7 +7,14 @@ import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { CategoryForm, CorrectionForm, RemarkForm, SplitForm } from "@/components/transactions/ChangeForms";
+import {
+  CashForm,
+  CategoryForm,
+  CorrectionForm,
+  PhotoForm,
+  RemarkForm,
+  SplitForm,
+} from "@/components/transactions/ChangeForms";
 import { Labels } from "@/components/transactions/Labels";
 import { MergePicker } from "@/components/transactions/MergePicker";
 import { Waiting } from "@/components/transactions/Waiting";
@@ -21,6 +28,7 @@ import {
   type Tag,
   type Transaction,
   useAccounts,
+  useAddPhoto,
   useCategories,
   useSayOfTransaction,
   useTags,
@@ -32,7 +40,17 @@ import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
 
-type Open = "category" | "split" | "merge" | { correct: string } | { remark: string } | { split: string } | null;
+type Open =
+  | "category"
+  | "split"
+  | "merge"
+  | "remark"
+  | "photo"
+  | { correct: string }
+  | { remark: string }
+  | { split: string }
+  | { cash: string }
+  | null;
 
 interface Sends {
   busy: boolean;
@@ -40,7 +58,7 @@ interface Sends {
 }
 
 /** The value of one change, in words. */
-function useSaid() {
+function useSaid(accounts: Map<string, Account>) {
   const t = useTranslations("transactions");
   const format = useFormatter();
   const dates = useDates();
@@ -54,6 +72,7 @@ function useSaid() {
     }
     if (aspect === "amount") return String(value);
     if (aspect === "day") return dates.day(String(value));
+    if (aspect === "cash") return accounts.get(String(value))?.name ?? "";
     if (aspect === "remark") {
       const { text, amount } = value as { text: string; amount: string | null };
       return amount ? `${text} ${amount}` : text;
@@ -91,6 +110,7 @@ function RowCard({
   of,
   apart,
   splits,
+  cash,
   open,
   setOpen,
   busy,
@@ -99,6 +119,7 @@ function RowCard({
   of: Evidence;
   apart: boolean;
   splits: Category[] | null; // where a split says which movement: the categories to split this one over
+  cash: Account[] | null; // where the money can have gone to a cash account: the accounts to choose among
   open: Open;
   setOpen: (open: Open) => void;
 }) {
@@ -108,6 +129,7 @@ function RowCard({
   const editing = typeof open === "object" && open !== null && "correct" in open && open.correct === rowId;
   const remarking = typeof open === "object" && open !== null && "remark" in open && open.remark === rowId;
   const splitting = typeof open === "object" && open !== null && "split" in open && open.split === rowId;
+  const cashing = typeof open === "object" && open !== null && "cash" in open && open.cash === rowId;
   return (
     <li className="card space-y-2 p-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
@@ -150,6 +172,15 @@ function RowCard({
           onSay={onSay}
           onClose={() => setOpen(null)}
         />
+      ) : cashing && cash ? (
+        <CashForm
+          rowId={rowId}
+          currency={of.currency}
+          accounts={cash}
+          busy={busy}
+          onSay={onSay}
+          onClose={() => setOpen(null)}
+        />
       ) : remarking ? (
         <RemarkForm rowId={rowId} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
       ) : of.struck ? (
@@ -182,6 +213,11 @@ function RowCard({
           <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ remark: rowId })}>
             {t("remark.add")}
           </button>
+          {cash && !of.money_in && (
+            <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ cash: rowId })}>
+              {t("cash.open")}
+            </button>
+          )}
           {apart && (
             <button
               type="button"
@@ -209,14 +245,15 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
   const dates = useDates();
   const { category, how, aspect } = useNames();
   const movement = useMovement();
-  const said = useSaid();
+  const said = useSaid(accounts);
   const [open, setOpen] = useState<Open>(null);
   const say = useSayOfTransaction(of.id);
   const undo = useUndoOfTransaction(of.id);
-  const busy = say.isPending || undo.isPending;
+  const picture = useAddPhoto(of.id);
+  const busy = say.isPending || undo.isPending || picture.isPending;
   // An undo that would take later changes along is not a failure: the server asks, and the page asks the person.
   const asks = (error: unknown) => error instanceof Refused && error.status === 409;
-  const failed = say.error ?? (asks(undo.error) ? null : undo.error);
+  const failed = say.error ?? picture.error ?? (asks(undo.error) ? null : undo.error);
   const onSay = (change: ChangeSaid) =>
     say.mutateAsync(change).then(
       () => true,
@@ -242,7 +279,15 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
   // Rows on both sides: two files list it, one the money that left and one the money that arrived.
   const twoSides = new Set(rows.map((each) => each.money_in)).size === 2;
   const moneyIn = rows.length ? rows[0].money_in : of.moved.some((each) => !each.amount.startsWith("-"));
-  const canSay = rows.length > 0 && of.lines.length > 0;
+  // A transaction of notes alone: no row of a file says it.
+  const noted = rows.length === 0 && of.how === "typed" && !of.waiting && !of.successor_id;
+  const canSay = of.lines.length > 0 && (rows.length > 0 || noted);
+  // A note of money between own accounts has no category to change.
+  const categorised = canSay && !(noted && of.transfer);
+  const amount = rows[0]?.amount ?? of.moved[0]?.amount.replace("-", "") ?? "0";
+  // A withdrawal, or a payment that nobody has said: the money may still be in hand.
+  const mayBeCash =
+    !of.transfer && of.lines.some((line) => line.category === "CASH_WITHDRAWAL" || line.category === "TO_CONFIRM");
 
   return (
     <div className="space-y-4">
@@ -272,7 +317,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
 
       <section aria-label={t("detail.category")} className="card space-y-2 p-3">
         {of.lines.length === 0 && !of.successor_id && !of.waiting && (
-          <p className="text-sm text-content-muted">{t("detail.allStruck")}</p>
+          <p className="text-sm text-content-muted">{t(noted ? "detail.noteStruck" : "detail.allStruck")}</p>
         )}
         {of.transfer && <p className="text-sm">{t("detail.transfer")}</p>}
         {shares.length > 0 && (
@@ -285,20 +330,27 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
             ))}
           </ul>
         )}
-        {canSay && open === "category" && (
-          <CategoryForm categories={categories} moneyIn={moneyIn} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
-        )}
-        {canSay && open === "split" && (
-          <SplitForm
+        {categorised && open === "category" && (
+          <CategoryForm
             categories={categories}
             moneyIn={moneyIn}
-            amount={rows[0].amount}
+            payer={rows.length > 0}
             busy={busy}
             onSay={onSay}
             onClose={() => setOpen(null)}
           />
         )}
-        {canSay && open !== "category" && open !== "split" && (
+        {categorised && open === "split" && (
+          <SplitForm
+            categories={categories}
+            moneyIn={moneyIn}
+            amount={amount}
+            busy={busy}
+            onSay={onSay}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {categorised && open !== "category" && open !== "split" && (
           <div className="flex gap-2">
             {of.transfer && twoSides ? (
               <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "alone" })}>
@@ -319,6 +371,12 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
           </div>
         )}
       </section>
+
+      {noted && of.lines.length === 0 && (
+        <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "void", restore: true })}>
+          {t("row.restore")}
+        </button>
+      )}
 
       {cash.length > 0 && (
         <section aria-label={t("detail.cashFrom")} className="card space-y-2 p-3 text-sm">
@@ -350,6 +408,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
                 // Also the one line of a note can be taken off it.
                 apart={rows.length > 1 || of.how === "typed"}
                 splits={of.several && canSay ? categories : null}
+                cash={mayBeCash ? [...accounts.values()] : null}
                 open={open}
                 setOpen={setOpen}
                 busy={busy}
@@ -357,10 +416,55 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
               />
             ))}
           </ul>
-          {canSay && of.how !== "typed" && (
-            <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("merge")}>
-              {t("merge.open")}
-            </button>
+        </section>
+      )}
+
+      {(rows.length > 0 || noted) && of.lines.length > 0 && (
+        <section aria-label={t("detail.actions")} className="space-y-2">
+          {open === "remark" ? (
+            <div className="card p-3">
+              <RemarkForm busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
+            </div>
+          ) : open === "photo" ? (
+            <div className="card p-3">
+              <PhotoForm
+                busy={busy}
+                onSend={(file, text) =>
+                  picture.mutateAsync({ file, text }).then(
+                    () => true,
+                    () => false,
+                  )
+                }
+                onClose={() => setOpen(null)}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {canSay && (
+                <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("merge")}>
+                  {t("merge.open")}
+                </button>
+              )}
+              <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("photo")}>
+                {t("photo.add")}
+              </button>
+              {/* A row has these on its own card. */}
+              {noted && (
+                <>
+                  <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("remark")}>
+                    {t("remark.add")}
+                  </button>
+                  {of.several && (
+                    <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "alone" })}>
+                      {t("detail.takeApart")}
+                    </button>
+                  )}
+                  <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void onSay({ aspect: "void", restore: false })}>
+                    {t("row.strike")}
+                  </button>
+                </>
+              )}
+            </div>
           )}
           {open === "merge" && <MergePicker into={of} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />}
         </section>
@@ -374,12 +478,27 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
             {of.remarks.map((each, at) => (
               <li key={at} className="flex justify-between gap-3">
                 <span className="min-w-0 break-words">
-                  <span className="badge-muted mr-2">{t(each.kind === "receipt" ? "remark.receipt" : "remark.remark")}</span>
+                  <span className="badge-muted mr-2">{t(`remark.${each.kind as "receipt" | "remark" | "photo"}`)}</span>
                   {each.text}
+                  {each.photo_id && (
+                    <a
+                      href={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 block"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                        alt={each.text || t("remark.photo")}
+                        className="h-24 max-w-full rounded-md border object-contain"
+                      />
+                    </a>
+                  )}
                 </span>
                 {each.amount && (
                   <span className="shrink-0 tabular-nums">
-                    {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0].currency)}
+                    {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0]?.currency ?? of.moved[0]?.currency)}
                   </span>
                 )}
               </li>

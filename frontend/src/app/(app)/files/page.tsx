@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { Coverage } from "@/components/files/Coverage";
+import { DeletedFiles } from "@/components/files/DeletedFiles";
 import { FileList } from "@/components/files/FileList";
 import { FileUploader } from "@/components/files/FileUploader";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
@@ -53,6 +54,7 @@ export default function FilesPage() {
       ) : (
         !files.error && <Loading label={t("loading")} />
       )}
+      <DeletedFiles />
       {coverage.data && <Coverage report={coverage.data} />}
     </div>
   );

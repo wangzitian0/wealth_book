@@ -28,9 +28,9 @@ export function MergePicker({
   const all = useTransactions();
   const [text, setText] = useState("");
   const away = (day: string) => Math.abs(Date.parse(day) - Date.parse(into.day));
-  // A typed one is evidence of a line, not a line of its own; one that is struck out holds nothing to put in.
+  // One of rows or of notes: one that is struck out holds nothing to put in, and one that waits is counted nowhere.
   const found = (all.data ?? [])
-    .filter((of) => of.id !== into.id && of.rows > 0 && of.how !== "typed" && of.lines.length > 0)
+    .filter((of) => of.id !== into.id && (of.rows > 0 || of.how === "typed") && of.lines.length > 0 && !of.waiting)
     .filter((of) => away(of.day) <= AROUND && of.memo.toLowerCase().includes(text.trim().toLowerCase()))
     .sort((one, other) => away(one.day) - away(other.day));
   return (

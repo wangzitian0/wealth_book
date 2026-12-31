@@ -23,6 +23,10 @@ HOUSEHOLD = export(
     "2026-01-20,ATM 0001,-100.00",
     "2026-01-21,ZB 1180,-30.00",
 )  # fmt: skip
+DECEMBER = export(
+    "Everyday account of", "111-222-333", "2025-12-01", "2025-12-31", "1010.00", "1000.00",
+    "2025-12-05,QQ 2201,-10.00",
+)  # fmt: skip
 
 
 def made(app, name: str) -> str:
@@ -119,18 +123,27 @@ def test_a_transaction_of_notes_is_changed_split_merged_and_given_evidence(start
     assert lines(app, first) == [("Expense - Dining", "debit", 50), ("Wallet", "credit", 50)]
 
 
-@pytest.mark.uc("UC-52")
-def test_what_a_person_said_of_a_note_holds_when_its_line_goes(start, sign_in, work, model, read_files):
-    app = household(start, sign_in, work, model, read_files)
+@pytest.mark.uc("UC-26")
+def test_what_a_person_said_of_a_note_holds_when_its_line_comes_and_goes(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"december.csv": DECEMBER})
     bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"].endswith("2333"))
     typed = note(app, "2026-01-09", "Stationery", "40.00", expense(app, "Gym"), bank)
-    assert len(transaction(app, typed)["evidence"]) == 1
 
     say(app, typed, aspect="category", category="DINING")
-    (file,) = app.get("/files").json()["items"]
-    assert app.delete(f"/files/{file['id']}").status_code == 204
+    upload_all(app, read_files, {"january.csv": HOUSEHOLD})
 
+    assert len(transaction(app, typed)["evidence"]) == 1
     assert ("Expense - Dining", "debit", 40) in lines(app, typed)
+
+    say(app, typed, aspect="category", category="HEALTHCARE")
+    (file,) = [of["id"] for of in app.get("/files").json()["items"] if of["name"] == "january.csv"]
+    assert app.delete(f"/files/{file}").status_code == 204
+
+    assert transaction(app, typed)["evidence"] == []
+    assert ("Expense - Healthcare", "debit", 40) in lines(app, typed)
 
 
 @pytest.mark.uc("UC-52")

@@ -118,6 +118,19 @@ export function removeFile(id: string) {
   return send<undefined>(`/files/${id}`, { method: "DELETE" });
 }
 
+/** Delete a file for good, its original included. */
+export function purgeFile(id: string) {
+  return send<undefined>(`/files/${id}?purge=true`, { method: "DELETE" });
+}
+
+/** A picture to keep with a transaction. It counts no money. */
+export function addPhoto(transactionId: string, file: File, text: string) {
+  const form = new FormData();
+  form.append("file", file);
+  if (text) form.append("text", text);
+  return send<undefined>(`/transactions/${transactionId}/photos`, { method: "POST", body: form });
+}
+
 export function changeAccount(id: string, changes: components["schemas"]["AccountChanges"]) {
   return send<undefined>(`/accounts/${id}`, {
     method: "PATCH",

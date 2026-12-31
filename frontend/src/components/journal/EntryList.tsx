@@ -15,6 +15,7 @@ interface Props {
   onVoid: (id: string, reason: string) => void;
   onPost: (id: string) => void;
   onDelete: (id: string) => void;
+  onRestore: (id: string) => void;
 }
 
 /** Ask why before an entry that a person typed leaves the books. */
@@ -62,7 +63,7 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
   );
 }
 
-export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }: Props) {
+export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete, onRestore }: Props) {
   const t = useTranslations("transactions");
   const dates = useDates();
   const format = useFormatter();
@@ -106,6 +107,17 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }:
             )}
             {entry.typed && !entry.draft && !entry.void_reason && (
               <Voiding memo={entry.memo} busy={busy} onVoid={(reason) => onVoid(entry.id, reason)} />
+            )}
+            {entry.typed && entry.void_reason && (
+              <button
+                type="button"
+                disabled={busy}
+                className="btn-secondary py-1 text-xs"
+                aria-label={t("journal.entry.restoreNamed", { memo: entry.memo })}
+                onClick={() => onRestore(entry.id)}
+              >
+                {t("journal.entry.restore")}
+              </button>
             )}
           </div>
           <table className="w-full">

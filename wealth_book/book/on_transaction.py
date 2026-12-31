@@ -287,7 +287,15 @@ async def _noted_of(user_id: UUID, transaction_id: UUID, row_id: UUID | None) ->
     """The notes of the transaction that a word on the whole of it is about too, and that say what money was for."""
     if row_id is not None:
         return []
-    ids = set(await _notes(user_id, await ledger.transaction(user_id, transaction_id)))
+    found = await ledger.transaction(user_id, transaction_id)
+    ids = set(await _notes(user_id, found))
+    if ids and any(of.row_id for of in found.evidence):
+        # What is said of a note that is a line of a statement goes with the line: without the statement the note says
+        # its own again. A note that was put together with others, or had a word of its own, takes the new word too.
+        said_of = (Aspect.CATEGORY, Aspect.SPLIT)
+        own = {of.subject for of in await words.holding(user_id) if of.aspect in said_of}
+        own |= {key for join in (await _joins(user_id)).items() for key in join}
+        ids = {of for of in ids if note_subject(of) in own}
     if not ids:
         return []
     async with session() as db:

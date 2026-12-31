@@ -99,17 +99,26 @@ A person can say what a transaction is, split it over several categories, strike
 amount or a day that was read wrong, keep rows apart that are no one movement, and mark it as looked at. Each is kept as
 a word on the movements of its rows, so it holds when a file is read or uploaded again. What a split leaves of the money
 is to confirm. A struck-out row is in no report and stays with its transaction. An amount or a day is put right on every
-row of one side, so that they stay one movement; the balances that a file prints stay what they are.
+row of one side, so that they stay one movement; the balances that a file prints stay what they are. A movement is
+known by what it was first read as, so what was said of it holds when a file read again shows another day, amount or
+payer: the old and the new rows are aligned by day, amount and balance, the rest by their place in the file.
+
+The money of a withdrawal can be said to have gone to a cash account of the person (`to_cash`): it is a transfer then,
+and what notes say that account paid is spent from it.
+
+A transaction of notes alone takes the same words: its category or a split is kept with the note and rewrites what
+the note says the money was for, so it holds when a statement arrives for the note or leaves. It can be merged, taken
+apart again, given evidence, and struck out, which voids the note.
 
 A person can also put one transaction into another (`merge`): its rows join the other's, which keeps its id, and
 each row keeps the category and labels that were its own. Taking a row out (`alone`) gives it back the id that it had.
-They can add what a receipt said, or a remark, to a line (`add_remark`): it is shown with the transaction and counts no
-money.
+They can add what a receipt said, a remark or a photo to a line or a note (`add_remark`, `add_photo`): it is shown with
+the transaction and counts no money.
 
 Words are added and never changed: what was said, when and by whom is kept, and taking one back is one more word that
 brings back what held before. Where later steps were done on what the step taken back made, as a split of a
-transaction that a merge put together, taking it back asks first (`Conflict`) and takes them along. A look holds for the state of the transaction that was seen: one that changes afterwards
-wants a look again.
+transaction that a merge put together, taking it back asks first (`Conflict`) and takes them along. A look holds for the state of the transaction that was seen: one that changes afterwards,
+or gets a remark, a photo or a label, wants a look again.
 
 ## Labels
 
@@ -129,8 +138,8 @@ long as a word names it, is of the type of the category, and takes what its word
 
 An entry that a person types is a record of its own and one more source of the books: no row is changed by it. Its
 debits equal its credits; a rate that is left out is looked up, and what other rates later leave open of it is an
-exchange difference. It can be voided, with why: it then is in no report, and still listed as voided. What files say
-is not voided. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
+exchange difference. It can be voided, with why: it then is in no report, still listed as voided, and can be restored.
+What files say is not voided. A line whose account is left out is to confirm. It can also be kept as a draft, which is in no report until it is posted, and can be deleted until then.
 
 ## A statement says how much, a note says what for
 
@@ -258,7 +267,8 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
-`strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `remarks`, `merge_account`, `unmerge_account`,
+`strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
+`put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
 `merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
 `rename_tag`, `remove_tag`, `file_under`, `tagging`, `filed_counts`, `ask_model_about_tag`, `asked_about`, `tag_asked`,
