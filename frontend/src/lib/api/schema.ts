@@ -1502,6 +1502,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Position
+         * @description What is held and owed in the few groups that the home screen shows, and how each moved.
+         */
+        get: operations["position_reports_position_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account Statement
+         * @description How a line of the balance sheet comes to be: from the opening balance to the total, step by step. It takes the
+         *     place of `/reports/balance-sheet/entries` for the line of an account. `account_id` is that of an account of the
+         *     sheet, or the `holder_id` of an account number.
+         */
+        get: operations["account_statement_reports_account_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gaps
+         * @description The missing statements, with what each one would explain.
+         */
+        get: operations["gaps_reports_gaps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/income-statement/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Category Statement
+         * @description All that one category came to. `category` is a node of the statement (`nodes`) or the category of a line;
+         *     `UNEXPLAINED` is what no record says of days that no file covers, `UNEXPLAINED_ON_STATEMENTS` what a statement
+         *     does not add up by. `/reports/income-statement/entries` answers for one account and currency.
+         */
+        get: operations["category_statement_reports_income_statement_category_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/income-statement/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exchange Sources
+         * @description What the exchange gain is made of.
+         */
+        get: operations["exchange_sources_reports_income_statement_exchange_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet/export": {
         parameters: {
             query?: never;
@@ -1990,107 +2094,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/reports/position": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Position
-         * @description What is held and owed in the few groups that the home screen shows, and how each moved.
-         */
-        get: operations["position_reports_position_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Account Statement
-         * @description How a line of the balance sheet comes to be: from the opening balance to the total, step by step. It takes the
-         *     place of `/reports/balance-sheet/entries` for the line of an account.
-         */
-        get: operations["account_statement_reports_account_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/gaps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Gaps
-         * @description The missing statements, with what each one would explain.
-         */
-        get: operations["gaps_reports_gaps_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/income-statement/category": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Category Statement
-         * @description All that one category came to. `/reports/income-statement/entries` answers for one account and currency.
-         */
-        get: operations["category_statement_reports_income_statement_category_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/income-statement/exchange": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Exchange Sources
-         * @description What the exchange gain is made of.
-         */
-        get: operations["exchange_sources_reports_income_statement_exchange_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/reports/cash-flow/bridge": {
         parameters: {
             query?: never;
@@ -2351,7 +2354,12 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "opening" | "carried" | "movement" | "implied" | "unexplained" | "revaluation" | "rates";
+            kind: "opening" | "carried" | "movement" | "unexplained" | "statement_gap" | "revaluation" | "rates";
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
             /**
              * Day
              * Format: date
@@ -3762,7 +3770,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "account" | "asset" | "conversion";
+            kind: "account" | "asset" | "conversion" | "other";
             /** Name */
             name: string;
             /** Account Id */
@@ -4416,14 +4424,18 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Name */
+            name: string;
             /** Source Currency */
             source_currency: string;
             /** Balance Before */
-            balance_before: string;
+            balance_before: string | null;
             /** Balance After */
-            balance_after: string;
+            balance_after: string | null;
             /** Native Amount */
-            native_amount: string;
+            native_amount: string | null;
+            /** Amount */
+            amount: string | null;
         };
         /** GapCard */
         GapCard: {
@@ -4438,7 +4450,7 @@ export interface components {
             /** Parts */
             parts: components["schemas"]["Gap"][];
             /** Amount */
-            amount: string;
+            amount: string | null;
         };
         /** GapList */
         GapList: {
@@ -7010,6 +7022,10 @@ export interface components {
             name: string;
             /** Months */
             months: string[];
+            /** Source Currency */
+            source_currency: string;
+            /** Native Amount */
+            native_amount: string;
             /** Amount */
             amount: string;
         };
@@ -10194,6 +10210,173 @@ export interface operations {
             };
         };
     };
+    position_reports_position_get: {
+        parameters: {
+            query: {
+                as_of_date: string;
+                compare_to: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Position"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    account_statement_reports_account_get: {
+        parameters: {
+            query: {
+                account_id: string;
+                start_date: string;
+                end_date: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountStatement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gaps_reports_gaps_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    category_statement_reports_income_statement_category_get: {
+        parameters: {
+            query: {
+                category: string;
+                start_date: string;
+                end_date: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryStatement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exchange_sources_reports_income_statement_exchange_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeSources"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     balance_sheet_reports_balance_sheet_export_get: {
         parameters: {
             query?: {
@@ -11232,203 +11415,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FetchedPrices"];
                 };
-            };
-        };
-    };
-    position_reports_position_get: {
-        parameters: {
-            query: {
-                as_of_date: string;
-                compare_to: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Position"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    account_statement_reports_account_get: {
-        parameters: {
-            query: {
-                account_id: string;
-                start_date: string;
-                end_date: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountStatement"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    gaps_reports_gaps_get: {
-        parameters: {
-            query: {
-                start_date: string;
-                end_date: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GapList"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    category_statement_reports_income_statement_category_get: {
-        parameters: {
-            query: {
-                category: string;
-                start_date: string;
-                end_date: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CategoryStatement"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    exchange_sources_reports_income_statement_exchange_get: {
-        parameters: {
-            query: {
-                start_date: string;
-                end_date: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExchangeSources"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
