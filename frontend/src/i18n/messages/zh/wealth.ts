@@ -375,7 +375,7 @@ const wealth: typeof en = {
     none: "没有其他币种的钱或东西。",
     current: "{day}收盘，{source}",
     fetched: "自动抓取",
-    typed: "手动填写",
+    typed: "手录",
     noClose: "还没有收盘价：有了之后，{currency} 的金额才计入合计。",
     usedBy: "{list} 在用",
     separator: "、",
@@ -386,7 +386,7 @@ const wealth: typeof en = {
     titleOf: "{currency} 汇率",
     add: "改某天的收盘价",
     rate: "汇率",
-    remove: "删掉手改，用自动的",
+    remove: "删除手改，用自动的",
   },
   closes: {
     day: "日期",

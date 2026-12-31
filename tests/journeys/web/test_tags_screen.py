@@ -1,5 +1,5 @@
 """Classification in a browser, on a phone: a person makes a label, the model files a payer under it, the person accepts
-and changes what the payees are, and gives each share of a split its own labels."""
+and changes what the payers are, and gives each share of a split its own labels."""
 
 import re
 
@@ -39,14 +39,14 @@ def test_a_person_makes_a_label_and_files_a_transaction_on_a_phone(page, work, m
         [re.compile(name) for name in ("XK 4471", "QR 7F3K", "PAY ACME")]
     )
     # Only what has no category waits to be sorted: what the model sorted is booked, and is offered apart.
-    expect(waiting.get_by_role("heading", level=2)).to_have_text(re.compile(r"^To sort\s*2 payees$"))
-    expect(waiting.get_by_role("heading", level=3)).to_have_text(re.compile(r"^Sorted by the model\s*1 payee$"))
+    expect(waiting.get_by_role("heading", level=2)).to_have_text(re.compile(r"^To sort\s*2 payers$"))
+    expect(waiting.get_by_role("heading", level=3)).to_have_text(re.compile(r"^Sorted by the model\s*1 payer$"))
     waiting.get_by_role("button", name="Book PAY ACME as Salary").click()
     expect(waiting.get_by_role("listitem")).to_have_count(2)
     waiting.get_by_role("button", name="Choose a category for QR 7F3K").click()
     waiting.get_by_label("Category of QR 7F3K").select_option(label="Dining")
     expect(waiting.get_by_role("listitem")).to_have_count(1)
-    rules = page.get_by_role("region", name="Rules for payees")
+    rules = page.get_by_role("region", name="Rules for payers")
     rules.get_by_text("2 rules remembered").click()
     expect(rules.get_by_role("listitem")).to_have_text(
         [re.compile("Paid to QR 7F3K: Dining"), re.compile("Received from PAY ACME: Salary")]

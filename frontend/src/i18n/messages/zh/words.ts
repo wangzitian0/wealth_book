@@ -36,9 +36,9 @@ const words: typeof en = {
     TO_CONFIRM: "待确认",
   },
   how: {
-    typed: "手工录入",
+    typed: "手录",
     person: "你定的",
-    payer: "按你对收款方的判断",
+    payer: "按你对收付款方的判断",
     transfer: "两边账户对上的",
     model: "模型判断",
     balance: "由账单余额推出",

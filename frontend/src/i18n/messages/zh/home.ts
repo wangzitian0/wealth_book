@@ -35,7 +35,7 @@ const home: typeof en = {
     account: "{name} {months}",
     separator: "、",
   },
-  reading: "<link>{count} 个文件还在读</link>，读完报表会更新。",
+  reading: "<link>{count} 份账单还在识别</link>，识别完报表会更新。",
   start: {
     title: "开始",
     text: "先传两个月的账单，三张表就有数了。",
@@ -54,22 +54,22 @@ const home: typeof en = {
   },
   todo: {
     description: "按涉及金额排。处理完的会自动消失，不处理也能看报表。",
-    reading: "还有文件在读，这个清单还会变。",
+    reading: "还有账单在识别，这个清单还会变。",
     nothing: "没有待办了。",
     missing: "缺账单",
     missingCount: "缺 {count} 份账单",
     missingLine: "{name}：{months}",
     missingHelp: "缺账单的月份里，对不上的钱记在“未解释”里。",
     addStatements: "补账单",
-    allPayers: "所有收款方 {count} 个",
-    payers: "所有收款方",
+    allPayers: "所有收付款方 {count} 个",
+    payers: "所有收付款方",
   },
   judge: {
-    again: "重新判断收款方",
-    running: "模型正在判断收款方，要几分钟。",
+    again: "重新判断收付款方",
+    running: "模型正在判断收付款方，要几分钟。",
     nothing: "模型没有给出回答，什么都没变。",
-    judged: "重新判断了 {count} 个收款方。",
-    offer: "让模型再判断一遍每个收款方是什么。你定过的不变。",
+    judged: "重新判断了 {count} 个收付款方。",
+    offer: "让模型再判断一遍每个收付款方是什么。你定过的不变。",
   },
   point: {
     omitted: "{day}的账单没有列出它。在你回答之前按上次余额结转。它还在吗？",
@@ -176,7 +176,7 @@ const home: typeof en = {
   // Beside the figures of Home.
   trend: "每月底的净资产：{from} {first}，{to} {last}",
   exchange: "净利润另含汇兑损益 {amount}。",
-  spending: { title: "支出分类", none: "这段时间没有支出。" },
+  spending: { title: "支出科目", none: "这段时间没有支出。" },
   latest: { title: "最近几笔", none: "这段时间没有进出。" },
 };
 

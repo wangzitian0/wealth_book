@@ -34,7 +34,7 @@ const files = {
     holdings: "{count, plural, one {# holding} other {# holdings}}",
     off: "Off by {amount}",
     holdingsOff: "Holdings are off by {amount}",
-    since: "since {moment}",
+    since: "Updated {moment}",
     stage: {
       failed: "Failed",
       uploaded: "Waiting to be read",

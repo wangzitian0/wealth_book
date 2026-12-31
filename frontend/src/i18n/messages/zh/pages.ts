@@ -33,7 +33,7 @@ const pages: typeof en = {
   },
   coverage: {
     description: "每个账户有哪些月份的账单。点缺的月份即可上传。",
-    loading: "正在读取账单缺口",
+    loading: "正在读取账单覆盖情况",
     empty: "账本里还没有账单。",
     summary: "{missing, plural, =0 {不缺月份} other {缺 # 个月}} · 已有 {held}/{expected}",
     grid: "各账户的月份",
@@ -49,7 +49,7 @@ const pages: typeof en = {
     loading: "正在读取明细",
     empty: "还没有读出任何账单。",
     groupBy: "分组",
-    by: { category: "类别", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
+    by: { category: "科目", account: "账户", counterparty: "对方", source: "来源", state: "状态" },
     state: {
       counted: "计入",
       duplicate: "重复",
