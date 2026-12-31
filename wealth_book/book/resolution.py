@@ -57,6 +57,10 @@ class Row:
     alone: bool = False  # it is a movement of its own, whatever else says the same
     split: "tuple[Part, ...]" = ()  # what its money went to, over several categories
 
+    @property
+    def month_only(self) -> bool:
+        return False  # a file says the day
+
 
 @dataclass(frozen=True)
 class Part:

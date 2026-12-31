@@ -145,9 +145,10 @@ def test_a_file_that_does_not_add_up_is_booked_and_says_what_it_leaves_open(star
     assert {name: amount for name, (amount, _) in lines.items()} == {
         "Income - Salary": 1000,
         "Expense - To Confirm": 25,
-        "Unexplained on statements": -10,
     }
-    assert lines["Unexplained on statements"][1] is False
+    # The 10 that the statement does not add up to is apart from income and spending.
+    unexplained = [(of["name"], Decimal(of["amount"])) for of in income["unexplained_of"]]
+    assert (Decimal(income["unexplained"]), unexplained) == (10, [("2333", 10)])
     sheet = report(app, "balance-sheet", as_of_date=march["end_date"])
     assert (sheet["is_balanced"], {of["name"]: Decimal(of["amount"]) for of in sheet["assets"]}) == (
         True,
@@ -243,11 +244,11 @@ def test_a_persons_word_on_a_payer_or_a_row_wins_and_stays_when_the_books_are_wo
     say(app, march["row_id"], "DINING")
     assert unknown(app) == [("QR 7F3K", 40)]
     said = {"Income - Sales": 2000, "Expense - Utilities": 90, "Expense - Dining": 25, "Expense - To Confirm": 40}
-    assert spent_and_earned(app) == said | {"Unexplained on statements": -10}
+    assert spent_and_earned(app) == said
 
     # A later file, and the books in another base currency and back: the words stay, and the new rows follow them.
     upload_all(app, read_files, {"april.csv": APRIL})
-    later = said | {"Income - Sales": 3000, "Expense - Utilities": 108, "Unexplained on statements": -10}
+    later = said | {"Income - Sales": 3000, "Expense - Utilities": 108}
     assert spent_and_earned(app) == later
     for currency in ("USD", "SGD"):
         assert app.patch("/settings", json={"base_currency": currency}).status_code == 200
@@ -439,17 +440,18 @@ def test_the_unexplained_of_the_cash_flow_opens_to_what_it_is_made_of(start, sig
     files = upload_all(app, read_files, {"january.csv": JANUARY, "march.csv": MARCH})
     days = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
     flow = report(app, "cash-flow", **days)
-    assert Decimal(flow["cash_bridge"]["unexplained"]) == -370  # February is in no file
-    assert [of["months"] for of in flow["unexplained_of"]] == [["2026-02"]]
+    # February is in no file, and March does not add up to what it prints by 10.
+    assert Decimal(flow["cash_bridge"]["unexplained"]) == -360
 
     found = app.get("/reports/cash-flow/entries", params=days | {"line_id": "unexplained"})
 
     assert found.status_code == 200, found.text
     behind = found.json()
-    assert (behind["currency"], Decimal(behind["total"])) == ("SGD", -370)
-    [gap] = behind["items"]
-    assert (gap["memo"], Decimal(gap["amount"])) == ("Balance that no statement row explains", -370)
-    assert [of["file_id"] for of in gap["sources"]] == [files["march.csv"]["id"]]
+    assert (behind["currency"], Decimal(behind["total"])) == ("SGD", -360)
+    found = {Decimal(of["amount"]): of for of in behind["items"]}
+    assert set(found) == {-370, 10}
+    assert found[-370]["memo"] == "Balance that no statement row explains"
+    assert [of["file_id"] for of in found[-370]["sources"]] == [files["march.csv"]["id"]]
 
 
 # Names no account and no bank, and its balances go on with none of the books.
