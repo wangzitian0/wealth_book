@@ -7,9 +7,9 @@ import pytest
 from playwright.sync_api import expect
 from test_assets import EVERYDAY
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
-    booked,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     go,
     page,

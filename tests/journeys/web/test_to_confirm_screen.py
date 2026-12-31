@@ -8,14 +8,14 @@ from playwright.sync_api import expect
 from test_clean_file import EXPORT, a_model_of_the_clean_files
 from test_pictures import a_model_of_the_cheques, pdf
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
-    booked,
-    open_sheet,
     AREA,
     PHONE,
     assert_above_the_bar,
     bell,
+    booked,
     drop,
     go,
+    open_sheet,
     page,
     sign_up,
     web,

@@ -5,7 +5,15 @@ import pytest
 from playwright.sync_api import expect
 from test_packages import SALARIED
 from test_reports import LAYOUT
-from test_screens import assert_no_sideways_scroll, drop, go, page, sign_up, web, booked  # noqa: F401 (the journeys' fixtures)
+from test_screens import (  # noqa: F401 (the journeys' fixtures)
+    assert_no_sideways_scroll,
+    booked,
+    drop,
+    go,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import FILES, a_model_of_these_files
 from test_values_screen import type_value
 

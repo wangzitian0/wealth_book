@@ -8,10 +8,10 @@ from playwright.sync_api import expect
 from test_file_page import judged_as
 from test_foreign_money import CLOSES, DOLLARS, INTEREST
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
-    booked,
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     sign_up,

@@ -330,7 +330,9 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     # A locked PDF asks for its password. A wrong one is said, the right one gets the file into the books.
     locked = locked_statement("s3same open")
     drop(page, {"locked.pdf": locked})
-    expect(listed.locator('[data-status="ask"]').filter(has_text="locked.pdf")).to_have_count(1, timeout=120_000)  # read, found locked
+    expect(listed.locator('[data-status="ask"]').filter(has_text="locked.pdf")).to_have_count(
+        1, timeout=120_000
+    )  # read, found locked
     detail = open_sheet(page, "locked.pdf")
     password = detail.get_by_label("Password of locked.pdf")
     expect(password).to_be_visible()

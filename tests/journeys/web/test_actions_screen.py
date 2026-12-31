@@ -4,13 +4,13 @@ import pytest
 from playwright.sync_api import expect
 from test_every_action import HOUSEHOLD, PNG
 from test_screens import (  # noqa: F401
-    booked,
-    open_sheet,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     from_menu,
     open_evidence,
+    open_sheet,
     page,
     sign_up,
     web,

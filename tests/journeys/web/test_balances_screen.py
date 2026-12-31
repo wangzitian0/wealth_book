@@ -6,9 +6,9 @@ from playwright.sync_api import expect
 from test_balances import DEPOSIT, JANUARY, MATURED, SAVINGS, statement
 from test_file_page import judged_as, sheets
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
-    booked,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     sign_up,

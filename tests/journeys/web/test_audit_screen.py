@@ -3,9 +3,9 @@
 import pytest
 from playwright.sync_api import expect
 from test_screens import (  # noqa: F401
-    booked,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     from_menu,
     open_evidence,

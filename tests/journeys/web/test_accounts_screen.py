@@ -8,7 +8,17 @@ import pytest
 from playwright.sync_api import expect
 from test_accounts import REISSUED
 from test_every_action import HOUSEHOLD
-from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, preference, sign_up, web, booked  # noqa: F401
+from test_screens import (  # noqa: F401
+    PHONE,
+    assert_no_sideways_scroll,
+    booked,
+    drop,
+    go,
+    page,
+    preference,
+    sign_up,
+    web,
+)
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 

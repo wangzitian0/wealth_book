@@ -10,11 +10,11 @@ from playwright.sync_api import Page, expect
 from test_holdings import EXPORT
 from test_prices import BROKER
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
-    booked,
     AREA,
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
     close_sheet,
     drop,
     go,

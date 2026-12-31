@@ -5,7 +5,16 @@ from datetime import datetime
 import pytest
 from conftest import Breaks
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, bell, drop, page, sign_up, web, booked  # noqa: F401 (fixtures)
+from test_screens import (  # noqa: F401 (fixtures)
+    PHONE,
+    assert_no_sideways_scroll,
+    bell,
+    booked,
+    drop,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import FILES, a_model_of_these_files
 
 

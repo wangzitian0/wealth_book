@@ -5,7 +5,17 @@ import time
 
 from playwright.sync_api import expect
 from test_file_page import EVERYDAY, FOREIGN, JAR, LAYOUT, LOOSE, SAVINGS, judges, sheets
-from test_screens import bell, drop, go, page, sign_up, web, open_sheet, close_sheet, booked  # noqa: F401 (the fixtures of the browser journeys)
+from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
+    bell,
+    booked,
+    close_sheet,
+    drop,
+    go,
+    open_sheet,
+    page,
+    sign_up,
+    web,
+)
 
 
 def open_file(page, name: str) -> None:  # noqa: F811

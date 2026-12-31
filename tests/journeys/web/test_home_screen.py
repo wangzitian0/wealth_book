@@ -10,10 +10,10 @@ from playwright.sync_api import Page, expect
 from test_holdings import EXPORT as HOLDINGS
 from test_holdings import MARCH_FIRST
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
-    booked,
     PHONE,
     STATEMENTS,
     assert_no_sideways_scroll,
+    booked,
     drop,
     go,
     money,

@@ -3,7 +3,7 @@ The files are invented."""
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, drop, page, sign_up, web, booked  # noqa: F401
+from test_screens import PHONE, booked, drop, page, sign_up, web  # noqa: F401
 from test_to_confirm import FILES, a_model_of_these_files
 
 

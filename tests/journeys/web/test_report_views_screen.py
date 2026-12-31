@@ -9,12 +9,12 @@ from playwright.sync_api import expect
 from test_in_transit import TRANSFER, a_model_of_the_transfer
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
-    booked,
-    open_sheet,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     go,
+    open_sheet,
     page,
     sign_up,
     total,

@@ -4,7 +4,7 @@ wide screen the audit stands beside the transaction. The files are invented."""
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, preference, sign_up, web, booked  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, booked, drop, page, preference, sign_up, web  # noqa: F401
 from test_to_confirm import a_model_of_these_files, export
 
 LAPTOP = {"width": 1440, "height": 900}

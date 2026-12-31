@@ -10,10 +10,10 @@ from test_holdings import CLASSIFIED, CLASSIFIED_LAYOUT, COLUMNS, PAID
 from test_holdings import EXPORT as HOLDINGS
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the journeys' fixtures)
-    booked,
     PHONE,
     assert_fields_stand_apart,
     assert_no_sideways_scroll,
+    booked,
     drop,
     go,
     page,

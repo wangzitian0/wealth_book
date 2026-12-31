@@ -9,9 +9,9 @@ from playwright.sync_api import Page, expect
 from test_report_views_screen import MARCH, SPENDING
 from test_reports import LAYOUT
 from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
-    booked,
     PHONE,
     assert_no_sideways_scroll,
+    booked,
     drop,
     page,
     preference,
