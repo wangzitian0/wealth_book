@@ -8,13 +8,15 @@ from wealth_book import pricing
 from wealth_book.ledger import AccountType
 from wealth_book.reporting.books import ZERO, Books, closing
 from wealth_book.reporting.holdings import valuation
-from wealth_book.reporting.typed_values import out_of_reach, typed_values
+from wealth_book.reporting.typed_values import out_of_reach, repaid, typed_values
 
 # The typed things whose change of value is profit: stock of any form, and a property that is let. The change of any
 # other, as of a home of one's own or of a car, is other comprehensive income.
 _IN_PROFIT = (pricing.Kind.ESOP, pricing.Kind.RSU, pricing.Kind.STOCK_OPTIONS, pricing.Kind.LET_PROPERTY_VALUE)
 
-Thing = tuple[pricing.Kind, str]
+Thing = tuple[pricing.Kind | None, str]
+# What the typed loan balances have taken off and money paid (`repaid`): it goes against what their change adds.
+_REPAID: Thing = (None, "Loan repayments in typed balances")
 
 
 def _typed(books: Books, day: date, include_restricted: bool) -> dict[Thing, Decimal]:
@@ -24,10 +26,13 @@ def _typed(books: Books, day: date, include_restricted: bool) -> dict[Thing, Dec
         sides = [[line for line in lines if line["type"] is of] for of in (AccountType.ASSET, AccountType.LIABILITY)]
         left_out = [line for side in out_of_reach(*sides) for line in side]
         lines = [line for line in lines if line not in left_out]
-    return {
+    found: dict[Thing, Decimal] = {
         (line["typed"].kind, line["typed"].name): line["amount"] * (1 if line["type"] is AccountType.ASSET else -1)
         for line in lines
     }
+    if paid_off := sum((of.booked for of in repaid(books, day).values()), ZERO):
+        found[_REPAID] = paid_off
+    return found
 
 
 def recorded_now(books: Books, after: date, until: date, include_restricted: bool) -> tuple[Decimal, dict]:
@@ -44,6 +49,8 @@ def recorded_now(books: Books, after: date, until: date, include_restricted: boo
     first: dict[Thing, date] = {}
     for typed in sorted(books.valuations, key=lambda of: of.day):
         first.setdefault((typed.kind, typed.name), typed.day)
+        if typed.kind is pricing.Kind.MORTGAGE_BALANCE:
+            first.setdefault(_REPAID, typed.day)
     things = {
         thing: _typed(books, day, include_restricted)[thing]
         for thing, day in first.items()
@@ -75,10 +82,10 @@ def value_changes(books: Books, before: dict, after: dict) -> tuple[list[dict], 
         profit.append({"key": "securities", "name": "Securities", "kind": None, "amount": change})
     was, now = (_typed(books, day, restricted) for day in (since, until))
     by_rate = _by_the_rate(books, since, until)
-    for thing in sorted({*was, *now}, key=lambda of: (of[1].lower(), of[0])):
+    for thing in sorted({*was, *now}, key=lambda of: (of[1].lower(), of[0] or "")):
         of_rate = by_rate.get(thing, ZERO) if thing in was else ZERO
         if change := now.get(thing, ZERO) - was.get(thing, ZERO) - things.get(thing, ZERO) - of_rate:
             kind, name = thing
-            line = {"key": f"{kind} {name}", "name": name, "kind": kind, "amount": change}
+            line = {"key": f"{kind or 'repaid'} {name}", "name": name, "kind": kind, "amount": change}
             (profit if kind in _IN_PROFIT else other).append(line)
     return profit, other, brokers + sum(things.values(), ZERO)

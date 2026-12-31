@@ -5,7 +5,8 @@ were booked, and what no record says at that of the day of the sheet. What the r
 its own: unrealized FX on what is held or owed, and the translation adjustment, which also takes what the rates made or
 lost on money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
-that things are worth, less what is typed as owed, a fourth (`typed_values`), so
+that things are worth, less what is typed as owed, a fourth (`typed_values`, less the repayments that a typed loan
+balance has taken off already), so
 assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
 
 The lines after net income hold what the rates, the holdings and the typed values differ by, so a sheet is off only by
@@ -39,7 +40,7 @@ from wealth_book.reporting.books import (
     unrated,
 )
 from wealth_book.reporting.holdings import valuation
-from wealth_book.reporting.typed_values import excluded, out_of_reach, typed_values
+from wealth_book.reporting.typed_values import excluded, out_of_reach, repaid, typed_values
 from wealth_book.reporting.unexplained import of_balances, of_securities
 
 _OWN = (Nature.BANK, Nature.CARD)
@@ -72,6 +73,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             (entry, amount - replaced[at]) for at, (entry, amount) in left.items() if amount != replaced[at]
         ]
         paid += of.booked
+    paid_off = repaid(books, day)  # what a typed balance has taken off already is not owed less a second time
+    for key, of in paid_off.items():
+        found[key].native -= of.native
+        found[key].booked -= of.booked
+        found[key].entries = [each for each in found[key].entries if each not in of.entries]
     for (account_id, currency), of in found.items():
         account = books.accounts[account_id]
         rated = currency not in missing
@@ -131,6 +137,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
         if foreign and (found_close := pricing.close_before(books.rates.get(each["source_currency"]), day)):
             each["rate_day"], each["rate"] = found_close
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
+    adjustment += sum((of.booked for of in paid_off.values()), ZERO)  # below zero: money paid it, not a new value
     excluded_holdings: list[dict] = []
     if not include_restricted:
         excluded_holdings = excluded(lines[AccountType.ASSET], lines[AccountType.LIABILITY], missing)
