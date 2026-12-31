@@ -35,7 +35,9 @@ export function useRecord() {
       const say = (said: ChangeSaid) => post(`/transactions/${id}/words` as "/transactions/{transaction_id}/words", said);
       try {
         if (category) await say({ aspect: "category", category, for_payer: false });
-        for (const each of labels) await say({ aspect: "tag", reset: false, ...each });
+        for (const { group_id, tag_id } of labels) {
+          await say({ aspect: "tag", group_id, posting: null, tag_ids: [tag_id], reset: false });
+        }
       } catch (error) {
         return { id, unsaid: (error as Error).message };
       }
