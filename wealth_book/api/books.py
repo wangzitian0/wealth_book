@@ -1,5 +1,5 @@
-"""`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/to-confirm`, and what a
-person says back to the books and to the prices."""
+"""`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/payee-rules`,
+`/to-confirm`, and what a person says back to the books and to the prices."""
 
 from collections import defaultdict
 from dataclasses import asdict
@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, llm, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job, enqueue_matching
+from wealth_book.api.tags import judge_labels_again
 from wealth_book.platform import errors, users
 from wealth_book.platform.database import session
 
@@ -343,6 +344,20 @@ class Word(BaseModel):
 
 class Words(BaseModel):
     items: list[Word]
+
+
+class PayeeRuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    payee: str
+    money_in: bool
+    category: book.Category
+    account: str | None
+
+
+class PayeeRuleList(BaseModel):
+    items: list[PayeeRuleOut]  # the latest said first
 
 
 class OtherSideOut(BaseModel):
@@ -762,6 +777,19 @@ async def to_confirm(user_id: CurrentUser):
 async def say(body: Words, user_id: CurrentUser) -> None:
     answers = [book.Answer(of.row_id, of.category, of.for_payer, of.account) for of in body.items]
     await book.say(user_id, answers)
+    await judge_labels_again(user_id)
+
+
+@router.get("/payee-rules", response_model=PayeeRuleList)
+async def payee_rules(user_id: CurrentUser):
+    """What the person said every movement of a payee is."""
+    return {"items": await book.payee_rules(user_id)}
+
+
+@router.delete("/payee-rules/{rule_id}", status_code=204)
+async def forget_rule(rule_id: UUID, user_id: CurrentUser) -> None:
+    await book.forget_rule(user_id, rule_id)
+    await judge_labels_again(user_id)
 
 
 @router.put("/exchange-rates", status_code=204)

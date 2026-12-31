@@ -1,6 +1,6 @@
 // The data of the screens. A screen calls these hooks and hands what they give to components that only show it.
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
@@ -23,6 +23,7 @@ import {
   removeDraft,
   removeFile,
   removeCategoryNode,
+  removePayeeRule,
   removeTag,
   removeTotal,
   removeTrade,
@@ -584,26 +585,38 @@ export function useJudgeAgain() {
 
 export type Tag = components["schemas"]["ListedTag"];
 export type Filed = components["schemas"]["FiledOut"];
+export type Judged = components["schemas"]["JudgedOut"];
 
-const TAGS = ["tags"];
+const tagList = queryOptions({
+  queryKey: ["reports", "tags"],
+  queryFn: () => get("/tags"),
+  refetchInterval: (query) => (query.state.data?.judging ? 2000 : false),
+});
 
-/** The labels, a parent before its children. While the model is asked about a new one, they are read again. */
+/** The labels, a parent before its children, and what the model judged of them. While it is judging they are read
+ * again, and when it ends so is what the books add up. */
 export function useTags() {
-  return useQuery({
-    queryKey: TAGS,
-    queryFn: async () => (await get("/tags")).items,
-    refetchInterval: (query) => (query.state.data?.some((of) => of.asking) ? 2000 : false),
-  });
+  const client = useQueryClient();
+  const list = useQuery(tagList);
+  const judging = list.data?.judging;
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current && judging === false) void client.invalidateQueries({ queryKey: ["reports"] });
+    ran.current = judging === true;
+  }, [judging, client]);
+  return {
+    data: list.data?.items,
+    judged: list.data?.judged ?? [],
+    judging: Boolean(judging),
+    error: list.error,
+  };
 }
 
 function useTagChange<Given>(change: (given: Given) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["reports"] });
-      return client.invalidateQueries({ queryKey: TAGS });
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
 
@@ -611,14 +624,36 @@ export function useAddTag() {
   return useTagChange((said: components["schemas"]["NewTag"]) => post("/tags", said));
 }
 
-export function useRenameTag() {
-  return useTagChange(({ id, name }: { id: string; name: string }) =>
-    patch(`/tags/${id}` as "/tags/{tag_id}", { name }),
+/** Another name for a label, or whether a group takes several labels of a transaction. */
+export function useChangeTag() {
+  return useTagChange(({ id, ...changes }: { id: string } & components["schemas"]["TagChanges"]) =>
+    patch(`/tags/${id}` as "/tags/{tag_id}", changes),
   );
 }
 
 export function useRemoveTag() {
   return useTagChange((id: string) => removeTag(id));
+}
+
+export function useUndoJudged() {
+  return useTagChange((id: string) => post(`/tags/judged/${id}/undo` as "/tags/judged/{run_id}/undo"));
+}
+
+/** What a person said every movement of a payee is. */
+export function usePayeeRules() {
+  return useQuery({ queryKey: ["reports", "payee-rules"], queryFn: async () => (await get("/payee-rules")).items });
+}
+
+export function useForgetRule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => removePayeeRule(id),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["reports"] }),
+        client.invalidateQueries({ queryKey: ["categories"] }),
+      ]),
+  });
 }
 
 export function useCategories() {

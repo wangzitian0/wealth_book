@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.book.books import judge_payers, rebuild
-from wealth_book.book.tags import ask_model_of_tags
+from wealth_book.book.tags import judge_labels, labels_asked
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, now, session
 
@@ -60,6 +60,7 @@ async def judge_again(user_id: UUID) -> None:
     """Judge every payer that no person said. One that the model gives no answer for stays as it was."""
     judged = await judge_payers(user_id, again=True)
     await rebuild(user_id, "payers judged")
-    await ask_model_of_tags(user_id, again=True)
+    if run_id := await labels_asked(user_id):
+        await judge_labels(user_id, run_id, again=True)
     async with session() as db:
         await db.execute(update(JudgeRun).where(JudgeRun.user_id == user_id).values(judged=judged))

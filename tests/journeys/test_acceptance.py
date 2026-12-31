@@ -493,7 +493,7 @@ def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(s
 
     # It is worked out when it is read: another label on November's meal moves December's money with it.
     labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
-    say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["Use"]["id"], tag_id=labels["Home"]["id"])
+    say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["Use"]["id"], tag_ids=[labels["Home"]["id"]])
     assert moved(app, *december) == {"No label": -60, "Living › Home": -300, "Living › Shopping": -40}
 
 
@@ -546,7 +546,7 @@ def test_two_notes_and_a_total_of_a_month_without_a_statement_count_once_when_it
     typed = typed.json()["id"]
     note(app, "2026-01-21", "Cash for the market", "1000.00", pocket, bank)
     labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
-    say(app, typed, aspect="tag", group_id=labels["Use"]["id"], tag_id=labels["Health"]["id"])
+    say(app, typed, aspect="tag", group_id=labels["Use"]["id"], tag_ids=[labels["Health"]["id"]])
     note_total(app, bank, "2026-01", "-6000.00")
 
     found = transaction(app, typed)

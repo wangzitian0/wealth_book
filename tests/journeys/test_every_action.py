@@ -274,7 +274,7 @@ def test_a_remark_or_a_label_asks_for_another_look(start, sign_in, work, model, 
 
     group = next(of for of in app.get("/tags").json()["items"] if of["name"] == "Projects")
     label = app.post("/tags", json={"name": "Garden", "parent_id": group["id"]}).json()["id"]
-    say(app, purchase, aspect="tag", group_id=group["id"], tag_id=label)
+    say(app, purchase, aspect="tag", group_id=group["id"], tag_ids=[label])
     assert standing() == (False, True)
 
 

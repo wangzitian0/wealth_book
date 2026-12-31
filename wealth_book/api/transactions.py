@@ -11,25 +11,29 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from wealth_book import book, extraction, ledger, reporting
 from wealth_book.api.books import AccountName, Amount, LineOut, line_out
 from wealth_book.api.deps import CurrentUser, Offset
+from wealth_book.api.tags import judge_labels_again
 
 router = APIRouter(tags=["transactions"])
 
 How = Literal["typed", "person", "payer", "transfer", "model", "balance", ""]
 
 
+class FiledOut(BaseModel):
+    group_id: UUID
+    tag_ids: list[UUID]  # of a group that takes one: none, one, or one for each posting of a split
+    by: Literal["person", "model", "category", ""]  # "": nothing files it
+    own: bool = False  # a person said it of this very transaction or posting, and can take that back
+
+
 class TransactionLineOut(LineOut):
     day: date  # only the second side of a transfer has another day than the first line
+    posting: str | None  # of a split: what labels of this line alone are said of; None: it has those of the transaction
+    tags: list[FiledOut]  # of such a line: its labels, one for each group
 
 
 class MovedOut(BaseModel):
     currency: str
     amount: Decimal  # what the own accounts gained (+) or lost (-); of a transfer, what moved
-
-
-class FiledOut(BaseModel):
-    group_id: UUID
-    tag_ids: list[UUID]  # none, one, or one for each category of a split
-    by: Literal["person", "model", "category", ""]  # "": nothing files it
 
 
 class Standing(BaseModel):
@@ -230,7 +234,8 @@ class TagChange(BaseModel):
 
     aspect: Literal["tag"]
     group_id: UUID
-    tag_id: UUID | None = None  # None: no label of this group
+    tag_ids: list[UUID] = Field(default_factory=list, max_length=50)  # none: no label of this group
+    posting: str | None = None  # of a split: the line that it is said of; None: the transaction
     reset: bool = False  # True: take the person's word back
 
 
@@ -267,7 +272,7 @@ def _standing(
     transaction_id: UUID,
     month_only: bool,
 ) -> dict:
-    lines = [line for part in parts for line in _lines(part)]
+    lines = _lines(parts, tagging, transaction_id)
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
     how = state.how if state and state.how else "typed" if typed else "" if rows else "balance"
     waiting = state.waiting if state else ""
@@ -290,16 +295,35 @@ def _standing(
         "waiting": waiting,
         "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,
         "tags": [
-            FiledOut(group_id=group.id, tag_ids=list(filed.tag_ids), by=filed.by)
+            _filed(group.id, tagging.filed(transaction_id, group.id, book.labelled(_booked(parts))))
             for group in tagging.tree.groups()
-            for filed in [tagging.filed(transaction_id, group.id, [line.category for line in lines if line.category])]
         ],
     }
 
 
-def _lines(entry: ledger.Entry) -> list[TransactionLineOut]:
+def _booked(parts: list[ledger.Entry]) -> list[ledger.Line]:
+    return [line for part in parts for line in part.lines]
+
+
+def _filed(group_id: UUID, filed: book.Filed) -> FiledOut:
+    return FiledOut(group_id=group_id, tag_ids=list(filed.tag_ids), by=filed.by, own=filed.own)
+
+
+def _lines(parts: list[ledger.Entry], tagging: book.Tagging, transaction_id: UUID) -> list[TransactionLineOut]:
+    keys = iter(book.postings(_booked(parts)))
     return [
-        TransactionLineOut(day=line.day, **line_out(line, entry.base_currency).model_dump()) for line in entry.lines
+        TransactionLineOut(
+            day=line.day,
+            posting=(key := next(keys)),
+            tags=[
+                _filed(group.id, tagging.of(transaction_id, group.id, line.category, key))
+                for group in tagging.tree.groups()
+                if key
+            ],
+            **line_out(line, part.base_currency).model_dump(),
+        )
+        for part in parts
+        for line in part.lines
     ]
 
 
@@ -391,6 +415,12 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
 @router.post("/transactions/{transaction_id}/words", status_code=204)
 async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> None:
     """Say one thing of a transaction. It is kept with when it was said, and can be taken back."""
+    await _say(user_id, transaction_id, body)
+    if isinstance(body, CategoryChange | SplitChange):
+        await judge_labels_again(user_id)
+
+
+async def _say(user_id: UUID, transaction_id: UUID, body: Change) -> None:
     match body:
         case CategoryChange():
             await book.categorize(
@@ -423,7 +453,9 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
         case ReviewedChange():
             await book.looked_at(user_id, transaction_id)
         case TagChange():
-            await book.file_under(user_id, transaction_id, body.group_id, body.tag_id, reset=body.reset)
+            await book.file_under(
+                user_id, transaction_id, body.group_id, body.tag_ids, posting=body.posting, reset=body.reset
+            )
 
 
 @router.post("/transactions/{transaction_id}/photos", status_code=204)
@@ -451,3 +483,4 @@ async def photo(transaction_id: UUID, photo_id: UUID, user_id: CurrentUser) -> R
 async def undo(transaction_id: UUID, body: Undo, user_id: CurrentUser) -> None:
     """Take back one thing that was done to the transaction."""
     await book.undo(user_id, transaction_id, body.act, with_later=body.with_later)
+    await judge_labels_again(user_id)  # what was taken back may have been a category

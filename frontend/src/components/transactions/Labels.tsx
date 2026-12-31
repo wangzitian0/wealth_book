@@ -1,4 +1,5 @@
-// The labels of one transaction: one button for each group, which opens the labels of that group.
+// The labels of one transaction, or of one share of a split: one button for each group, which opens the labels of that
+// group. A group that takes several keeps the sheet open, and each tap is one more or one less.
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -13,9 +14,11 @@ interface Props {
   filed: Filed[];
   busy: boolean;
   onSay: (said: ChangeSaid) => Promise<boolean>;
+  /** Of a split: the share whose labels these are. Without it, they are those of the transaction. */
+  share?: { posting: string; name: string };
 }
 
-export function Labels({ tags, filed, busy, onSay }: Props) {
+export function Labels({ tags, filed, busy, onSay, share }: Props) {
   const t = useTranslations("transactions");
   const words = useTranslations("words");
   const format = useFormatter();
@@ -23,15 +26,33 @@ export function Labels({ tags, filed, busy, onSay }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const names = new Map(tags.map((tag) => [tag.id, label(tag.name)]));
   const of = filed.find((each) => each.group_id === open);
+  const several = Boolean(tags.find((tag) => tag.id === open)?.several);
 
-  async function choose(said: { tag_id?: string | null; reset?: boolean }) {
-    if (open && (await onSay({ aspect: "tag", group_id: open, reset: false, ...said }))) setOpen(null);
+  async function say(said: { tag_ids?: string[]; reset?: boolean }) {
+    if (!open) return false;
+    const posting = share?.posting ?? null;
+    return onSay({ aspect: "tag", group_id: open, posting, tag_ids: [], reset: false, ...said });
+  }
+
+  async function sayAndClose(said: { tag_ids?: string[]; reset?: boolean }) {
+    if (await say(said)) setOpen(null);
+  }
+
+  function choose(tagId: string) {
+    if (!several) return void sayAndClose({ tag_ids: [tagId] });
+    const chosen = of?.tag_ids ?? [];
+    void say({ tag_ids: chosen.includes(tagId) ? chosen.filter((id) => id !== tagId) : [...chosen, tagId] });
   }
 
   return (
-    <section aria-label={t("labels.title")} className="flex flex-wrap gap-2">
+    <section aria-label={share ? t("labels.ofPosting", { name: share.name }) : t("labels.title")} className="flex flex-wrap gap-2">
       {filed.map((each) => (
-        <button key={each.group_id} type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen(each.group_id)}>
+        <button
+          key={each.group_id}
+          type="button"
+          className={`btn-secondary ${share ? "py-0.5 text-xs" : "py-1 text-sm"}`}
+          onClick={() => setOpen(each.group_id)}
+        >
           {t.rich("labels.group", {
             group: names.get(each.group_id) ?? "",
             value:
@@ -45,7 +66,7 @@ export function Labels({ tags, filed, busy, onSay }: Props) {
         </button>
       ))}
       {open && of && (
-        <Sheet title={names.get(open) ?? ""} onClose={() => setOpen(null)}>
+        <Sheet title={[names.get(open), share?.name].filter(Boolean).join(" · ")} onClose={() => setOpen(null)}>
           <ul className="card divide-y">
             {placed(tags, open).map(({ tag, depth }) => (
               <li key={tag.id}>
@@ -55,7 +76,7 @@ export function Labels({ tags, filed, busy, onSay }: Props) {
                   aria-pressed={of.tag_ids.includes(tag.id)}
                   className="flex w-full justify-between gap-3 px-3 py-2 text-left text-sm"
                   style={{ paddingLeft: `${0.75 + depth}rem` }}
-                  onClick={() => void choose({ tag_id: tag.id })}
+                  onClick={() => choose(tag.id)}
                 >
                   <span>{label(tag.name)}</span>
                   {of.tag_ids.includes(tag.id) && <span aria-hidden="true">✓</span>}
@@ -64,11 +85,11 @@ export function Labels({ tags, filed, busy, onSay }: Props) {
             ))}
           </ul>
           <div className="mt-3 flex gap-2">
-            <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void choose({ tag_id: null })}>
+            <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void sayAndClose({ tag_ids: [] })}>
               {t("labels.clear")}
             </button>
-            {of.by === "person" && (
-              <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void choose({ reset: true })}>
+            {of.own && (
+              <button type="button" disabled={busy} className="btn-secondary py-1 text-sm" onClick={() => void sayAndClose({ reset: true })}>
                 {t("labels.reset")}
               </button>
             )}

@@ -36,7 +36,7 @@ export const NAV: NavItem[] = [
   { href: "/files", label: "files", icon: FileText },
   { href: "/coverage", label: "coverage", icon: CalendarCheck },
   { href: "/rows", label: "rows", icon: Rows3 },
-  { href: "/tags", label: "labels", icon: Tags },
+  { href: "/classification", label: "classification", icon: Tags },
   { href: "/journal", label: "journal", icon: BookOpen },
   { href: "/accounts", label: "accounts", icon: Landmark },
   { href: "/assets", label: "assets", icon: Gem },

@@ -11,7 +11,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger
+from wealth_book import book, ledger
 from wealth_book.book import payer
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
@@ -25,6 +25,7 @@ class Owed:
     category: str | None
     account_id: UUID | None  # what the purchase was booked to
     amount: Decimal
+    posting: str | None = None  # which posting of a split purchase it is, as `book.postings` names it
 
 
 Part = tuple[UUID, date, UUID]  # `ledger.Entry.part`: a transaction, on one day
@@ -61,18 +62,22 @@ def _moves(entry: ledger.Entry, cards: set[UUID]) -> dict[tuple[UUID, str], Deci
 
 def _made(entry: ledger.Entry, card: UUID, amount: Decimal, accounts: Mapping[UUID, ledger.Account]) -> list[Owed]:
     """The parts of a new debt, by what each was booked to."""
-    others = [line for line in entry.lines if line.account_id != card and line.direction is Direction.DEBIT]
-    whole = sum((line.amount for line in others), Decimal(0))
+    others = [
+        (line, posting)
+        for line, posting in zip(entry.lines, book.postings(entry.lines), strict=True)
+        if line.account_id != card and line.direction is Direction.DEBIT
+    ]
+    whole = sum((line.amount for line, _ in others), Decimal(0))
     if not whole:
         return [Owed(None, None, None, amount)]
     found, left = [], amount
-    for number, line in enumerate(others, 1):
+    for number, (line, posting) in enumerate(others, 1):
         part = left if number == len(others) else min(left, to_money(amount * line.amount / whole))
         left -= part
         # A balance that a file states, or that no record explains, says nothing was bought.
         of = accounts[line.account_id]
         known = None if of.type is AccountType.EQUITY or of.nature is Nature.UNEXPLAINED else entry
-        found.append(Owed(known, line.category if known else None, line.account_id, part))
+        found.append(Owed(known, line.category if known else None, line.account_id, part, posting))
     return [of for of in found if of.amount]
 
 

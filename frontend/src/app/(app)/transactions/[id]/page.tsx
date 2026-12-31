@@ -323,12 +323,20 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
         {of.transfer && <p className="text-sm">{t("detail.transfer")}</p>}
         {shares.length > 0 && (
           <ul className="space-y-1">
-            {shares.map((line, at) => (
-              <li key={at} className="flex justify-between gap-3 text-sm">
-                <span>{line.category ? category(line.category) : accounts.get(line.account_id)?.name}</span>
-                <span className="tabular-nums">{money(line.amount, line.currency)}</span>
-              </li>
-            ))}
+            {shares.map((line, at) => {
+              const name = line.category ? category(line.category) : (accounts.get(line.account_id)?.name ?? "");
+              return (
+                <li key={at} className="space-y-1 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span>{name}</span>
+                    <span className="tabular-nums">{money(line.amount, line.currency)}</span>
+                  </div>
+                  {line.posting && (
+                    <Labels tags={tags} filed={line.tags} busy={busy} onSay={onSay} share={{ posting: line.posting, name }} />
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         {categorised && open === "category" && (

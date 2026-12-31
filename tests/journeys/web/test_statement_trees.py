@@ -43,7 +43,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     page.set_viewport_size(PHONE)
 
     # A node of their own under a category, and a posting on it.
-    page.goto("/tags")
+    page.goto("/classification")
     categories = page.get_by_role("region", name="Categories")
     categories.get_by_role("button", name="Add under Groceries").click()
     categories.get_by_label("Category name").fill("Vegetables")

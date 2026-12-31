@@ -151,7 +151,8 @@ function Statement() {
   const warnings = useWarnings();
   // The month of the latest movement, where the address asks for no days.
   const span = named(readSpan(params, transactions.data?.[0]?.day ?? today()));
-  const groups = (tags.data ?? []).filter((of) => of.parent_id === null);
+  // A group that takes several labels of a transaction only filters: it cannot head the statement.
+  const groups = (tags.data ?? []).filter((of) => of.parent_id === null && !of.several);
   const asked = params.get("group");
   const group = groups.find((of) => of.id === asked)?.id;
   const report = useCashFlow(span.start, span.end, undefined, group, transactions.data !== undefined);

@@ -20,7 +20,7 @@ const app = {
     cashFlow: "Cash flow",
     todo: "To do",
     files: "Files",
-    labels: "Labels",
+    classification: "Classification",
     journal: "Journal",
     accounts: "Accounts",
     record: "Record one",

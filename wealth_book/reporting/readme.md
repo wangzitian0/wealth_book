@@ -53,7 +53,8 @@ withheld from a dividend (`portfolio`).
   the balance sheet what is held and owed for more than a year and within one (`nodes` of each). Under an upper level
   stand the categories that have money, and under them, or under any level, the person's own nodes.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is filed by
-  its other side, under the label of one group (`group_id`; without one, the use of money): a line for each label,
+  its other side, under the label of one group (`group_id`; without one, the use of money; a group that takes several
+  labels is refused), of a split under the label of each posting: a line for each label,
   currency and direction, and `by_label` sums them up the tree, `total` with what is under a label and `own` without.
   A line with no label says `No label`. Money that pays a card down is filed under what it paid: the debt of the card is
   paid oldest first, a refund pays off its own purchase first, that of the same seller, and what was owed before the first file, or was paid

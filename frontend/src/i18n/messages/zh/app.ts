@@ -19,7 +19,7 @@ const app: typeof en = {
     cashFlow: "现金流量表",
     todo: "待办",
     files: "账单",
-    labels: "标签",
+    classification: "分类",
     journal: "手工记账",
     accounts: "账户",
     record: "记一笔",

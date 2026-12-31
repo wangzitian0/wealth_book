@@ -1827,6 +1827,44 @@ async def say(
     await rebuild(user_id, "answer")
 
 
+@dataclass(frozen=True)
+class PayeeRule:
+    """What a person said every movement of a payee is. It holds for those that later files list, and a word on one
+    movement wins over it."""
+
+    id: UUID  # of the word that says it
+    payee: str  # as `payer` reads it from the text of a row
+    money_in: bool
+    category: Category
+    account: str | None
+
+
+def _rules(holding: Sequence[Said]) -> list[Said]:
+    return [of for of in holding if of.aspect is Aspect.CATEGORY and of.subject.startswith("said ")]
+
+
+async def payee_rules(user_id: UUID) -> list[PayeeRule]:
+    """The latest said first."""
+    found = []
+    for of in sorted(_rules(await words.holding(user_id)), key=lambda of: -of.number):
+        way, _, name = of.subject.removeprefix("said ").partition(" ")
+        found.append(PayeeRule(of.id, name, way == "in", Category(of.value["category"]), of.value["account"]))
+    return found
+
+
+async def forget_rule(user_id: UUID, rule_id: UUID) -> None:
+    """Take back what a person said of a payee: what they said of it before holds again, else the model's word."""
+    of = next((of for of in _rules(await words.holding(user_id)) if of.id == rule_id), None)
+    if of is None:
+        raise NotFound("There is no such rule of yours")
+    # `of` itself can be a word that took a later one back: what holds is the last of the words that still stand.
+    *earlier, holds = words.standing(await words.of_subjects(user_id, [of.subject]))[of.subject, of.aspect]
+    before = earlier[-1].value if earlier else None
+    async with session() as db:
+        await words.add(db, user_id, [New(of.subject, of.aspect, before, undoes=holds.number)], by_person=True)
+    await rebuild(user_id, "undo")
+
+
 async def named_accounts(user_id: UUID) -> dict[Category, list[str]]:
     """The accounts that the person has named, by their category."""
     found: defaultdict[Category, set[str]] = defaultdict(set)

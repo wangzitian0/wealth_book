@@ -92,11 +92,15 @@ The setting `look_budget_tokens` (150,000) bounds the tokens of a look and of ju
 one upload; it starts again with the next file that is read, and 0 turns the looking off. A reading is looked at once,
 and a file that is read again is looked at again. A look that fails changes nothing.
 
+A person's word on a payer is their rule for the payee: it labels the payments of later statements too. The rules are
+listed (`payee_rules`), and one can be undone (`forget_rule`): what was said before it holds again. A word on one
+transaction wins over the rule. A word for the whole payer, said on one transaction, takes back the words on that row.
+
 ## Judging again
 
 A payer is judged once. A person can have the model judge every payer that they did not say themselves once more,
 for example with a better model or after a file was read again with a hint. It runs as a job; a payer that the model
-gives no answer for stays as it was.
+gives no answer for stays as it was. The labels of the person's own are judged again after it.
 
 `GET /book-rows` says of each row of a file, or of all files: its category, the account that it is of, who is on the
 other side, and whether it counts. It does not count where another file lists the same money (`duplicate`), where it is
@@ -132,12 +136,19 @@ or gets a remark, a photo or a label, wants a look again.
 
 ## Labels
 
-A person keeps a tree of labels whose tops are groups; a transaction has at most one label of a group. The group of
-the use of money is there from the start and its labels take the books' categories, so a transaction has a label as
-soon as its category is known; a second group is empty, for labels of the person's own. A person's label of a
-transaction holds when its files are read again. When a person adds a label, a job asks the model which payers it
-fits, and a file that is read later is asked about the payers that the model has not answered. What a person said
-wins over the model, and the model over the category. A label that the product brings can be renamed, not removed.
+A person keeps a tree of labels whose tops are groups. A transaction has at most one label of a group, unless the group
+is set to take several (`several`): the labels of such a group overlap, so they only filter and cannot head the cash
+flow statement. The group of the use of money is there from the start, always takes one label, and its labels take the
+books' categories, so a transaction has a label as soon as its category is known; a second group is empty, for labels
+of the person's own. Of a split, each posting of a category can have labels of its own (`postings` names them); one
+without has those of the transaction. A person's label holds when its files are read again. What a person said wins
+over the model, and the model over the category. A label that the product brings can be renamed, not removed.
+
+The model answers once for each payer, and the answer is kept as a word, with the categories that it saw: a rebuild
+asks nothing. A job asks it about a new label, about payers that a file read later brings, and about a payer whose
+category a person changed. After a new label or a changed category, the job counts the transactions whose labels are
+now others (`judged`), and `undo_judged` puts back what the model had said before. A person's labels are never changed,
+and a call that fails or a model that is switched off changes nothing.
 
 ## Accounts that a person names
 
@@ -296,13 +307,15 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 ## Tables and interface
 
-Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`, and of what a person types `typed_entries`,
+Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`
+(one for each time that the model judged labels), and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
-`put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
+`put_together`, `restore_entry`, `merge_account`, `unmerge_account`, `payee_rules`, `forget_rule`, `tag_tree`,
+`tagging`, `file_under`, `judge_labels`, `judged`, `undo_judged`,
 `merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `investments_account`, `judge_matches`, `ask_matches`, `keep_matches`,
 `matches_judged`, `trade_payments`, `say_of_trade`, `words_held`, `Asked`, `MATCH_JOB`, `MATCH_LINES`, `ALIKE_DAYS`,
