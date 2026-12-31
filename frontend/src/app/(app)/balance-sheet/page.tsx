@@ -20,7 +20,7 @@ import { useAssetWords } from "@/lib/assetClasses";
 import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isZero, negate } from "@/lib/decimal";
-import { money, signed } from "@/lib/format";
+import { money, plain, signed } from "@/lib/format";
 import { useWide } from "@/lib/wide";
 
 type Sheet = Overview["balance_sheet"];
@@ -41,9 +41,15 @@ interface SideProps {
 function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
   const { currency, as_of_date } = sheet;
   const t = useTranslations("statements");
-  const { month } = useDates();
+  const { day, month } = useDates();
   const { months } = useCoverageText();
   const lineName = useLineName();
+  // A line in another currency: its own amount, and the close of which day prices it.
+  const own = (line: Line) => {
+    const amount = money(line.native_amount, line.source_currency);
+    if (!line.rate || !line.rate_day) return amount;
+    return t("balanceSheet.atRate", { amount, rate: plain(line.rate), day: day(line.rate_day) });
+  };
   const lines: Line[] = sheet[side];
   const keyOf = (line: Line) => `${line.account_id} ${line.name} ${line.source_currency}`;
   const levels: Item[] = (sheet.nodes ?? [])
@@ -64,7 +70,7 @@ function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
       parent: above ? keyOf(above) : (line.node ?? null),
       name: lineName(line),
       amount: line.amount,
-      native: line.source_currency === currency ? undefined : money(line.native_amount, line.source_currency),
+      native: line.source_currency === currency ? undefined : own(line),
       note: line.nature === "in_transit" ? t("balanceSheet.onTheWay") : undefined,
       marks: (
         <>

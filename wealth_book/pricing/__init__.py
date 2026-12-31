@@ -11,7 +11,15 @@ from wealth_book.pricing.prices import (
     stored_prices,
     worth,
 )
-from wealth_book.pricing.rates import average_rate, fetch_missing, put_rate, rate_of, stored_rates
+from wealth_book.pricing.rates import (
+    Close,
+    close_before,
+    fetch_missing,
+    put_rate,
+    rate_of,
+    stored_closes,
+    stored_rates,
+)
 from wealth_book.pricing.valuations import (
     KINDS,
     Basis,
@@ -27,12 +35,13 @@ from wealth_book.pricing.valuations import (
 __all__ = [
     "KINDS",
     "Basis",
+    "Close",
     "Kind",
     "Liquidity",
     "Price",
     "Valuation",
     "Worth",
-    "average_rate",
+    "close_before",
     "delete_valuation",
     "fetch_close",
     "fetch_missing",
@@ -44,6 +53,7 @@ __all__ = [
     "put_valuation",
     "rate_of",
     "stated_valuations",
+    "stored_closes",
     "stored_prices",
     "stored_rates",
     "worth",

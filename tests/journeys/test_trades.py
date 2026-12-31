@@ -280,7 +280,7 @@ def test_what_was_paid_in_another_currency_is_said_at_the_rate_of_each_day_it_wa
     model.says("Holdings of", HOLDINGS)
     app = sign_in(start())
     work(**model.settings)
-    for day, rate in (("2026-01-05", "2"), ("2026-02-05", "3")):
+    for day, rate in (("2026-01-04", "2"), ("2026-02-04", "3")):
         assert app.put("/exchange-rates", json={"currency": "USD", "day": day, "rate": rate}).status_code == 204
     upload(
         app,

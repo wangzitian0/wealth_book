@@ -1,5 +1,5 @@
 """`/accounts`, `/journal-entries`, `/resolutions`, `/book-rows`, `/categories`, `/payers`, `/payee-rules`,
-`/to-confirm`, and what a person says back to the books and to the prices."""
+`/to-confirm`, `/exchange-rates`, and what a person says back to the books and to the prices."""
 
 from collections import defaultdict
 from dataclasses import asdict
@@ -790,6 +790,31 @@ async def payee_rules(user_id: CurrentUser):
 async def forget_rule(rule_id: UUID, user_id: CurrentUser) -> None:
     await book.forget_rule(user_id, rule_id)
     await judge_labels_again(user_id)
+
+
+class DayRate(BaseModel):
+    day: date
+    rate: Decimal
+    stated: bool  # True: a person set it
+
+
+class CurrencyRates(BaseModel):
+    currency: str
+    used_by: list[str]  # the accounts and things of the balance sheet of today that are in it
+    current: DayRate | None  # the close that prices today: the last one before it
+    closes: list[DayRate]  # the newest first: those a person set, the last of each month, and the last few
+
+
+class ExchangeRates(BaseModel):
+    currency: str  # the base: one unit of a currency of `items` is `rate` of it
+    as_of_date: date
+    items: list[CurrencyRates]
+
+
+@router.get("/exchange-rates", response_model=ExchangeRates)
+async def exchange_rates(user_id: CurrentUser):
+    today = date.today()
+    return await reporting.exchange_rates(user_id, await reporting.books_for(user_id, today), today)
 
 
 @router.put("/exchange-rates", status_code=204)

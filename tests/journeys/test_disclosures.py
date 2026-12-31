@@ -67,7 +67,7 @@ def test_a_package_says_what_is_open_and_whether_it_is_ready_and_is_frozen_all_t
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(exported.content)).read("manifest.json"))
     assert (manifest["readiness"], manifest["blockers"]) == ("blocked", package["document"]["readiness"]["blockers"])
 
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "2"}).status_code == 204
     unreadable = ("file", f"broken.pdf could not be read: {files['broken.pdf']['reason']}")
     unvalued = ("holding", "QZW has no value: it is in no total.")
     state, codes, points = status(app, QUARTER)

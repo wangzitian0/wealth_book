@@ -27,6 +27,7 @@ const app: typeof en = {
     assets: "其他资产",
     export: "导出",
     portfolio: "投资",
+    rates: "汇率",
     reports: "持仓与报告包",
     settings: "偏好",
     more: "更多",

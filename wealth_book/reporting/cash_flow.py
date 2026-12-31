@@ -3,9 +3,11 @@
 Cash is what the bank accounts hold and the money on its way between two of them. An entry that moves it is filed by its
 other side: under the label of what was bought or received, each posting of a split under its own, and a repayment of a
 card under the labels of what it paid.
-What no record says of a balance is a figure of its own (`unexplained`). The first balance of an account that a file
-states is no movement: on the first day it is part of the cash at the beginning, later it is an adjustment. A movement is taken at the rate of its day and the two ends at the
-rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by.
+What no record says of a balance is a figure of its own (`unexplained`), worked out in its currency and said at the
+rate of the last day. The first balance of an account that a file states is no movement: on the first day it is part of
+the cash at the beginning, later it is an adjustment. A movement is taken at the rate of its day and the two ends at the
+rate of theirs; the difference is the effect of the rates, and so is what the two sides of an exchange differ by. A card
+paid with money of another currency takes what was paid, and no rate is in it.
 """
 
 from collections import defaultdict
@@ -22,6 +24,7 @@ from wealth_book.reporting.settlement import settled
 from wealth_book.reporting.unexplained import months_between
 
 _CASH = (Nature.BANK, Nature.IN_TRANSIT)
+_EXCHANGE = (Nature.FX_GAIN, Nature.FX_LOSS)
 NO_LABEL = "No label"
 
 
@@ -39,6 +42,17 @@ def _shares(amounts: list[Decimal], value: Decimal, native: Decimal) -> list[tup
         else:
             found.append((to_money(value * amount / whole), to_money(native * amount / whole)))
     return found
+
+
+def _paid_across(books: Books, part: ledger.Entry, cash: list, others: list, paid: dict) -> ledger.Line | None:
+    """The line of the card that was paid with money of another currency, where the entry pays one such card."""
+    money = {each.currency for each in cash}
+    found = [
+        each
+        for each in others
+        if each.direction is Direction.DEBIT and paid.get((part.part, each.account_id, each.currency))
+    ]
+    return found[0] if len(money) == 1 and len(found) == 1 and found[0].currency not in money else None
 
 
 def _by_label(tree: book.Tree, lines: list[dict]) -> list[dict]:
@@ -88,6 +102,7 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
     booked: defaultdict[tuple, Decimal] = defaultdict(Decimal)
     # The balances stated on the first day: in the base currency, and by currency where there is no rate.
     opened, adjustment, spread = ZERO, ZERO, ZERO
+    said_booked = ZERO  # what the unexplained comes to at the rates of its days
     behind: list[tuple[ledger.Entry, Decimal]] = []  # the entries that the unexplained is made of
     opened_unconverted: defaultdict[str, Decimal] = defaultdict(Decimal)
     moved: dict[tuple, dict] = {}  # by label, currency and direction: the line of the report
@@ -118,8 +133,11 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
         if any(books.accounts[each.account_id].nature is Nature.UNEXPLAINED for each in others):
             months = months_between(entry.gap_from, entry.gap_to)
             gaps.update(months)
+            at_end = ZERO
             for each in cash:
-                in_base = _delta(each, ledger.base_amount(each, books.base) or ZERO)
+                if each.currency not in missing:
+                    said_booked += _delta(each, ledger.base_amount(each, books.base))
+                    at_end += closing(books, _delta(each, each.amount), each.currency, end)
                 row = unsaid.setdefault(
                     (each.account_id, each.currency),
                     {
@@ -131,10 +149,9 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                         "months": set(),
                     },
                 )
-                row["amount"] += in_base
                 row["native_amount"] += _delta(each, each.amount)
                 row["months"].update(months or [f"{entry.day:%Y-%m}"])
-            behind.append((entry, value))
+            behind.append((entry, at_end))
             continue
         kinds = {books.accounts[each.account_id].type for each in others}
         opening = any(books.accounts[each.account_id].nature is Nature.OPENING for each in others)
@@ -151,18 +168,35 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 late.update(books.accounts[each.account_id].name for each in cash)
             reasons.add("opening_coverage_starts_after_period")
             continue
-        in_transit = any(books.accounts[each.account_id].nature is Nature.IN_TRANSIT for each in cash)
+        across = _paid_across(books, entry, cash, others, paid)
+        if across:  # what the two currencies differ by at the rates of the day is part of what was paid
+            others = [each for each in others if books.accounts[each.account_id].nature not in _EXCHANGE]
+        moved_by = value  # in the base currency
         # The sides that are not cash say where it went. In the base currency they add up to what the cash moved by.
         for other, posting in zip(entry.lines, book.postings(entry.lines), strict=True):
             account = books.accounts[other.account_id]
-            if account.nature in _CASH:
+            if account.nature in _CASH or across and account.nature in _EXCHANGE:
                 continue
+            currency = other.currency
             value = -_delta(other, ledger.base_amount(other, books.base) or ZERO)
             native = -_delta(other, other.amount)
-            if in_transit and account.type in (AccountType.INCOME, AccountType.EXPENSE):
+            if account.nature in _EXCHANGE:
                 spread += value  # what two sides of an exchange differ by is an effect of the rates
                 continue
-            debts = paid.get((entry.part, account.id, other.currency)) if other.direction is Direction.DEBIT else None
+            debts = paid.get((entry.part, account.id, currency)) if other.direction is Direction.DEBIT else None
+            if other is across:  # all that the money moved by, less what else it paid for, in its own currency
+                currency = cash[0].currency
+                value = moved_by + sum(
+                    (
+                        _delta(each, ledger.base_amount(each, books.base) or ZERO)
+                        for each in others
+                        if each is not other
+                    ),
+                    ZERO,
+                )
+                money = sum((_delta(each, each.amount) for each in cash), ZERO)
+                # Money of a currency without a rate comes to nothing in the base one: all of it is what was paid.
+                native = value if currency == books.base else to_money(money * value / moved_by) if moved_by else money
             if debts:  # a card was paid: each part is of what was bought
                 of_whom = [(of.entry, of.category, of.posting, of.account_id or account.id) for of in debts]
                 parts = _shares([of.amount for of in debts], value, native)
@@ -174,16 +208,16 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
                 direction = "in" if native > 0 else "out"
                 path = tree.path(tag_id) if tag_id else []
                 row = moved.setdefault(
-                    (tag_id, other.currency, direction),
+                    (tag_id, currency, direction),
                     {
-                        "line_id": f"{direction}-{tag_id or 'none'}-{other.currency}".lower(),
+                        "line_id": f"{direction}-{tag_id or 'none'}-{currency}".lower(),
                         "tag_id": tag_id,
                         "path": path,
                         "direction": direction,
                         "description": " › ".join(path) or NO_LABEL,
                         "confirmed": True,
                         "amount": ZERO,
-                        "source_currency": other.currency,
+                        "source_currency": currency,
                         "native_amount": ZERO,
                         "entries": [],
                         "paid_for": {},  # by `Entry.part` of a payment of a card: what its parts were bought with
@@ -220,9 +254,12 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
 
     lines = told_apart(sorted(moved.values(), key=lambda row: (-abs(row["amount"]), row["line_id"])), "description")
     classified = sum((row["amount"] for row in lines), ZERO)
-    effect += spread
+    for row in unsaid.values():
+        if row["source_currency"] not in missing:
+            row["amount"] = closing(books, row["native_amount"], row["source_currency"], end)
     unexplained = sorted(unsaid.values(), key=lambda row: (row["name"], row["source_currency"]))
     unsaid_total = sum((row["amount"] for row in unexplained), ZERO)
+    effect += spread + said_booked - unsaid_total
     difference = ending - beginning - (classified + unsaid_total + adjustment + effect)
     if missing:
         reasons.add("missing_fx_rate")

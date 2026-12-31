@@ -43,7 +43,7 @@ def test_a_dividend_is_split_into_the_gross_and_the_tax_withheld(start, sign_in,
     a_model(model)
     app = sign_in(start())
     work(**model.settings)
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "2"}).status_code == 204
     # Said before the statement is there: it waits for the payment.
     said = {"day": "2026-01-20", "currency": "USD", "net": "70", "tax": "30", "security": "QZX"}
     assert app.put("/dividends", json=said).status_code == 204
@@ -98,7 +98,7 @@ def test_a_dividend_that_is_typed_as_a_split_and_listed_by_the_bank_counts_once(
     a_model(model)
     app = sign_in(start())
     work(**model.settings)
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "2"}).status_code == 204
     upload(app, "dollars.csv", EXPORT)
     read_files(app)
     booked(app)
@@ -124,7 +124,7 @@ def test_a_dividend_that_no_file_lists_is_recorded_with_its_gross_and_the_tax(st
     a_model(model)
     app = sign_in(start(REGISTRATION_OPEN="true"))
     work(**model.settings)
-    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2026-01-01", "rate": "2"}).status_code == 204
+    assert app.put("/exchange-rates", json={"currency": "USD", "day": "2025-12-31", "rate": "2"}).status_code == 204
     account_of = {"name": "Broker cash", "type": "asset", "currency": "USD", "kind": "bank"}
     cash = app.post("/accounts", json=account_of).json()["id"]
     said = {"day": "2026-01-19", "currency": "USD", "gross": "100", "tax": "30", "security": "QZX", "account_id": cash}

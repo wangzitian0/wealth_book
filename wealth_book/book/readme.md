@@ -61,7 +61,7 @@ receipt is not asked about its account.
   receipt of one day and amount is a second payment.
 - A transfer joins what left one own account with what reached another, 3 days before to 7 days after. One side says
   that it is one, or neither says anything else. Across currencies the two values differ by at most 3%. The two sides
-  are one transaction, and each goes through the money in transit on its own day.
+  are one transaction, and each goes through the money in transit on its own day, in the currency that it left in.
 - In one currency, a side that says it is a transfer also joins one where up to 3% less arrived, if neither names anyone
   else: the difference is a fee, a posting of its own.
 - A side that is not read yet waits in transit for up to 45 days. Else the other side is an own account outside these

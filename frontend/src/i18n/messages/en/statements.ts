@@ -99,6 +99,7 @@ const statements = {
     description: "Balances at the end of {month}",
     carried: "Carried from the end of {month}",
     onTheWay: "Sent out, not yet received on the other side",
+    atRate: "{amount} × {rate}\nclose of {day}",
     unsaid: "Unexplained · no statement covers {months}",
     balanced: "✓ Assets {assets} − liabilities {liabilities} = net worth {net}",
     off: "The balance sheet is off by {amount}.",

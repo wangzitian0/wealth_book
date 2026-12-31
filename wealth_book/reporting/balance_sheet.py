@@ -1,9 +1,9 @@
 """Assets, liabilities and equity at the end of a day.
 
-What is held and owed is taken at the rate of that day. Equity is taken at the rate of the day it was booked, and net
-income at the mean rate since the books began. What the three rates differ by is said on two lines of its own:
-unrealized FX on what is held or owed, and the translation adjustment, which also takes what the rates made or lost on
-money that is no longer held. What
+What is held and owed is taken at the rate of that day. Equity and net income are taken at the rates of the days they
+were booked, and what no record says at that of the day of the sheet. What the rates differ by is said on two lines of
+its own: unrealized FX on what is held or owed, and the translation adjustment, which also takes what the rates made or
+lost on money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
 that things are worth, less what is typed as owed, a fourth (`typed_values`), so
 assets = liabilities + equity + net income + unrealized FX + translation adjustment + investment gain + typed values.
@@ -24,14 +24,13 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import ledger
+from wealth_book import ledger, pricing
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting import tree
 from wealth_book.reporting.books import (
     ZERO,
     Books,
     Sum,
-    average,
     by_name,
     closing,
     line,
@@ -51,7 +50,6 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     securities = valuation(books, day)
     typed = typed_values(books, day)
     missing = unrated(books, held) | securities.missing | typed.missing
-    first = min((entry.day for entry in held), default=day)
     of_units = [of for of in of_securities(books, day) if of.currency not in missing]
     # By account and currency: what of the balance of the account, or of the holdings, no record says.
     unsaid: defaultdict[tuple[UUID, str], Decimal] = defaultdict(Decimal)
@@ -81,7 +79,9 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             if rated:
                 side = 1 if account.type is AccountType.INCOME else -1
                 income_booked += side * of.booked
-                net_income += side * average(books, of.native, currency, first, day)[0]
+                # What no record says is of its currency, and is said at the rate of the day of the sheet.
+                unsaid_here = account.nature is Nature.UNEXPLAINED
+                net_income += side * (closing(books, of.native, currency, day) if unsaid_here else of.booked)
             continue
         if not rated:
             amount = ZERO
@@ -113,7 +113,7 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
     investment = sum((each["amount"] for each in securities.lines), ZERO) - paid
     # Units that no record paid for are no gain: what they are worth is unexplained, and in the profit.
     for of in of_units:
-        value = average(books, of.amount, of.currency, first, day)[0]
+        value = closing(books, of.amount, of.currency, day)
         investment -= value
         net_income += value
         income_booked += value  # nothing was booked of it, so no rate differs
@@ -122,6 +122,11 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
                 each["unexplained"] = each.get("unexplained", ZERO) + value
     for each in typed.lines:
         lines[each["type"]].append(each)
+    # What prices a line in another currency: the rate, and the day that it closed on.
+    for each in [each for of in lines.values() for each in of]:
+        foreign = each["source_currency"] != books.base
+        if foreign and (found_close := pricing.close_before(books.rates.get(each["source_currency"]), day)):
+            each["rate_day"], each["rate"] = found_close
     adjustment = sum((each["amount"] * (1 if each["type"] is AccountType.ASSET else -1) for each in typed.lines), ZERO)
     excluded_holdings: list[dict] = []
     if not include_restricted:

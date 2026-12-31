@@ -127,8 +127,9 @@ def booked(app, timeout: float = 120) -> None:
 
 
 def put_rates(app) -> None:
+    """The close before the first day: a day is priced by the last close before it."""
     for currency, rate in LEDGER.rates.items():
-        body = {"currency": currency, "day": LEDGER.start.isoformat(), "rate": str(rate)}
+        body = {"currency": currency, "day": (LEDGER.start - timedelta(days=1)).isoformat(), "rate": str(rate)}
         assert app.put("/exchange-rates", json=body).status_code == 204
 
 

@@ -1,6 +1,6 @@
-"""Income and spending of a period, at the mean rate of the period, and month by month at the mean of each month, and
-what lies between them and net profit: the change of value and the exchange gain. Of one side or of some categories
-where the person asks: every figure is then of those alone."""
+"""Income and spending of a period, each at the rate of its day, month by month too, and what lies between them and net
+profit: the change of value and the exchange gain. What no record says is in its own currency, and is said at the rate
+of the end. Of one side or of some categories where the person asks: every figure is then of those alone."""
 
 from calendar import monthrange
 from collections.abc import Collection
@@ -10,7 +10,7 @@ from decimal import Decimal
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting import tree
 from wealth_book.reporting.balance_sheet import balance_sheet
-from wealth_book.reporting.books import ZERO, Books, average, by_name, line, missing_rates, rated, sums, unrated
+from wealth_book.reporting.books import ZERO, Books, by_name, closing, line, missing_rates, rated, sums, unrated
 from wealth_book.reporting.changes import value_changes
 from wealth_book.reporting.unexplained import Found, of_balances, of_securities, per_account
 
@@ -29,13 +29,13 @@ def _totals(income: object, expenses: object, unexplained: object) -> dict:
     }
 
 
-def _unexplained(books: Books, found: list[Found], start: date, end: date) -> list[dict]:
-    """What is unexplained between two days, one line for each account that it is of."""
+def _unexplained(books: Books, found: list[Found], end: date) -> list[dict]:
+    """What is unexplained of the days up to one, a line for each account that it is of, at the rate of that day."""
     return [
         {
             "account_id": account_id,
             "name": books.accounts[account_id].name,
-            "amount": average(books, native, currency, start, end)[0] if rated(books, currency, end) else ZERO,
+            "amount": closing(books, native, currency, end),
             "source_currency": currency,
             "native_amount": native,
             "months": months,
@@ -52,7 +52,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
     missing = unrated(books, held) | {of.currency for of in found if not rated(books, of.currency, end)}
     lines: dict[AccountType, list[dict]] = {side: [] for side in _SIDES}
     exchanged: list[dict] = []
-    stood_in, categories = set[str](), set[str]()
+    categories = set[str]()
     wanted = {tag.upper() for tag in tags}
 
     def asked(account_id: object, category: str | None) -> bool:
@@ -67,16 +67,11 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
             categories.add(of.category)
         if account.nature in _EXCHANGE:
             if currency not in missing:
-                amount = average(books, of.native, currency, start, end)[0]
-                exchanged.append({**line(account, currency, amount, of), "category": None})
+                exchanged.append({**line(account, currency, of.booked, of), "category": None})
             continue
         if not asked(account_id, of.category):
             continue
-        amount = ZERO
-        if currency not in missing:
-            amount, no_mean = average(books, of.native, currency, start, end)
-            if no_mean:
-                stood_in.add(currency)
+        amount = ZERO if currency in missing else of.booked
         lines[account.type].append({**line(account, currency, amount, of), "category": of.category})
 
     trends = []
@@ -87,9 +82,9 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
         for (account_id, currency), of in sums(books, of_month).items():
             explained = books.accounts[account_id].nature not in (Nature.UNEXPLAINED, *_EXCHANGE)
             if explained and asked(account_id, of.category) and currency not in missing:
-                total[books.accounts[account_id].type] += average(books, of.native, currency, first, last)[0]
+                total[books.accounts[account_id].type] += of.booked
         in_month = [] if account_type or wanted else [of for of in found if first <= of.day <= last]
-        of_it = sum((each["amount"] for each in _unexplained(books, in_month, first, last)), ZERO)
+        of_it = sum((each["amount"] for each in _unexplained(books, in_month, min(last, end))), ZERO)
         # A total that is of several months is shown in the last one: the month says which it is of.
         spans = sorted({month for each in in_month if len(each.months) > 1 for month in each.months})
         of_these = {**_totals(*total.values(), of_it), "unexplained_months": spans}
@@ -97,18 +92,9 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
 
     income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     # It is of no side and has no category, so a statement of one of either leaves it out.
-    unexplained = [] if account_type or wanted else _unexplained(books, found, start, end)
+    unexplained = [] if account_type or wanted else _unexplained(books, found, end)
     # What rounding leaves of an exchange is in the totals and is no line of its own: it would read 0.00.
     listed = {side: [of for of in lines[side] if abs(of["native_amount"]) >= _HALF_CENT] for side in _SIDES}
-    fallbacks = [
-        {
-            "type": "average_rate_fallback",
-            "base_currency": currency,
-            "quote_currency": books.base,
-            "message": f"No exchange rate from {currency} to {books.base} inside the period: that of its end was used.",
-        }
-        for currency in sorted(stood_in)
-    ]
     nodes = tree.earned(books, [*listed[AccountType.INCOME], *listed[AccountType.EXPENSE]])
     return {
         "start_date": start,
@@ -120,7 +106,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
         "expenses": by_name(listed[AccountType.EXPENSE]),
         **_totals(income, expenses, sum((each["amount"] for each in unexplained), ZERO)),
         "unexplained_of": unexplained,
-        "fx_warnings": missing_rates(books, missing) + fallbacks,
+        "fx_warnings": missing_rates(books, missing),
         "trends": trends,
         "categories": sorted(categories),
     }

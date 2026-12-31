@@ -20,7 +20,7 @@ from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
 from wealth_book.pricing.yahoo import last_close
 
 _TICKER = re.compile(r"\^?[A-Za-z0-9]+([.\-=][A-Za-z0-9]+)*")
-_LOOKBACK = timedelta(days=6)  # a close of the last week is today's price: markets rest on some days
+_LOOKBACK = timedelta(days=7)  # a close of the week before prices a day: markets rest on some days
 _AT_ONCE = 4
 
 
@@ -86,7 +86,8 @@ def _ticker(symbol: str) -> str | None:
 async def fetch_prices(
     user_id: UUID, held: Mapping[str, Collection[str]], today: date
 ) -> tuple[list[Price], list[str]]:
-    """Ask the provider for the last close of each security, and keep it where it is in a currency that the security is
+    """Ask the provider for the close of each security that prices `today`, the last one before it, and keep it where
+    it is in a currency that the security is
     held in: a quote in another is of another company, or of another market, or in hundredths, such as `GBp`. With
     what is kept, the symbols of which the provider has no such price."""
     turns = asyncio.Semaphore(_AT_ONCE)
@@ -96,7 +97,8 @@ async def fetch_prices(
         if ticker is None:
             return symbol
         async with turns:
-            found = await last_close(config().fx_url, ticker, today - _LOOKBACK, today)
+            # A day that still runs has no close yet.
+            found = await last_close(config().fx_url, ticker, today - _LOOKBACK, today - timedelta(days=1))
         if found is None or found[1] not in held[symbol] or found[2] <= 0:
             return symbol
         day, currency, price = found
@@ -130,14 +132,14 @@ def printed_value(value: Decimal | None, units: Decimal | None, price: Decimal |
 
 
 def worth(listed: Worth, units: Decimal | None, symbol: str, prices: Sequence[Price], on: date) -> Worth:
-    """The worth on a day of what a list shows. A price of a day after that of the list, up to this day, is newer than
-    the list, and the last such price counts. On the day of the list a person's word wins, and a fetched price does
-    not: the list says what the security was worth then."""
+    """The worth on a day of what a list shows. A close of a day after that of the list and before this day is newer
+    than the list, and the last such close prices the day. Of the day of the list a person's word wins, and a fetched
+    close does not: the list says what the security was worth then."""
     newer = [
         of
         for of in prices
         if of.symbol == symbol.upper()
-        and listed.price_day <= of.day <= on
+        and listed.price_day <= of.day < on
         and (of.stated or (of.day > listed.price_day and of.currency == listed.currency))
     ]
     if units is None or not newer:
