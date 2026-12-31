@@ -172,11 +172,13 @@ def _left_out(of: Mapping) -> Iterator[dict]:
 def _income_statement(of: Mapping) -> Iterator[dict]:
     for side in ("income", "expenses"):
         yield from (_line(side.capitalize(), line) for line in of[side])
+    unexplained = ("Unexplained", "unexplained")
     yield from _totals(
         "Totals",
         of,
         ("Total income", "total_income"),
         ("Total expenses", "total_expenses"),
+        *((unexplained,) if Decimal(of.get(unexplained[1], 0)) else ()),  # only where something is
         ("Net income", "net_income"),
     )
 
@@ -186,11 +188,13 @@ def _cash_flow(of: Mapping) -> Iterator[dict]:
     yield from _totals(
         "Cash", of["summary"], ("Cash at the start", "beginning_cash"), ("Net cash flow", "net_cash_flow")
     )
+    unexplained = ("Unexplained", "unexplained")
     yield from _totals(
         "Cash",
         of["cash_bridge"],
         ("Of which from exchange rates", "fx_effect"),
-        ("Difference to stated balances", "opening_stock_adjustment"),
+        *((unexplained,) if Decimal(of["cash_bridge"].get(unexplained[1], 0)) else ()),
+        ("Balances of accounts that start inside the period", "opening_stock_adjustment"),
     )
     yield from _totals("Cash", of["summary"], ("Cash at the end", "ending_cash"))
     for each in of["unconverted_cash"]:  # in no total, so in its own currency only

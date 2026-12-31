@@ -27,6 +27,7 @@ class TypedEntry(IdMixin, OwnedMixin, Base):
     base_currency: Mapped[str] = mapped_column(String(3))  # of the rates that the person typed
     void_reason: Mapped[str | None]  # None: it is in the books, unless it is a draft
     draft: Mapped[bool] = mapped_column(default=False)  # True: it waits for the person to post it
+    month_only: Mapped[bool] = mapped_column(default=False)  # the person knows the month alone: `day` is its last
 
 
 class TypedLine(IdMixin, Base):
@@ -39,6 +40,19 @@ class TypedLine(IdMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     currency: Mapped[str] = mapped_column(String(3))
     rate: Mapped[Decimal | None] = mapped_column(Numeric(19, 6))
+
+
+class NotedTotal(IdMixin, OwnedMixin, Base):
+    """What a person says an account changed by over a month or months, without saying of what."""
+
+    __tablename__ = "noted_totals"
+
+    account_id: Mapped[UUID]  # as the account was when it was spoken of
+    first_day: Mapped[date]  # of the first month
+    last_day: Mapped[date]  # of the last one
+    change: Mapped[Decimal] = mapped_column(Numeric(19, 4))  # of what it held, or of what was owed on it
+    currency: Mapped[str] = mapped_column(String(3))
+    void_reason: Mapped[str | None]  # None: it holds
 
 
 class AccountWord(IdMixin, OwnedMixin, Base):
@@ -84,6 +98,19 @@ class Hand:
     base_currency: str
     lines: tuple[HandLine, ...]
     void_reason: str | None = None
+    month_only: bool = False
+
+
+@dataclass(frozen=True)
+class Total:
+    """What a person noted an account changed by over a month or months."""
+
+    id: UUID
+    account_id: UUID
+    first_day: date
+    last_day: date
+    change: Decimal
+    currency: str
 
 
 @dataclass(frozen=True)
@@ -112,6 +139,7 @@ class Typed:
     entries: Sequence[Hand] = ()  # those that are in the books
     known: Sequence[Known] = ()
     used: frozenset[UUID] = frozenset()  # the accounts that an entry of theirs names, voided ones too
+    totals: Sequence[Total] = ()
 
 
 async def hands(db: AsyncSession, user_id: UUID, *, voided: bool = False, drafts: bool = False) -> list[Hand]:
@@ -126,7 +154,10 @@ async def hands(db: AsyncSession, user_id: UUID, *, voided: bool = False, drafts
         lines[row.entry_id].append(
             HandLine(row.account_id, Direction(row.direction), row.amount, row.currency, row.rate)
         )
-    return [Hand(of.id, of.day, of.memo, of.base_currency, tuple(lines[of.id]), of.void_reason) for of in found]
+    return [
+        Hand(of.id, of.day, of.memo, of.base_currency, tuple(lines[of.id]), of.void_reason, of.month_only)
+        for of in found
+    ]
 
 
 async def known(db: AsyncSession, user_id: UUID) -> list[Known]:
@@ -153,8 +184,19 @@ async def known(db: AsyncSession, user_id: UUID) -> list[Known]:
     ]
 
 
+async def totals(db: AsyncSession, user_id: UUID) -> list[Total]:
+    """The totals that hold, the earliest first."""
+    of_user = select(NotedTotal).where(NotedTotal.user_id == user_id, NotedTotal.void_reason.is_(None))
+    return [
+        Total(of.id, of.account_id, of.first_day, of.last_day, of.change, of.currency)
+        for of in await db.scalars(of_user.order_by(NotedTotal.first_day, NotedTotal.id))
+    ]
+
+
 async def load(db: AsyncSession, user_id: UUID) -> Typed:
     """What the books take from what a person typed."""
     of_user = select(TypedEntry.id).where(TypedEntry.user_id == user_id)
-    used = await db.scalars(select(TypedLine.account_id).where(TypedLine.entry_id.in_(of_user)).distinct())
-    return Typed(await hands(db, user_id), await known(db, user_id), frozenset(used))
+    used = set(await db.scalars(select(TypedLine.account_id).where(TypedLine.entry_id.in_(of_user)).distinct()))
+    noted = await totals(db, user_id)
+    used |= {of.account_id for of in noted}
+    return Typed(await hands(db, user_id), await known(db, user_id), frozenset(used), noted)

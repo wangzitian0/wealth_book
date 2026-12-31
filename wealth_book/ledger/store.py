@@ -36,8 +36,8 @@ class AccountType(StrEnum):
 
 
 class Nature(StrEnum):
-    """What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE` and `OPENING` are of the books
-    alone; a person can say each of the others of an account of its type."""
+    """What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE`, `OPENING` and `UNEXPLAINED`
+    are of the books alone; a person can say each of the others of an account of its type."""
 
     # Of an asset.
     BANK = "bank"
@@ -74,6 +74,7 @@ class Nature(StrEnum):
     WITHHOLDING_TAX = "withholding_tax"
     INVESTMENT_LOSS = "investment_loss"
     FX_LOSS = "fx_loss"
+    UNEXPLAINED = "unexplained"  # what no record says of a change of a balance or a holding; also negative
 
 
 #: An account of one of these holds securities that trade or are sold back: what a trade or a broker's list is of.

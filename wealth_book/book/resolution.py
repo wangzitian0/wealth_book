@@ -132,6 +132,14 @@ class TypedMove:
     currency: str
     opening: bool  # True: of an opening balance, which is what the account held at the start of that day
     line: int = 0  # the place of the line in its entry
+    month_only: bool = False  # the person knows the month alone: `on` is its last day
+
+
+def _near(record: "Record", day: date, within: timedelta = NEAR) -> bool:
+    """Whether a line of that day can be what the record says. A record of a month alone is near every day of it."""
+    if record.month_only:
+        return (day.year, day.month) == (record.on.year, record.on.month)
+    return abs(day - record.on) <= within
 
 
 def payer_of(row: Row) -> str:
@@ -185,6 +193,7 @@ class Record(Protocol):
     money_in: bool
     amount: Decimal
     currency: str
+    month_only: bool
 
 
 def stood_for[Of: Record](
@@ -202,7 +211,7 @@ def stood_for[Of: Record](
         for place, record in enumerate(records)
         for event in alike.get((record.currency, record.money_in, record.amount), ())
         if record.account_id in (None, event.first.account_id)
-        and abs(event.first.on - record.on) <= NEAR
+        and _near(record, event.first.on)
         and not refused(record, event)
     ]
     free, taken, found = dict(enumerate(records)), set(), []
@@ -273,7 +282,7 @@ def read_wrong(
                 for record in free
                 if record.account_id == account_id
                 and record.currency == event.first.currency
-                and abs(event.first.on - record.on) <= NEAR
+                and _near(record, event.first.on)
                 and signed(record) == signed(event.first) + short
                 and not refused(record, event)
             ]
@@ -344,21 +353,17 @@ def held(
         for note in group:
             if (note.entry_id, note.line) in between:
                 continue
-            covered = [
-                (of.currency, of.printed.start, of.printed.end)
-                for of in printed
-                if of.currency == note.currency and of.printed.start <= note.on <= of.printed.end
-            ]
+            covered = _covering(note, printed)
             may_be = [
                 event
                 for event in lines
                 if event.id not in taken
                 and (event.first.currency, event.first.money_in) == (note.currency, note.money_in)
-                and abs(event.first.on - note.on) <= ALIKE_DAYS
+                and _near(note, event.first.on, ALIKE_DAYS)
                 and not refused(note, event)
                 and (
                     abs(event.first.amount - note.amount) <= ALIKE_SHARE * note.amount
-                    and abs(event.first.on - note.on) <= NEAR
+                    and _near(note, event.first.on)
                     or event.first.amount == note.amount
                 )
             ]
@@ -374,6 +379,23 @@ def held(
             elif nearest and note.entry_id not in own_payment and any(row.file_id in bare for row in nearest.rows):
                 found.append(Held(note, "alike", row_id))
     return found
+
+
+def _covering(note: TypedMove, printed: Sequence[Listing]) -> list[tuple[str, date, date]]:
+    """The printed days that say all the money of the note's day. Of a note of a month alone: none, unless together
+    they hold every day of the month."""
+    days = [(of.currency, of.printed.start, of.printed.end) for of in printed if of.currency == note.currency]
+    if not note.month_only:
+        return [of for of in days if of[1] <= note.on <= of[2]]
+    day, inside = note.on.replace(day=1), []
+    while day <= note.on:
+        holding = [of for of in days if of[1] <= day <= of[2]]
+        if not holding:
+            return []
+        furthest = max(holding, key=lambda of: of[2])
+        inside.append(furthest)
+        day = furthest[2] + timedelta(days=1)
+    return inside
 
 
 def _fill(gap: Decimal, notes: Sequence[TypedMove], currency: str, first: date, last: date) -> set[tuple[UUID, int]]:

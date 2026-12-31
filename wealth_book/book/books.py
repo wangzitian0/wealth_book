@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4, uuid5
 
@@ -42,6 +42,8 @@ from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.platform import users
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
 from wealth_book.platform.errors import Invalid, NotFound
+
+ZERO, ONE_DAY = Decimal(0), timedelta(days=1)
 
 
 class ResolutionRow(OwnedMixin, Base):
@@ -351,8 +353,8 @@ _SIDES: dict[Side, tuple[str, AccountType, Nature | None, bool]] = {
     Side.OUTSIDE: ("Own accounts outside these books", AccountType.ASSET, Nature.OUTSIDE, True),
     Side.CARD_BILL: ("Expense - Card Bills", AccountType.EXPENSE, None, True),
     Side.OPENING: ("Opening balances", AccountType.EQUITY, Nature.OPENING, True),
-    Side.UNEXPLAINED: ("Unexplained, no file covers these days", AccountType.EQUITY, None, False),
-    Side.ON_STATEMENT: ("Unexplained on statements", AccountType.EXPENSE, None, False),
+    Side.UNEXPLAINED: ("Unexplained, no file covers these days", AccountType.EXPENSE, Nature.UNEXPLAINED, False),
+    Side.ON_STATEMENT: ("Unexplained on statements", AccountType.EXPENSE, Nature.UNEXPLAINED, False),
     Side.CONFIRM_INCOME: ("Income - To Confirm", AccountType.INCOME, None, False),
     Side.CONFIRM_EXPENSE: ("Expense - To Confirm", AccountType.EXPENSE, None, False),
     Side.FX_GAIN: ("Income - Exchange Differences", AccountType.INCOME, None, True),
@@ -483,6 +485,108 @@ def typed_entry(
             exchange = ledger.Line(account.id, direction, abs(difference), unit)
             entry = replace(entry, lines=(*entry.lines, exchange))
     return entry
+
+
+def said_by_statements(listings: Sequence[Listing], currency: str, first: date, last: date) -> bool:
+    """Whether the printed balances of the files of an account say what it changed by over these days, so that a total
+    that a person noted for them is not used: they reach into the days, or lie on both sides of them."""
+    days = [(of.printed.start, of.printed.end) for of in listings if of.printed and of.currency == currency]
+    return bool(days) and first <= max(end for _, end in days) and last >= min(start for start, _ in days)
+
+
+def total_entry_id(total_id: UUID) -> UUID:
+    """The transaction of what a noted total leaves unexplained."""
+    return uuid5(NAMESPACE, f"total {total_id}")
+
+
+async def said_of_totals(user_id: UUID, totals: Sequence[typed.Total]) -> dict[UUID, tuple[UUID, bool]]:
+    """By total: the account that it is of now, and whether it is used: no statement says its months."""
+    read, _ = await _read_as_said(user_id)
+    async with session() as db:
+        by_hand = await typed.load(db, user_id)
+    own, of_ledger, files = _own_of(user_id, read, by_hand)
+    now = locate(by_hand.known, of_ledger, files)
+    found = {}
+    for total in totals:
+        account_id = now.get(total.account_id, total.account_id)
+        listings = own[account_id].listings if account_id in own else ()
+        said = said_by_statements(listings, total.currency, total.first_day, total.last_day)
+        found[total.id] = account_id, not said
+    return found
+
+
+def _with_totals(
+    user_id: UUID,
+    base: str,
+    totals: Sequence[typed.Total],
+    accounts: dict[UUID, ledger.Account],
+    entries: Sequence[ledger.Entry],
+    printed: Mapping[UUID, Sequence[Listing]],
+    now: Mapping[UUID, UUID],
+    rates: Mapping,
+) -> list[ledger.Entry]:
+    """The entries with what the totals that a person noted add: where no statement says what an account changed by,
+    what the records of the months do not add up to is unexplained, on their last day. A first statement that comes
+    later has the change in its opening balance already, which is then what the account held before the months."""
+    found = list(entries)
+    for total in totals:
+        account_id = now.get(total.account_id, total.account_id)
+        account = accounts.get(account_id)
+        listings = printed.get(account_id, ())
+        if account is None or said_by_statements(listings, total.currency, total.first_day, total.last_day):
+            continue
+        recorded = ZERO  # as a debit of the account
+        for entry in found:
+            if any(accounts[line.account_id].nature is Nature.OPENING for line in entry.lines):
+                continue
+            recorded += sum(
+                ledger.sign(line, AccountType.ASSET) * line.amount
+                for line in entry.lines
+                if (line.account_id, line.currency) == (account_id, total.currency)
+                and total.first_day <= (line.day or entry.day) <= total.last_day
+            )
+        debit = total.change if account.type is AccountType.ASSET else -total.change
+        if not (unexplained := debit - recorded):
+            continue
+
+        def line(of: UUID, debited: Decimal, on: date) -> ledger.Line:
+            way = Direction.DEBIT if debited > 0 else Direction.CREDIT
+            rate = None if total.currency == base else pricing.rate_of(rates.get(total.currency), on)
+            return ledger.Line(of, way, abs(debited), total.currency, rate)
+
+        def entry_of(entry_id: UUID, day: date, memo: str, side: Side, debited: Decimal, source: UUID) -> ledger.Entry:
+            other = _other_account(user_id, base, side, total.currency)
+            accounts[other.id] = other
+            lines = (line(account_id, debited, day), line(other.id, -debited, day))
+            return ledger.Entry(entry_id, day, memo, source, base, lines)
+
+        printed_from = [of.printed.start for of in listings if of.printed and of.currency == total.currency]
+        if printed_from and total.last_day < min(printed_from):
+            opening_id = uuid5(NAMESPACE, f"{account_id} opening")
+            opening = next((of for of in found if of.id == opening_id), None)
+            held = ZERO
+            if opening:
+                found.remove(opening)
+                held = sum(
+                    ledger.sign(each, AccountType.ASSET) * each.amount
+                    for each in opening.lines
+                    if each.account_id == account_id
+                )
+            if before := held - unexplained:
+                day = min(opening.day if opening else total.first_day, total.first_day)
+                memo, source = (opening.memo, opening.source_id) if opening else ("Opening balance", total.id)
+                found.append(entry_of(opening_id, day, memo, Side.OPENING, before, source))
+        noted = entry_of(
+            total_entry_id(total.id),
+            total.last_day,
+            "A total that you noted, not all of it recorded",
+            Side.UNEXPLAINED,
+            unexplained,
+            total.id,
+        )
+        # The months that it says, as the days around them that no file covers.
+        found.append(replace(noted, gap_from=total.first_day - ONE_DAY, gap_to=total.last_day + ONE_DAY))
+    return found
 
 
 def _derived(
@@ -616,6 +720,28 @@ def _told_of(listings: Sequence[Listing], made: Mapping[UUID, typed.Known]) -> l
     return told
 
 
+def _own_of(
+    user_id: UUID, read: Read, by_hand: typed.Typed
+) -> tuple[dict[UUID, OwnAccount], dict[UUID, ledger.Account], dict[tuple[UUID, str], list[UUID]]]:
+    """The own accounts that the files are of, by the id of each: as sorted, as the ledger takes them, and which of
+    them each file is of, by currency."""
+    made = {of.account_id: of for of in by_hand.known if of.made}
+    own = {
+        account.said or _ledger_id(user_id, account.key): account
+        for account in own_accounts(_told_of(read.listings, made))
+    }
+    of_ledger: dict[UUID, ledger.Account] = {}
+    files: defaultdict[tuple[UUID, str], list[UUID]] = defaultdict(list)
+    for key, account in own.items():
+        kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
+        if account.securities_only:
+            nature = Nature.INVESTMENT  # no file shows money on it
+        of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
+        for listing in account.listings:
+            files[(listing.file_id, listing.currency)].append(key)
+    return own, of_ledger, files
+
+
 def books_of(
     user_id: UUID,
     base: str,
@@ -629,11 +755,7 @@ def books_of(
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
-    made = {of.account_id: of for of in by_hand.known if of.made}
-    own = {
-        account.said or _ledger_id(user_id, account.key): account
-        for account in own_accounts(_told_of(read.listings, made))
-    }
+    own, of_ledger, files = _own_of(user_id, read, by_hand)
     of_listing = {
         (listing.reading_account_id, listing.currency): key
         for key, account in own.items()
@@ -651,16 +773,8 @@ def books_of(
         },
     )
     _drop_listed_receipts(own, events)
-    of_ledger: dict[UUID, ledger.Account] = {}
-    for key, account in own.items():
-        kind, nature = (AccountType.LIABILITY, Nature.CARD) if account.card else (AccountType.ASSET, Nature.BANK)
-        if account.securities_only:
-            nature = Nature.INVESTMENT  # no file shows money on it
-        of_ledger[key] = ledger.Account(key, kind, nature, _name(account), account.currency, account.confirmed)
-    files: defaultdict[tuple[UUID, str], list[UUID]] = defaultdict(list)
-    for key, account in own.items():
-        for listing in account.listings:
-            files[(listing.file_id, listing.currency)].append(key)
+    of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
+    files = {of_file: [key for key in keys if key in own] for of_file, keys in files.items()}
     now = locate(by_hand.known, of_ledger, files)
     moves = []
     for of in by_hand.entries:
@@ -669,7 +783,11 @@ def books_of(
             account_id = now.get(line.account_id, line.account_id)
             opening = opening_account(user_id, base, line.currency).id in on
             money_in = line.direction is Direction.DEBIT
-            moves.append(TypedMove(of.id, of.day, account_id, money_in, line.amount, line.currency, opening, place))
+            moves.append(
+                TypedMove(
+                    of.id, of.day, account_id, money_in, line.amount, line.currency, opening, place, of.month_only
+                )
+            )
     judge(events, words, said)
     # Money that names a broker without rows went to its account. A name that an account with money shares says
     # not which of the two is meant.
@@ -717,6 +835,7 @@ def books_of(
             )
         evidence = evidence_of(rests_on, counted=False) + cash_of(withdrawals.values())
         entries.append(replace(entry, evidence=evidence))
+    entries = _with_totals(user_id, base, by_hand.totals, accounts, entries, printed, now, rates)
     return Books(
         own,
         events,

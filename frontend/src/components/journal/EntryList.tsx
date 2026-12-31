@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import type { Account, JournalEntry } from "@/lib/api/queries";
-import { day, money } from "@/lib/format";
+import { day, money, month } from "@/lib/format";
 
 import { accountLabel } from "./accountLabel";
 
@@ -62,7 +62,7 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete }:
       {entries.map((entry) => (
         <li key={`${entry.id} ${entry.day} ${entry.source_id}`} aria-label={entry.memo} className="card space-y-2 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-content-muted">{day(entry.day)}</span>
+            <span className="text-content-muted">{entry.month_only ? month(entry.day) : day(entry.day)}</span>
             <span className="min-w-0 flex-1 break-words font-medium">{entry.memo}</span>
             {entry.typed && <span className="badge-muted">Typed</span>}
             {entry.void_reason && <span className="badge-warning">Voided: {entry.void_reason}</span>}

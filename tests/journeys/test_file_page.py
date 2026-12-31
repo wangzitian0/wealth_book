@@ -339,8 +339,9 @@ def test_a_hint_brings_the_row_that_was_missed_and_the_payers_can_be_judged_anew
     booked(app)
 
     def spent() -> dict[str, Decimal]:
-        found = report(app, "income-statement", start_date="2026-02-01", end_date="2026-02-28")["expenses"]
-        return {of["name"]: Decimal(of["amount"]) for of in found}
+        found = report(app, "income-statement", start_date="2026-02-01", end_date="2026-02-28")
+        unsaid = {"unexplained": Decimal(found["unexplained"])} if Decimal(found["unexplained"]) else {}
+        return {of["name"]: Decimal(of["amount"]) for of in found["expenses"]} | unsaid
 
     def stand() -> tuple:
         """The lines of the file, what the income statement of its month says was spent on what, and the open money."""
@@ -348,7 +349,7 @@ def test_a_hint_brings_the_row_that_was_missed_and_the_payers_can_be_judged_anew
         unexplained = [Decimal(of["amount"]) for of in open_points(app) if of["kind"] == "difference"]
         return [row["text"] for row in rows], spent(), unexplained
 
-    assert stand() == (["BOOK SHOP"], {"Expense - To Confirm": 12, "Unexplained on statements": 30}, [30])
+    assert stand() == (["BOOK SHOP"], {"Expense - To Confirm": 12, "unexplained": -30}, [30])
 
     assert app.post(f"/files/{file_id}/reading", json={"keywords": ["CARD FEE"], "pages": [2]}).status_code == 202
     read_files(app)

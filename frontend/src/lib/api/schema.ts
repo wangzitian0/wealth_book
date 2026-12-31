@@ -510,6 +510,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/noted-totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Noted Totals
+         * @description What the person noted that accounts changed by over months, the latest month first.
+         */
+        get: operations["noted_totals_noted_totals_get"];
+        put?: never;
+        /**
+         * Note Total
+         * @description Note what an account changed by over a month or months. It counts where no statement says those months.
+         */
+        post: operations["note_total_noted_totals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/noted-totals/{total_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Void Total */
+        delete: operations["void_total_noted_totals__total_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/journal-entries/{entry_id}/post": {
         parameters: {
             query?: never;
@@ -1955,6 +1996,11 @@ export interface components {
             classified_activity: string;
             /** Fx Effect */
             fx_effect: string;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
             /** Opening Stock Adjustment */
             opening_stock_adjustment: string;
             /** Opening Gap Months */
@@ -1992,6 +2038,11 @@ export interface components {
              * @default []
              */
             by_label: components["schemas"]["CashFlowLabel"][];
+            /**
+             * Unexplained Of
+             * @default []
+             */
+            unexplained_of: components["schemas"]["UnexplainedLine"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["CashBridge"];
             /** Unconverted Cash */
@@ -2380,6 +2431,8 @@ export interface components {
             gap_to: string | null;
             /** Typed */
             typed: boolean;
+            /** Month Only */
+            month_only: boolean;
             /** Draft */
             draft: boolean;
             /** Void Reason */
@@ -2680,6 +2733,11 @@ export interface components {
              * @default []
              */
             by_label: components["schemas"]["CashFlowLabel"][];
+            /**
+             * Unexplained Of
+             * @default []
+             */
+            unexplained_of: components["schemas"]["UnexplainedLine"][];
             summary: components["schemas"]["CashFlowSummary"];
             cash_bridge: components["schemas"]["CashBridge"];
             /** Unconverted Cash */
@@ -2854,6 +2912,11 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
             /** Category */
             category: string | null;
             /** Files */
@@ -2881,6 +2944,16 @@ export interface components {
             total_income: string;
             /** Total Expenses */
             total_expenses: string;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
+            /**
+             * Unexplained Of
+             * @default []
+             */
+            unexplained_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
             /** Fx Warnings */
@@ -2922,6 +2995,11 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
             /** Files */
             files: string[];
         };
@@ -3144,6 +3222,11 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
             /** Category */
             category: string | null;
         };
@@ -3169,6 +3252,16 @@ export interface components {
             total_income: string;
             /** Total Expenses */
             total_expenses: string;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
+            /**
+             * Unexplained Of
+             * @default []
+             */
+            unexplained_of: components["schemas"]["UnexplainedLine"][];
             /** Net Income */
             net_income: string;
             /** Fx Warnings */
@@ -3385,11 +3478,11 @@ export interface components {
         };
         /**
          * Nature
-         * @description What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE` and `OPENING` are of the books
-         *     alone; a person can say each of the others of an account of its type.
+         * @description What an account is, where its type does not say enough. `IN_TRANSIT`, `OUTSIDE`, `OPENING` and `UNEXPLAINED`
+         *     are of the books alone; a person can say each of the others of an account of its type.
          * @enum {string}
          */
-        Nature: "bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "in_transit" | "outside" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "opening" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss";
+        Nature: "bank" | "investment" | "fund" | "restricted_compensation" | "property" | "investment_property" | "retirement_and_insurance" | "receivable" | "other_asset" | "tax_receivable" | "in_transit" | "outside" | "card" | "loan" | "mortgage" | "tax_payable" | "other_liability" | "owner_equity" | "opening" | "operating_income" | "interest_income" | "dividend_income" | "investment_gain" | "fx_gain" | "operating_expense" | "interest_expense" | "investment_fee" | "withholding_tax" | "investment_loss" | "fx_loss" | "unexplained";
         /** NetWorth */
         NetWorth: {
             /**
@@ -3456,6 +3549,20 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /** NewTotal */
+        NewTotal: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** First Month */
+            first_month: string;
+            /** Last Month */
+            last_month?: string | null;
+            /** Change */
+            change: number | string;
         };
         /** Note */
         Note: {
@@ -3916,6 +4023,11 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
         };
         /** ResolutionList */
         ResolutionList: {
@@ -4228,6 +4340,36 @@ export interface components {
             /** Built In */
             built_in: boolean;
         };
+        /** TotalList */
+        TotalList: {
+            /** Items */
+            items: components["schemas"]["TotalOut"][];
+        };
+        /** TotalOut */
+        TotalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** First Month */
+            first_month: string;
+            /** Last Month */
+            last_month: string;
+            /** Change */
+            change: string;
+            /** Currency */
+            currency: string;
+            /** Used */
+            used: boolean;
+            /** Unexplained */
+            unexplained: string;
+        };
         /** Traceability */
         Traceability: {
             /** Currency */
@@ -4463,6 +4605,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Month Only */
+            month_only: boolean;
             /**
              * Waiting
              * @enum {string}
@@ -4519,6 +4663,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Month Only */
+            month_only: boolean;
             /**
              * Waiting
              * @enum {string}
@@ -4546,6 +4692,11 @@ export interface components {
             total_income: string;
             /** Total Expenses */
             total_expenses: string;
+            /**
+             * Unexplained
+             * @default 0
+             */
+            unexplained: string;
             /** Net Income */
             net_income: string;
         };
@@ -4565,6 +4716,11 @@ export interface components {
              * @default false
              */
             draft: boolean;
+            /**
+             * Month Only
+             * @default false
+             */
+            month_only: boolean;
         };
         /** TypedLine */
         TypedLine: {
@@ -4617,6 +4773,27 @@ export interface components {
              * Format: uuid
              */
             act: string;
+        };
+        /**
+         * UnexplainedLine
+         * @description What of one account and currency no record says. Above zero: money came in; below: it went.
+         */
+        UnexplainedLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: string;
+            /** Source Currency */
+            source_currency: string;
+            /** Native Amount */
+            native_amount: string;
+            /** Months */
+            months: string[];
         };
         /** Update */
         Update: {
@@ -5978,6 +6155,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Created"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    noted_totals_noted_totals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotalList"];
+                };
+            };
+        };
+    };
+    note_total_noted_totals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTotal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    void_total_noted_totals__total_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                total_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

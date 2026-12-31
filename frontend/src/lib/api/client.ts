@@ -124,6 +124,10 @@ export function removeDraft(id: string) {
   return send<undefined>(`/journal-entries/${id}`, { method: "DELETE" });
 }
 
+export function removeTotal(id: string) {
+  return send<undefined>(`/noted-totals/${id}`, { method: "DELETE" });
+}
+
 export function removeValuation(id: string) {
   return send<undefined>(`/valuations/${id}`, { method: "DELETE" });
 }

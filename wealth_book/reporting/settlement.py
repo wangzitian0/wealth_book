@@ -68,8 +68,9 @@ def _made(entry: ledger.Entry, card: UUID, amount: Decimal, accounts: Mapping[UU
     for number, line in enumerate(others, 1):
         part = left if number == len(others) else min(left, to_money(amount * line.amount / whole))
         left -= part
-        # A balance that a file states says nothing was bought.
-        known = None if accounts[line.account_id].type is AccountType.EQUITY else entry
+        # A balance that a file states, or that no record explains, says nothing was bought.
+        of = accounts[line.account_id]
+        known = None if of.type is AccountType.EQUITY or of.nature is Nature.UNEXPLAINED else entry
         found.append(Owed(known, line.category if known else None, line.account_id, part))
     return [of for of in found if of.amount]
 

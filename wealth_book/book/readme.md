@@ -171,6 +171,21 @@ file prints, so what a person typed can explain a difference. A few cents are wr
 spending or an income, on the day that the list of what is open shows for the difference. An account that a person typed on stays, also when no file
 gives rise to it now.
 
+## Days without a statement
+
+A note may know its month alone (`month_only`). It is kept as the last day of the month, stands for a line of that
+month, and counts where the statements do not cover all of it.
+
+A person can also note what an account changed by over a month or months (`note_total`): of an account that holds money
+or that money is owed on, not of securities, one for a month. Where no printed balance says those months, what the
+entries of the account in them do not add up to is booked as unexplained on their last day. Where statements reach
+into them or lie on both sides, the total is kept and not used. A first statement that comes later has the change in its
+opening balance already; what the account held before the months is then worked back from it.
+
+What no record says is an entry of its account against an unexplained account: money in, or out, and no income or
+spending of any label. It is worked out with the books and nobody can say anything of it. That is also what two printed
+balances leave unsaid.
+
 ## Accounts that a person makes or changes
 
 Files and categories give rise to accounts; a person can make one too, of any type, and it is there with nothing on it.

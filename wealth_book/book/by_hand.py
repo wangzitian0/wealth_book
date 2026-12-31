@@ -1,5 +1,6 @@
 """What a person types into the books, and takes back."""
 
+from calendar import monthrange
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -17,6 +18,7 @@ from wealth_book.platform.database import session
 from wealth_book.platform.errors import Conflict, Invalid, NotFound
 
 _Nature = ledger.Nature
+ZERO = Decimal(0)
 _BY_TYPE = {
     ledger.AccountType.ASSET: (
         _Nature.BANK,
@@ -110,6 +112,7 @@ async def _keep(
     accounts: Mapping[UUID, ledger.Account],
     replaced: Collection[UUID] = (),
     draft: bool = False,
+    month_only: bool = False,
 ) -> None:
     """Keep typed entries and what their accounts are, and book anew. `replaced` are typed entries that they void."""
     files = await books.files_of_accounts(user_id)
@@ -130,6 +133,7 @@ async def _keep(
                     memo=entry.memo,
                     base_currency=entry.base_currency,
                     draft=draft,
+                    month_only=month_only,
                 )
             )
             await db.flush()
@@ -175,9 +179,16 @@ async def set_opening_balances(user_id: UUID, day: date, amounts: Mapping[UUID, 
     await _keep(user_id, entries, spoken, replaced)
 
 
-async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False) -> UUID:
+def _month_end(day: date) -> date:
+    return day.replace(day=monthrange(day.year, day.month)[1])
+
+
+async def type_entry(
+    user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False, month_only: bool = False
+) -> UUID:
     """Keep the entry that a person typed, and book anew. Its debits equal its credits. A draft is kept and booked
-    nowhere until it is posted."""
+    nowhere until it is posted. Of an entry of a month alone, `day` is any day of it: it is kept as its last."""
+    day = _month_end(day) if month_only else day
     base = await _base_of(user_id)
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     if any(line.account_id not in accounts for line in lines):
@@ -191,8 +202,113 @@ async def type_entry(user_id: UUID, day: date, memo: str, lines: Sequence[NewLin
     entry = ledger.Entry(entry_id, day, memo, entry_id, base, tuple(typed_lines), typed=True)
     if not ledger.balanced(entry):
         raise Invalid(f"The debits and credits of the entry of {day} differ")
-    await _keep(user_id, [entry], accounts, draft=draft)
+    await _keep(user_id, [entry], accounts, draft=draft, month_only=month_only)
     return entry_id
+
+
+async def month_notes(user_id: UUID) -> dict[UUID, date]:
+    """The entries of a month alone, each with the day that stands for it."""
+    of_user = select(typed.TypedEntry.id, typed.TypedEntry.day).where(
+        typed.TypedEntry.user_id == user_id, typed.TypedEntry.month_only
+    )
+    async with session() as db:
+        return dict((await db.execute(of_user)).all())
+
+
+@dataclass(frozen=True)
+class NotedTotal:
+    """A total that a person noted, and what of it the records leave unexplained."""
+
+    id: UUID
+    account_id: UUID
+    first_day: date
+    last_day: date
+    change: Decimal  # of what the account held, or of what was owed on it
+    currency: str
+    used: bool  # False: statements say these months, so the total is not looked at
+    unexplained: Decimal  # of `change`, what no record says
+
+
+async def note_total(user_id: UUID, account_id: UUID, first: date, last: date, change: Decimal) -> UUID:
+    """Keep what a person says an account changed by from the month of `first` to that of `last`, and book anew."""
+    account = (await _accounts(user_id, account_id))[account_id]
+    money = (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
+    # What securities are worth comes from the lists of them, not from a total.
+    if account.type not in money or account.nature in (_Nature.IN_TRANSIT, _Nature.OUTSIDE, *ledger.SECURITIES):
+        raise Invalid("A total is of an account that holds money, or that money is owed on")
+    first_day, last_day = first.replace(day=1), _month_end(last)
+    if first_day > last_day:
+        raise Invalid("The first month is after the last one")
+    files = await books.files_of_accounts(user_id)
+    total_id = uuid4()
+    async with session() as db:
+        if any(
+            of.account_id == account_id and of.first_day <= last_day and of.last_day >= first_day
+            for of in await typed.totals(db, user_id)
+        ):
+            raise Conflict(f"There is a total of {account.name} for those months already: take it back first")
+        await _speak_of(db, user_id, account, files.get(account_id, ()))
+        db.add(
+            typed.NotedTotal(
+                id=total_id,
+                user_id=user_id,
+                account_id=account_id,
+                first_day=first_day,
+                last_day=last_day,
+                change=change,
+                currency=account.currency,
+            )
+        )
+    await books.rebuild(user_id, "typed")
+    return total_id
+
+
+async def void_total(user_id: UUID, total_id: UUID) -> None:
+    async with session() as db:
+        total = await db.get(typed.NotedTotal, total_id, with_for_update=True)
+        if total is None or total.user_id != user_id or total.void_reason is not None:
+            raise NotFound("There is no such total of yours")
+        total.void_reason = "The person took it back"
+    await books.rebuild(user_id, "voided")
+
+
+async def noted_totals(user_id: UUID) -> list[NotedTotal]:
+    """The totals that hold, the latest month first."""
+    async with session() as db:
+        totals = await typed.totals(db, user_id)
+    if not totals:
+        return []
+    said = await books.said_of_totals(user_id, totals)
+    _, entries = await ledger.journal(user_id, until=date.max)
+    accounts = {account.id: account for account in await ledger.accounts(user_id)}
+    booked = {entry.id: entry for entry in entries}
+    found = []
+    for total in totals:
+        account_id, used = said[total.id]
+        entry = booked.get(books.total_entry_id(total.id))
+        unexplained = ZERO
+        if entry:
+            unexplained = sum(
+                (
+                    ledger.sign(line, accounts[line.account_id].type) * line.amount
+                    for line in entry.lines
+                    if line.account_id == account_id
+                ),
+                ZERO,
+            )
+        found.append(
+            NotedTotal(
+                total.id,
+                account_id,
+                total.first_day,
+                total.last_day,
+                total.change,
+                total.currency,
+                used,
+                unexplained,
+            )
+        )
+    return sorted(found, key=lambda of: (of.last_day, str(of.id)), reverse=True)
 
 
 async def _draft_of(db: AsyncSession, user_id: UUID, entry_id: UUID) -> typed.TypedEntry:
@@ -401,6 +517,10 @@ async def delete_account(user_id: UUID, account_id: UUID) -> None:
         raise Conflict(f"The account {account.name} comes from your files or your books, and goes when they do")
     if account_id in await books.files_of_accounts(user_id):
         raise Conflict(f"The account {account.name} has files: say which other account they are of first")
+    async with session() as db:
+        noted = await typed.totals(db, user_id)
+    if any(total.account_id == account_id for total in noted):
+        raise Conflict(f"The account {account.name} has a noted total: take it back first")
     _, entries = await ledger.journal(user_id, until=date.max)
     async with session() as db:
         kept = (await typed.load(db, user_id)).entries  # also those that wait, which move nothing yet

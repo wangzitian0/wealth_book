@@ -95,13 +95,14 @@ async def get_income_statement(context: Context, start_date: date | None = None,
         "currency": found["currency"],
         "total_income": found["total_income"],
         "total_expenses": found["total_expenses"],
+        "unexplained": found["unexplained"],
         "net_income": found["net_income"],
         "income": _lines(found["income"]),
         "expenses": _lines(found["expenses"]),
         "months": found["trends"],
         "warnings": _warnings(found),
     }
-    if not found["income"] and not found["expenses"]:
+    if not found["income"] and not found["expenses"] and not found["unexplained_of"]:
         payload = {"start_date": start, "end_date": end, "note": "The books hold no income or spending in these days."}
     return _json(payload)
 
@@ -124,7 +125,8 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
             "summary": flow["summary"],
             "lines": _lines(flow["lines"], "description"),
             "effect_of_exchange_rates": flow["cash_bridge"]["fx_effect"],
-            "money_that_no_row_explains": flow["cash_bridge"]["opening_stock_adjustment"],
+            "unexplained": flow["cash_bridge"]["unexplained"],
+            "balances_of_accounts_new_in_the_period": flow["cash_bridge"]["opening_stock_adjustment"],
             "warnings": _warnings(flow),
         }
     )

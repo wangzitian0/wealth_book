@@ -101,6 +101,7 @@ class EntryOut(BaseModel):
     gap_from: date | None
     gap_to: date | None
     typed: bool  # True: a person typed it
+    month_only: bool  # the person knows its month alone: `day` is the last of it
     draft: bool  # True: it is in no report until it is posted
     void_reason: str | None
     files: list[FileRef]  # those that the entry is from; a typed one, those of the rows that it stands for
@@ -219,6 +220,33 @@ class TypedEntry(BaseModel):
     memo: Memo
     lines: list[TypedLine] = Field(min_length=2, max_length=100)
     draft: bool = False  # True: kept, and in the books only once it is posted
+    month_only: bool = False  # True: only the month of `day` is known; it is kept as the last day of the month
+
+
+Month = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+
+
+class NewTotal(BaseModel):
+    account_id: UUID
+    first_month: Month
+    last_month: Month | None = None  # None: one month
+    # Of what the account held, or of what was owed on it; negative: it went down.
+    change: Annotated[Decimal, Field(max_digits=19, decimal_places=4)]
+
+
+class TotalOut(BaseModel):
+    id: UUID
+    account_id: UUID
+    first_month: str  # "2025-11"
+    last_month: str
+    change: Decimal
+    currency: str
+    used: bool  # False: statements say these months, so the total is not looked at
+    unexplained: Decimal  # of `change`, what no record says
+
+
+class TotalList(BaseModel):
+    items: list[TotalOut]
 
 
 class KindSuggestions(BaseModel):
@@ -368,7 +396,7 @@ def line_out(line: ledger.Line, base: str) -> LineOut:
 
 
 def _entry_out(
-    entry: ledger.Entry, files: list[FileRef], void_reason: str | None = None, draft: bool = False
+    entry: ledger.Entry, files: list[FileRef], month_only: bool, void_reason: str | None = None, draft: bool = False
 ) -> EntryOut:
     return EntryOut(
         id=entry.id,
@@ -380,6 +408,7 @@ def _entry_out(
         gap_from=entry.gap_from,
         gap_to=entry.gap_to,
         typed=entry.typed,
+        month_only=month_only,
         draft=draft,
         void_reason=void_reason,
         files=files,
@@ -449,20 +478,58 @@ async def journal_entries(
             if account_id is None or any(line.account_id == account_id for line in entry.lines)
         ]
         page = of_account[offset : offset + limit]
-        return {"items": [_entry_out(entry, [], reason, status == "draft") for entry, reason in page]}
+        months = await book.month_notes(user_id)
+        draft = status == "draft"
+        return {"items": [_entry_out(of, [], of.id in months, reason, draft) for of, reason in page]}
     if account_id and account_id not in {of.id for of in await ledger.accounts(user_id)}:
         raise errors.NotFound("There is no such account of yours")
     found = await ledger.entries(
         user_id, limit=limit, offset=offset, newest_first=newest_first, typed=typed, account_id=account_id
     )
     files = await _files_of(user_id, found)
-    return {"items": [_entry_out(entry, files[entry.id]) for entry in found]}
+    months = await book.month_notes(user_id)
+    return {"items": [_entry_out(of, files[of.id], months.get(of.id) == of.day) for of in found]}
 
 
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
     lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
-    return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft)}
+    return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft, body.month_only)}
+
+
+def _month(month: str) -> date:
+    return date.fromisoformat(f"{month}-01")
+
+
+@router.get("/noted-totals", response_model=TotalList)
+async def noted_totals(user_id: CurrentUser):
+    """What the person noted that accounts changed by over months, the latest month first."""
+    found = [
+        TotalOut(
+            id=of.id,
+            account_id=of.account_id,
+            first_month=f"{of.first_day:%Y-%m}",
+            last_month=f"{of.last_day:%Y-%m}",
+            change=of.change,
+            currency=of.currency,
+            used=of.used,
+            unexplained=of.unexplained,
+        )
+        for of in await book.noted_totals(user_id)
+    ]
+    return {"items": found}
+
+
+@router.post("/noted-totals", response_model=Created, status_code=201)
+async def note_total(body: NewTotal, user_id: CurrentUser):
+    """Note what an account changed by over a month or months. It counts where no statement says those months."""
+    first, last = _month(body.first_month), _month(body.last_month or body.first_month)
+    return {"id": await book.note_total(user_id, body.account_id, first, last, body.change)}
+
+
+@router.delete("/noted-totals/{total_id}", status_code=204)
+async def void_total(total_id: UUID, user_id: CurrentUser) -> None:
+    await book.void_total(user_id, total_id)
 
 
 @router.post("/journal-entries/{entry_id}/post", status_code=204)

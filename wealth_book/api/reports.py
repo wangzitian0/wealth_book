@@ -36,6 +36,19 @@ class ReportLine(BaseModel):
     native_amount: Decimal
     holdings: bool = False  # True: the line of what an account holds, beside that of its money
     liquidity: pricing.Liquidity | None = None  # of a thing whose value a person typed
+    # Of `amount`: what no record says, in the currency of the report. It is in the profit.
+    unexplained: Decimal = Decimal(0)
+
+
+class UnexplainedLine(BaseModel):
+    """What of one account and currency no record says. Above zero: money came in; below: it went."""
+
+    account_id: UUID
+    name: str
+    amount: Decimal
+    source_currency: str
+    native_amount: Decimal
+    months: list[str]  # that it is of
 
 
 class IncomeLine(ReportLine):
@@ -81,7 +94,8 @@ class Trend(BaseModel):
     period_end: date
     total_income: Decimal
     total_expenses: Decimal
-    net_income: Decimal
+    unexplained: Decimal = Decimal(0)
+    net_income: Decimal  # income less expenses, with what is unexplained
 
 
 class IncomeStatement(BaseModel):
@@ -92,6 +106,8 @@ class IncomeStatement(BaseModel):
     expenses: list[IncomeLine]
     total_income: Decimal
     total_expenses: Decimal
+    unexplained: Decimal = Decimal(0)
+    unexplained_of: list[UnexplainedLine] = []
     net_income: Decimal
     fx_warnings: list[dict[str, str]]
     trends: list[Trend]
@@ -127,7 +143,8 @@ class CashFlowSummary(BaseModel):
 class CashBridge(BaseModel):
     classified_activity: Decimal
     fx_effect: Decimal
-    opening_stock_adjustment: Decimal
+    unexplained: Decimal = Decimal(0)  # what moved and no record says
+    opening_stock_adjustment: Decimal  # the first balances of the accounts that start inside the period
     opening_gap_months: list[str]
     cash_delta: Decimal
     discrepancy: Decimal
@@ -147,6 +164,7 @@ class CashFlow(BaseModel):
     group_id: UUID  # the group of labels that the movements are filed by
     lines: list[CashFlowLine]  # the largest first
     by_label: list[CashFlowLabel] = []  # a label before those under it
+    unexplained_of: list[UnexplainedLine] = []
     summary: CashFlowSummary
     cash_bridge: CashBridge
     unconverted_cash: list[UnconvertedCash]
@@ -512,5 +530,5 @@ async def cash_flow_entries(
 ):
     start, end = period(start_date, end_date)
     flow = reporting.cash_flow(await reporting.books_for(user_id, end, start), start, end, group_id)
-    lines = [*flow["lines"], {"line_id": "stated", **flow["stated_balances"]}]
+    lines = [*flow["lines"], {"line_id": "unexplained", **flow["unexplained_behind"]}]
     return await _behind(user_id, lines, lambda line: line["line_id"] == line_id)

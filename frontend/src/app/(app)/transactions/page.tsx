@@ -77,7 +77,10 @@ function Audit() {
   const listed = of_month.filter((of) => matches(of, shown));
   const seen = of_month.filter((of) => of.reviewed).length;
   const names = new Map((accounts.data ?? []).map((account) => [account.id, account]));
-  const days = [...new Set(listed.map((of) => of.day))];
+  // What a person knows the month of alone stands under its month, not under a day of it.
+  const when = (of: (typeof listed)[number]) => (of.month_only ? of.day.slice(0, 7) : of.day);
+  const named = (key: string) => (key.length === 7 ? `${chineseMonth(key)}（哪天不知道）` : chineseDay(key));
+  const days = [...new Set(listed.map(when))];
 
   function go(changes: Record<string, string>) {
     const next = new URLSearchParams(params.toString());
@@ -124,11 +127,11 @@ function Audit() {
           </div>
           {listed.length === 0 && <p className="card p-6 text-center text-sm text-content-muted">这里没有交易。</p>}
           {days.map((day) => (
-            <section key={day} aria-label={chineseDay(day)}>
-              <h2 className="mb-1.5 text-sm font-medium text-content-muted">{chineseDay(day)}</h2>
+            <section key={day} aria-label={named(day)}>
+              <h2 className="mb-1.5 text-sm font-medium text-content-muted">{named(day)}</h2>
               <ul className="card divide-y">
                 {listed
-                  .filter((of) => of.day === day)
+                  .filter((of) => when(of) === day)
                   .map((of) => (
                     <Row key={of.id} of={of} accounts={names} />
                   ))}

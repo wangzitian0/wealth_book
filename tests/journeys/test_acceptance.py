@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from PIL import Image
+from test_holdings import EXPORT as HOLDINGS_LAYOUT
 from test_journal import account, bank_account, journal, type_entry
 from test_receipts import photo, receipt
 from test_to_confirm import LAYOUT, export, open_points, upload_all
@@ -494,3 +495,143 @@ def test_a_card_is_spent_the_day_it_is_used_and_paid_for_under_what_was_bought(s
     labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
     say(app, by_memo["NOODLE HOUSE"], aspect="tag", group_id=labels["用途"]["id"], tag_id=labels["居住"]["id"])
     assert moved(app, *december) == {"未打标签": -60, "生活开销 › 居住": -300, "生活开销 › 购物": -40}
+
+
+def unexplained(app, start: str = "2026-01-01", end: str = "2026-01-31") -> tuple:
+    """What the three statements say of the period that no record says: the income statement's figure, the cash flow's,
+    and by line of the balance sheet of its last day."""
+    income = report(app, "income-statement", start_date=start, end_date=end)
+    flow = report(app, "cash-flow", start_date=start, end_date=end)
+    sheet = report(app, "balance-sheet", as_of_date=end)
+    assert sheet["is_balanced"] and flow["cash_bridge"]["reconciles"], (sheet["equation_delta"], flow["cash_bridge"])
+    under = {
+        of["name"]: Decimal(of["unexplained"])
+        for of in [*sheet["assets"], *sheet["liabilities"]]
+        if Decimal(of["unexplained"])
+    }
+    return Decimal(income["unexplained"]), Decimal(flow["cash_bridge"]["unexplained"]), under
+
+
+def note_total(app, account_id: str, month: str, change: str) -> None:
+    noted = app.post("/noted-totals", json={"account_id": account_id, "first_month": month, "change": change})
+    assert noted.status_code == 201, noted.text
+    booked(app)
+
+
+def totals(app) -> list[tuple]:
+    found = app.get("/noted-totals").json()["items"]
+    return [(of["used"], Decimal(of["change"]), Decimal(of["unexplained"])) for of in found]
+
+
+@pytest.mark.uc("UC-26")
+def test_two_notes_and_a_total_of_a_month_without_a_statement_count_once_when_it_arrives(
+    start, sign_in, work, model, read_files
+):
+    """S2: until the statement, the notes are the spending and what the total has beyond them is unexplained."""
+    a_model(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"december.csv": DECEMBER})
+    bank, gym, pocket = bank_account(app)["id"], expense(app, "Gym"), expense(app, "Pocket money")
+    bank_name = bank_account(app)["name"]
+
+    # Of the gym only the month is known.
+    lines = [
+        {"account_id": gym, "direction": "debit", "amount": "4980.00"},
+        {"account_id": bank, "direction": "credit", "amount": "4980.00"},
+    ]
+    body = {"day": "2026-01-03", "month_only": True, "memo": "Gym for the year", "lines": lines}
+    typed = app.post("/journal-entries", json=body)
+    assert typed.status_code == 201, typed.text
+    typed = typed.json()["id"]
+    note(app, "2026-01-21", "Cash for the market", "1000.00", pocket, bank)
+    labels = {of["name"]: of for of in app.get("/tags").json()["items"]}
+    say(app, typed, aspect="tag", group_id=labels["用途"]["id"], tag_id=labels["医疗"]["id"])
+    note_total(app, bank, "2026-01", "-6000.00")
+
+    found = transaction(app, typed)
+    assert (found["day"], found["month_only"]) == ("2026-01-31", True)
+    assert spending(app) == {"Gym": 4980, "Pocket money": 1000}
+    assert unexplained(app) == (-20, -20, {bank_name: -20})
+    assert (
+        Decimal(report(app, "income-statement", start_date="2026-01-01", end_date="2026-01-31")["net_income"]) == -6000
+    )
+    assert totals(app) == [(True, -6000, -20)]
+
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    found = transaction(app, typed)
+    assert (found["day"], found["month_only"], [of["text"] for of in found["evidence"]]) == (
+        "2026-01-12",
+        False,
+        ["RIVERSIDE GYM"],
+    )
+    assert [of["tag_ids"][-1:] for of in found["tags"] if of["group_id"] == labels["用途"]["id"]] == [
+        [labels["医疗"]["id"]]
+    ]
+    assert spending(app) == {"Gym": 4980, "Pocket money": 1000}
+    assert unexplained(app) == (0, 0, {})
+    assert totals(app) == [(False, -6000, 0)]
+    assert not waiting(app)
+
+
+SAVINGS = export(*ACCOUNT, "2025-12-01", "2025-12-31", "41000.00", "40000.00", "2025-12-15,PAY NOVA,-1000.00")
+# Of the two months after December: the fund that was bought, and nothing else.
+SAVINGS_LATER = export(
+    *ACCOUNT, "2026-01-01", "2026-02-28", "40000.00", "35000.00", "2026-01-15,BUY HARBOUR BROKERS FUND,-5000.00"
+)
+
+
+def fund(on: str, units: int, price: str, value: str) -> bytes:
+    return (
+        f"Holdings of,555-000-3333,As of,{on}\n"
+        "Symbol,Name,Units,Price,Market Value,Currency\n"
+        f"QZX,Quartz Index Fund,{units},{price},{value},SGD\n"
+    ).encode()
+
+
+@pytest.mark.uc("UC-26", "UC-32")
+def test_a_fund_bought_and_a_loan_repaid_without_statements_show_the_change_of_price_alone_as_value(
+    start, sign_in, work, model, read_files
+):
+    """S12: the loan's principal cancels against the savings; what the new units are worth beyond what was paid for
+    them is unexplained until the statement, and then a change of value."""
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "INVESTMENT_TRADE" if "FUND" in of["text"] else "OTHER_EXPENSE", "why": "-"}
+        for of in payers
+    ]
+    model.says(ACCOUNT[0], LAYOUT)
+    model.says("Holdings of", HOLDINGS_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"savings.csv": SAVINGS})
+    bank = bank_account(app)["id"]
+    bank_name = bank_account(app)["name"]
+    upload_all(app, read_files, {"fund-december.csv": fund("2025-12-31", 100, "10.00", "1000.00")})
+    loan = app.post("/accounts", json={"name": "Home loan", "type": "liability", "currency": "SGD", "kind": "mortgage"})
+    assert loan.status_code == 201, loan.text
+    loan = loan.json()["id"]
+    body = {"day": "2025-12-31", "balances": {loan: "200000.00"}}
+    assert app.put("/accounts/opening-balances", json=body).status_code == 204
+
+    def gain(day: str) -> Decimal:
+        return Decimal(report(app, "balance-sheet", as_of_date=day)["investment_gain_loss"])
+
+    at_first = gain("2025-12-31")
+    note_total(app, bank, "2026-01", "-8000.00")
+    note_total(app, loan, "2026-01", "-3000.00")
+    upload_all(app, read_files, {"fund-february.csv": fund("2026-02-28", 600, "10.50", "6300.00")})
+
+    # 8000 left the savings. 3000 of it is the loan's and 5250 is in the new units: 250 nobody can say.
+    two_months = ("2026-01-01", "2026-02-28")
+    said, moved_cash, under = unexplained(app, *two_months)
+    assert (said, moved_cash) == (250, -8000), under
+    assert under == {bank_name: -8000, "Home loan": -3000, "Harbour Brokers 3333 holdings": 5250}
+    assert gain("2026-02-28") - at_first == 50  # the change of price of the 100 units that were held
+
+    upload_all(app, read_files, {"savings-later.csv": SAVINGS_LATER})
+    said, moved_cash, under = unexplained(app, *two_months)
+    assert (said, moved_cash) == (3000, 0), under  # the loan has no statement: its total stands
+    assert under == {"Home loan": -3000}
+    assert gain("2026-02-28") - at_first == 300  # 600 units at 10.50, less 100 at 10.00 and the 5000 paid
+    # Of the loan's total all is unexplained still; the savings' total is not used any more.
+    assert sorted(totals(app)) == [(False, -8000, 0), (True, -3000, -3000)]

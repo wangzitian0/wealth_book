@@ -13,6 +13,8 @@ export interface Row {
   toConfirm?: boolean;
   /** It is the person's and cannot be had yet. */
   restricted?: boolean;
+  /** What a reader should know of the amount. */
+  note?: string;
   /** Set on a line of the books: the row opens what it is made of. */
   onOpen?: () => void;
   /** How many accounts its account is part of. */
@@ -40,6 +42,7 @@ export function Section({ title, currency, rows, total }: Props) {
                 {row.label}
                 {row.toConfirm && <span className="badge-warning ml-2">To confirm</span>}
                 {row.restricted && <span className="badge-muted ml-2">Restricted</span>}
+                {row.note && <span className="block text-xs text-content-muted">{row.note}</span>}
               </span>
               <span className="shrink-0 text-right tabular-nums">
                 {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
@@ -85,6 +88,7 @@ export function accountRow(
     native_amount: string;
     confirmed: boolean;
     liquidity?: string | null;
+    unexplained?: string;
   },
   base: string,
   warnings: Record<string, string>[],
@@ -98,6 +102,7 @@ export function accountRow(
     unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
     toConfirm: !line.confirmed,
     restricted: line.liquidity === "restricted",
+    note: Number(line.unexplained ?? 0) ? `Unexplained in it: ${money(line.unexplained as string, base)}` : undefined,
   };
 }
 

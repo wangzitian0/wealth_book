@@ -26,7 +26,7 @@ import {
 } from "@/lib/api/queries";
 import { money, moment, signed } from "@/lib/format";
 import { movement } from "@/lib/movement";
-import { ASPECT_NAMES, categoryName, chineseDay, HOW_NAMES } from "@/lib/words";
+import { ASPECT_NAMES, categoryName, chineseDay, chineseMonth, HOW_NAMES } from "@/lib/words";
 
 type Open = "category" | "split" | { correct: string } | null;
 
@@ -186,7 +186,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
     <div className="space-y-4">
       <div>
         <p className="flex items-center gap-2 text-sm text-content-muted">
-          {chineseDay(of.day)}
+          {of.month_only ? `${chineseMonth(of.day.slice(0, 7))}（哪天不知道）` : chineseDay(of.day)}
           {of.reviewed ? <span className="badge-success">✓ 已看</span> : of.needs_look && <span className="badge-warning">要看</span>}
         </p>
         <h1 className="mt-1 break-words text-xl font-semibold">{of.memo}</h1>

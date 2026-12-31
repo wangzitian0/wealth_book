@@ -17,11 +17,10 @@ import { chineseDay, chineseMonth } from "@/lib/words";
 
 /** Why the figures are not proven, and what is left out of them. */
 function warnings(report: CashFlow): string[] {
-  const late = report.late_accounts ?? [];
   const why = report.proof_reasons.map((reason) => {
     if (reason === "missing_fx_rate") return "缺汇率，下面的合计不完整。";
-    if (late.length === 0) return "有账户的余额和上一次对不上，见“账单之外的变化”。";
-    return `${late.join("、")} 的第一个余额在这段时间开始之后，之前的现金不知道。补一份更早的账单，或把时间往后选。`;
+    const late = report.late_accounts.join("、");
+    return `${late} 的第一个余额在这段时间开始之后，之前的现金不知道。补一份更早的账单，或把时间往后选。`;
   });
   const out = report.unconverted_cash.map(
     (of) =>
@@ -73,23 +72,28 @@ function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] })
 
 function Figures({ report }: { report: CashFlow }) {
   const { currency, summary, cash_bridge: bridge } = report;
+  // A part of the change that is nothing has no row.
+  const parts = [
+    ...report.unexplained_of.map((of) => [`其中未说明 · ${of.name}上的`, of.amount]),
+    ["其中汇率影响", bridge.fx_effect],
+    ["其中新开账户的期初余额", bridge.opening_stock_adjustment],
+  ].filter(([, value]) => Number(value) !== 0);
   const rows: [string, string, boolean][] = [
     ["期初现金", summary.beginning_cash, false],
     ["现金变化", summary.net_cash_flow, true],
-    ["其中汇率影响", bridge.fx_effect, true],
-    ["账单之外的变化", bridge.opening_stock_adjustment, true],
+    ...parts.map(([label, value]): [string, string, boolean] => [label, value, true]),
     ["期末现金", summary.ending_cash, false],
   ];
   return (
     <section aria-label="现金" className="card divide-y">
-      {rows
-        .filter(([label, value]) => !(["其中汇率影响", "账单之外的变化"].includes(label) && Number(value) === 0))
-        .map(([label, value, change]) => (
-          <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm">
-            <span>{label}</span>
-            <span className="font-medium tabular-nums">{change ? signed(value, currency) : money(value, currency)}</span>
-          </div>
-        ))}
+      {rows.map(([label, value, change]) => (
+        <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm">
+          <span className="min-w-0 break-words">{label}</span>
+          <span className="shrink-0 font-medium tabular-nums">
+            {change ? signed(value, currency) : money(value, currency)}
+          </span>
+        </div>
+      ))}
     </section>
   );
 }

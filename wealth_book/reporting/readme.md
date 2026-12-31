@@ -27,6 +27,12 @@ withheld from a dividend (`portfolio`).
   `valuation_adjustment`. `excluded_holdings` then names what is left out by class, on the sheet and the allocation:
   what it is worth, what is owed on it and what is left of the two, or the currency that has no rate; the sheet's CSV
   and a package's have it as rows. A package leaves them out unless it is asked for with `include_restricted=true`.
+- **Unexplained** (`unexplained.py`) is what no record says: of a balance, what the books booked so; of securities,
+  where a month between two lists of an account has none and no record moved money into or out of securities, the units
+  that the later list shows more or fewer of, at its price. It is income's and spending's third part: `unexplained` and
+  `unexplained_of` of the income statement, which `net_income` includes; `unexplained_of` of the cash flow, of money
+  accounts alone; and `unexplained` on each line of the balance sheet, where units count at their value and not as a
+  gain.
 - **Income statement** of a period: a line for each category and currency, at the mean rate of the period, and
   `trends` month by month. A period with no rate inside takes that of its end, and `fx_warnings` says so.
   `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV are then of those.
@@ -38,7 +44,7 @@ withheld from a dividend (`portfolio`).
   paid oldest first, a refund pays off its own purchase first, and what was owed before the first file, or was paid
   before it was owed, has no label. It is worked out when read, so a new label on a purchase moves the month that paid
   for it. A balance that a file states or that a person types as an opening balance is no movement; what such balances
-  change the cash by inside the period, the difference to the stated balances, is a line that opens like the others.
+  change the cash by inside the period is `opening_stock_adjustment` of `cash_bridge`.
   `fx_effect` is what the rates did: to the cash that was held, and between the two sides of an exchange.
   `late_accounts` names the accounts whose first balance is inside the period, so that the cash before it is not known.
 
