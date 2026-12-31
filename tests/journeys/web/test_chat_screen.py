@@ -110,7 +110,9 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
-    page.get_by_role("button", name="Ask about XK 4471", exact=True).click()
+    point = page.get_by_role("list", name="To do", exact=True).locator(":scope > li").filter(has_text="XK 4471")
+    point.get_by_role("button", name="Say what it was").click()
+    point.get_by_role("button", name="Ask about XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
     question, ask = page.get_by_role("textbox", name="Question"), page.get_by_role("button", name="Ask", exact=True)
     # A page writes a no-break space between a currency and its amount.

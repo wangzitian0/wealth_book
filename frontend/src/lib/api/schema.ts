@@ -5431,8 +5431,12 @@ export interface components {
              */
             waiting: "" | "covered" | "alike" | "several" | "elsewhere" | "account";
             noted: components["schemas"]["MovedOut"] | null;
+            /** Listed Twice */
+            listed_twice: boolean;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
+            /** Model Reason */
+            model_reason: string;
             /** Several */
             several: boolean;
             /** Settles */
@@ -5495,6 +5499,8 @@ export interface components {
              */
             waiting: "" | "covered" | "alike" | "several" | "elsewhere" | "account";
             noted: components["schemas"]["MovedOut"] | null;
+            /** Listed Twice */
+            listed_twice: boolean;
             /** Tags */
             tags: components["schemas"]["FiledOut"][];
             /** Rows */

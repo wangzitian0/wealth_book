@@ -124,6 +124,17 @@ def total(page: Page, label: str):
     return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
 
 
+def open_evidence(page: Page) -> None:
+    """A transaction folds what it rests on: open it, as a person who wants to see it does."""
+    page.locator("summary", has_text="Evidence").click()
+
+
+def from_menu(page: Page, name: str) -> None:
+    """Press what the menu of a transaction holds."""
+    page.get_by_role("button", name="More actions").click()
+    page.get_by_role("dialog", name="More actions").get_by_role("button", name=name, exact=True).click()
+
+
 def assert_no_sideways_scroll(page: Page) -> None:
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.url
 
@@ -287,6 +298,8 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     nav = page.get_by_role("navigation", name="Main")
     page.goto("/transactions?month=all")
     page.get_by_role("link", name="PAYNOW TO HUI LING").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("PAYNOW TO HUI LING")
+    open_evidence(page)
     page.get_by_role("region", name="Rows").get_by_role("link", name=name).click()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(nav.get_by_role("link", name="Files")).to_have_attribute("aria-current", "page")
@@ -455,7 +468,9 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     # The to-do list asks, and the page of the transaction does: it was cash.
     page.goto("/todo")
     point = page.get_by_role("list", name="To do", exact=True).get_by_role("listitem")
-    expect(point.filter(has_text="LANTERN NOODLE HOUSE").get_by_label("Account that paid")).to_contain_text("Cash")
+    receipt_to_do = point.filter(has_text="LANTERN NOODLE HOUSE")
+    receipt_to_do.get_by_role("button", name="Answer").click()
+    expect(receipt_to_do.get_by_label("Account that paid")).to_contain_text("Cash")
     page.goto("/transactions?month=all")
     page.get_by_role("link", name="LANTERN NOODLE HOUSE").click()
     asked = page.get_by_role("region", name="Waiting for your answer")

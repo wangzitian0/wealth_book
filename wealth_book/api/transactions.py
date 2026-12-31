@@ -57,6 +57,7 @@ class Standing(BaseModel):
     # has no account yet.
     waiting: Literal["", "covered", "alike", "several", "elsewhere", "account"]
     noted: MovedOut | None  # of one that waits: what it says moved; no account moved by it
+    listed_twice: bool  # two statements, or a statement and a note, record one movement of it: it counts once
     tags: list[FiledOut]  # one for each group of labels
 
 
@@ -130,6 +131,7 @@ class SettledOut(BaseModel):
 
 
 class TransactionOut(Standing):
+    model_reason: str  # where the model's word decides what it is: why it said so, in its own few words
     several: bool  # several movements or notes that a person put together: a split says which row
     settles: list[SettledOut]  # of a repayment of a card: what it paid, oldest debt first
     settled_by: list[SettledOut]  # of a purchase on a card: the repayments that paid it
@@ -294,6 +296,7 @@ def _standing(
         "month_only": month_only,
         "waiting": waiting,
         "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,
+        "listed_twice": bool(state and state.listed_twice),
         "tags": [
             _filed(group.id, tagging.filed(transaction_id, group.id, book.labelled(_booked(parts))))
             for group in tagging.tree.groups()
@@ -397,6 +400,7 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
     said = _standing(number, list(found.parts), accounts, found.typed, len(rows), state, tagging, found.id, month_only)
     settles, settled_by = await reporting.of_transaction(user_id, transaction_id)
     return TransactionOut(
+        model_reason=await book.model_reason(user_id, rows) if said["how"] == "model" else "",
         settles=[SettledOut.model_validate(of) for of in settles],
         settled_by=[SettledOut.model_validate(of) for of in settled_by],
         id=found.id,

@@ -3,7 +3,16 @@
 import pytest
 from playwright.sync_api import expect
 from test_every_action import HOUSEHOLD, PNG
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_screens import (  # noqa: F401
+    PHONE,
+    assert_no_sideways_scroll,
+    drop,
+    from_menu,
+    open_evidence,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import a_model_of_these_files
 
 
@@ -41,7 +50,6 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     page.goto("/transactions")
     page.get_by_role("link", name="Climbing pass").click()
     subject = page.get_by_role("region", name="Category")
-    more = page.get_by_role("region", name="More actions")
     expect(subject).to_contain_text("To confirm")
 
     subject.get_by_role("button", name="Change category").click()
@@ -50,7 +58,7 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("Entertainment")
 
-    subject.get_by_role("button", name="Split").click()
+    from_menu(page, "Split")
     form = page.get_by_role("form", name="Split")
     form.get_by_label("Category of part 1").select_option(label="Entertainment")
     form.get_by_label("Amount of part 1").fill("35")
@@ -61,14 +69,15 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     expect(subject).to_contain_text("SGD 15.00")
     assert_no_sideways_scroll(page)
 
-    more.get_by_role("button", name="Add evidence").click()
+    from_menu(page, "Add evidence")
     form = page.get_by_role("form", name="Add evidence")
     form.get_by_label("Text").fill("Paid at the desk")
     form.get_by_role("button", name="Save").click()
+    open_evidence(page)
     added = page.get_by_role("region", name="Added evidence")
     expect(added).to_contain_text("Paid at the desk")
 
-    more.get_by_role("button", name="Add a photo").click()
+    from_menu(page, "Add a photo")
     form = page.get_by_role("form", name="Add a photo")
     form.get_by_label("Picture").set_input_files({"name": "pass.png", "mimeType": "image/png", "buffer": PNG})
     form.get_by_label("Text").fill("The pass")
@@ -78,16 +87,16 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     expect(picture).to_have_js_property("naturalWidth", 1)  # the picture itself is shown
     assert_no_sideways_scroll(page)
 
-    more.get_by_role("button", name="Merge", exact=True).click()
+    from_menu(page, "Merge")
     picker = page.get_by_role("dialog", name="Merge another transaction into this one")
     picker.get_by_label("Search").fill("Noodles")
     picker.get_by_role("button", name="Noodles").click()
     expect(picker).to_have_count(0)
     expect(subject).to_contain_text("SGD 30.00")
-    more.get_by_role("button", name="Take apart").click()
+    from_menu(page, "Take apart")
     expect(subject).not_to_contain_text("SGD 30.00")
 
-    more.get_by_role("button", name="Strike out").click()
+    from_menu(page, "Strike out")
     expect(subject).to_contain_text("This entry is struck out")
     page.get_by_role("button", name="Restore").click()
     expect(subject).to_contain_text("Entertainment")
@@ -108,12 +117,14 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     # The money of a withdrawal is in hand: it goes to a cash account, which can be made there.
     page.goto("/transactions")
     page.get_by_role("link", name="ATM 0001").click()
+    open_evidence(page)
     rows = page.get_by_role("region", name="Rows")
     rows.get_by_role("button", name="To a cash account").click()
     form = page.get_by_role("form", name="To a cash account")
     form.get_by_label("Cash account").select_option(label="Wallet (SGD)")
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("A transfer between own accounts")
+    page.get_by_role("button", name="More actions").click()
     expect(page.get_by_role("region", name="Changes")).to_contain_text("Put into cash Wallet")
     assert_no_sideways_scroll(page)
 

@@ -254,6 +254,8 @@ interface ListProps {
   onAsk: (question: string) => void;
   /** Where the list may hold a receipt. */
   paidFrom?: PaidFrom;
+  /** A list of things to do: each shows one button, which opens its answers or leads to where they are given. */
+  folded?: boolean;
 }
 
 /** What a person can answer of a record that waits, and the way to the record itself. A receipt is a row itself: it is
@@ -332,8 +334,54 @@ function pending(words: Record<string, Word>, points: Point[]): Record<string, W
   );
 }
 
+/** The points that are dealt with on the page of the thing. The list itself answers each other one: a new kind shows
+ * what it can answer without being named here. */
+const ELSEWHERE: Point["kind"][] = ["file", "difference", "account", "holding"];
+
+interface AnswersProps {
+  point: Point;
+  folded?: boolean;
+  /** An answer is chosen for it and not saved: it is shown, so that the person sees what is about to be saved. */
+  unsaved: boolean;
+  /** The way to the chat, which goes with the answers. */
+  ask: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** What can be answered of one point. In a list of things to do it is behind the one button of the point; a point that
+ * is dealt with on another page has a button that leads there. */
+function Answers({ point, folded, unsaved, ask, children }: AnswersProps) {
+  const t = useTranslations("home.point");
+  const [opened, setOpened] = useState<boolean>();
+  if (!folded) return children;
+  if (ELSEWHERE.includes(point.kind)) {
+    const to = place(point);
+    return (
+      to && (
+        <Link href={to} className="btn-secondary inline-block py-1 text-sm">
+          {t("go")}
+        </Link>
+      )
+    );
+  }
+  const open = opened ?? unsaved;
+  return (
+    <>
+      <button type="button" aria-expanded={open} className="btn-secondary py-1 text-sm" onClick={() => setOpened(!open)}>
+        {t(point.row_id && point.kind !== "note" ? "sayWhat" : "answer")}
+      </button>
+      {open && (
+        <div className="space-y-1">
+          {children}
+          <p>{ask}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
-export function PointList({ id, label, points, categories, disabled, onSay, onAsk, paidFrom }: ListProps) {
+export function PointList({ id, label, points, categories, disabled, onSay, onAsk, paidFrom, folded }: ListProps) {
   const t = useTranslations("home.point");
   const says = useSays();
   const questions = useQuestions();
@@ -373,73 +421,81 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
   return (
     <div className="space-y-3">
       <ul aria-label={label} className="card divide-y">
-        {points.map((point) => (
-          <li
-            key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason].join(" ")}
-            className="space-y-1 px-4 py-3 text-sm"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 break-words font-medium">
-                {place(point) ? (
-                  <Link href={place(point)!} className="hover:underline">
-                    {point.name}
-                  </Link>
-                ) : (
-                  point.name
+        {points.map((point) => {
+          const ask = <Ask about={point.name} onAsk={() => onAsk(questions.ofPoint(point))} />;
+          const unsaved = [point.row_id, ...point.movements.map((of) => of.row_id)].some(
+            (row_id) => chosen[`true ${row_id}`] || chosen[`false ${row_id}`],
+          );
+          return (
+            <li
+              key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason].join(" ")}
+              className="space-y-1 px-4 py-3 text-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 break-words font-medium">
+                  {place(point) ? (
+                    <Link href={place(point)!} className="hover:underline">
+                      {point.name}
+                    </Link>
+                  ) : (
+                    point.name
+                  )}
+                </p>
+                {point.amount && point.currency && (
+                  <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
                 )}
+              </div>
+              <p className="break-words text-xs text-content-muted">
+                {says(point)} {(!folded || ELSEWHERE.includes(point.kind)) && ask}
               </p>
-              {point.amount && point.currency && (
-                <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
-              )}
-            </div>
-            <p className="break-words text-xs text-content-muted">
-              {says(point)} <Ask about={point.name} onAsk={() => onAsk(questions.ofPoint(point))} />
-            </p>
-            {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
-            {(point.kind === "currency" || point.kind === "which_account") && (
-              <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
-            )}
-            {point.kind === "note" && <LineAnswer point={point} />}
-            {point.kind !== "note" && point.row_id && (
-              <CategoryChoice
-                {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
-                label={t("categoryOf", { name: point.name })}
-                about={point.name}
-                moneyIn={Boolean(point.money_in)}
-                byPerson={point.by_person}
-              />
-            )}
-            {point.kind !== "note" && point.movements.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-accent">{t("each")}</summary>
-                <ul aria-label={t("eachOf", { name: point.name })} className="mt-1 space-y-2">
-                  {point.movements.map((movement) => (
-                    <li key={movement.row_id} className="space-y-1 text-xs">
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="min-w-0 break-words">
-                          {day(movement.day)} · {movement.text}
-                          {movement.picture && ` · ${movement.picture}`}{" "}
-                          <Ask
+              <Answers point={point} folded={folded} unsaved={unsaved} ask={ask}>
+                {point.kind === "receipt" && paidFrom && <PaidBy point={point} paidFrom={paidFrom} />}
+                {(point.kind === "currency" || point.kind === "which_account") && (
+                  <FileQuestions fileId={point.file_id!} name={point.name} asks={[point.kind]} />
+                )}
+                {point.kind === "note" && <LineAnswer point={point} />}
+                {point.kind !== "note" && point.row_id && (
+                  <CategoryChoice
+                    {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
+                    label={t("categoryOf", { name: point.name })}
+                    about={point.name}
+                    moneyIn={Boolean(point.money_in)}
+                    byPerson={point.by_person}
+                  />
+                )}
+                {point.kind !== "note" && point.movements.length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer text-xs text-accent">{t("each")}</summary>
+                    <ul aria-label={t("eachOf", { name: point.name })} className="mt-1 space-y-2">
+                      {point.movements.map((movement) => (
+                        <li key={movement.row_id} className="space-y-1 text-xs">
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="min-w-0 break-words">
+                              {day(movement.day)} · {movement.text}
+                              {movement.picture && ` · ${movement.picture}`}{" "}
+                              <Ask
+                                about={`${day(movement.day)} ${movement.text}`}
+                                onAsk={() => onAsk(questions.ofPayment(point, movement))}
+                              />
+                            </span>
+                            <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
+                          </div>
+                          <CategoryChoice
+                            {...choice(movement.row_id, false, { category: point.category!, account: point.account ?? "" })}
+                            label={t("categoryOf", { name: `${day(movement.day)} ${movement.text}` })}
                             about={`${day(movement.day)} ${movement.text}`}
-                            onAsk={() => onAsk(questions.ofPayment(point, movement))}
+                            moneyIn={Boolean(point.money_in)}
+                            byPerson={movement.by_person}
                           />
-                        </span>
-                        <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
-                      </div>
-                      <CategoryChoice
-                        {...choice(movement.row_id, false, { category: point.category!, account: point.account ?? "" })}
-                        label={t("categoryOf", { name: `${day(movement.day)} ${movement.text}` })}
-                        about={`${day(movement.day)} ${movement.text}`}
-                        moneyIn={Boolean(point.money_in)}
-                        byPerson={movement.by_person}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </li>
-        ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </Answers>
+            </li>
+          );
+        })}
       </ul>
       {count > 0 && (
         <div className="card sticky bottom-14 flex items-center justify-end gap-2 p-3 md:bottom-3">

@@ -714,7 +714,7 @@ def judged_reason(reason: str) -> str | None:
 
 
 def _word(of: Said) -> Word:
-    return Word(Category(of.value["category"]), of.by_person, of.value["account"])
+    return Word(Category(of.value["category"]), of.by_person, of.value["account"], of.reason)
 
 
 def _row_words(holding: Sequence[Said], read: Read) -> dict[UUID, Word]:

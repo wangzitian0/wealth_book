@@ -2,7 +2,16 @@
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_screens import (  # noqa: F401
+    PHONE,
+    assert_no_sideways_scroll,
+    drop,
+    from_menu,
+    open_evidence,
+    page,
+    sign_up,
+    web,
+)
 from test_to_confirm import JANUARY, a_model_of_these_files
 
 
@@ -34,16 +43,19 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     expect(subject).to_contain_text("Dining")
     assert_no_sideways_scroll(page)
 
+    page.get_by_role("button", name="More actions").click()
     page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").click()
     expect(subject).to_contain_text("To confirm")
 
+    open_evidence(page)
     rows = page.get_by_role("region", name="Rows")
     rows.get_by_role("button", name="Strike out").click()
     expect(subject).to_contain_text("All rows of this transaction are struck out")
     rows.get_by_role("button", name="Restore").click()
     expect(subject).to_contain_text("To confirm")
 
-    page.get_by_role("button", name="Looks right").click()
+    # It has no category, so that is the button; it can be left so, from the menu.
+    from_menu(page, "Leave it, and mark as looked at")
     expect(page.get_by_text("✓ Reviewed")).to_be_visible()
     assert_no_sideways_scroll(page)
     page.get_by_role("button", name="‹ Back").click()
@@ -82,6 +94,7 @@ def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, 
     asked.get_by_role("button", name="It is this line").click()
     expect(asked).to_have_count(0)
     expect(page.get_by_role("region", name="Category")).to_contain_text("SGD 40.00")
+    open_evidence(page)
     expect(page.get_by_role("region", name="Rows")).to_contain_text("QR 7F3K")
     assert_no_sideways_scroll(page)
 
@@ -97,6 +110,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     page.set_viewport_size(PHONE)
     page.goto("/transactions")
     page.get_by_role("link", name="XK 4471").click()
+    open_evidence(page)
     rows = page.get_by_role("region", name="Rows")
 
     # What a receipt said is kept with the line, and counts no money.
@@ -110,7 +124,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     for shown in ("Receipt", "Two chairs", "SGD 90.00", "counts no money"):
         expect(added).to_contain_text(shown)
 
-    page.get_by_role("button", name="Merge", exact=True).click()
+    from_menu(page, "Merge")
     picker = page.get_by_role("dialog", name="Merge another transaction into this one")
     picker.get_by_label("Search").fill("QR")
     expect(picker.get_by_role("listitem")).to_have_count(1)
@@ -134,7 +148,9 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     page.goto(here)
     asked: list[str] = []
     page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.accept()))
+    page.get_by_role("button", name="More actions").click()
     page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").first.click()
+    open_evidence(page)
     expect(rows.get_by_role("listitem")).to_have_count(2)
     assert asked[0].startswith("Changes made later depend on this step. Undo anyway?")
     assert_no_sideways_scroll(page)
