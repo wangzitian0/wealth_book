@@ -265,3 +265,41 @@ def test_net_worth_changes_by_what_was_earned_what_moved_in_price_and_what_is_re
     # Without what cannot be had, the flat is on no line, and makes no part of a change.
     assert parts("2026-02-01", "2026-02-28", include_restricted="false") == [0, 0, 0]
     assert parts("2026-03-01", "2026-03-31", include_restricted="false") == [0, 0, 0]
+
+
+# Two repayments of a loan that was borrowed before the books began.
+REPAID = (
+    b"Everyday account of,555-000-126\n"
+    b"From,2026-01-01,To,2026-02-28,Opening,10000.00,Closing,8000.00\n"
+    b"Date,Details,Amount\n"
+    b"2026-01-15,PRINCIPAL REPAID,-1000.00\n"
+    b"2026-02-15,PRINCIPAL REPAID,-1000.00\n"
+)
+
+
+@pytest.mark.uc("UC-36")
+def test_a_repayment_of_a_loan_whose_balance_is_typed_lowers_it_once(start, sign_in, work, model, read_files):
+    model.judges = judged_as({"PRINCIPAL REPAID": "LOAN_PRINCIPAL"})
+    model.says("Everyday account of", STATEMENT_LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "repaid.csv", REPAID)
+    read_files(app)
+    booked(app)
+    typed(app, **LOAN, day="2026-01-01", value="200000")
+    typed(app, **LOAN, day="2026-01-31", value="199000")
+
+    # January's repayment is in the balance typed after it; February's lowers that balance until a newer one is typed.
+    for day in ("2026-01-01", "2026-01-31", "2026-02-28"):
+        assert figures(sheet_of(app, day), "net_assets") == [-190000], day
+    assert lines(sheet_of(app, "2026-01-31"), "liabilities") == [
+        ("Harbour flat loan (mortgage balance)", "SGD", 199000, "liability")
+    ]
+    assert [Decimal(of["amount"]) for of in sheet_of(app, "2026-02-28")["liabilities"]] == [199000, -1000]
+
+    january = {"start_date": "2026-01-02", "end_date": "2026-01-31"}
+    home = report(app, "overview", **january)
+    assert Decimal(home["change_in_net_assets"]) == 0
+    assert {name: Decimal(of) for name, of in home["change_parts"].items() if Decimal(of)} == {}
+    statement = report(app, "income-statement", **january)
+    assert figures(statement, "net_profit", "exchange_gain", "other_comprehensive_income") == [0, 0, 0]

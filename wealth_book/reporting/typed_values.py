@@ -1,14 +1,19 @@
-"""The things that are worth what a person typed, in the balance sheet of a day. The books hold nothing of them."""
+"""The things that are worth what a person typed, in the balance sheet of a day. The books hold nothing of them.
+
+What the books saw repaid of a loan and never saw borrowed is the one thing that both may have: a mortgage balance that
+is typed as of that day or later is what is left after it (`repaid`).
+"""
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 from wealth_book import pricing
 from wealth_book.ledger import AccountType, Nature
-from wealth_book.reporting.books import ZERO, Books, closing
+from wealth_book.reporting.books import ZERO, Books, Sum, closing, sums
 
 _OUT_OF_REACH = (pricing.Liquidity.RESTRICTED, pricing.Liquidity.ILLIQUID)
 
@@ -47,6 +52,25 @@ def typed_values(books: Books, day: date) -> TypedValues:
             }
         )
     return TypedValues(lines, missing)
+
+
+def repaid(books: Books, day: date) -> dict[tuple[UUID, str], Sum]:
+    """What the typed mortgage balances of a day have already taken off: by loan account and currency, what was repaid
+    beyond what was borrowed, up to the day of the newest balance in that currency. A later repayment lowers the typed
+    balance until a newer one is typed."""
+    typed_on = {
+        of.currency: of.day  # in the order of their days
+        for of in books.valuations
+        if of.kind is pricing.Kind.MORTGAGE_BALANCE and of.day <= day
+    }
+    found = {}
+    for currency, on in typed_on.items():
+        for key, of in sums(books, [entry for entry in books.entries if entry.day <= on]).items():
+            loan = books.accounts[key[0]].nature in (Nature.LOAN, Nature.MORTGAGE)
+            if loan and key[1] == currency and of.native < 0:
+                of.entries = [(entry, amount) for entry, amount in of.entries if entry.day <= on]
+                found[key] = of
+    return found
 
 
 def out_of_reach(assets: Sequence[dict], liabilities: Sequence[dict]) -> tuple[list[dict], list[dict]]:
