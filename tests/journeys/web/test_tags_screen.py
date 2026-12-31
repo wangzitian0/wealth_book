@@ -5,7 +5,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, drop, page, sign_up, web  # noqa: F401
+from test_screens import PHONE, assert_no_sideways_scroll, drop, from_menu, page, sign_up, web  # noqa: F401
 from test_tags import answers_labels
 from test_to_confirm import JANUARY, a_model_of_these_files
 
@@ -80,7 +80,7 @@ def test_a_person_makes_a_label_and_files_a_transaction_on_a_phone(page, work, m
     # A split, and each share with labels of its own: of a group that takes several, one tap for each.
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Audit").click()
     page.get_by_role("link", name="XK 4471").click()
-    page.get_by_role("region", name="Category").get_by_role("button", name="Split").click()
+    from_menu(page, "Split")
     form = page.get_by_role("form", name="Split")
     for part, (category, amount) in enumerate((("Dining", "60"), ("Groceries", "30")), 1):
         form.get_by_label(f"Category of part {part}").select_option(label=category)
