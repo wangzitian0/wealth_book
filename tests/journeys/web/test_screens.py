@@ -510,7 +510,8 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
     assets = page.get_by_role("region", name="Total assets")
     expect(assets).to_contain_text("Sample Bank 4821")
-    expect(assets.get_by_role("button", name=re.compile("Cash"))).to_contain_text("19.00")
+    cash = assets.get_by_role("button", name=re.compile("^Cash (?!and )"))  # the account, not the group it stands in
+    expect(cash).to_contain_text("19.00")
     assert_no_sideways_scroll(page)
 
 
