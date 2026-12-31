@@ -1,22 +1,55 @@
 // Money stays the decimal string of the server up to here. `Intl` formats the string itself, without a float.
 
-function parts(amount: string, currency: string, signDisplay: "negative" | "exceptZero" = "negative") {
-  // By its code, not its symbol: `$` reads as more than one currency.
+// Chinese pages write a currency by its symbol and a minus as `−`; English pages keep the code, since `$` reads as more
+// than one currency.
+const SYMBOLS: Record<string, string> = {
+  CNY: "¥",
+  USD: "US$",
+  SGD: "S$",
+  HKD: "HK$",
+  EUR: "€",
+  GBP: "£",
+  JPY: "JP¥",
+};
+
+const chinese = () => typeof document !== "undefined" && document.documentElement.lang.startsWith("zh");
+
+function parts(amount: string, currency: string, signDisplay: "negative" | "exceptZero" = "negative", whole = false) {
   const options = { style: "currency", currency, currencyDisplay: "code", signDisplay } as const;
-  return new Intl.NumberFormat("en-US", options).formatToParts(amount as Intl.StringNumericLiteral);
+  const digits = whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {};
+  return new Intl.NumberFormat("en-US", { ...options, ...digits }).formatToParts(amount as Intl.StringNumericLiteral);
+}
+
+function written(amount: string, currency: string, signDisplay: "negative" | "exceptZero", whole = false): string {
+  const of = parts(amount, currency, signDisplay, whole);
+  const symbol = SYMBOLS[currency];
+  if (!chinese() || symbol === undefined) return of.map((part) => part.value).join("");
+  return of
+    .map(({ type, value }) => {
+      if (type === "currency") return symbol;
+      if (type === "literal") return "";
+      return type === "minusSign" ? "−" : value;
+    })
+    .join("");
 }
 
 export function money(amount: string, currency: string): string {
-  return parts(amount, currency)
-    .map((part) => part.value)
-    .join("");
+  return written(amount, currency, "negative");
 }
 
 /** A change: with its sign, up as well as down. */
 export function signed(amount: string, currency: string): string {
-  return parts(amount, currency, "exceptZero")
-    .map((part) => part.value)
-    .join("");
+  return written(amount, currency, "exceptZero");
+}
+
+/** An amount of a summary: a Chinese page leaves the cents to the pages of the detail. */
+export function summary(amount: string, currency: string): string {
+  return written(amount, currency, "negative", chinese());
+}
+
+/** A change in a summary. */
+export function signedSummary(amount: string, currency: string): string {
+  return written(amount, currency, "exceptZero", chinese());
 }
 
 /** A share that the server gives in percent. */

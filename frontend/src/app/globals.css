@@ -150,6 +150,12 @@ body {
     @apply rounded-[10px] px-2 py-1 text-xs text-content-muted sm:px-3 sm:text-sm;
   }
 
+  /* Chinese words are short: the switch and the period take the size of the text beside them. */
+  :lang(zh) .seg > button,
+  :lang(zh) .period {
+    @apply text-sm;
+  }
+
   .seg > button[aria-pressed="true"] {
     @apply bg-surface-card font-bold text-content;
     box-shadow: var(--shadow);

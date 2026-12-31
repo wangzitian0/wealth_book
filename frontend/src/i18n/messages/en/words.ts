@@ -117,6 +117,13 @@ const words = {
     project: "Projects",
   },
   // The classes of net worth, as the allocation counts them.
+  // The names that the server makes up for an account.
+  account: {
+    transit: "Money in transit",
+    opening: "Opening balances",
+    holdings: "{name} holdings",
+    unnamed: { account: "Unnamed account", card: "Unnamed card" },
+  },
   assetClass: {
     cash: "Cash",
     public_equity: "Public equity",

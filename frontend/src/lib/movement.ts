@@ -17,7 +17,7 @@ export interface Movement {
 export function useMovement() {
   const t = useTranslations("transactions");
   const format = useFormatter();
-  const { category } = useNames();
+  const { category, account } = useNames();
   const listed = (items: string[]) => format.list(items, { type: "conjunction", style: "narrow" });
 
   return (
@@ -25,7 +25,7 @@ export function useMovement() {
     accounts: Map<string, Account>,
   ): Movement => {
     const own = new Set([...of.paid_from, ...of.paid_to]);
-    const names = (ids: Iterable<string>) => listed([...new Set(ids)].map((id) => accounts.get(id)?.name ?? ""));
+    const names = (ids: Iterable<string>) => listed([...new Set(ids)].map((id) => account(accounts.get(id)?.name ?? "")));
     const categories = [...new Set(of.lines.flatMap((line) => (line.category ? [category(line.category)] : [])))];
     return {
       what:
