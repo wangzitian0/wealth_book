@@ -32,8 +32,9 @@ REALIZED = "REALIZED_GAIN"
 
 
 def gain_accounts(books: Books) -> set[UUID]:
-    """The accounts of the gains that sales realized."""
-    return {of.gain.account_id for of in books.holdings.booked.values() if of.gain}
+    """The accounts of the gains that sales realized, of securities and of things."""
+    found = {of.gain.account_id for of in books.holdings.booked.values() if of.gain}
+    return found | {of.account_id for of in books.thing_sales.values()}
 
 
 def earned(books: Books, lines: Sequence[dict]) -> list[dict]:
@@ -113,3 +114,21 @@ def held(books: Books, assets: Sequence[dict], liabilities: Sequence[dict]) -> l
         for key, label in book.HELD[books.standard].items()
         if key in stands
     ]
+
+
+# The group of the home screen that the lines of each level of the balance sheet add up in.
+_HOME = {"assets.fair_value": "investments", "assets.funds": "investments", "assets.investment_property": "property"}
+_HOMES_OF = (Nature.PROPERTY, Nature.INVESTMENT_PROPERTY, pricing.Kind.PROPERTY_VALUE, pricing.Kind.LET_PROPERTY_VALUE)
+HOME_GROUPS = ("property", "investments", "cash", "debts", "other", "in_transit")
+
+
+def home_group(line: dict) -> str:
+    """The few groups of the home screen are the levels of the balance sheet (`held` has put each line on one), but
+    for two of them that the home screen tells apart: money on its way, and the homes among the private assets."""
+    if line["type"] is AccountType.LIABILITY:
+        return "debts"
+    if line["node"] == "assets.cash":
+        return "in_transit" if line["nature"] is Nature.IN_TRANSIT else "cash"
+    if group := _HOME.get(line["node"]):
+        return group
+    return "property" if (line.get("kind") or line["nature"]) in _HOMES_OF else "other"

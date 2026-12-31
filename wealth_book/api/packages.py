@@ -209,7 +209,9 @@ class TracedLine(BaseModel):
     line: str
     currency: str
     amount: Decimal | None
-    basis: Literal["files", "typed", "none"]  # none: there is no entry, or one that names no file and was not typed
+    basis: Literal[
+        "files", "typed", "mixed", "none"
+    ]  # none: there is no entry, or one that names no file and was not typed
     entries: list[TracedEntry]
 
 

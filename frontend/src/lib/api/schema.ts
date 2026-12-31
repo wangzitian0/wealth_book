@@ -2018,6 +2018,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/asset-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Kinds */
+        get: operations["asset_kinds_asset_kinds_get"];
+        put?: never;
+        /** Add Asset Kind */
+        post: operations["add_asset_kind_asset_kinds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asset-kinds/{kind_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Asset Kind */
+        delete: operations["remove_asset_kind_asset_kinds__kind_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -2035,6 +2070,9 @@ export interface paths {
          * Add Asset
          * @description Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
          *     purchase and no spending; without one it was had already, against the opening balances. Neither is income.
+         *
+         *     The line of a statement that paid it is found by itself. Where that line is filed as something else already, it is
+         *     not taken unless `link_transaction_id` names it; `separate_payment` says that no line that is there is this one.
          */
         post: operations["add_asset_assets_post"];
         delete?: never;
@@ -2097,6 +2135,28 @@ export interface paths {
          */
         put: operations["set_use_assets_use_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{account_id}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Asset
+         * @description Record that more of a thing was bought, lent or deposited, or that some was sold, paid back or taken out. None
+         *     of it is income or spending. A sale of units gains what its money is over what they cost, at the mean cost of all
+         *     that were held. The line of a statement is found, or said, as at `POST /assets`.
+         */
+        post: operations["move_asset_assets__account_id__records_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2194,41 +2254,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/asset-kinds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Asset Kinds */
-        get: operations["asset_kinds_asset_kinds_get"];
-        put?: never;
-        /** Add Asset Kind */
-        post: operations["add_asset_kind_asset_kinds_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/asset-kinds/{kind_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove Asset Kind */
-        delete: operations["remove_asset_kind_asset_kinds__kind_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2653,6 +2678,12 @@ export interface components {
             account_id: string | null;
             /** Owed */
             owed: boolean;
+            /** Custom Kind Id */
+            custom_kind_id?: string | null;
+            /** Kind Name */
+            kind_name?: string | null;
+            /** Unit */
+            unit?: string | null;
             /** Let */
             let: boolean | null;
             /** Currency */
@@ -2713,6 +2744,29 @@ export interface components {
             total: string;
             /** Items */
             items: components["schemas"]["AssetRow"][];
+        };
+        /**
+         * AssetMove
+         * @description More of a thing that is kept on an account of its own, or some of it gone: gold bought, a car sold, a deposit
+         *     taken out, money lent that came back.
+         */
+        AssetMove: {
+            /** Link Transaction Id */
+            link_transaction_id?: string | null;
+            /** Separate Payment */
+            separate_payment?: boolean | null;
+            side: components["schemas"]["Side"];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Quantity */
+            quantity: number | string;
+            /** Price */
+            price?: number | string | null;
+            /** Cash Account Id */
+            cash_account_id?: string | null;
         };
         /** AssetPoint */
         AssetPoint: {
@@ -2823,6 +2877,12 @@ export interface components {
             account_id: string | null;
             /** Owed */
             owed: boolean;
+            /** Custom Kind Id */
+            custom_kind_id?: string | null;
+            /** Kind Name */
+            kind_name?: string | null;
+            /** Unit */
+            unit?: string | null;
             /** Let */
             let: boolean | null;
         };
@@ -5154,6 +5214,19 @@ export interface components {
             /** Expected */
             expected: number;
         };
+        /** MovedAsset */
+        MovedAsset: {
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Waits
+             * @default false
+             */
+            waits: boolean;
+        };
         /** MovedOut */
         MovedOut: {
             /** Currency */
@@ -5252,6 +5325,10 @@ export interface components {
          * @description Anything that a person has: what it is, how much of it, and which money paid for it.
          */
         NewAsset: {
+            /** Link Transaction Id */
+            link_transaction_id?: string | null;
+            /** Separate Payment */
+            separate_payment?: boolean | null;
             kind: components["schemas"]["AssetKind"];
             /** Name */
             name: string;
@@ -5275,8 +5352,6 @@ export interface components {
             let: boolean;
             /** Custom Kind Id */
             custom_kind_id?: string | null;
-            /** Link Transaction Id */
-            link_transaction_id?: string | null;
         };
         /** NewAssetKind */
         NewAssetKind: {
@@ -6635,7 +6710,7 @@ export interface components {
              * Basis
              * @enum {string}
              */
-            basis: "files" | "typed" | "none";
+            basis: "files" | "typed" | "mixed" | "none";
             /** Entries */
             entries: components["schemas"]["TracedEntry"][];
         };
@@ -11371,6 +11446,88 @@ export interface operations {
             };
         };
     };
+    asset_kinds_asset_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetKindList"];
+                };
+            };
+        };
+    };
+    add_asset_kind_asset_kinds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAssetKind"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetKindOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_asset_kind_asset_kinds__kind_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     assets_assets_get: {
         parameters: {
             query?: {
@@ -11520,6 +11677,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_asset_assets__account_id__records_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovedAsset"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -11707,109 +11899,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-        };
-    };
-    asset_kinds_asset_kinds_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetKindList"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    add_asset_kind_asset_kinds_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewAssetKind"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssetKindOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    remove_asset_kind_asset_kinds__kind_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                kind_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

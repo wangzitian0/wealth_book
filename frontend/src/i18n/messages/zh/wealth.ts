@@ -43,7 +43,7 @@ const wealth: typeof en = {
     foreseen: {
       match: "账单里有这笔付款：{day}，{memo}，{amount}。就用它：不算支出，也不重复记钱。",
       taken: "账单里那笔（{day}，{memo}，{amount}）已经是别的东西的付款了。",
-      settled: "账单里那笔（{day}，{memo}，{amount}）已经记成别的了。",
+      settled: "账单里那笔（{day}，{memo}，{amount}）已经记成别的了。它保持原样，这里添加的算另一笔付款。",
       notListed: "那天的账单已列出全部款项，没有这一笔。添加后进待办，回答之前不计入任何报表。",
       uncovered: "那天还没有账单：先按你写的算。",
     },

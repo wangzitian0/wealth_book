@@ -65,6 +65,15 @@ It stores what a person says of a dividend, the tax withheld and the security th
   the investments, as a list's is.
 - Else the units of a holding follow from the lists.
 
+## Things that are had by the unit
+
+- A kind of one's own (`GET /asset-kinds`) has a name, what one is called and where the person looks for its price. A
+  thing of it is an account, as a car is.
+- The units that a movement of a thing bought or sold are kept in `thing_units`, by the entry that it is. A sale takes
+  out of the account the mean cost of the units held, and the rest of its money is a realized gain. It is worked out
+  when read, so a voided entry takes it with it. Where a movement of a thing keeps no units (added before they were
+  kept, or written in the journal) a sale takes out its money as it is.
+
 ## Dividends and withholding tax
 
 - A statement lists a dividend as what arrived. A person says what was withheld, which security paid it, or both
@@ -82,5 +91,6 @@ Import from `wealth_book.portfolio`: `load`, `lists_of`, `latest`, `positions`, 
 `unreconciled_account`, `judge_trades`, `say_payment`, `Holdings`, `Listed`, `Position`, `Booked`, `Payment`,
 `Reconciliation`,
 `dividends`, `with_withheld_tax`, `put_withheld`, `record_dividend`, `delete_withheld`, `Dividend`, `add_trade`, `delete_trade`,
-`load_trades`, `set_method`, `trade_days`, `lots_of`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
+`load_trades`, `set_method`, `own_kinds`, `add_kind`, `remove_kind`, `AssetKind`,
+`keep_units`, `thing_units`, `with_thing_gains`, `ThingSale`, `trade_days`, `lots_of`, `with_realized_gains`, `Trade`, `Lots`, `Lot`, `Sale`, `Side`,
 `Method`.

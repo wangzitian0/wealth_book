@@ -79,3 +79,19 @@ def test_a_person_types_what_an_account_held_before_its_files(start, sign_in, wo
     for amount in ("0", "-5", "1.00001"):
         assert opening(app, bank, "2026-01-01", amount).status_code == 422, amount
     assert opening(app, nowhere, "2026-01-01", "1").status_code == 404
+
+
+def test_a_package_does_not_say_that_a_typed_opening_balance_is_from_a_file(start, sign_in, work, model, read_files):
+    a_model_of_these_files(model)
+    app = sign_in(start())
+    work(**model.settings)
+    upload_all(app, read_files, {"january.csv": JANUARY})
+    box = app.post("/accounts", json={"name": "Tin box", "type": "asset", "currency": "SGD", "kind": "bank"}).json()
+    typed = opening(app, box["id"], "2026-01-01", "100")
+    assert typed.status_code == 204, typed.text
+
+    period = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    found = app.get("/reports/packages/preview", params=period).json()
+
+    lines = {of["line"]: of["basis"] for of in found["traceability"]["lines"] if of["statement"] == "balance_sheet"}
+    assert (lines["Tin box"], lines["Opening balances"]) == ("typed", "mixed")

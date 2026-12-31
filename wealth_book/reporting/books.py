@@ -33,6 +33,9 @@ class Books:
     opened: frozenset[UUID] = frozenset()  # the accounts that a person opened: there also with nothing on them
     # The accounts that are the other side of what a statement does not add up to: no income and no spending.
     on_statements: frozenset[UUID] = frozenset()
+    # By typed entry that bought or sold units of a thing: how many; and of each sale, what it gained.
+    units: Mapping[UUID, Decimal] = field(default_factory=dict)
+    thing_sales: Mapping[UUID, portfolio.ThingSale] = field(default_factory=dict)
 
 
 @dataclass
@@ -65,14 +68,24 @@ async def load(user_id: UUID, until: date) -> Books:
     held = portfolio.counted(held, portfolio.unfound(held, portfolio.payments_of(accounts, entries, trades)))
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
+    units = await portfolio.thing_units(user_id)
+    accounts, entries, thing_sales = portfolio.with_thing_gains(user_id, accounts, entries, units)
     standard, nodes = book.Standard(chosen.accounting_standard), await book.own_nodes(user_id)
     carried = {key: of for key, of in (await book.left_out(user_id)).items() if of.state == "ask"}
     days = [of.day for of in found.trades if of.id in found.open]
     others = frozenset(portfolio.unreconciled_account(user_id, of.currency).id for of in trades if of.id in standing)
+    # A movement of a thing that names no money that paid it waits to be reconciled, as a trade does.
+    for entry in entries:
+        for line in entry.lines if entry.typed else ():
+            against = portfolio.unreconciled_account(user_id, line.currency).id
+            if line.account_id == against and entry.id not in {of.entry_id for of in trades}:
+                days.append(entry.day)
+                others |= {against}
     opened = frozenset(await book.made_accounts(user_id) - (await book.asset_kinds(user_id)).keys())
     found = Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others, carried, opened)
     on_statements = {book.on_statement_account(user_id, base, each.currency).id for each in accounts.values()}
-    return replace(found, on_statements=frozenset(on_statements & accounts.keys()))
+    on_statements = frozenset(on_statements & accounts.keys())
+    return replace(found, on_statements=on_statements, units=units, thing_sales=thing_sales)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

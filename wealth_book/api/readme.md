@@ -79,10 +79,12 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `PUT /trades/method` | which units the sales of the security `symbol` take, said afterwards: its lots and gains are worked out again (`204`) |
 | `DELETE /trades/{id}` | take a typed trade back, with the money that it moved |
 | `PUT /trades/{id}` | say a typed trade anew, under its id; one that was had already stays so unless an account that paid it is said (`204`) |
-| `POST /assets` | add a thing that a person has, from a `day` on: `kind`, `name`, `currency`, `quantity`, the `price` of one (none for money lent or deposited, where `quantity` is the amount), `paid_from` an own account or nothing, `let` of a property; `waits`: the statement of that day does not list the payment, so nothing counts until the person answers |
+| `POST /assets` | add a thing that a person has, from a `day` on: `kind`, `name`, `currency`, `quantity`, the `price` of one (none for money lent or deposited, where `quantity` is the amount), `paid_from` an own account or nothing, `let` of a property, `custom_kind_id` of a kind of one's own. The line that paid is found by itself, and not taken where it is filed as something else unless `link_transaction_id` names it; `separate_payment`: no line that is there is this payment. `waits`: the statement of that day does not list the payment, so nothing counts until the person answers |
 | `POST /assets/preview` | of the same body, what would happen to the payment (`outcome`, and the `line` of a statement); nothing is written |
 | `GET /assets` | each thing that is held or owed beside the money, once, with what it is worth on `as_of_date` (today); `total` is of what is held |
 | `GET /assets/item` | one of them by `symbol`, or by `kind` and `name`: what it was worth over time (`series`), its `records`, the `prices` of a security and the `accounts` that hold it |
+| `POST /assets/{account_id}/records` | more of a thing (`side` `BUY`) or less (`SELL`): gold bought, a car sold, a deposit taken out, money lent paid back; `quantity` (of money, the amount), the `price` of one, `cash_account_id` or none, which stands as to be reconciled; `link_transaction_id` and `separate_payment` as above. `POST /journal-entries/{id}/void` takes a record away |
+| `GET`, `POST /asset-kinds`, `DELETE /asset-kinds/{id}` | kinds of things of one's own: `name`, `unit`, `price_source`; one that a thing is of is not removed (`409`) |
 | `PUT /assets/use` | say whether a property is let or lived in: what its value changes by is profit, or other comprehensive income (`204`) |
 | `GET /reports/periods` | of each month and quarter of `year`, and of the whole of it: `full`, `part` or `none` of the accounts that are expected hold it; an account is expected until the month in which it was closed or came to zero |
 | `GET /reports/currencies` | the currencies that a report can be read in: the base currency and each with a rate |
@@ -97,7 +99,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/allocation` | net worth of `as_of_date` (today) by class, liquidity and currency; `include_restricted=false` leaves out what cannot be had and what is owed on it |
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today); `include_disposed=true` lists what was held before and is not |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
-| `GET /reports/position` | at the end of `as_of_date`: property, investments, cash, debts, other and money in transit, what each moved by since `compare_to`, and the oldest balance that is carried into it; they come to the net assets of the balance sheet |
+| `GET /reports/position` | at the end of `as_of_date`: property, investments, cash, debts, other and money in transit (the levels of the balance sheet, with homes and money in transit told apart), what each moved by since `compare_to`, and the oldest balance that is carried into it; they come to the net assets of the balance sheet |
 | `GET /reports/account` | how a line of the balance sheet (`account_id`, or the `holder_id` of a number) comes to its total from `start_date` to `end_date`: what was there before, each movement, what is unexplained of days that no file covers and of a statement that does not add up, and what values and rates changed |
 | `GET /reports/gaps` | the months that no statement holds, a card for each stretch of an account number, with the balances around it and what of it no record says; the amounts add up to the unexplained of days that no file covers |
 | `GET /reports/income-statement/category` | every entry of one `category` of the period, of all accounts and currencies; `UNEXPLAINED` and `UNEXPLAINED_ON_STATEMENTS` list what no record says by account |
@@ -120,9 +122,6 @@ How the outside speaks to the app. A route checks its input, calls one function 
 
 ## Screens of the redesign
 
-The routes marked *contract* check their input and answer `501` (`not_implemented`); their shapes are in
-`contract.py`. *Served* routes answer now.
-
 | Screen | Route | Status |
 |---|---|---|
 | period picker | `GET /reports/periods` | served |
@@ -141,8 +140,9 @@ The routes marked *contract* check their input and answer `501` (`not_implemente
 | exchange card of a transaction | `GET /transactions/{id}/exchange` | served |
 | add a note, upload | `POST /journal-entries`, `preview`, `POST /files` | served |
 | add an asset | `POST /assets` | served |
-| kinds of assets of one's own (`custom_kind_id` of `POST /assets`) | `GET`, `POST`, `DELETE /asset-kinds` | contract |
-| naming the line that paid (`link_transaction_id`) | `POST /assets` | contract |
+| kinds of assets of one's own (`custom_kind_id` of `POST /assets`) | `GET`, `POST`, `DELETE /asset-kinds` | served |
+| naming the line that paid (`link_transaction_id`), or that none did (`separate_payment`) | `POST /assets` | served |
+| take out, pay back, buy or sell a thing | `POST /assets/{account_id}/records` | served |
 | an asset whose payment waits for its statement (`waits`) | `POST /assets` | served |
 | to-do items already done | `GET /to-confirm/done`, `GET /payee-rules` | served |
 | all lines, with base amounts | `GET /book-rows` | served |

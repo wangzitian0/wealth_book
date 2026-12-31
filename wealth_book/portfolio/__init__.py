@@ -39,6 +39,16 @@ from wealth_book.portfolio.reconcile import (
     unreconciled_account,
     with_unreconciled,
 )
+from wealth_book.portfolio.things import (
+    AssetKind,
+    ThingSale,
+    add_kind,
+    keep_units,
+    own_kinds,
+    remove_kind,
+    thing_units,
+    with_thing_gains,
+)
 from wealth_book.portfolio.trades import (
     Booked,
     Lot,
@@ -59,6 +69,14 @@ from wealth_book.portfolio.trades import (
 )
 
 __all__ = [
+    "AssetKind",
+    "ThingSale",
+    "add_kind",
+    "keep_units",
+    "own_kinds",
+    "remove_kind",
+    "thing_units",
+    "with_thing_gains",
     "Booked",
     "Disposed",
     "Dividend",

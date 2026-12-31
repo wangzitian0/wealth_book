@@ -41,7 +41,7 @@ const wealth = {
     foreseen: {
       match: "The statement lists this payment: {day}, {memo}, {amount}. It is used: no spending, and no second payment.",
       taken: "The payment of the statement ({day}, {memo}, {amount}) is of something else already.",
-      settled: "The line of the statement ({day}, {memo}, {amount}) is filed as something else already.",
+      settled: "The line of the statement ({day}, {memo}, {amount}) is filed as something else already. It stays so, and what you add counts as another payment.",
       notListed: "The statements of that day list all the money, and no such payment. Once added it waits in To do and counts nothing until you answer.",
       uncovered: "No statement covers that day yet: it counts as you type it.",
     },

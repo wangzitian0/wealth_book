@@ -301,7 +301,7 @@ const statements = {
     noRegion: "No country said",
   },
   trace: {
-    basis: { files: "From files", typed: "Typed by hand", none: "No source" },
+    basis: { files: "From files", typed: "Typed by hand", mixed: "From files and typed by hand", none: "No source" },
     sources: "Sources of {line}",
     noEntry: "No entry makes this line.",
     row: ", row {position}: {text}",
