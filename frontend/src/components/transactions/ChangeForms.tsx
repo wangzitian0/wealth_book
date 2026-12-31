@@ -52,10 +52,11 @@ export function CategoryForm({
   categories,
   moneyIn,
   payer,
+  split,
   busy,
   onSay,
   onClose,
-}: Sends & { categories: Category[]; moneyIn: boolean; payer: boolean }) {
+}: Sends & { categories: Category[]; moneyIn: boolean; payer: boolean; split: boolean }) {
   const t = useTranslations("transactions");
   const [choice, setChoice] = useState("");
   const [forPayer, setForPayer] = useState(false);
@@ -68,6 +69,7 @@ export function CategoryForm({
         if (choice && (await onSay({ aspect: "category", ...choiceOf(choice), for_payer: forPayer }))) onClose();
       }}
     >
+      {split && <p className="alert-warning">{t("forms.endsSplit")}</p>}
       <CategorySelect label={t("forms.category")} categories={offered(categories, moneyIn)} value={choice} onChange={setChoice} />
       {payer && (
         <label className="flex items-center gap-2 text-sm">
@@ -87,7 +89,7 @@ export function CategoryForm({
   );
 }
 
-interface Share {
+export interface Share {
   choice: string; // as `NodeOptions` says one, "" before one is chosen
   amount: string;
 }
@@ -100,18 +102,21 @@ export function SplitForm({
   categories,
   moneyIn,
   amount,
+  now = [],
   busy,
   onSay,
   onClose,
-}: Sends & { rowId?: string; categories: Category[]; moneyIn: boolean; amount: string }) {
+}: Sends & { rowId?: string; categories: Category[]; moneyIn: boolean; amount: string; now?: Share[] }) {
   const t = useTranslations("transactions");
-  const [shares, setShares] = useState<Share[]>([
-    { choice: "", amount: "" },
-    { choice: "", amount: "" },
-  ]);
+  // A split starts from the parts that there are, with room for one more.
+  const [shares, setShares] = useState<Share[]>(() =>
+    now.length > 1 ? [...now, { choice: "", amount: "" }] : [{ choice: "", amount: "" }, { choice: "", amount: "" }],
+  );
   // The only sum that a page makes: what is left while a split is typed. The server does the split.
   const left = units(amount) - shares.reduce((sum, of) => sum + (Number(of.amount) > 0 ? units(of.amount) : 0), 0);
-  const ready = shares.every((of) => of.choice && Number(of.amount) > 0);
+  // A part that is left empty altogether is no part.
+  const filled = shares.filter((of) => of.choice || of.amount);
+  const ready = filled.length > 0 && filled.every((of) => of.choice && Number(of.amount) > 0);
   const change = (at: number, changes: Partial<Share>) =>
     setShares(shares.map((of, index) => (index === at ? { ...of, ...changes } : of)));
   return (
@@ -121,7 +126,7 @@ export function SplitForm({
       onSubmit={async (event) => {
         event.preventDefault();
         if (!ready) return;
-        const said = shares.map((of) => ({ ...choiceOf(of.choice), amount: of.amount }));
+        const said = filled.map((of) => ({ ...choiceOf(of.choice), amount: of.amount }));
         if (await onSay({ aspect: "split", shares: said, row_id: rowId })) onClose();
       }}
     >
@@ -170,7 +175,7 @@ export function SplitForm({
 const KINDS = ["remark", "receipt"] as const;
 
 /** What a receipt said, or a few words, kept with the movement of a row. It counts no money. */
-export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId?: string }) {
+export function RemarkForm({ rowId, hint, busy, onSay, onClose }: Sends & { rowId?: string; hint: string }) {
   const t = useTranslations("transactions");
   const [kind, setKind] = useState<(typeof KINDS)[number]>("remark");
   const [text, setText] = useState("");
@@ -216,6 +221,7 @@ export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId?: st
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
+      <p className="text-xs text-content-muted">{hint}</p>
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !ready} className="btn-primary py-1 text-sm">
           {t("common.save")}
@@ -230,10 +236,11 @@ export function RemarkForm({ rowId, busy, onSay, onClose }: Sends & { rowId?: st
 
 /** A picture kept with a movement, as of a receipt or of what was bought. It counts no money. */
 export function PhotoForm({
+  hint,
   busy,
   onSend,
   onClose,
-}: Pick<Sends, "busy" | "onClose"> & { onSend: (file: File, text: string) => Promise<boolean> }) {
+}: Pick<Sends, "busy" | "onClose"> & { hint: string; onSend: (file: File, text: string) => Promise<boolean> }) {
   const t = useTranslations("transactions");
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
@@ -261,6 +268,7 @@ export function PhotoForm({
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
+      <p className="text-xs text-content-muted">{hint}</p>
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !file} className="btn-primary py-1 text-sm">
           {t("common.save")}
@@ -330,7 +338,7 @@ export function CashForm({
   );
 }
 
-/** The amount or the day of a row that was read wrong. */
+/** The amount or the day of a row that was read wrong, or of a note that was typed wrong: then no row is named. */
 export function CorrectionForm({
   rowId,
   amount,
@@ -338,7 +346,7 @@ export function CorrectionForm({
   busy,
   onSay,
   onClose,
-}: Sends & { rowId: string; amount: string; day: string }) {
+}: Sends & { rowId?: string; amount: string; day: string }) {
   const t = useTranslations("transactions");
   const [newAmount, setAmount] = useState(amount);
   const [newDay, setDay] = useState(day);

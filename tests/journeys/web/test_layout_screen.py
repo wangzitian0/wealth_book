@@ -110,6 +110,10 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     assert box(behind) == {"x": 0, "y": 0, **PHONE}
     behind.get_by_role("button", name="Close").click()
 
+    # What no file says leads on too: to where the missing statement is added.
+    region(page, "Total spending").get_by_role("button", name=re.compile("Add statements")).click()
+    expect(page).to_have_url("/files")
+
     # A wide screen: Home is three columns.
     page.set_viewport_size(WIDE)
     page.goto(f"/?{QUARTER}")

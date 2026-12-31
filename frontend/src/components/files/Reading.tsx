@@ -11,15 +11,19 @@ import { money, plain } from "@/lib/format";
 /** Whether the rows lead from the printed opening balance to the printed closing one, in words. */
 function Reaches({ header, base }: { header: FileHeader; base: string }) {
   const t = useTranslations("files.reading");
-  if (header.checks.length === 0) return <p className="text-content-muted">{t("unchecked")}</p>;
+  if (header.checks.length === 0) {
+    // A list of holdings alone has no rows to check.
+    return header.listed && header.balances.length === 0 ? null : <p className="text-content-muted">{t("unchecked")}</p>;
+  }
   return header.checks.map((check) => {
     const currency = check.currency ?? base;
     return Number(check.difference) === 0 ? (
       <p key={currency}>{t("reaches", { currency })}</p>
     ) : (
-      <p key={currency} className="text-status-warning">
-        {t("differs", { amount: money(check.difference.replace("-", ""), currency) })}
-      </p>
+      <div key={currency} className="text-status-warning">
+        <p>{t("differs", { amount: money(check.difference.replace("-", ""), currency) })}</p>
+        <p className="text-xs">{t("putRight")}</p>
+      </div>
     );
   });
 }

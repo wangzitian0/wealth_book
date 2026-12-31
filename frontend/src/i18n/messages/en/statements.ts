@@ -154,6 +154,7 @@ const statements = {
       profit: "Operating profit",
       net: "Net cash flow",
       step: {
+        realized_gain: "Gain on sales, counted below as money received",
         non_cash_value: "Value received, not as money",
         card_debt: "Booked, not yet paid (cards and the like)",
         fund_trades: "Securities bought and sold",
@@ -179,7 +180,7 @@ const statements = {
     ofWhichFx: "of which exchange rate effect",
     ofWhichStatement: "of which a statement does not add up · {name}",
     statementOf: "Statement does not add up · {name}",
-    ofWhichNew: "of which opening balances of new accounts",
+    newAccounts: "Opening balances of new accounts",
     closing: "Cash at the end",
     groups: "Label groups",
     byLabel: "By label",

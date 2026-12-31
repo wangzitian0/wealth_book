@@ -147,6 +147,7 @@ const statements: typeof en = {
       profit: "经营利润",
       net: "现金流净额",
       step: {
+        realized_gain: "卖出收益（在下面按到手的钱算）",
         non_cash_value: "记了收支、没收到现金的价值",
         card_debt: "记了账还没付的（信用卡等）",
         fund_trades: "买卖证券",
@@ -172,7 +173,7 @@ const statements: typeof en = {
     ofWhichFx: "其中汇率影响",
     ofWhichStatement: "其中账单对不平 · {name}",
     statementOf: "账单对不平 · {name}",
-    ofWhichNew: "其中新开账户的期初余额",
+    newAccounts: "新开账户的期初余额",
     closing: "期末现金",
     groups: "标签组",
     byLabel: "按标签",

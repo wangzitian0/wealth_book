@@ -38,6 +38,9 @@ def test_a_person_makes_a_label_and_files_a_transaction_on_a_phone(page, work, m
     expect(waiting.get_by_role("listitem")).to_have_text(
         [re.compile(name) for name in ("XK 4471", "QR 7F3K", "PAY ACME")]
     )
+    # Only what has no category waits to be sorted: what the model sorted is booked, and is offered apart.
+    expect(waiting.get_by_role("heading", level=2)).to_have_text(re.compile(r"^To sort\s*2 payees$"))
+    expect(waiting.get_by_role("heading", level=3)).to_have_text(re.compile(r"^Sorted by the model\s*1 payee$"))
     waiting.get_by_role("button", name="Book PAY ACME as Salary").click()
     expect(waiting.get_by_role("listitem")).to_have_count(2)
     waiting.get_by_role("button", name="Choose a category for QR 7F3K").click()

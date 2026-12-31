@@ -9,6 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import ForeignKey, Numeric, String, delete, func, insert, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -70,6 +71,9 @@ class ResolutionRow(OwnedMixin, Base):
     said_by: Mapped[str]  # who said what it is: "person" of it, a person of its "payer", "model", or "" for nobody
 
 
+OFFERED = 5  # of the other lines that a record which waits can be, how many a person is shown
+
+
 class HeldRow(IdMixin, OwnedMixin, Base):
     """A note or a receipt that is not counted until a person answers. Worked out again each time."""
 
@@ -85,6 +89,7 @@ class HeldRow(IdMixin, OwnedMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     currency: Mapped[str] = mapped_column(String(3))
     row_id: Mapped[UUID | None]  # the line that it may be
+    may_be: Mapped[list[str]] = mapped_column(JSONB)  # the ids of the other lines that a person may say it is
 
 
 class OmittedRow(IdMixin, OwnedMixin, Base):
@@ -794,8 +799,12 @@ def _as_said_of(
     what_for: Collection[UUID],  # the accounts of income, spending, loans and investments
     accounts: dict[UUID, ledger.Account],  # takes those that the words name
 ) -> typed.Hand:
-    """The note with what a person said, since it was typed, that the money was for: a category, or shares of it. What
-    was typed stays as it is."""
+    """The note with what a person said since it was typed: the amount or the day that it should have had, and a
+    category or shares of what the money was for. What was typed stays as it is."""
+    if amount := said.get(Aspect.AMOUNT):
+        of = replace(of, lines=tuple(replace(line, amount=Decimal(amount)) for line in of.lines))
+    if day := said.get(Aspect.DAY):
+        of = replace(of, day=date.fromisoformat(day), month_only=False)
     lines = [line for line in of.lines if line.account_id in what_for]
     if not lines or not (said.get(Aspect.CATEGORY) or said.get(Aspect.SPLIT)):
         return of
@@ -1557,17 +1566,32 @@ async def refresh_rates(
         await rebuild(user_id, "rates")
 
 
-def _to_judge(read: Read, holding: Sequence[Said], books: Books, memos: Mapping[UUID, str]) -> list[matches.Asked]:
-    """The records that wait, each with the lines that it can be, of those that the model was not asked about."""
+def _can_be(read: Read, holding: Sequence[Said], books: Books) -> list[tuple[Held, list[Event]]]:
+    """Each record that waits, with the lines that it can be, the nearest first: of its currency and way, not stood for
+    by another record, and not one that a person has said it is not."""
     of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
     pairs = _pair_words(holding, read)
-    asked, _ = matches.judged(holding)
-    names = {account.id: account.name for account in books.accounts}
-    events = {event.id: event for event in books.events}
+    events = {event.id for event in books.events}
     lines = [event for event in books.events if any(row.reading_account_id not in of_receipt for row in event.rows)]
     receipted = {
         event.id for event in lines if any(row.reading_account_id in of_receipt for row in event.rows)
     }  # it has one
+
+    def refused(note: TypedMove, event: Event) -> bool:
+        return any(pairs.get((note.entry_id, row.id)) is False for row in event.rows)
+
+    found = []
+    for of in books.held:
+        taken = receipted if of.receipt and of.note.entry_id in events else books.stood_for
+        found.append((of, may_be(of.note, [event for event in lines if event.id not in taken], refused)))
+    return found
+
+
+def _to_judge(read: Read, holding: Sequence[Said], books: Books, memos: Mapping[UUID, str]) -> list[matches.Asked]:
+    """The records that wait, each with the lines that it can be, of those that the model was not asked about."""
+    asked, _ = matches.judged(holding)
+    names = {account.id: account.name for account in books.accounts}
+    events = {event.id: event for event in books.events}
 
     def said(account_id: UUID, on: date, amount: Decimal, currency: str, money_in: bool, text: str) -> dict[str, str]:
         return {
@@ -1579,20 +1603,15 @@ def _to_judge(read: Read, holding: Sequence[Said], books: Books, memos: Mapping[
             "account": llm.clean_user_text(names.get(account_id, "")),
         }
 
-    def refused(note: TypedMove, event: Event) -> bool:
-        return any(pairs.get((note.entry_id, row.id)) is False for row in event.rows)
-
     records = []
-    for of in books.held:
+    for of, can_be in _can_be(read, holding, books):
         note = of.note
         if of.receipt and note.entry_id in events:
             key, kind = _receipt_key(events[note.entry_id], read.subjects), "a receipt"
             text = events[note.entry_id].first.text
-            free = [event for event in lines if event.id not in receipted]
         else:
             key, kind, text = _note_key(note.entry_id, note.line), "typed by hand", memos.get(note.entry_id, "")
-            free = [event for event in lines if event.id not in books.stood_for]
-        found = may_be(note, free, refused)[: matches.LINES]
+        found = can_be[: matches.LINES]
         shown = [
             (
                 read.subjects[of_line.id],
@@ -1629,7 +1648,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
     async with session() as db:
         # Many files of one upload finish at once: one rebuild of a user at a time, and each reads what is there then.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
-        _, holding, books = await _worked_out(db, user_id)
+        read, holding, books = await _worked_out(db, user_id)
         of_payers = _payer_words(holding)
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
@@ -1671,7 +1690,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
             for of in books.omitted
         )
         await db.execute(delete(HeldRow).where(HeldRow.user_id == user_id))
-        if waiting := _held_rows(user_id, books, ids):
+        if waiting := _held_rows(user_id, books, ids, _can_be(read, holding, books)):
             await db.execute(insert(HeldRow), waiting)
         file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
@@ -1728,11 +1747,13 @@ async def with_note(user_id: UUID, note: typed.Hand, on: Sequence[ledger.Account
     return books
 
 
-def _held_rows(user_id: UUID, books: Books, ids: Mapping[UUID, UUID]) -> list[dict]:
+def _held_rows(
+    user_id: UUID, books: Books, ids: Mapping[UUID, UUID], can_be: Sequence[tuple[Held, Sequence[Event]]]
+) -> list[dict]:
     """One row for each transaction that waits, of the first line of it that does."""
     memos = {entry.id: entry.memo for entry in books.entries}
     found = {}
-    for of in sorted(books.held, key=lambda of: of.note.line):
+    for of, events in sorted(can_be, key=lambda pair: pair[0].note.line):
         key = of.note.entry_id
         transaction_id = ids.get(key, key)
         found.setdefault(
@@ -1750,6 +1771,9 @@ def _held_rows(user_id: UUID, books: Books, ids: Mapping[UUID, UUID]) -> list[di
                 "amount": of.note.amount,
                 "currency": of.note.currency,
                 "row_id": of.row_id,
+                "may_be": [str(event.first.id) for event in events if of.row_id not in {row.id for row in event.rows}][
+                    :OFFERED
+                ],
             },
         )
     return list(found.values())

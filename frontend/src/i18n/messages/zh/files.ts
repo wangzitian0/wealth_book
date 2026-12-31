@@ -132,6 +132,7 @@ const files: typeof en = {
     unchecked: "账单没有同时印期初余额和期末余额，所以明细没有和余额核对。",
     reaches: "{currency} 明细能对上账单印的期末余额。",
     differs: "明细对不上账单印的期末余额：相差 {amount}。",
+    putRight: "记一笔金额正好是这个数、日期在账期内的收支，或者改对读错的那一行，就平了。",
     holdings: "持仓",
     holdingsOn: "{day}的持仓",
     nothingHeld: "没有持仓。",
@@ -140,6 +141,8 @@ const files: typeof en = {
     noValue: "没有估值",
   },
   rows: {
+    open: "看这笔交易",
+    openOf: "看 {name} 的交易",
     label: "明细",
     none: "没有明细。",
     onlyThis: "只改这一笔",

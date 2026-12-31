@@ -317,9 +317,9 @@ async def _notes(user_id: UUID, base: str, rates: dict) -> list[Point]:
             row_id=of.row_id,
             transaction_id=of.transaction_id,
             receipt=of.receipt,
-            movements=tuple(  # the line that it may be
+            movements=tuple(  # the line that it is asked about, then the others that it may be
                 Movement(row.id, row.file_id, row.on, row.text, row.amount, False, "", (row.file_id,))
-                for row in (rows.get(of.row_id),)
+                for row in (rows.get(row_id) for row_id in (of.row_id, *map(UUID, of.may_be)))
                 if row
             ),
         )

@@ -243,6 +243,15 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
 
     page.goto(f"/cash-flow?{SPRING}")
     expect(page.get_by_text("The first balance of 0999 is after the start of this period")).to_be_visible()
+    # The rows add up as they read: the first balance of 0999 stands beside the change in cash, not as a part of it.
+    expect(page.get_by_role("region", name="Cash", exact=True).locator(":scope > div")).to_have_text(
+        [
+            re.compile(r"^Cash at the start\s*SGD\s100\.00$"),
+            re.compile(r"^Opening balances of new accounts\s*\+SGD\s200\.00$"),
+            re.compile(r"^Change in cash\s*\+SGD\s4,956\.00$"),
+            re.compile(r"^Cash at the end\s*SGD\s5,256\.00$"),
+        ]
+    )
 
     # The bars of a chart are on paper too.
     page.goto(f"/reports?report=packages&{SPRING}")

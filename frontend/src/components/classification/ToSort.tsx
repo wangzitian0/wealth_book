@@ -1,5 +1,6 @@
-// The payees whose money waits for a person: first what nobody could sort, then what the model sorted, each the most
-// money first. One tap takes the suggestion for the payee; another category is chosen beside it.
+// The payees that a person has said nothing of. What nobody could sort waits for them; what the model sorted is booked
+// and stands apart, offered to confirm. Each is the most money first. One tap takes the suggestion for the payee;
+// another category is chosen beside it.
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -81,34 +82,58 @@ export function ToSort() {
   const say = useSay();
   const failed = payers.error ?? categories.error ?? say.error;
   // Those that nobody has said a word on: of a payee, of a transfer between own accounts there is nothing to say.
-  const waiting = (payers.data ?? [])
-    .filter((point) => point.row_id && !point.transfer && !point.by_person && point.movements.some((of) => !of.by_person))
-    .sort((a, b) => Number(b.category === "TO_CONFIRM") - Number(a.category === "TO_CONFIRM"));
+  const unsaid = (payers.data ?? []).filter(
+    (point) => point.row_id && !point.transfer && !point.by_person && point.movements.some((of) => !of.by_person),
+  );
+  const waiting = unsaid.filter((point) => point.category === "TO_CONFIRM");
+  const guessed = unsaid.filter((point) => point.category !== "TO_CONFIRM");
+  const list = (points: Point[], choices: Category[]) => (
+    <ul className="divide-y">
+      {points.map((point) => (
+        <Payee
+          key={[point.name, point.money_in, point.currency, point.category, point.account, point.row_id].join(" ")}
+          point={point}
+          categories={choices}
+          busy={say.isPending}
+          onSay={(said) => say.mutate([{ row_id: point.row_id!, for_payer: true, ...said }])}
+        />
+      ))}
+    </ul>
+  );
   return (
     <section aria-label={t("toSort")} className="card divide-y">
       <div className="px-3 py-2">
         <h2 className="font-medium">
-          {t("toSort")} <span className="text-sm font-normal text-content-muted">{t("payees", { count: waiting.length })}</span>
+          {t("toSort")}{" "}
+          {waiting.length > 0 && (
+            <span className="text-sm font-normal text-content-muted">{t("payees", { count: waiting.length })}</span>
+          )}
         </h2>
         <p className="text-sm text-content-muted">{t("toSortHelp")}</p>
       </div>
       {failed && <ErrorAlert message={failed.message} />}
       {!payers.data || !categories.data ? (
         !failed && <Loading label={words("loading")} />
-      ) : waiting.length === 0 ? (
-        <p className="px-3 py-3 text-sm text-content-muted">{t("sorted")}</p>
       ) : (
-        <ul className="divide-y">
-          {waiting.map((point) => (
-            <Payee
-              key={[point.name, point.money_in, point.currency, point.category, point.account, point.row_id].join(" ")}
-              point={point}
-              categories={categories.data}
-              busy={say.isPending}
-              onSay={(said) => say.mutate([{ row_id: point.row_id!, for_payer: true, ...said }])}
-            />
-          ))}
-        </ul>
+        <>
+          {waiting.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-content-muted">{t("sorted")}</p>
+          ) : (
+            list(waiting, categories.data)
+          )}
+          {guessed.length > 0 && (
+            <>
+              <div className="bg-surface-muted/50 px-3 py-2">
+                <h3 className="text-sm font-medium">
+                  {t("byModel")}{" "}
+                  <span className="font-normal text-content-muted">{t("payees", { count: guessed.length })}</span>
+                </h3>
+                <p className="text-xs text-content-muted">{t("byModelHelp")}</p>
+              </div>
+              {list(guessed, categories.data)}
+            </>
+          )}
+        </>
       )}
     </section>
   );

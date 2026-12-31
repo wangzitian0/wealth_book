@@ -29,6 +29,8 @@ type Line = Report["income"][number];
 /** The lines of one side under the nodes of the category tree, with what is unexplained on the side that it falls on. */
 function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void) {
   const t = useTranslations("statements");
+  const todo = useTranslations("home.todo");
+  const router = useRouter();
   const { months: monthsText } = useCoverageText();
   const lineName = useLineName();
   const nodeName = useNodeName();
@@ -85,17 +87,26 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
     const months = [...new Set(of.flatMap((each) => each.months))].sort();
     const note = t("incomeStatement.inferred", { months: monthsText(months, year) });
     const onThisSide = (amount: string) => (side === "expenses" ? negate(amount) : amount);
+    // A statement would say what it was: a row with nothing under it leads to where one is added.
+    const leads = (said: string) => ({ note: `${said} · ${todo("addStatements")} ›`, onOpen: () => router.push("/files") });
     // Opened, it says which account each part is of; they add up to it.
     const accounts = of.map((each) => ({
       id: `unexplained ${each.account_id} ${each.source_currency}`,
       parent: "unexplained",
       name: each.name,
       amount: onThisSide(each.amount),
-      note: monthsText(each.months, year),
+      ...leads(monthsText(each.months, year)),
       alone: true,
     }));
     const whole = accounts.length > 0 ? "0" : onThisSide(unexplained);
-    const unsaid = { id: "unexplained", parent: null, name: t("unexplained"), amount: whole, note, alone: true };
+    const unsaid = {
+      id: "unexplained",
+      parent: null,
+      name: t("unexplained"),
+      amount: whole,
+      alone: true,
+      ...(accounts.length > 0 ? { note } : leads(note)),
+    };
     return [...items.values(), unsaid, ...accounts];
   };
 }

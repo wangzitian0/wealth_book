@@ -17,6 +17,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 class BridgeStep(BaseModel):
     key: Literal[
+        "realized_gain",
         "non_cash_value",
         "card_debt",
         "fund_trades",

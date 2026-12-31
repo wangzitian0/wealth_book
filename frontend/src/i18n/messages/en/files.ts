@@ -134,6 +134,7 @@ const files = {
       "The file does not print both an opening and a closing balance, so its rows are not checked against them.",
     reaches: "The rows reach the printed closing balance in {currency}.",
     differs: "The rows do not reach the printed closing balance: they differ by {amount}.",
+    putRight: "Note an income or spending of exactly this amount, dated within the statement, or correct the line that was read wrong: it then adds up.",
     holdings: "Holdings",
     holdingsOn: "Holdings on {day}",
     nothingHeld: "Nothing is held.",
@@ -142,6 +143,8 @@ const files = {
     noValue: "No value",
   },
   rows: {
+    open: "See the transaction",
+    openOf: "See the transaction of {name}",
     label: "Rows",
     none: "No rows.",
     onlyThis: "Change one row only",

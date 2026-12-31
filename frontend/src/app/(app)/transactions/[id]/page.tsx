@@ -13,11 +13,14 @@ import { Sheet } from "@/components/Sheet";
 import {
   CashForm,
   CategoryForm,
+  CategorySelect,
   CorrectionForm,
+  offered,
   PhotoForm,
   RemarkForm,
   SplitForm,
 } from "@/components/transactions/ChangeForms";
+import { choiceOf, choiceValue } from "@/components/books/NodeOptions";
 import { Chosen } from "@/components/transactions/chosen";
 import { Labels } from "@/components/transactions/Labels";
 import { MergePicker } from "@/components/transactions/MergePicker";
@@ -50,6 +53,8 @@ type Open =
   | "merge"
   | "remark"
   | "photo"
+  | "correct" // a note that no line stands for
+  | { share: number } // one part of a split
   | { correct: string }
   | { remark: string }
   | { split: string }
@@ -186,7 +191,7 @@ function RowCard({
           onClose={() => setOpen(null)}
         />
       ) : remarking ? (
-        <RemarkForm rowId={rowId} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
+        <RemarkForm rowId={rowId} hint={t("remark.ofLine")} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
       ) : of.struck ? (
         <button
           type="button"
@@ -281,6 +286,10 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
     );
 
   const shown = movement(of, accounts);
+  // The last thing said of what the money was for, which is taken back where it was said.
+  const lastSaid = of.changes
+    .filter((each) => !each.undone && (each.aspect === "category" || each.aspect === "split"))
+    .at(-1);
   const rows = of.evidence.filter((each) => each.row_id);
   const cash = of.evidence.filter((each) => each.kind === "cash");
   const own = new Set([...of.paid_from, ...of.paid_to]);
@@ -301,6 +310,24 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
   const pending = of.lines.some((line) => line.category === "TO_CONFIRM");
   const struck = of.lines.length === 0 && !of.successor_id && !of.waiting && (rows.length > 0 || noted);
   const oneWay = categorised && !(of.transfer && twoSides); // else a category is not what is said of it
+  // Parts of one amount over several categories: each can be changed by itself, the others staying as they are.
+  const split =
+    categorised && !of.transfer && !of.several && shares.length > 1 &&
+    shares.every((line) => line.category && line.currency === shares[0].currency && line.direction === shares[0].direction);
+  const partOf = (line: Transaction["lines"][number]) => {
+    const name = accounts.get(line.account_id)?.name;
+    const named = categories.find((each) => each.code === line.category)?.accounts.includes(name ?? "");
+    return { choice: choiceValue(line.category!, named ? name : null), amount: line.amount };
+  };
+  // What is left over is to confirm without being said, so it is left out of what is said.
+  const parts = split ? shares.filter((line) => line.category !== "TO_CONFIRM").map(partOf) : [];
+  const changePart = async (at: number, choice: string) => {
+    const said = shares
+      .map((line, index) => ({ ...partOf(line), ...(index === at ? { choice } : {}) }))
+      .filter((part) => part.choice !== "TO_CONFIRM")
+      .map((part) => ({ ...choiceOf(part.choice), amount: part.amount }));
+    if (await onSay({ aspect: "split", shares: said })) setOpen(null);
+  };
 
   // Why it wants a look, where the card does not say it already.
   const why =
@@ -336,12 +363,14 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
 
   // What else can be done, under the menu.
   const more: [string, () => unknown][] = [];
-  if (oneWay && !of.several) more.push([t("detail.split"), () => setOpen("split")]);
+  if (oneWay && !of.several) more.push([t(split ? "detail.splitMore" : "detail.split"), () => setOpen("split")]);
+  if (split) more.push([t("detail.unsplit"), () => setOpen("category")]);
   if ((rows.length > 0 || noted) && of.lines.length > 0) {
     if (canSay) more.push([t("merge.open"), () => setOpen("merge")]);
     more.push([t("photo.add"), () => setOpen("photo")]);
     // A row has these on its own card.
     if (noted) {
+      if (!of.several) more.push([t("waiting.correct"), () => setOpen("correct")]);
       more.push([t("remark.add"), () => setOpen("remark")]);
       if (of.several) more.push([t("detail.takeApart"), () => onSay({ aspect: "alone" })]);
       more.push([t("row.strike"), () => onSay({ aspect: "void", restore: false })]);
@@ -349,6 +378,11 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
   }
   if (!of.reviewed && of.lines.length > 0 && !main?.looksRight)
     more.push([t("detail.leave"), () => onSay({ aspect: "reviewed" })]);
+
+  // What is booked of the movement that something was added to: a receipt can say another amount.
+  const rowOf = (rowId: string | null) => rows.find((row) => row.row_id === rowId) ?? rows[0];
+  const bookedOf = (rowId: string | null) => rowOf(rowId)?.amount ?? amount;
+  const currencyOf = (rowId: string | null) => rowOf(rowId)?.currency ?? of.moved[0]?.currency;
 
   const folded = rows.length + cash.length + of.remarks.length;
   const settled = of.settles.length + of.settled_by.length > 0;
@@ -359,7 +393,9 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
         <div className="flex items-start justify-between gap-3">
           <p className="flex items-center gap-2 text-sm text-content-muted">
             {of.month_only ? t("common.monthOnly", { month: dates.month(of.day.slice(0, 7)) }) : dates.day(of.day)}
-            {of.reviewed ? (
+            {of.waiting ? (
+              <span className="badge-warning">{t("waiting.badge")}</span>
+            ) : of.reviewed ? (
               <span className="badge-success">{t("common.reviewed")}</span>
             ) : (
               of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>
@@ -415,6 +451,29 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
                       <span>{name}</span>
                       <span className="tabular-nums">{money(line.amount, line.currency)}</span>
                     </div>
+                    {split &&
+                      (typeof open === "object" && open !== null && "share" in open && open.share === at ? (
+                        <div className="flex gap-2">
+                          <CategorySelect
+                            label={t("forms.categoryOfPart", { name })}
+                            categories={offered(categories, moneyIn)}
+                            value=""
+                            onChange={(choice) => void changePart(at, choice)}
+                          />
+                          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen(null)}>
+                            {t("common.cancel")}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-xs text-accent"
+                          aria-label={t("forms.changePartOf", { name, amount: money(line.amount, line.currency) })}
+                          onClick={() => setOpen({ share: at })}
+                        >
+                          {t("forms.changePart")}
+                        </button>
+                      ))}
                     {line.posting && (
                       <Labels tags={tags} filed={line.tags} busy={busy} onSay={onSay} share={{ posting: line.posting, name }} />
                     )}
@@ -428,6 +487,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               categories={categories}
               moneyIn={moneyIn}
               payer={rows.length > 0}
+              split={split}
               busy={busy}
               onSay={onSay}
               onClose={() => setOpen(null)}
@@ -438,12 +498,13 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               categories={categories}
               moneyIn={moneyIn}
               amount={amount}
+              now={parts}
               busy={busy}
               onSay={onSay}
               onClose={() => setOpen(null)}
             />
           )}
-          {categorised && open !== "category" && open !== "split" && (
+          {categorised && open !== "category" && open !== "split" && !split && (
             <div className="flex gap-2">
               {of.transfer && twoSides ? (
                 <button
@@ -461,19 +522,40 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               )}
             </div>
           )}
+          {lastSaid && open === null && (
+            <p className="flex items-center justify-between gap-3 border-t pt-2 text-sm text-content-muted">
+              <span className="min-w-0 break-words">
+                {aspect(lastSaid.aspect)} {said(lastSaid.aspect, lastSaid.value)}
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                className="btn-secondary shrink-0 py-1 text-xs"
+                onClick={() => takeBack(lastSaid.id)}
+              >
+                {t("detail.undo")}
+              </button>
+            </p>
+          )}
         </section>
       )}
 
       {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
 
+      {open === "correct" && (
+        <div className="card p-3">
+          <CorrectionForm amount={amount} day={of.day} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
+        </div>
+      )}
       {open === "remark" && (
         <div className="card p-3">
-          <RemarkForm busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
+          <RemarkForm hint={t(rows.length ? "remark.ofLine" : "remark.ofNote")} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
         </div>
       )}
       {open === "photo" && (
         <div className="card p-3">
           <PhotoForm
+            hint={t(rows.length ? "remark.ofLine" : "remark.ofNote")}
             busy={busy}
             onSend={(file, text) =>
               picture.mutateAsync({ file, text }).then(
@@ -559,8 +641,13 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
                         )}
                       </span>
                       {each.amount && (
-                        <span className="shrink-0 tabular-nums">
-                          {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0]?.currency ?? of.moved[0]?.currency)}
+                        <span className="shrink-0 text-right tabular-nums">
+                          {money(each.amount, currencyOf(each.row_id))}
+                          {Number(each.amount) !== Number(bookedOf(each.row_id)) && (
+                            <span className="block text-xs text-status-warning">
+                              {t("remark.booked", { amount: money(bookedOf(each.row_id), currencyOf(each.row_id)) })}
+                            </span>
+                          )}
                         </span>
                       )}
                     </li>
