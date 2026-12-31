@@ -58,6 +58,9 @@ It stores what a person says of a dividend, the tax withheld and the security th
   of that day or later shows, adds none. What the books carry for it goes with what the lists take the place of. A new
   security is at the price of the purchase until there is a later one.
 - A list that says what a security is worth and not how many units has none to add to: what was paid stays beside it.
+- A security that no list shows is a holding of the open lots of its trades that the books have. It is worth what was
+  paid for it until a price of the day of its newest purchase or later is stated or fetched. Its cost is taken out of
+  the investments, as a list's is.
 - Else the units of a holding follow from the lists.
 
 ## Dividends and withholding tax

@@ -4,6 +4,8 @@ a security that the latest one does not have is gone. It all follows from all li
 A sale that the books have after a list takes its units out of what that list shows, so that they are not there both
 as money and as a holding.
 
+A security that no list shows is held as the open lots of its typed trades say (`kept_alone`).
+
 What was paid for a holding is what the lots of the typed trades cost, where they cover the units that are held, and
 else what the list says.
 """
@@ -71,7 +73,7 @@ class Position:
     paid: tuple[tuple[date, Decimal], ...] | None  # for them, in `cost_currency`: each part and its day, whose rate
     cost_currency: str  # of the list: a price that a person states can be in another
     listed_on: date
-    file_id: UUID
+    file_id: UUID | None  # None: no list says it, the typed trades do
     confirmed: bool  # False: the value, the currency, the day or the account is to confirm
     sector: str | None  # as a list says it
     geography: str | None
@@ -119,8 +121,14 @@ def _latest(lists: Iterable[Listed], day: date) -> list[list[Listed]]:
 async def fetch_prices(user_id: UUID, today: date) -> tuple[list[pricing.Price], list[str]]:
     """Ask the market for the price of what is held today, in units, by its symbol. A holding that a list only names
     is not asked for: a name is no ticker, and it stays here. With the prices, what has none."""
-    held = [of for of in positions(await load(user_id), today) if of.units]
+    stored = await load(user_id)
+    held = [of for of in positions(stored, today) if of.units]
     currencies: defaultdict[str, set[str]] = defaultdict(set)
+    # Also what only typed trades hold: which of those the books have paid is not asked here, as a price moves nothing.
+    shown = {_security(line) for listed in stored.lists for line in listed.holdings}
+    for (symbol, currency), lots in lots_of(stored.trades, today).open.items():
+        if lots and (symbol, currency) not in shown:
+            currencies[symbol].add(currency)
     for of in held:
         if of.symbol:
             currencies[of.symbol.upper()].add(of.cost_currency)  # the currency of its list
@@ -448,7 +456,9 @@ def price_source(held: Holdings, of: Position) -> str:
     said = [price for price in held.prices if (price.symbol, price.day) == (symbol, of.price_day)]
     if any(price.stated for price in said):
         return "typed"
-    return "fetched" if said and of.price_day != of.listed_on else "list"
+    if said and of.price_day != of.listed_on:
+        return "fetched"
+    return "list" if of.file_id else "typed"  # without a list: the price of the purchase that was typed
 
 
 @dataclass(frozen=True)
@@ -469,7 +479,8 @@ def disposed(held: Holdings, day: date) -> list[Disposed]:
     last sale of it, else it is gone on the day of the first list of its account that does not have it."""
 
     def here(on: date) -> dict[tuple[UUID, tuple[str, str]], Position]:
-        return {(of.holder.id, _key(of)): of for of in positions(held, on) if of.units != 0}
+        # What only trades hold is told from the trades below, as one that no list ever showed.
+        return {(of.holder.id, _key(of)): of for of in positions(held, on) if of.units != 0 and of.file_id}
 
     now = here(day)
     first: dict[tuple[UUID, tuple[str, str]], date] = {}
@@ -512,6 +523,59 @@ def disposed(held: Holdings, day: date) -> list[Disposed]:
     return sorted(found, key=lambda of: (of.symbol, of.account or "", of.disposed))
 
 
+def kept_alone(held: Holdings, day: date) -> list[tuple[Trade, Lot, Booked]]:
+    """The lots that are open at the end of a day of the securities that no list shows, each with its purchase and the
+    movement of the books that paid it. A purchase that says an account with lists, or whose money is on one, is of
+    that account's lists."""
+    shown = {_security(line) for listed in held.lists for line in listed.holdings}
+    listing = {account for listed in held.lists for account in listed.holder.account_ids.values()}
+    paid = {key: of for key, of in held.booked.items() if of.entry.day <= day}
+    trades = [of for of in held.trades if of.side is Side.BUY or of.id in paid]
+    bought = {of.id: of for of in held.trades}
+    found = []
+    for security, lots in lots_of(trades, day).open.items():
+        for lot in lots if security not in shown else ():
+            trade, booked = bought[lot.purchase], paid.get(lot.purchase)
+            if booked and not _said(held, trade) and not listing & {line.account_id for line in booked.entry.lines}:
+                found.append((trade, lot, booked))
+    return found
+
+
+def _of_trades(held: Holdings, day: date) -> list[Position]:
+    """What `kept_alone` comes to, by security and account of the books: worth what was paid for it, at the price of the
+    newest purchase, until there is a price of that day or later."""
+    grouped: defaultdict[tuple[UUID, str, str], list[tuple[Trade, Lot]]] = defaultdict(list)
+    for trade, lot, booked in kept_alone(held, day):
+        grouped[booked.line.account_id, trade.symbol, trade.currency].append((trade, lot))
+    found = []
+    for (account_id, symbol, currency), of in grouped.items():
+        last = max((trade for trade, _ in of), key=lambda trade: trade.day)
+        units = sum((lot.units for _, lot in of), Decimal(0))
+        paid = tuple((lot.day, to_money(lot.units * lot.unit_cost)) for _, lot in of)
+        bought = pricing.Worth(last.price, last.day, currency, sum((part for _, part in paid), Decimal(0)))
+        now = pricing.worth(bought, units, symbol, held.prices, day)
+        found.append(
+            Position(
+                holder=book.Holder(account_id, "Typed trades", True, {currency: account_id}),
+                symbol=symbol,
+                name=None,
+                units=units,
+                price=now.price,
+                price_day=now.price_day,
+                currency=now.currency,
+                value=now.value,
+                paid=paid,
+                cost_currency=currency,
+                listed_on=last.day,
+                file_id=None,
+                confirmed=True,
+                sector=None,
+                geography=None,
+            )
+        )
+    return found
+
+
 def positions(held: Holdings, day: date) -> list[Position]:
     """What is held at the end of a day, account by account. A list that leaves a currency out is to confirm."""
     found = []
@@ -550,7 +614,8 @@ def positions(held: Holdings, day: date) -> list[Position]:
             )
     bought = _bought(held, day)
     found = _without_sold(_with_bought(found, held, day, bought), sold_since(held, day))
-    return _with_recorded_cost(found, held, day, {key: listed.holder.id for key, (_, listed) in bought.items()})
+    found = _with_recorded_cost(found, held, day, {key: listed.holder.id for key, (_, listed) in bought.items()})
+    return found + _of_trades(held, day)
 
 
 def _with_recorded_cost(

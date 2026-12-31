@@ -16,7 +16,8 @@ def _counted(number: int, one: str) -> str:
 def _of_value(books: Books, day: date, figure: str) -> list[tuple[str, str, UUID | None]]:
     found = []
     for of in portfolio.positions(books.holdings, day):
-        found.append((figure, f"{of.holder.name}: holdings listed on {of.listed_on}", of.file_id))
+        listed = f"holdings listed on {of.listed_on}" if of.file_id else f"{of.symbol} as you typed its trades"
+        found.append((figure, f"{of.holder.name}: {listed}", of.file_id))
         said = portfolio.price_source(books.holdings, of)
         if said != "list":
             how = "typed by you" if said == "typed" else "fetched close"
