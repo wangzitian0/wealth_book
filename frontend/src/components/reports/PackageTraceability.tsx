@@ -12,7 +12,7 @@ import { useNames } from "@/lib/names";
 
 type Line = NonNullable<Package["document"]["traceability"]>["lines"][number];
 
-const BADGE = { files: "badge-success", typed: "badge-muted", none: "badge-warning" } as const;
+const BADGE = { files: "badge-success", typed: "badge-muted", mixed: "badge-muted", none: "badge-warning" } as const;
 
 function TracedLine({ line }: { line: Line }) {
   const [open, setOpen] = useState(false);

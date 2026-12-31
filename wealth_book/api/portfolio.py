@@ -1,7 +1,8 @@
 """`/dividends`: the dividends of the books, and what a person says was withheld from them. `/trades`: what a person
 types of a purchase or a sale, with the lots that are open and what each sale gained. `/prices/fetch`: the price of
 what is held, asked of the market. `/assets`:
-anything that a person adds, with the account that paid for it."""
+anything that a person adds, with the account that paid for it, what is bought, sold, taken out or paid back of it
+afterwards, and the kinds of things of one's own."""
 
 from dataclasses import asdict
 from datetime import date
@@ -15,8 +16,8 @@ from pydantic import BaseModel, Field
 
 from wealth_book import book, ledger, portfolio, pricing, reporting
 from wealth_book.api.deps import CurrentUser, Name, Text, enqueue_matching
-from wealth_book.money import to_money
-from wealth_book.platform.errors import Invalid, NotBuilt, NotFound
+from wealth_book.money import Currency, to_money
+from wealth_book.platform.errors import Conflict, Invalid, NotFound
 
 router = APIRouter(tags=["portfolio"])
 
@@ -125,11 +126,19 @@ _SECURITIES = (AssetKind.STOCK, AssetKind.FUND)
 _NATURES = {AssetKind.PROPERTY: ledger.Nature.PROPERTY, AssetKind.MONEY_LENT: ledger.Nature.RECEIVABLE}
 # Of these the amount is all there is: no units and no price.
 _MONEY = (AssetKind.WEALTH_PRODUCT, AssetKind.MONEY_LENT)
-# What the memo of a payment says was done with the money.
+# What the memo of a payment says was done with the money, and of what came back.
 _PAID = {AssetKind.MONEY_LENT: "Lent", AssetKind.WEALTH_PRODUCT: "Deposited"}
+_BACK = {AssetKind.MONEY_LENT: "Paid back", AssetKind.WEALTH_PRODUCT: "Withdrew"}
 
 
-class NewAsset(BaseModel):
+class Payer(BaseModel):
+    """Which line of a statement is the money of what is typed, where the person says."""
+
+    link_transaction_id: UUID | None = None  # that line is it: `line.transaction_id` of `POST /assets/preview`
+    separate_payment: bool | None = None  # true: it is another payment, and no line that is there now is it
+
+
+class NewAsset(Payer):
     """Anything that a person has: what it is, how much of it, and which money paid for it."""
 
     kind: AssetKind
@@ -142,10 +151,7 @@ class NewAsset(BaseModel):
     day: date
     paid_from: UUID | None = None  # the account that paid it; None: it was had already, and no money moves
     let: bool = False  # of a property: it is let, so what its value changes by is profit
-    # Not built yet, `501`: a kind of one's own (`GET /asset-kinds`), with `kind` "other"; and the line of a statement
-    # that paid it (`POST /assets/preview`), which is then no second payment.
-    custom_kind_id: UUID | None = None
-    link_transaction_id: UUID | None = None
+    custom_kind_id: UUID | None = None  # a kind of one's own (`GET /asset-kinds`), with `kind` "other"
 
 
 class AddedAsset(BaseModel):
@@ -337,6 +343,9 @@ class AssetRow(BaseModel):
     amount: Decimal | None  # None: no price or no rate is known
     account_id: UUID | None  # of a thing that was added as an account
     owed: bool  # True: it is owed, not had
+    custom_kind_id: UUID | None = None  # of a thing of a kind of one's own, whose `kind` is "other"
+    kind_name: str | None = None
+    unit: str | None = None  # what one of it is called, of a kind of one's own
     let: bool | None  # of a property: whether it is let; None: it is none
 
 
@@ -409,12 +418,45 @@ class AssetPreview(BaseModel):
     line: PaymentLine | None
 
 
+class NewAssetKind(BaseModel):
+    name: Name
+    unit: Name  # what one of them is called
+    price_source: Literal["typed", "statement", "market"]
+
+
+class AssetKindOut(NewAssetKind):
+    id: UUID
+
+
+class AssetKindList(BaseModel):
+    items: list[AssetKindOut]  # of one's own; the built-in kinds are the values of `kind` of `POST /assets`
+
+
+@router.get("/asset-kinds", response_model=AssetKindList)
+async def asset_kinds(user_id: CurrentUser):
+    return {"items": [asdict(of) for of in await portfolio.own_kinds(user_id)]}
+
+
+@router.post("/asset-kinds", response_model=AssetKindOut, status_code=201)
+async def add_asset_kind(body: NewAssetKind, user_id: CurrentUser):
+    return asdict(await portfolio.add_kind(user_id, body.name, body.unit, body.price_source))
+
+
+@router.delete("/asset-kinds/{kind_id}", status_code=204)
+async def remove_asset_kind(kind_id: UUID, user_id: CurrentUser) -> None:
+    await portfolio.remove_kind(user_id, kind_id)
+
+
+async def _own_kinds(user_id: UUID) -> dict[str, portfolio.AssetKind]:
+    return {str(of.id): of for of in await portfolio.own_kinds(user_id)}
+
+
 @router.get("/assets", response_model=AssetList)
 async def assets(user_id: CurrentUser, as_of_date: date | None = None):
     """Each thing that is held, from the statements and from what was typed."""
     day = as_of_date or date.today()
     books = await reporting.books_for(user_id, day)
-    items = reporting.assets(books, day, await book.asset_kinds(user_id))
+    items = reporting.assets(books, day, await book.asset_kinds(user_id), await _own_kinds(user_id))
     total = sum((of["amount"] or Decimal(0) for of in items if not of["owed"]), Decimal(0))
     return {"currency": books.base, "total": total, "items": items}
 
@@ -447,7 +489,8 @@ async def asset(
     day = date.today()
     books = await reporting.books_for(user_id, day)
     said = await book.asset_kinds(user_id)
-    found = reporting.one_asset(books, day, said, await _known_of_records(user_id, books), symbol, kind, name)
+    known = await _known_of_records(user_id, books)
+    found = reporting.one_asset(books, day, said, await _own_kinds(user_id), known, symbol, kind, name)
     if found is None:
         raise NotFound("Asset not found")
     return found | {"currency": books.base}
@@ -456,7 +499,7 @@ async def asset(
 @router.post("/assets/preview", response_model=AssetPreview)
 async def preview_asset(body: NewAsset, user_id: CurrentUser):
     """What `POST /assets` would do with the payment. Nothing is written."""
-    _built(body)
+    await _check(user_id, body)
     if body.paid_from is None:
         return {"outcome": "no_payment", "line": None}
     amount = await _cost_of(user_id, body)
@@ -497,22 +540,73 @@ async def _cost_of(user_id: UUID, body: NewAsset) -> Decimal:
     return amount
 
 
-def _built(body: NewAsset) -> None:
-    if body.custom_kind_id or body.link_transaction_id:
-        raise NotBuilt("Not built yet: kinds of your own, and naming the line that paid")
+async def _check(user_id: UUID, body: NewAsset) -> None:
+    if body.custom_kind_id:
+        if body.kind is not AssetKind.OTHER:
+            raise Invalid("A kind of your own comes with the kind `other`")
+        if str(body.custom_kind_id) not in await _own_kinds(user_id):
+            raise NotFound("There is no such kind of yours")
+    _check_payer(body, body.paid_from)
+
+
+def _check_payer(body: Payer, paid_from: UUID | None) -> None:
+    if body.link_transaction_id and body.separate_payment:
+        raise Invalid("Either that line is the payment or it is another one")
+    if (body.link_transaction_id or body.separate_payment) and paid_from is None:
+        raise Invalid("Say which account paid")
+
+
+async def _line_to_link(user_id: UUID, transaction_id: UUID, cash_id: UUID, buys: bool) -> UUID:
+    """The row that a person names as the money of what they type: one that paid it, or of a sale received it, on the
+    account that they name, and that says nothing else yet."""
+    _, entries = await ledger.journal(user_id, until=date.max)
+    way = ledger.Direction.CREDIT if buys else ledger.Direction.DEBIT
+    found = [of for of in entries if of.id == transaction_id]
+    if not any(line.account_id == cash_id and line.direction is way for of in found for line in of.lines):
+        raise NotFound("No transaction of yours with this id moved that money on that account")
+    rows = (await book.rows_of_transactions(user_id, [transaction_id], on=cash_id)).get(transaction_id)
+    if not rows:
+        raise Invalid("No statement line of that account is that transaction")
+    if any(of.typed for of in found):
+        raise Conflict("That line pays something else already")
+    return rows[0]
+
+
+async def _say_payer(user_id: UUID, entry_id: UUID, row_id: UUID | None, separate: bool) -> None:
+    """Keep what the person says of the line that the new entry is, or is not."""
+    if row_id:
+        await book.pair(user_id, entry_id, row_id, True)
+    # Each line that the books attach is taken off, until the entry stands by itself.
+    for _ in range(50 if separate else 0):  # more than the lines of one amount within reach
+        rows = (await book.rows_of_transactions(user_id, [entry_id])).get(entry_id)
+        if not rows:
+            return
+        await book.pair(user_id, entry_id, rows[0], False)
+
+
+async def _waiting(user_id: UUID) -> set[UUID]:
+    return {of.transaction_id for of in await book.waiting(user_id)}
 
 
 @router.post("/assets", response_model=AddedAsset, status_code=201)
 async def add_asset(body: NewAsset, user_id: CurrentUser):
     """Add a thing that a person has, from a day on. Paid from an own account of its currency, that movement is the
-    purchase and no spending; without one it was had already, against the opening balances. Neither is income."""
-    _built(body)
-    before = {of.transaction_id for of in await book.waiting(user_id)}
+    purchase and no spending; without one it was had already, against the opening balances. Neither is income.
 
-    async def waits() -> bool:
-        return bool({of.transaction_id for of in await book.waiting(user_id)} - before)
-
-    if body.kind in _SECURITIES:
+    The line of a statement that paid it is found by itself. Where that line is filed as something else already, it is
+    not taken unless `link_transaction_id` names it; `separate_payment` says that no line that is there is this one."""
+    await _check(user_id, body)
+    security = body.kind in _SECURITIES
+    amount = await _cost_of(user_id, body)
+    row_id, separate = None, bool(body.separate_payment)
+    if body.link_transaction_id:
+        row_id = await _line_to_link(user_id, body.link_transaction_id, body.paid_from, True)
+    elif body.paid_from and not separate:
+        found = await book.foresee_payment(user_id, body.day, amount, body.paid_from, body.currency)
+        separate = found.outcome == "settled"
+    before = await _waiting(user_id)
+    added: dict = {}
+    if security:
         trade = TradeIn(
             day=body.day,
             side=portfolio.Side.BUY,
@@ -522,27 +616,107 @@ async def add_asset(body: NewAsset, user_id: CurrentUser):
             currency=body.currency,
             cash_account_id=body.paid_from,
         )
-        trade_id = await _add_trade(user_id, trade, owned=body.paid_from is None, kind=body.kind.value)
-        return {"trade_id": trade_id, "waits": await waits()}
-    amount = await _cost_of(user_id, body)
-    verb = "Added" if body.paid_from is None else _PAID.get(body.kind, "Bought")
-    units = "" if body.kind in _MONEY else f"{body.quantity.normalize():f} "
-    nature = _NATURES.get(body.kind, ledger.Nature.OTHER_ASSET)
-    if body.kind is AssetKind.PROPERTY and body.let:
-        nature = ledger.Nature.INVESTMENT_PROPERTY
-    account_id, _ = await book.add_asset(
-        user_id,
-        nature,
-        body.name,
-        body.currency,
-        body.day,
-        amount,
-        f"{verb} {units}{body.name}",
-        body.paid_from,
-        body.kind.value,
-    )
+        added["trade_id"] = await _add_trade(user_id, trade, owned=body.paid_from is None, kind=body.kind.value)
+        entry_id = (await portfolio.said_of_trade(user_id, added["trade_id"])).entry_id
+    else:
+        verb = "Added" if body.paid_from is None else _PAID.get(body.kind, "Bought")
+        units = "" if body.kind in _MONEY else f"{body.quantity.normalize():f} "
+        nature = _NATURES.get(body.kind, ledger.Nature.OTHER_ASSET)
+        if body.kind is AssetKind.PROPERTY and body.let:
+            nature = ledger.Nature.INVESTMENT_PROPERTY
+        added["account_id"], entry_id = await book.add_asset(
+            user_id,
+            nature,
+            body.name,
+            body.currency,
+            body.day,
+            amount,
+            f"{verb} {units}{body.name}",
+            body.paid_from,
+            str(body.custom_kind_id or body.kind.value),
+        )
+        if body.kind not in _MONEY:
+            await portfolio.keep_units(user_id, entry_id, body.quantity)
+    if entry_id:
+        await _say_payer(user_id, entry_id, row_id, separate)
     await enqueue_matching(user_id)
-    return {"account_id": account_id, "waits": await waits()}
+    return added | {"waits": bool(await _waiting(user_id) - before)}
+
+
+class AssetMove(Payer):
+    """More of a thing that is kept on an account of its own, or some of it gone: gold bought, a car sold, a deposit
+    taken out, money lent that came back."""
+
+    side: portfolio.Side  # BUY: more of it is had; SELL: less
+    day: date
+    quantity: Decimal = Field(gt=0, max_digits=23, decimal_places=6)  # of money lent or deposited, the amount
+    price: Decimal | None = Field(default=None, gt=0, max_digits=23, decimal_places=8)  # of one unit; money has none
+    # That paid it, or that received its money. None: no account is said, and it stands as to be reconciled.
+    cash_account_id: UUID | None = None
+
+
+class MovedAsset(BaseModel):
+    transaction_id: UUID  # `POST /journal-entries/{id}/void` takes the record away, as of any typed entry
+    waits: bool = False  # as of `AddedAsset`
+
+
+async def _check_held(user_id: UUID, account_id: UUID, body: AssetMove, amount: Decimal, money: bool) -> None:
+    """Nothing is taken out or sold that is not there on the day, or on a later one."""
+    _, entries = await ledger.journal(user_id, until=date.max)
+    units = await portfolio.thing_units(user_id)
+    moved = []
+    for entry in entries:
+        for line in entry.lines:
+            if line.account_id != account_id:
+                continue
+            count = line.amount if money else units.get(entry.id)
+            if count is None:  # what is there cannot be counted by the unit
+                return
+            moved.append((entry.day, ledger.sign(line, ledger.AccountType.ASSET) * count))
+    moved.append((body.day, -(amount if money else body.quantity)))
+    held = Decimal(0)
+    for day, count in sorted(moved, key=lambda of: (of[0], of[1] < 0)):
+        held += count
+        if held < 0 and day >= body.day:
+            raise Invalid("More than is there cannot be taken out or sold")
+
+
+@router.post("/assets/{account_id}/records", response_model=MovedAsset, status_code=201)
+async def move_asset(account_id: UUID, body: AssetMove, user_id: CurrentUser):
+    """Record that more of a thing was bought, lent or deposited, or that some was sold, paid back or taken out. None
+    of it is income or spending. A sale of units gains what its money is over what they cost, at the mean cost of all
+    that were held. The line of a statement is found, or said, as at `POST /assets`."""
+    said = (await book.asset_kinds(user_id)).get(account_id)
+    account = next((of for of in await ledger.accounts(user_id) if of.id == account_id), None)
+    if said is None or account is None:
+        raise NotFound("There is no such thing of yours")
+    money = said in reporting.MONEY_KINDS
+    if money and body.price is not None:
+        raise Invalid("Of money the amount is all there is: it has no price")
+    if not money and body.price is None:
+        raise Invalid("Type the price of one: no market says what this is worth")
+    _check_payer(body, body.cash_account_id)
+    amount = to_money(body.quantity * (body.price or 1))
+    if amount <= 0:
+        raise Invalid("A record that moves no money cannot be kept")
+    buys = body.side is portfolio.Side.BUY
+    if not buys:
+        await _check_held(user_id, account_id, body, amount, money)
+    row_id = None
+    if body.link_transaction_id:
+        row_id = await _line_to_link(user_id, body.link_transaction_id, body.cash_account_id, buys)
+    kind = AssetKind(said) if said in AssetKind else None
+    verb = _PAID.get(kind, "Bought") if buys else _BACK.get(kind, "Sold")
+    units = "" if money else f"{body.quantity.normalize():f} "
+    before = await _waiting(user_id)
+    against = portfolio.unreconciled_account(user_id, Currency(account.currency).code)
+    memo = f"{verb} {units}{account.name}"
+    entry_id = await book.type_move(user_id, body.day, memo, account_id, body.cash_account_id, against, amount, buys)
+    if not money:
+        await portfolio.keep_units(user_id, entry_id, body.quantity)
+    await _say_payer(user_id, entry_id, row_id, bool(body.separate_payment))
+    await enqueue_matching(user_id)
+    return {"transaction_id": entry_id, "waits": bool(await _waiting(user_id) - before)}
 
 
 @router.post("/trades/{trade_id}/payment", status_code=204)

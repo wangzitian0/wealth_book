@@ -35,16 +35,8 @@ def test_periods_say_what_is_held_and_the_list_of_transactions_narrows(start, si
     assert app.get("/transactions", params={"tag_id": NOBODY}).status_code == 404
 
 
-def test_what_is_agreed_and_not_built_says_so(start, sign_in):
+def test_a_period_that_starts_after_it_ends_is_refused(start, sign_in):
     app = sign_in(start())
-    asked = [
-        app.get("/asset-kinds"),
-        app.post("/asset-kinds", json={"name": "Watch", "unit": "piece", "price_source": "typed"}),
-        app.delete(f"/asset-kinds/{NOBODY}"),
-    ]
-    for response in asked:
-        said = (response.status_code, response.json().get("error_id"))
-        assert said == (501, "not_implemented"), (response.request.url, response.text)
     back = {"start_date": "2026-02-01", "end_date": "2026-01-31"}
     assert app.get("/reports/gaps", params=back).status_code == 422
 
@@ -101,4 +93,6 @@ def test_the_audit_list_sums_and_a_closed_account_is_no_longer_expected(start, s
     assert added.status_code == 201, added.text
     assert added.json()["waits"] is True
     assert "note" in [of["kind"] for of in app.get("/to-confirm").json()["items"]]
-    assert app.post("/assets", json=day | {"custom_kind_id": NOBODY}).status_code == 501
+    own = day | {"custom_kind_id": NOBODY}
+    assert app.post("/assets", json=own).status_code == 422  # a kind of one's own is of `other`
+    assert app.post("/assets", json=own | {"kind": "other"}).status_code == 404

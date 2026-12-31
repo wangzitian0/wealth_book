@@ -544,6 +544,33 @@ async def type_trade(
     return entry_id
 
 
+async def type_move(
+    user_id: UUID,
+    day: date,
+    memo: str,
+    account_id: UUID,
+    cash_id: UUID | None,
+    against: ledger.Account,
+    amount: Decimal,
+    adds: bool,
+) -> UUID:
+    """Move money between the account of a thing and the account that paid it or received its money; where none is
+    said, `against` stands for it."""
+    accounts, base = await _accounts(user_id, account_id, cash_id), await _base_of(user_id)
+    thing = accounts[account_id]
+    cash = _paid_from(user_id, base, accounts, cash_id, thing.currency) if cash_id else against
+    accounts[cash.id] = cash
+    debit, credit = (thing, cash) if adds else (cash, thing)
+    rate = None if thing.currency == base else await _rate_of(user_id, base, thing.currency, day)
+    lines = (
+        ledger.Line(debit.id, ledger.Direction.DEBIT, amount, thing.currency, rate),
+        ledger.Line(credit.id, ledger.Direction.CREDIT, amount, thing.currency, rate),
+    )
+    entry_id = uuid4()
+    await _keep(user_id, [ledger.Entry(entry_id, day, memo, entry_id, base, lines, typed=True)], accounts)
+    return entry_id
+
+
 async def type_dividend(
     user_id: UUID, day: date, memo: str, cash_id: UUID | None, currency: str, amount: Decimal
 ) -> UUID:

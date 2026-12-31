@@ -27,6 +27,8 @@ _KIND_OF = {
 }
 # The order on a page: what is added by hand as the pages offer it, then what only a typed value says.
 _KINDS = ("stock", "fund", "property", "car", "gold", "wealth_product", "money_lent", "other", *pricing.Kind)
+# Of these the amount is all there is: no units and no price.
+MONEY_KINDS = ("wealth_product", "money_lent")
 _PRICE_SOURCE = {"list": "statement", "typed": "typed", "fetched": "fetched"}
 
 
@@ -52,17 +54,48 @@ def _row(books: Books, day: date, **of) -> dict:
     priced = None if currency == books.base else pricing.close_before(books.rates.get(currency), day)
     rate_day, rate = priced or (None, None)
     group = {"property": "property", "fund": "funds", "stock": "stocks"}.get(of["kind"], "other")
-    said = {"symbol": None, "units": None, "price": None, "price_day": None, "price_source": None, "account_id": None}
+    said = {"custom_kind_id": None, "kind_name": None, "unit": None} | {
+        "symbol": None,
+        "units": None,
+        "price": None,
+        "price_day": None,
+        "price_source": None,
+        "account_id": None,
+    }
     return said | {"group": group, "owed": False, "let": None, "rate": rate, "rate_day": rate_day} | of
 
 
-def _thing(books: Books, day: date, said: Mapping[UUID, str], account=None, typed=None) -> dict:
+def _units(books: Books, day: date, account_id: UUID) -> Decimal | None:
+    """The units of a thing that its account holds at the end of a day. None where a movement of it keeps none."""
+    found, moved = ZERO, False
+    for entry in books.entries:
+        for line in entry.lines if entry.day <= day else ():
+            if line.account_id != account_id:
+                continue
+            if entry.id not in books.units:
+                return None
+            moved = True
+            found += ledger.sign(line, AccountType.ASSET) * books.units[entry.id]
+    return found if moved else None
+
+
+def _thing(
+    books: Books,
+    day: date,
+    said: Mapping[UUID, str],
+    own: Mapping[str, portfolio.AssetKind],
+    account=None,
+    typed=None,
+) -> dict:
     """One thing: by its account where a person added it as one, else by the kind and name of its typed values."""
     nature = account.nature if account else None
     value_of = typed.kind if typed else None
     kind = (said.get(account.id) or _KIND_OF[nature]) if account else None
     if not kind:
         kind = "property" if value_of in _HOME_VALUES else "other" if value_of is pricing.Kind.OTHER_ASSET else value_of
+    of_own = own.get(str(kind))
+    if of_own:
+        kind = "other"
     let = None
     if nature in _HOMES or value_of in _HOME_VALUES:
         let = nature is Nature.INVESTMENT_PROPERTY if account else value_of is pricing.Kind.LET_PROPERTY_VALUE
@@ -80,6 +113,10 @@ def _thing(books: Books, day: date, said: Mapping[UUID, str], account=None, type
         let=let,
         price_day=typed.day if typed else None,
         price_source="typed" if typed else "added" if account.id in said else "statement",
+        units=None if account is None or str(kind) in MONEY_KINDS else _units(books, day, account.id),
+        custom_kind_id=of_own.id if of_own else None,
+        kind_name=of_own.name if of_own else None,
+        unit=of_own.unit if of_own else None,
     )
 
 
@@ -118,8 +155,12 @@ def _securities(books: Books, day: date) -> list[dict]:
     return found
 
 
-def assets(books: Books, day: date, said: Mapping[UUID, str]) -> list[dict]:
-    """The things of a day. `said`: by account of a thing that a person added, what they said it is."""
+def assets(
+    books: Books, day: date, said: Mapping[UUID, str], own: Mapping[str, portfolio.AssetKind] | None = None
+) -> list[dict]:
+    """The things of a day. `said`: by account of a thing that a person added, what they said it is: a kind of
+    `POST /assets`, or the id of a kind of `own`."""
+    own = own or {}
     sheet = balance_sheet(books, day)
     found: dict = {}
     for line in [*sheet["assets"], *sheet["liabilities"]]:
@@ -129,7 +170,7 @@ def assets(books: Books, day: date, said: Mapping[UUID, str]) -> list[dict]:
             continue
         key = account.id if account else (typed.kind, typed.name)
         if key not in found:
-            found[key] = _thing(books, day, said, account=account, typed=typed)
+            found[key] = _thing(books, day, said, own, account=account, typed=typed)
         item = found[key]
         item["amount"] += line["amount"]
         other = line["source_currency"] != item["source_currency"]
@@ -139,10 +180,10 @@ def assets(books: Books, day: date, said: Mapping[UUID, str]) -> list[dict]:
     for account_id in said:
         account = books.accounts.get(account_id)
         if account and account.nature in _KIND_OF and account.active is not False and account_id not in found:
-            found[account_id] = _thing(books, day, said, account=account)
+            found[account_id] = _thing(books, day, said, own, account=account)
     for of in pricing.latest_valuations(books.valuations, day):
         if not of.value and not any(item["name"].casefold() == of.name.casefold() for item in found.values()):
-            found[of.kind, of.name] = _thing(books, day, said, typed=of)
+            found[of.kind, of.name] = _thing(books, day, said, own, typed=of)
     items = [*_securities(books, day), *found.values()]
     return sorted(items, key=lambda of: (of["owed"], _KINDS.index(of["kind"]), of["name"].lower()))
 
@@ -151,6 +192,10 @@ def _record(day: date, origin: str, **of) -> dict:
     empty = dict.fromkeys(("side", "units", "price", "native_amount", "source_currency"))
     empty |= dict.fromkeys(("trade_id", "transaction_id", "file_id", "valuation_id"))
     return empty | {"day": day, "origin": origin} | of
+
+
+def to_price(found: Decimal) -> Decimal:
+    return found.quantize(Decimal("0.00000001")).normalize() + 0
 
 
 def _records(books: Books, day: date, item: dict, known: Records) -> list[dict]:
@@ -163,7 +208,11 @@ def _records(books: Books, day: date, item: dict, known: Records) -> list[dict]:
         if entry.day > day or not of_it:
             continue
         amount = sum((ledger.sign(line, AccountType.ASSET) * line.amount for line in of_it), ZERO)
-        others = [books.accounts[line.account_id] for line in entry.lines if line.account_id != account_id]
+        sale = books.thing_sales.get(entry.id)
+        if sale:  # the record says what it brought, not what that had cost
+            amount -= sale.gain
+        apart = {account_id, sale.account_id if sale else None}
+        others = [books.accounts[line.account_id] for line in entry.lines if line.account_id not in apart]
         if any(of.nature is Nature.OPENING for of in others):
             origin = "opening"
         elif not entry.typed:
@@ -172,10 +221,13 @@ def _records(books: Books, day: date, item: dict, known: Records) -> list[dict]:
             origin = "matched"
         else:  # of an account with no statements, such as cash in hand, there is nothing to match it with
             origin = "to_match" if any(of.id not in books.opened for of in others) else "typed"
+        units = books.units.get(entry.id)
         found.append(
             _record(
                 entry.day,
                 origin,
+                units=units,
+                price=to_price(abs(amount) / units) if units else None,
                 side="BUY" if amount > 0 else "SELL",
                 native_amount=abs(amount),
                 source_currency=of_it[0].currency,
@@ -312,7 +364,10 @@ def _point(books: Books, day: date, item: dict) -> dict:
             of_it = typed is not None and typed.name == item["name"]
         if of_it:
             value += line["native_amount" if item["native_amount"] is not None else "amount"]
-    return {"day": day, "units": None, "price": None, "native_amount": value}
+    units = None
+    if item["account_id"] and item["units"] is not None:
+        units = _units(books, day, item["account_id"]) or ZERO
+    return {"day": day, "units": units, "price": None, "native_amount": value}
 
 
 def _is(item: dict, kind: str, name: str) -> bool:
@@ -344,6 +399,7 @@ def one_asset(
     books: Books,
     day: date,
     said: Mapping[UUID, str],
+    own: Mapping[str, portfolio.AssetKind],
     known: Records,
     symbol: str | None = None,
     kind: str | None = None,
@@ -351,7 +407,7 @@ def one_asset(
 ) -> dict | None:
     """One thing of a day, what it was worth on each day that it changed, its prices and its records. Before it was had
     it is worth nothing; between two points it stays as at the first. None: there is no such thing."""
-    items = assets(books, day, said)
+    items = assets(books, day, said, own)
     if symbol:
         wanted = symbol.upper()
         item = next((of for of in items if (of["symbol"] or "").upper() == wanted), None)

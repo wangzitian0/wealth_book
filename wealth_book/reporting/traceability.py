@@ -23,11 +23,16 @@ def _source(of: extraction.Source) -> dict:
     return {"file_id": of.file_id, "file_name": of.file_name, "position": position, "text": text}
 
 
-def _traced(where: tuple[str, str, str], currency: str, amount: Decimal | None, items: Sequence[dict]) -> dict:
-    """One line of the appendix. Its `basis`: from a file at all, else typed by a person, else from no entry."""
+def _traced(
+    where: tuple[str, str, str], currency: str, amount: Decimal | None, items: Sequence[dict], beside: int = 0
+) -> dict:
+    """One line of the appendix. Its `basis`: from files; typed by a person; `mixed`, from files and, beside them,
+    from what a person typed that no file says, as the opening balances can be; or from no entry. The last `beside` of
+    the items are shown with the line and are no parts of its amount."""
     entries = [item | {"sources": [_source(of) for of in item["sources"]]} for item in items]
     filed = any(entry["sources"] for entry in entries)
     typed = bool(entries) and all(entry["typed"] for entry in entries)
+    by_hand = any(entry["typed"] and not entry["sources"] for entry in entries[: len(entries) - beside])
     statement, section, line = where
     return {
         "statement": statement,
@@ -35,7 +40,7 @@ def _traced(where: tuple[str, str, str], currency: str, amount: Decimal | None, 
         "line": line,
         "currency": currency,
         "amount": amount,  # in `currency`, as are the amounts of the entries
-        "basis": "files" if filed else "typed" if typed else "none",
+        "basis": "mixed" if filed and by_hand else "files" if filed else "typed" if typed else "none",
         "entries": entries,
     }
 
@@ -96,7 +101,8 @@ def _of_security(
         ]
         values = [of["value"] for of in of_it]
         value = None if None in values else sum(values, Decimal(0))
-        found.append(_traced(("investment_performance", "securities", security), currency, value, items))
+        where = ("investment_performance", "securities", security)
+        found.append(_traced(where, currency, value, items, beside=len(items) - len(of_it)))
     return found
 
 

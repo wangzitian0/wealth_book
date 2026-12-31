@@ -288,7 +288,7 @@ const statements: typeof en = {
     noRegion: "未注明国家或地区",
   },
   trace: {
-    basis: { files: "来自账单", typed: "手录", none: "没有来源" },
+    basis: { files: "来自账单", typed: "手录", mixed: "账单和手录", none: "没有来源" },
     sources: "{line} 的来源",
     noEntry: "这一行没有任何分录。",
     row: "，第 {position} 行：{text}",
