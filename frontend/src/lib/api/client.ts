@@ -171,6 +171,10 @@ export function removeTrade(id: string) {
   return send<undefined>(`/trades/${id}`, { method: "DELETE" });
 }
 
+export function removeRate(currency: string, day: string) {
+  return send<undefined>(`/exchange-rates?${new URLSearchParams({ currency, day })}`, { method: "DELETE" });
+}
+
 export function removeWithheld(id: string) {
   return send<undefined>(`/dividends/${id}`, { method: "DELETE" });
 }

@@ -25,6 +25,7 @@ import {
   removeFile,
   removeCategoryNode,
   removePayeeRule,
+  removeRate,
   removeTag,
   removeTotal,
   removeTrade,
@@ -822,6 +823,11 @@ export function useSaveRate() {
     mutationFn: (rate: NewRate) => put("/exchange-rates", rate),
     onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
+}
+
+/** Take back a rate that a person set: the fetched one of the day, if any, counts again. */
+export function useRemoveRate() {
+  return useBooksChange(({ currency, day }: { currency: string; day: string }) => removeRate(currency, day));
 }
 
 // --- prices
