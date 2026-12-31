@@ -186,17 +186,20 @@ def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work
 
     def spending() -> dict[str, Decimal]:
         statement = report(app, "income-statement", start_date="2026-03-01", end_date="2026-03-31")
-        return {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
+        unsaid = Decimal(statement["unexplained"])
+        lines = {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
+        return lines | ({"unexplained": unsaid} if unsaid else {})
 
-    # The row is booked as read, and 1000.00 of what the balances show is in no row.
-    as_read = (1400, 100, [1000], [])
+    # The row is booked as read, and 1000.00 of what the balances show came in by no row.
+    as_read = (1400, 1100, [1000], [])
+    as_read_spent = {"Expense - To Confirm": 1100, "unexplained": 1000}
     assert books() == as_read
-    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
+    assert spending() == as_read_spent
 
     # Another amount is not what the file leaves open: the statement says all the money of March, so it waits.
     other = paid("60")
     assert books() == as_read
-    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
+    assert spending() == as_read_spent
     (waits,) = [of for of in open_points(app) if of["kind"] == "note"]
     assert (waits["transaction_id"], waits["name"], waits["reason"]) == (other, "Shop", "covered")
     void(other)
@@ -210,7 +213,7 @@ def test_a_typed_entry_stands_for_a_row_that_was_read_wrong(start, sign_in, work
 
     void(right)
     assert books() == as_read
-    assert spending() == {"Expense - To Confirm": 1100, "Unexplained on statements": -1000}
+    assert spending() == as_read_spent
 
 
 @pytest.mark.uc("UC-26")
