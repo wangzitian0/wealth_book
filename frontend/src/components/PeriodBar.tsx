@@ -6,10 +6,11 @@
 import { PeriodStepper } from "@/components/reports/PeriodStepper";
 import { useSpan } from "@/components/statements/Frame";
 import { useAuditSpan } from "@/components/transactions/AuditList";
+import { isReport } from "@/lib/trail";
 
-const PAGES = ["/", "/transactions", "/balance-sheet", "/income-statement", "/cash-flow"];
+const PAGES = ["/", "/transactions"];
 
-export const hasPeriod = (path: string) => PAGES.includes(path);
+export const hasPeriod = (path: string) => PAGES.includes(path) || isReport(path);
 
 function OfAudit() {
   const { span, go, held, all } = useAuditSpan();

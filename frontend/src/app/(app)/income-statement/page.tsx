@@ -3,16 +3,13 @@
 // The income statement: income and spending of a period as the category tree, what no record says, the operating
 // profit, what changed in value and by the rates, the net profit and the other comprehensive income.
 
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
-import { Behind } from "@/app/(app)/Behind";
 import { thingPage } from "@/components/assets/asset";
 import { Chart } from "@/components/reports/Chart";
-import { incomeLine, type Target } from "@/components/reports/lines";
 import { useLineName, useNodeName, useSpan, Views } from "@/components/statements/Frame";
-import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useOverview } from "@/lib/api/queries";
@@ -21,16 +18,15 @@ import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { figure, money, percent, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
-import { useWide } from "@/lib/wide";
 
 type Report = Overview["income_statement"];
 type Line = Report["income"][number];
 
 /** The lines of one side under the nodes of the category tree, with what is unexplained on the side that it falls on. */
-function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void) {
+function useItemsOf(report: Report | undefined) {
+  const period = useSearchParams().toString();
   const t = useTranslations("statements");
   const todo = useTranslations("home.todo");
-  const router = useRouter();
   const { months: monthsText } = useCoverageText();
   const lineName = useLineName();
   const nodeName = useNodeName();
@@ -64,7 +60,7 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
         amount: line.amount,
         marks: line.confirmed ? undefined : <span className="badge-warning ml-2">{t("toConfirm")}</span>,
         alone: !line.node || !line.confirmed,
-        onOpen: () => onOpen({ ...incomeLine(line, report), name: lineName(line) }),
+        href: `/income-statement/${encodeURIComponent(line.node || line.category || "")}?${period}`,
       };
       // A node with nothing but its own money is the leaf itself.
       if (node && line.own && onThis.length === 1 && !nodes.some((each) => each.parent === line.node)) {
@@ -88,7 +84,7 @@ function useItemsOf(report: Report | undefined, onOpen: (target: Target) => void
     const note = t("incomeStatement.inferred", { months: monthsText(months, year) });
     const onThisSide = (amount: string) => (side === "expenses" ? negate(amount) : amount);
     // A statement would say what it was: a row with nothing under it leads to where one is added.
-    const leads = (said: string) => ({ note: `${said} · ${todo("addStatements")} ›`, onOpen: () => router.push("/files") });
+    const leads = (said: string) => ({ note: `${said} · ${todo("addStatements")} ›`, href: "/files" });
     // Opened, it says which account each part is of; they add up to it.
     const accounts = of.map((each) => ({
       id: `unexplained ${each.account_id} ${each.source_currency}`,
@@ -126,7 +122,6 @@ function Result({ name, made, amount, currency }: { name: string; made: string; 
 
 /** What each thing changed in value by. A leaf leads to where its value is kept. */
 function useValueItems() {
-  const router = useRouter();
   const { kind } = useNames();
   const t = useTranslations("statements");
   return (lines: NonNullable<Report["fair_value_lines"]>): Item[] =>
@@ -135,13 +130,14 @@ function useValueItems() {
       parent: null,
       name: line.kind ? t("line.typed", { name: line.name, kind: kind(line.kind) }) : t("securities"),
       amount: line.amount,
-      onOpen: () => router.push(line.kind ? thingPage({ kind: line.kind, name: line.name }) : "/portfolio"),
+      href: line.kind ? thingPage({ kind: line.kind, name: line.name }) : "/portfolio",
     }));
 }
 
 /** The exchange differences that are booked, and what the rates did to balances beside them. */
-function useExchangeItems(onOpen: (target: Target) => void) {
+function useExchangeItems() {
   const t = useTranslations("statements");
+  const period = useSearchParams().toString();
   return (report: Report): Item[] => {
     const booked = (report.exchange_lines ?? []).map((line) => {
       const amount = line.type === "expense" ? negate(line.amount) : line.amount;
@@ -151,12 +147,14 @@ function useExchangeItems(onOpen: (target: Target) => void) {
         parent: null,
         name: `${name} (${line.source_currency})`,
         amount,
-        onOpen: () => onOpen({ ...incomeLine(line, report), name }),
+        href: `/income-statement/exchange?${period}`,
       };
     });
     if (booked.length === 0) return [];
     const rest = add(report.exchange_gain ?? "0", ...booked.map((of) => negate(of.amount)));
-    return isZero(rest) ? booked : [...booked, { id: "rates", parent: null, name: t("onBalances"), amount: rest }];
+    return isZero(rest)
+      ? booked
+      : [...booked, { id: "rates", parent: null, name: t("onBalances"), amount: rest, href: `/income-statement/exchange?${period}` }];
   };
 }
 
@@ -261,16 +259,14 @@ function Statement() {
   const names = useNames();
   const { span, view, see, held, ready, error } = useSpan("/income-statement");
   const report = useOverview(span.start, span.end, view.currency, true, ready);
-  const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency}`);
-  const wide = useWide();
   const t = useTranslations("statements");
   const { months } = useCoverageText();
   const failed = error ?? report.error;
   const found = report.data;
   const statement = found?.income_statement;
-  const itemsOf = useItemsOf(statement, setTarget);
+  const itemsOf = useItemsOf(statement);
   const valueItems = useValueItems();
-  const exchangeItems = useExchangeItems(setTarget);
+  const exchangeItems = useExchangeItems();
   const lacking = missingIn(held, monthsBetween(span.start, span.end));
   const unexplained = statement?.unexplained ?? "0";
   const totals = statement && {
@@ -356,7 +352,6 @@ function Statement() {
           </a>
         </div>
       )}
-      {target && <Behind target={target} beside={wide} onClose={() => setTarget(undefined)} />}
     </div>
   );
 }

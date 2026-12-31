@@ -7,6 +7,7 @@ const app: typeof en = {
   close: "关闭",
   signOut: "退出登录",
   back: "返回上一页",
+  trail: "路径",
   language: "语言",
   mainNav: "主导航",
   expandSidebar: "展开侧栏",

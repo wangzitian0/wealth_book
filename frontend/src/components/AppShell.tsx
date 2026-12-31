@@ -7,7 +7,8 @@ import { InstallPrompt } from "@/components/InstallPrompt";
 import { MoreMenu } from "@/components/MoreMenu";
 import { type NavItem, screenOf } from "@/components/navigation";
 import { OpenTabs } from "@/components/OpenTabs";
-import { Levels } from "@/components/statements/Levels";
+import { TrailView } from "@/components/trail/TrailView";
+import { isReport } from "@/lib/trail";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 
 // The way to the screens that the sidebar and the bar of a phone leave to the menu.
@@ -54,12 +55,12 @@ function Bell({ count, className = "" }: { count: number; className?: string }) 
 }
 
 /** The statements: each has a second column, for the level under a line. */
-const STATEMENTS = ["/balance-sheet", "/income-statement", "/cash-flow"];
+
 
 /** How wide a page may be: those that stand in several columns take more room than a column of text. */
 function widthOf(current: string, menu: boolean) {
   if (menu || current === "/" || current.startsWith("/files/")) return "max-w-7xl";
-  return STATEMENTS.includes(current) ? "max-w-6xl" : "max-w-4xl";
+  return isReport(current) || current.startsWith("/transactions/") ? "max-w-7xl" : "max-w-4xl";
 }
 
 /** The frame of every screen: on a wide screen a sidebar that folds to its icons, tabs of the opened pages above the
@@ -181,10 +182,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
             </div>
             <div className="min-w-0 max-w-4xl">{children}</div>
           </div>
-        ) : STATEMENTS.includes(current) ? (
-          <Levels key={current}>{children}</Levels>
         ) : (
-          children
+          <TrailView path={current}>{children}</TrailView>
         )}
       </main>
     </div>

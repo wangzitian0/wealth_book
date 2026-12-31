@@ -1,3 +1,4 @@
+import { isReport } from "@/lib/trail";
 import { ChevronLeft } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -6,7 +7,6 @@ import { screenOf } from "@/components/navigation";
 import { useSaid } from "@/lib/said";
 
 /** The statements stand under the period: a row with the way back, then the title with its note at the right. */
-const STATEMENTS = ["/balance-sheet", "/income-statement", "/cash-flow"];
 /** The pages that a tab of the bar opens: there is nothing to go back to. */
 const TABS = ["/transactions", "/chat", "/more"];
 
@@ -28,15 +28,9 @@ function Back({ path }: { path: string }) {
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   const path = usePathname();
-  if (STATEMENTS.includes(path)) {
+  if (isReport(path)) {
     return (
       <div className="mb-2">
-        <div className="-ml-2 -mt-2 flex items-center md:hidden">
-          <Back path={path} />
-          <span aria-hidden="true" className="text-sm font-bold">
-            {title}
-          </span>
-        </div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h1 className="text-xl font-bold">{title}</h1>
           {description && <p className="text-xs text-content-muted">{description}</p>}

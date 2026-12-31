@@ -4,15 +4,16 @@
 // of it, and why net worth changed.
 
 import { useNames } from "@/lib/names";
+import { useSearchParams } from "next/navigation";
+import { thingPage } from "@/components/assets/asset";
 import { useTranslations } from "next-intl";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
-import { balanceLine, causes, type Target } from "@/components/reports/lines";
+import { causes, type Target } from "@/components/reports/lines";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
 import { NetWorth } from "@/components/reports/NetWorth";
 import { useLineName, useSpan, Views } from "@/components/statements/Frame";
-import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useNetWorth, useOverview } from "@/lib/api/queries";
@@ -21,7 +22,6 @@ import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } fro
 import { useDates } from "@/lib/dates";
 import { add, isZero, negate } from "@/lib/decimal";
 import { money, plain, signed } from "@/lib/format";
-import { useWide } from "@/lib/wide";
 
 type Sheet = Overview["balance_sheet"];
 type Line = Sheet["assets"][number];
@@ -34,12 +34,12 @@ interface SideProps {
   sheet: Sheet;
   held: Held[];
   unsaid: Unsaid[];
-  onOpen: (target: Target) => void;
 }
 
 /** One side of the sheet under the levels of the category tree, an account that is part of another one under it. */
-function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
+function Side({ side, title, total, sheet, held, unsaid }: SideProps) {
   const { currency, as_of_date } = sheet;
+  const period = useSearchParams().toString();
   const t = useTranslations("statements");
   const { day, month } = useDates();
   const { months } = useCoverageText();
@@ -87,7 +87,9 @@ function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
           <span className="shrink-0 tabular-nums">{signed(of.amount, currency)}</span>
         </p>
       ),
-      onOpen: () => onOpen({ ...balanceLine(line, as_of_date), name: lineName(line) }),
+      href: line.kind
+        ? thingPage({ kind: line.kind, name: line.name.replace(/ \([^)]*\)$/, "") })
+        : `/balance-sheet/${line.account_id}?${period}`,
     };
   });
   return (
@@ -171,8 +173,7 @@ function Statement() {
   const { span, view, see, held, ready, error } = useSpan("/balance-sheet");
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
   const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
-  const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency} ${view.restricted}`);
-  const wide = useWide();
+  const [target, setTarget] = useState<Target>();
   const t = useTranslations("statements");
   const { month } = useDates();
   const { months } = useCoverageText();
@@ -207,7 +208,7 @@ function Statement() {
             </p>
           )}
           <LeftOut sheet={sheet} />
-          <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} />
           {!isZero(sheet.restricted_assets) && (
             <p className="px-1 text-sm text-content-muted">
               {t("restrictedPart", {
@@ -216,7 +217,7 @@ function Statement() {
               })}
             </p>
           )}
-          <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} onOpen={setTarget} />
+          <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} />
           <section aria-label={t("netWorth")} className="card flex items-center justify-between gap-3 !border-2 !border-content px-3.5 py-3 text-base font-bold">
             <span>{t("netWorth")}</span>
             <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
@@ -258,7 +259,7 @@ function Statement() {
           </a>
         </div>
       )}
-      {target && <Behind target={target} beside={wide} onClose={() => setTarget(undefined)} />}
+      {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
     </div>
   );
 }

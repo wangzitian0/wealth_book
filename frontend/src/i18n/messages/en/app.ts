@@ -7,6 +7,7 @@ const app = {
   close: "Close",
   signOut: "Sign out",
   back: "Previous page",
+  trail: "Way here",
   language: "Language",
   mainNav: "Main",
   expandSidebar: "Expand sidebar",

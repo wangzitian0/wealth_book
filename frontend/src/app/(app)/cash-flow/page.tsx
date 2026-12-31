@@ -7,9 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
-import { Sheet } from "@/components/Sheet";
 import { useSpan } from "@/components/statements/Frame";
-import { useLevel } from "@/components/statements/Levels";
 import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useCashFlowEntries, useTags } from "@/lib/api/queries";
@@ -17,7 +15,6 @@ import { useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
-import { useWide } from "@/lib/wide";
 
 /** Why the figures are not proven, and what is left out of them. */
 function useWarnings() {
@@ -129,7 +126,8 @@ const linesOf = (report: CashFlow, of: Label) =>
 
 /** The labels as a tree: a label with none under it opens to the transactions that make it up, under its row or, with
  * `onChoose`, beside the tree. */
-function ByLabel({ report, onChoose, tabs }: { report: CashFlow; onChoose?: (id: string) => void; tabs?: React.ReactNode }) {
+function ByLabel({ report, tabs }: { report: CashFlow; tabs?: React.ReactNode }) {
+  const period = useSearchParams().toString();
   const { label } = useNames();
   const labels = report.by_label;
   const items: Item[] = labels.map((of) => {
@@ -140,9 +138,10 @@ function ByLabel({ report, onChoose, tabs }: { report: CashFlow; onChoose?: (id:
       name: label(of.name),
       // What is filed under a label that has labels under it, but under none of those, stands as its own part.
       amount: branch ? of.own : of.total,
-      ...(onChoose
-        ? { onOpen: () => onChoose(idOf(of)) }
-        : { under: () => <Movements report={report} lineIds={linesOf(report, of)} /> }),
+      // A label has a page; what has no label opens in place.
+      ...(of.tag_id === null
+        ? { under: () => <Movements report={report} lineIds={linesOf(report, of)} /> }
+        : { href: `/cash-flow/${of.tag_id}?${period}` }),
     };
   });
   return (
@@ -195,9 +194,6 @@ function Statement() {
   const failed = error ?? tags.error ?? report.error ?? bridge.error;
 
   const found = report.data;
-  const wide = useWide();
-  const [level, setLevel] = useLevel<string>(`${span.start} ${span.end} ${group}`);
-  const chosen = found?.by_label.find((of) => idOf(of) === level);
   // The group of labels that heads the statement: tabs at the head of its card, or above what says there is nothing.
   const tabs = groups.length > 1 && (
     <div role="group" aria-label={t("cashFlow.groups")} className="flex gap-1 border-b bg-surface-sect px-2">
@@ -235,7 +231,7 @@ function Statement() {
             </div>
           ) : (
             <section aria-label={t("cashFlow.byLabel")} className="space-y-1.5">
-              <ByLabel report={found} tabs={tabs} onChoose={wide ? setLevel : undefined} />
+              <ByLabel report={found} tabs={tabs} />
               <p className="px-1 text-xs text-content-muted">{t("cashFlow.basis")}</p>
             </section>
           )}
@@ -249,11 +245,6 @@ function Statement() {
             {t("downloadCsv")}
           </a>
         </div>
-      )}
-      {wide && found && chosen && (
-        <Sheet beside title={t("behind.title", { name: label(chosen.name) })} onClose={() => setLevel(undefined)}>
-          <Movements report={found} lineIds={linesOf(found, chosen)} />
-        </Sheet>
       )}
     </div>
   );
