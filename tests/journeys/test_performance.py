@@ -202,8 +202,10 @@ def test_the_year_has_its_realized_gain_and_dividends_and_each_figure_its_source
     assert price("2026-03-31") == ("2026-01-31", "list", True)
     said = {"symbol": "QZM", "day": "2026-03-31", "currency": "SGD", "price": "160"}
     assert app.put("/prices", json=said).status_code == 204
-    assert price("2026-03-31") == ("2026-03-31", "typed", False)
-    sources = report(app, "performance", end_date="2026-03-31")["sources"]
+    # A day is priced with the close before it: what is typed for 31 March prices 1 April, and not its own day.
+    assert price("2026-03-31") == ("2026-01-31", "list", True)
+    assert price("2026-04-01") == ("2026-03-31", "typed", False)
+    sources = report(app, "performance", end_date="2026-04-01")["sources"]
     assert ("value", "Price of QZM on 2026-03-31, typed by you") in {(of["figure"], of["label"]) for of in sources}
 
     # A sale that no movement of the books is and that no list covers is to reconcile: it moved no money, and the
