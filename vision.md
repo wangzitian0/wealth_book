@@ -55,6 +55,12 @@ What the records do not add up to is **unexplained**: worked out each time, neve
 statements. Money moved between own accounts is in none of them. A security is its units times their price: units that
 no record paid for are unexplained, and only a change of price is a change in value.
 
+## Money in other currencies
+
+A day is priced by the last close before it, for a currency and for a security alike. What a rate or a price then does
+to what is already owned goes by what it is: money and debts to exchange gain, securities and let property to fair value,
+an own home to other comprehensive income. One account number that keeps several currencies is one balance for each.
+
 ## Which day a report takes
 
 Spending is of the day that it was spent; the cash flow is of the day that money moved, under the labels of what it
