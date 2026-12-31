@@ -9,7 +9,7 @@ its rows, printed balances and holdings can be fetched. The rows are then booked
 pressing anything, and the balance sheet, the income statement, the cash flow statement and the holdings add them up
 in the base currency, with exchange rates that are fetched. What no statement says - property, a loan,
 restricted stock - a person types, and the balance sheet has it from that day. A person can also type journal entries
-of their own and void them. The web pages show that: sign in, upload, the reports.
+of their own and void them. The web pages show that, in English or in Chinese: sign in, upload, the reports.
 A chat answers questions in plain words about the books, the files and their rows, also what no page shows at once.
 A picture of a receipt or of a screen of a banking app is read too.
 The packages are [`money`](wealth_book/money/readme.md), [`platform`](wealth_book/platform/readme.md),
