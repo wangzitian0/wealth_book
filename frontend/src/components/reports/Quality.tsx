@@ -21,8 +21,8 @@ const PARTS: Record<Report["parts"][number]["part"], string> = {
 export function Quality({ report, sheet, open }: { report: Report; sheet: string; open: number }) {
   const places: Record<Report["parts"][number]["part"], [string, string]> = {
     equation: [sheet, "Open the balance sheet"],
-    balances: ["/to-confirm", "See what is to confirm"],
-    categories: ["/to-confirm", "Say what the money was"],
+    balances: ["/todo", "See what is to confirm"],
+    categories: ["/todo", "Say what the money was"],
     files: ["/files", "Open the files"],
   };
   const [badge, ofGrade] = GRADES[report.grade];

@@ -122,7 +122,7 @@ export function BookRows({ rows, books, base, ...actions }: Props) {
           Change one row only
         </label>
         {unknown.length > 0 && (
-          <Link href="/to-confirm" className="badge-warning">
+          <Link href="/todo" className="badge-warning">
             {unknown.length} to confirm · shown first
           </Link>
         )}

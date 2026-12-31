@@ -41,6 +41,7 @@ def typed_values(books: Books, day: date) -> TypedValues:
                 "source_currency": of.currency,
                 "native_amount": of.value,
                 "liquidity": kind.liquidity,
+                "kind": of.kind,
                 "typed": of,
                 "entries": [],  # it is from what was typed, not from entries
             }

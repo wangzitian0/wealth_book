@@ -48,7 +48,7 @@ for reference only." or "以上分析仅供参考。".
 
 The answer keeps links to the pages that show what it was made from: the page of each tool that gave something back, for
 a report over the days that the tool read, each page once. An answer from the books also says how much is open, with the
-way to "To confirm". The code makes the links from the tools that ran, not from the words of the question or of the
+way to the to-do list. The code makes the links from the tools that ran, not from the words of the question or of the
 reply, so an answer that read nothing has none.
 
 A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.

@@ -39,14 +39,14 @@ DISCLAIMER = "The above analysis is for reference only."
 DAYS = "Jan 1, 2026 to Mar 31, 2026"
 # Where an answer that every tool was read for leads: each page once, over the days that were read.
 BEHIND = [
-    ("Balance sheet, Mar 31, 2026", "/?report=balance-sheet&end=2026-03-31"),
-    (f"Income statement, {DAYS}", "/?report=income-statement&start=2026-01-01&end=2026-03-31"),
+    ("Balance sheet, Mar 31, 2026", "/balance-sheet?start=2026-03-01&end=2026-03-31"),
+    (f"Income statement, {DAYS}", "/income-statement?start=2026-01-01&end=2026-03-31"),
     (f"Cash flow, {DAYS}", "/cash-flow?start=2026-01-01&end=2026-03-31"),
-    ("Holdings, Mar 31, 2026", "/?report=holdings&end=2026-03-31"),
+    ("Holdings, Mar 31, 2026", "/reports?report=holdings&start=2026-03-01&end=2026-03-31"),
     ("Files", "/files"),
     ("Accounts", "/accounts"),
     ("审计", "/transactions"),
-    ("Payers", "/payers"),
+    ("Payers", "/todo"),
 ]
 
 
@@ -92,7 +92,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     # Under the answer: the pages that show what it was made from, and how much is open.
     still_open = len(owner.get("/to-confirm").json()["items"])
     assert still_open > 1
-    assert links_of_the_last(owner, session) == [*BEHIND, (f"{still_open} open", "/to-confirm")]
+    assert links_of_the_last(owner, session) == [*BEHIND, (f"{still_open} open", "/todo")]
     assert owner.get(f"/chat/sessions/{session}").json()["items"][0]["links"] == []  # none under a question
 
     # What the model got is what the reports and the files say.

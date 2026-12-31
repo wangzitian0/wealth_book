@@ -1,327 +1,209 @@
 "use client";
 
+// 首页: net worth and what changed it, the three statements in short, and which months the files cover.
+
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 
-import { Behind } from "@/app/(app)/Behind";
-import { AdvisorBrief } from "@/components/books/AdvisorBrief";
-import { OpenLine } from "@/components/books/OpenLine";
-import { BalanceSheet } from "@/components/reports/BalanceSheet";
-import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
-import { Holdings } from "@/components/reports/Holdings";
-import { IncomeFilter, type IncomeFilters } from "@/components/reports/IncomeFilter";
-import { IncomeStatement } from "@/components/reports/IncomeStatement";
-import { NetWorth } from "@/components/reports/NetWorth";
-import type { Target } from "@/components/reports/lines";
-import { Overview } from "@/components/reports/Overview";
-import { Packages } from "@/components/reports/Packages";
-import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
-import { Quality } from "@/components/reports/Quality";
-import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import {
-  useBalanceSheet,
-  useBrief,
-  useCategories,
-  useCurrencies,
-  useFiles,
-  useFirstDay,
-  useFreeze,
-  useHoldings,
-  useIncomeStatement,
-  useNetWorth,
-  useOverview,
-  usePackage,
-  usePackagePreview,
-  usePackages,
-  usePackageStatus,
-  useQuality,
-  useSettings,
-  useToConfirm,
-} from "@/lib/api/queries";
-import { useAskAbout } from "@/lib/ask";
-import { readPeriod, today } from "@/lib/period";
+import { monthEnd, PeriodHeader, statement, useSpan } from "@/components/statements/Frame";
+import { ErrorAlert, Loading } from "@/components/ui";
+import { type Overview, useFiles, useOverview } from "@/lib/api/queries";
+import { carriedFrom, type Held, missingIn, monthsBetween, monthsText, stateOf } from "@/lib/coverage";
+import { add, isNegative, isZero, negate } from "@/lib/decimal";
+import { money, signed } from "@/lib/format";
+import { type Span, spanOf } from "@/lib/span";
 
-const REPORTS = [
-  ["overview", "Overview"],
-  ["balance-sheet", "Balance sheet"],
-  ["income-statement", "Income statement"],
-  ["holdings", "Holdings"],
-  ["quality", "Data quality"],
-  ["packages", "Packages"],
-] as const;
+type Line = Overview["balance_sheet"]["assets"][number];
 
-/** The reports that are of one day, the end of the period. */
-const ONE_DAY: readonly string[] = ["balance-sheet", "holdings", "quality"];
-/** A score has no currency: every other report is read in the one that is chosen. */
-const NO_CURRENCY: readonly string[] = ["quality"];
-/** The reports where what cannot be had is left in or out. */
-const WITH_RESTRICTED: readonly string[] = ["overview", "balance-sheet"];
-/** The reports that can be downloaded by themselves, as CSV. */
-const AS_CSV: readonly string[] = ["balance-sheet", "income-statement"];
-
-interface TabProps {
-  start: string;
-  end: string;
-  /** That the report adds up in; none is the base currency. */
-  currency?: string;
-  /** False: without what is restricted or illiquid, and what is owed on it. */
-  restricted: boolean;
-  address: (changes: Record<string, string | undefined>) => string;
-  onOpen: (target: Target) => void;
+/** The groups of the card of the balance sheet, in this order. */
+function groupOf(line: Line): string {
+  if (line.nature === "property" || line.nature === "investment_property" || line.kind === "property_value") return "房产";
+  if (line.holdings || ["investment", "fund", "restricted_compensation"].includes(line.nature ?? "")) return "投资";
+  if (["esop", "rsu", "stock_options"].includes(line.kind ?? "")) return "投资";
+  if (line.nature === "bank") return "现金与存款";
+  if (line.nature === "in_transit") return "在途";
+  return "其他资产";
 }
 
-/** Around one report: what there is to show while it is not there. */
-function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; children: React.ReactNode }) {
-  const { loaded, error, stale, children } = props;
-  if (error) return <ErrorAlert message={error.message} />;
-  if (!loaded) return <Loading label="Loading the report" />;
+function Card({ title, href, aside, children }: { title: string; href: string; aside: string; children: React.ReactNode }) {
   return (
-    // The report of the days asked for before is still shown while `stale`.
-    <div aria-busy={stale} className={stale ? "opacity-40" : ""}>
-      {children}
-    </div>
-  );
-}
-
-function OverviewTab({ start, end, currency, restricted, address, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useOverview(start, end, currency, restricted);
-  const history = useNetWorth(start, end, currency, restricted);
-  return (
-    <div className="space-y-4">
-      <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-        {data && <Overview report={data} address={(report) => address({ report })} onOpen={onOpen} />}
-      </Frame>
-      <Frame loaded={history.data !== undefined} error={history.error} stale={history.isPlaceholderData}>
-        {history.data && <NetWorth report={history.data} />}
-      </Frame>
-    </div>
-  );
-}
-
-function BalanceSheetTab({ end, currency, restricted, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useBalanceSheet(end, currency, restricted);
-  return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <BalanceSheet report={data} onOpen={onOpen} />}
-    </Frame>
-  );
-}
-
-/** The filters of the income statement, as the address says them. */
-function incomeFilters(params: Pick<URLSearchParams, "get">): IncomeFilters {
-  const side = params.get("account_type");
-  return {
-    account_type: side === "income" || side === "expense" ? side : undefined,
-    tags: params.get("tags")?.split(",").filter(Boolean) ?? [],
-  };
-}
-
-function IncomeStatementTab({ start, end, currency, address, onOpen }: TabProps) {
-  const router = useRouter();
-  const chosen = incomeFilters(useSearchParams());
-  const { data, error, isPlaceholderData } = useIncomeStatement(start, end, currency, chosen);
-  const known = useCategories().data;
-  const categories = [...new Set([...(data?.categories ?? []), ...chosen.tags])].map((code) => ({
-    code,
-    // No person can choose "to confirm", so the list of categories does not name it.
-    label: known?.find((of) => of.code === code)?.label ?? (code === "TO_CONFIRM" ? "To confirm" : code),
-  }));
-  const choose = (to: IncomeFilters) =>
-    router.push(address({ account_type: to.account_type, tags: to.tags.join(",") }));
-  return (
-    <div className="space-y-4">
-      <IncomeFilter chosen={chosen} categories={categories} onChange={choose} />
-      <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-        {data && <IncomeStatement report={data} onOpen={onOpen} />}
-      </Frame>
-    </div>
-  );
-}
-
-function HoldingsTab({ end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useHoldings(end, currency);
-  return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <Holdings report={data} onOpen={onOpen} />}
-    </Frame>
-  );
-}
-
-function QualityTab({ end, address }: TabProps) {
-  const { data, error, isPlaceholderData } = useQuality(end);
-  const open = useToConfirm().data?.length ?? 0;
-  return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <Quality report={data} sheet={address({ report: "balance-sheet" })} open={open} />}
-    </Frame>
-  );
-}
-
-function PackagesTab({ start, end, currency, address }: TabProps) {
-  const router = useRouter();
-  // `package` names a frozen one, or the preview of the period.
-  const chosen = useSearchParams().get("package");
-  const previewing = chosen === "preview";
-  const listed = usePackages();
-  const shown = usePackage(previewing ? null : chosen);
-  const freeze = useFreeze((id) => router.push(address({ package: id })));
-  const status = usePackageStatus(start, end, currency);
-  const preview = usePackagePreview(previewing, start, end, currency);
-  const error = listed.error ?? shown.error ?? freeze.error ?? status.error ?? preview.error;
-  return (
-    <div className="space-y-4">
-      {error && <ErrorAlert message={error.message} />}
-      <Packages
-        start={start}
-        end={end}
-        packages={listed.data}
-        chosen={shown.data}
-        previewing={previewing}
-        preview={preview.data}
-        previewAddress={address({ package: "preview" })}
-        freezing={freeze.isPending}
-        status={status.data}
-        address={(id) => address({ package: id })}
-        onFreeze={() => freeze.mutate({ start_date: start, end_date: end, currency })}
-      />
-    </div>
-  );
-}
-
-const TABS = {
-  overview: OverviewTab,
-  "balance-sheet": BalanceSheetTab,
-  "income-statement": IncomeStatementTab,
-  holdings: HoldingsTab,
-  quality: QualityTab,
-  packages: PackagesTab,
-};
-
-/** The address of one report as CSV, of the days and in the currency that are shown, filtered as it is shown. */
-function csvOf(report: string, { start, end }: { start: string; end: string }, params: URLSearchParams) {
-  const days: Record<string, string> = ONE_DAY.includes(report) ? { as_of_date: end } : { start_date: start, end_date: end };
-  const asked = new URLSearchParams(days);
-  const currency = params.get("currency");
-  if (currency) asked.set("currency", currency);
-  if (report === "balance-sheet" && params.get("include_restricted") === "false") asked.set("include_restricted", "false");
-  if (report === "income-statement") {
-    const { account_type, tags } = incomeFilters(params);
-    if (account_type) asked.set("account_type", account_type);
-    for (const tag of tags) asked.append("tags", tag);
-  }
-  return `/api/reports/${report}/export?${asked}`;
-}
-
-function Reports() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const open = useToConfirm();
-  const files = useFiles().data;
-  const brief = useBrief(today());
-  const ask = useAskAbout();
-  const [target, setTarget] = useState<Target>();
-  const shown = REPORTS.find(([key]) => key === params.get("report"))?.[0] ?? "overview";
-  // `All` starts on the first day of the books, which only the server knows.
-  const now = new Date();
-  const asked = readPeriod(params, now);
-  const firstDay = useFirstDay(asked.end, asked.preset === "All");
-  const ready = asked.preset !== "All" || !firstDay.isPending;
-  const period = readPeriod(params, now, firstDay.data?.first_day);
-  const currency = params.get("currency") ?? undefined;
-  const restricted = params.get("include_restricted") !== "false";
-  const base = useSettings().data?.base_currency;
-  const currencies = useCurrencies().data;
-
-  // The report and its period stand in the URL, so that a reload and a link show the same.
-  const address = (changes: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(params);
-    for (const [name, value] of Object.entries(changes)) {
-      if (value) next.set(name, value);
-      else next.delete(name);
-    }
-    const query = next.toString();
-    return query ? `/?${query}` : "/";
-  };
-  const change = (to: PeriodChange) => router.push(address(to));
-  const Tab = TABS[shown];
-  return (
-    <>
-      <div className="space-y-4">
-        {/* Paper holds the report alone, not what chooses it. */}
-        <div className="space-y-4 print:hidden">
-          <PageHeader title="Reports" description="Every booked file of yours, as one set of books." />
-          {/* On Home only: the other reports are tabs beside it. */}
-          {shown === "overview" && open.data && <OpenLine points={open.data} files={files} />}
-          <nav aria-label="Reports" className="flex flex-wrap gap-1 border-b">
-            {REPORTS.map(([key, label]) => (
-              <Link
-                key={key}
-                href={address({ report: key })}
-                aria-current={shown === key ? "page" : undefined}
-                className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
-                  shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <PeriodBar period={period} ready={ready} oneDay={ONE_DAY.includes(shown)} onChange={change} />
-          <div className="flex flex-wrap items-center gap-3">
-            {!NO_CURRENCY.includes(shown) && base && currencies && (
-              <CurrencyChoice
-                base={base}
-                chosen={currency}
-                currencies={currencies}
-                onChoose={(to) => router.push(address({ currency: to }))}
-              />
-            )}
-            {WITH_RESTRICTED.includes(shown) && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={restricted}
-                  onChange={(event) => router.push(address({ include_restricted: event.target.checked ? undefined : "false" }))}
-                />
-                Include restricted holdings
-              </label>
-            )}
-            {ready && AS_CSV.includes(shown) && (
-              <a href={csvOf(shown, period, params)} download className="btn-secondary">
-                Download CSV
-              </a>
-            )}
-          </div>
-        </div>
-        {ready ? (
-          <Tab
-            start={period.start}
-            end={period.end}
-            currency={currency}
-            restricted={restricted}
-            address={address}
-            onOpen={setTarget}
-          />
-        ) : (
-          <Loading label="Loading the report" />
-        )}
-        {shown === "overview" && brief && (
-          <div className="print:hidden">
-            <AdvisorBrief books={brief} onAsk={ask} />
-          </div>
-        )}
+    <section aria-label={title} className="card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-content-muted">{title}</h2>
+        <Link href={href} className="shrink-0 text-xs font-medium text-accent">
+          {aside} ›
+        </Link>
       </div>
-      {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
-      {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
-    </>
+      {children}
+    </section>
   );
 }
 
-export default function ReportsPage() {
+function Figure({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div>
+      <p className="text-xs text-content-muted">{label}</p>
+      <p className={`text-base font-semibold tabular-nums ${warn ? "text-status-error" : ""}`}>{value}</p>
+    </div>
+  );
+}
+
+function NetWorth({ report, span, held }: { report: Overview; span: Span; held: Held[] }) {
+  const sheet = report.balance_sheet;
+  const { currency } = sheet;
+  const groups = new Map<string, { total: string; carried: boolean }>();
+  for (const line of sheet.assets) {
+    const name = groupOf(line);
+    const group = groups.get(name) ?? { total: "0", carried: false };
+    group.total = add(group.total, line.amount);
+    group.carried ||= carriedFrom(held, line.account_id, line.source_currency, sheet.as_of_date) !== null;
+    groups.set(name, group);
+  }
+  const cells = ["房产", "投资", "现金与存款", "其他资产", "在途"].flatMap((name) => {
+    const group = groups.get(name);
+    return group && !isZero(group.total) ? [[group.carried ? `${name} · 沿用` : name, money(group.total, currency)]] : [];
+  });
+  if (!isZero(sheet.total_liabilities)) cells.push(["负债", money(negate(sheet.total_liabilities), currency)]);
+  const change = report.change_in_net_assets;
+  return (
+    <Card title="资产负债表" href={statement("/balance-sheet", span)} aside={`${monthEnd(sheet.as_of_date)}`}>
+      <p className="text-3xl font-semibold tabular-nums">{money(sheet.net_assets, currency)}</p>
+      <p className="text-xs text-content-muted">
+        净资产
+        {change !== null && change !== undefined && (
+          <>
+            {" · "}比期初 {signed(change, currency)}
+            {report.change_parts && !isZero(report.change_parts.added) && "（含补记）"}
+          </>
+        )}
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {cells.map(([label, value]) => (
+          <Figure key={label} label={label} value={value} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function Income({ report, span }: { report: Overview; span: Span }) {
+  const { currency, total_income, total_expenses, unexplained, net_income } = report.income_statement;
+  const came = isNegative(unexplained) ? "0" : unexplained;
+  const went = isNegative(unexplained) ? negate(unexplained) : "0";
+  return (
+    <Card title="利润表" href={statement("/income-statement", span)} aside={span.label}>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <Figure label="收入" value={money(add(total_income, came), currency)} />
+        <Figure label="支出" value={money(add(total_expenses, went), currency)} />
+        <Figure label="净利润" value={money(net_income, currency)} warn={isNegative(net_income)} />
+      </div>
+    </Card>
+  );
+}
+
+function Cash({ report, span }: { report: Overview; span: Span }) {
+  const flow = report.cash_flow;
+  const { currency } = flow;
+  const rows = flow.by_label.filter((of) => of.parent_id === null).map((of) => [of.name, of.total]);
+  if (!isZero(flow.cash_bridge.unexplained)) rows.push(["未说明", flow.cash_bridge.unexplained]);
+  return (
+    <Card title="现金流量表" href={statement("/cash-flow", span)} aside={`净额 ${signed(flow.summary.net_cash_flow, currency)}`}>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-content-muted">这段时间没有现金进出。</p>
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          {rows.map(([label, value]) => (
+            <Figure key={label} label={label} value={signed(value, currency)} />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Which months of the year of the period the files cover. */
+function Coverage({ held, span }: { held: Held[]; span: Span }) {
+  const year = span.end.slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, at) => spanOf("m", `${year}-01-01`, at));
+  const states = months.map((of) => stateOf(held, [of.start.slice(0, 7)]));
+  const inPeriod = monthsBetween(span.start, span.end);
+  const lacking = missingIn(held, inPeriod);
+  const full = states.filter((of) => of === "full").length;
+  const look = {
+    full: "bg-accent",
+    partial: "border border-accent bg-accent-muted",
+    none: "border border-dashed border-content-muted",
+  };
+  return (
+    <Card title="账单记录" href="/todo" aside={full === 12 ? "看看" : "去补"}>
+      <ol aria-label={`${year} 年账单覆盖`} className="mt-3 grid grid-cols-12 gap-1">
+        {states.map((state, at) => (
+          <li
+            key={months[at].start}
+            aria-label={`${at + 1} 月 ${{ full: "齐", partial: "不全", none: "没有" }[state]}`}
+            className={`h-2.5 rounded-full ${look[state]}`}
+          />
+        ))}
+      </ol>
+      <p className="mt-2 text-sm">
+        {full}/12 个月账单齐
+        {lacking.length > 0 &&
+          ` · ${span.label}缺 ${lacking.map((of) => `${of.name} ${monthsText(of.months, year)}`).join("、")}`}
+      </p>
+    </Card>
+  );
+}
+
+function Home() {
+  const { span, go, held, ready, error } = useSpan("/");
+  const files = useFiles().data;
+  const report = useOverview(span.start, span.end, undefined, true, ready);
+  const reading = files?.filter((of) => of.stage === "uploaded" || of.stage === "reading").length ?? 0;
+  const failed = error ?? report.error;
+  return (
+    <div className="space-y-4">
+      <h1 className="sr-only">首页</h1>
+      <PeriodHeader span={span} go={go} held={held} />
+      {failed && <ErrorAlert message={failed.message} />}
+      {reading > 0 && (
+        <p role="status" className="alert-warning">
+          <Link href="/files" className="underline">
+            {reading} 个文件还在读
+          </Link>
+          ，读完报表会更新。
+        </p>
+      )}
+      {files?.length === 0 && (
+        <section aria-label="开始" className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+          <p>先传两个月的账单，三张表就有数了。</p>
+          <Link href="/files" className="btn-primary">
+            传账单
+          </Link>
+        </section>
+      )}
+      {!report.data ? (
+        !failed && <Loading label="正在读取" />
+      ) : (
+        <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
+          {report.data.balance_sheet.fx_warnings.length > 0 && (
+            <p role="alert" className="alert-warning">
+              缺汇率，合计不完整。
+            </p>
+          )}
+          <NetWorth report={report.data} span={span} held={held} />
+          <Income report={report.data} span={span} />
+          <Cash report={report.data} span={span} />
+          <Coverage held={held} span={span} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function HomePage() {
   return (
     <Suspense>
-      <Reports />
+      <Home />
     </Suspense>
   );
 }

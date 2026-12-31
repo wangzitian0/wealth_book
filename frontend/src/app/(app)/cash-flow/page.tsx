@@ -7,9 +7,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { LabelTree } from "@/components/reports/LabelTree";
-import { PeriodStepper } from "@/components/reports/PeriodStepper";
+import { PeriodHeader } from "@/components/statements/Frame";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type CashFlow, useCashFlow, useCashFlowEntries, useTags, useTransactions } from "@/lib/api/queries";
+import { type CashFlow, useCashFlow, useCashFlowEntries, useCoverage, useTags, useTransactions } from "@/lib/api/queries";
 import { money, signed } from "@/lib/format";
 import { today } from "@/lib/period";
 import { readSpan } from "@/lib/span";
@@ -102,6 +102,7 @@ function Statement() {
   const router = useRouter();
   const params = useSearchParams();
   const transactions = useTransactions();
+  const held = useCoverage().data?.items ?? [];
   const tags = useTags();
   // The month of the latest movement, where the address asks for no days.
   const span = readSpan(params, transactions.data?.[0]?.day ?? today());
@@ -121,7 +122,7 @@ function Statement() {
   return (
     <div className="space-y-4">
       <PageHeader title="现金流量表" />
-      <PeriodStepper span={span} onChange={(to) => go({ start: to.start, end: to.end })} />
+      <PeriodHeader span={span} go={(to) => go({ start: to.start, end: to.end })} held={held} />
       {groups.length > 1 && (
         <div role="group" aria-label="标签组" className="flex flex-wrap gap-1.5">
           {groups.map((of) => (

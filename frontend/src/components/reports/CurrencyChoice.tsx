@@ -6,14 +6,15 @@ interface Props {
   currencies: string[];
   /** None: back to the base currency, which the address does not name. */
   onChoose: (currency: string | undefined) => void;
+  label?: string;
 }
 
 /** The currency that the reports are read in. The books stay in the base currency. */
-export function CurrencyChoice({ base, chosen, currencies, onChoose }: Props) {
+export function CurrencyChoice({ base, chosen, currencies, onChoose, label = "Read in" }: Props) {
   const current = chosen ?? base;
   return (
     <label className="flex items-center gap-2 text-sm">
-      Read in
+      {label}
       <select
         value={current}
         onChange={(event) => onChoose(event.target.value === base ? undefined : event.target.value)}

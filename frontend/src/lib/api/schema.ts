@@ -2153,6 +2153,22 @@ export interface components {
             accounts: string[];
         };
         /**
+         * ChangeParts
+         * @description What net assets changed by, by what made it. All but `unexplained` add up to the change.
+         */
+        ChangeParts: {
+            /** Profit */
+            profit: string;
+            /** Unexplained */
+            unexplained: string;
+            /** Valuation */
+            valuation: string;
+            /** Added */
+            added: string;
+            /** Fx */
+            fx: string;
+        };
+        /**
          * CheckDetail
          * @description One check verdict inside a ``/health`` response body.
          */
@@ -2912,6 +2928,7 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            kind?: components["schemas"]["Kind"] | null;
             /**
              * Unexplained
              * @default 0
@@ -2995,6 +3012,7 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            kind?: components["schemas"]["Kind"] | null;
             /**
              * Unexplained
              * @default 0
@@ -3222,6 +3240,7 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            kind?: components["schemas"]["Kind"] | null;
             /**
              * Unexplained
              * @default 0
@@ -3667,6 +3686,7 @@ export interface components {
             change_since: string | null;
             /** Change In Net Assets */
             change_in_net_assets: string | null;
+            change_parts?: components["schemas"]["ChangeParts"] | null;
             /** Savings Rate */
             savings_rate: string | null;
         };
@@ -4023,6 +4043,7 @@ export interface components {
              */
             holdings: boolean;
             liquidity?: components["schemas"]["Liquidity"] | null;
+            kind?: components["schemas"]["Kind"] | null;
             /**
              * Unexplained
              * @default 0

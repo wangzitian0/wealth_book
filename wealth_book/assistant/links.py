@@ -7,7 +7,7 @@ from uuid import UUID
 
 from wealth_book import reporting
 
-# The report that a tool reads, and its name on Home. The days stand in what the tool gave back.
+# The report that a tool reads, and its name. The days stand in what the tool gave back.
 _REPORTS = {
     "get_balance_sheet": ("balance-sheet", "Balance sheet"),
     "get_income_statement": ("income-statement", "Income statement"),
@@ -18,7 +18,7 @@ _PAGES = {
     "get_statements_overview": ("Files", "/files"),
     "get_accounts": ("Accounts", "/accounts"),
     "search_transactions": ("审计", "/transactions"),
-    "get_payer_history": ("Payers", "/payers"),
+    "get_payer_history": ("Payers", "/todo"),
 }
 _ORDER = (*_REPORTS, *_PAGES)  # of the links under an answer: tools that run side by side end in any order
 
@@ -30,10 +30,11 @@ def _day(text: str) -> str:
 def _report(tool: str, gave: str) -> tuple[str, str]:
     report, name = _REPORTS[tool]
     found = json.loads(gave)
+    page = "/reports?report=holdings&" if report == "holdings" else f"/{report}?"
     if "as_of_date" in found:
-        return f"{name}, {_day(found['as_of_date'])}", f"/?report={report}&end={found['as_of_date']}"
+        day = found["as_of_date"]
+        return f"{name}, {_day(day)}", f"{page}start={day[:7]}-01&end={day}"
     start, end = found["start_date"], found["end_date"]
-    page = "/cash-flow?" if report == "cash-flow" else f"/?report={report}&"
     return f"{name}, {_day(start)} to {_day(end)}", f"{page}start={start}&end={end}"
 
 
@@ -46,5 +47,5 @@ async def behind(user_id: UUID, read: list[tuple[str, Any]]) -> list[dict[str, s
     found = {href: label for label, href in pages}
     books = of_pages or any(tool == "get_open_points" for tool, _ in read)
     if books and (points := await reporting.open_points(user_id)):
-        found["/to-confirm"] = f"{len(points)} open"
+        found["/todo"] = f"{len(points)} open"
     return [{"label": label, "href": href} for href, label in found.items()]
