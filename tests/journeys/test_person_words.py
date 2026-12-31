@@ -222,3 +222,57 @@ def test_what_cannot_be_said_is_refused_and_changes_nothing(start, sign_in, work
     assert app.post(f"/transactions/{nobody}/words", json={"aspect": "void"}).status_code == 404
 
     assert transaction(app, purchase) == before
+
+
+@pytest.mark.uc("UC-52")
+def test_two_movements_are_put_into_one_transaction_and_one_is_taken_out_again(start, sign_in, work, model, read_files):
+    app = books(start, sign_in, work, model, read_files, {"january.csv": JANUARY})
+    purchase, code, pay = (row(app, memo)["id"] for memo in ("XK 4471", "QR 7F3K", "PAY ACME"))
+    closing = Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"])
+    say(app, purchase, "category", category="DINING")
+
+    def amounts(transaction_id: str) -> list[tuple[int, str]]:
+        lines = transaction(app, transaction_id)["lines"]
+        return sorted((int(Decimal(of["amount"])), of["category"] or "") for of in lines)
+
+    def row_of(transaction_id: str, text: str) -> str:
+        (found,) = [of for of in transaction(app, transaction_id)["evidence"] if of["text"] == text]
+        return found["row_id"]
+
+    say(app, purchase, "merge", other_id=code)
+
+    # One transaction, under the id of the one that the other was put into; each line keeps its own category.
+    one = transaction(app, purchase)
+    assert [(of["memo"], of["rows"]) for of in listed(app)["items"]] == [("XK 4471", 2), ("PAY ACME", 1)]
+    assert amounts(purchase) == [(40, ""), (40, "TO_CONFIRM"), (90, ""), (90, "DINING")]
+    assert sorted((of["text"], of["counted"]) for of in one["evidence"]) == [("QR 7F3K", True), ("XK 4471", True)]
+    gone = app.get(f"/transactions/{code}").json()
+    assert gone["lines"] == [] and gone["successor_id"] == purchase, gone
+    assert spent(app) == 130  # the same money, in the same categories
+    assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"]) == closing
+
+    read_again(app, read_files)
+
+    assert len(transaction(app, purchase)["lines"]) == 4
+
+    say(app, purchase, "alone", row_id=row_of(purchase, "QR 7F3K"))
+
+    assert [of["id"] for of in listed(app)["items"]] == [purchase, code, pay]
+    assert amounts(code) == [(40, ""), (40, "TO_CONFIRM")]
+
+    undo(app, purchase)  # taking it out again: they are one
+
+    assert [of["rows"] for of in listed(app)["items"]] == [2, 1]
+    undo(app, purchase)  # and the merge: they were never one
+    assert [of["id"] for of in listed(app)["items"]] == [purchase, code, pay]
+
+    # The one that others were put into can leave too: the others stay together.
+    say(app, purchase, "merge", other_id=code)
+    say(app, purchase, "merge", other_id=pay)
+    say(app, purchase, "alone", row_id=row_of(purchase, "XK 4471"))
+    found = {of["memo"]: of["rows"] for of in listed(app)["items"]}
+    assert sorted(found.values()) == [1, 2] and found["XK 4471"] == 1
+    assert spent(app) == 130
+
+    refused = app.post(f"/transactions/{pay}/words", json={"aspect": "merge", "other_id": pay})
+    assert refused.status_code == 422, refused.text

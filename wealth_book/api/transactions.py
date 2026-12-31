@@ -154,6 +154,15 @@ class AloneChange(_Change):
     aspect: Literal["alone"]
 
 
+class MergeChange(BaseModel):
+    """Put another transaction into this one. Moving one movement out again is "alone"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["merge"]
+    other_id: UUID
+
+
 class PairChange(BaseModel):
     """Of a note: whether it is the line of this row."""
 
@@ -195,6 +204,7 @@ Change = Annotated[
     | VoidChange
     | AloneChange
     | PairChange
+    | MergeChange
     | AmountChange
     | DayChange
     | ReviewedChange
@@ -357,6 +367,8 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             await book.keep_apart(user_id, transaction_id, row_id=body.row_id)
         case PairChange():
             await book.pair(user_id, transaction_id, body.row_id, body.same)
+        case MergeChange():
+            await book.merge(user_id, transaction_id, body.other_id)
         case AmountChange():
             await book.correct(user_id, transaction_id, amount=str(body.amount), row_id=body.row_id)
         case DayChange():

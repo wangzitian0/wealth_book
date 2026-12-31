@@ -56,6 +56,7 @@ class Row:
     void: bool = False  # it is not real: it moved nothing
     alone: bool = False  # it is a movement of its own, whatever else says the same
     split: "tuple[Part, ...]" = ()  # what its money went to, over several categories
+    joins: str = ""  # what another movement is kept under: a person put this one into its transaction
 
     @property
     def month_only(self) -> bool:
@@ -99,6 +100,10 @@ class Event:
     @property
     def split(self) -> tuple[Part, ...]:
         return next((row.split for row in self.rows if row.split), ())
+
+    @property
+    def joins(self) -> str:
+        return next((row.joins for row in self.rows if row.joins), "")
 
 
 @dataclass(frozen=True)

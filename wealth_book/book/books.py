@@ -157,6 +157,8 @@ def put_right(read: Read, holding: Sequence[Said]) -> Read:
                 changes["amount"] = Decimal(of.value)
             if of := said.get(Aspect.DAY):
                 changes["on"] = date.fromisoformat(of.value)
+            if of := said.get(Aspect.MERGE):
+                changes["joins"] = of.value
             if of := said.get(Aspect.SPLIT):
                 changes["split"] = tuple(
                     Part(Category(part["category"]), Decimal(part["amount"]), part["account"]) for part in of.value
@@ -690,6 +692,45 @@ class Books:
     stood_for: dict[UUID, UUID]  # the events that a typed entry stands for
     read_wrong: frozenset[UUID]  # those of them whose rows were read with another amount than the person typed
     held: list[Held]  # the notes and receipts that are not counted until a person answers
+    joined: dict[UUID, UUID]  # by the id of an entry that a person put into another transaction: the id of that one
+
+
+def _joined(events: Sequence[Event], subjects: Mapping[UUID, str], stood_for: Mapping[UUID, UUID]) -> dict[UUID, UUID]:
+    """Which entries are part of which other one, by what a person put together. A note's own entry is not."""
+    of_subject = {subjects[row.id]: event for event in events for row in event.rows if row.id in subjects}
+    found = {}
+    for event in events:
+        into, seen = event, {event.id}
+        while (above := of_subject.get(into.joins)) is not None and above.id not in seen:
+            into = above
+            seen.add(into.id)
+        mine, theirs = _entry_of(event, stood_for), _entry_of(into, stood_for)
+        if mine != theirs and event.id not in stood_for and into.id not in stood_for:
+            found[mine] = theirs
+    return found
+
+
+def _put_together(entries: Sequence[ledger.Entry], joined: Mapping[UUID, UUID]) -> list[ledger.Entry]:
+    """The entries with those that a person put into another one as lines of that one, each on its own day and with its
+    own words. Every line of each stays, so no report's figure changes."""
+    ids = {entry.id for entry in entries}
+    into: defaultdict[UUID, list[ledger.Entry]] = defaultdict(list)
+    for entry in entries:
+        if joined.get(entry.id) in ids:
+            into[joined[entry.id]].append(entry)
+    found = []
+    for entry in entries:
+        if joined.get(entry.id) in ids:
+            continue
+        others = sorted(into.get(entry.id, ()), key=lambda of: (of.day, str(of.id)))
+        lines = [
+            replace(line, day=line.day or of.day, memo=line.memo or of.memo, source_id=line.source_id or of.source_id)
+            for of in others
+            for line in of.lines
+        ]
+        evidence = [one for of in others for one in of.evidence]
+        found.append(replace(entry, lines=(*entry.lines, *lines), evidence=(*entry.evidence, *evidence)))
+    return found
 
 
 def _drop_listed_receipts(own: dict[UUID, OwnAccount], events: Sequence[Event]) -> None:
@@ -836,14 +877,16 @@ def books_of(
         evidence = evidence_of(rests_on, counted=False) + cash_of(withdrawals.values())
         entries.append(replace(entry, evidence=evidence))
     entries = _with_totals(user_id, base, by_hand.totals, accounts, entries, printed, now, rates)
+    joined = _joined(events, read.subjects, of_event)
     return Books(
         own,
         events,
         _as_said(accounts, by_hand.known, now),
-        entries,
+        _put_together(entries, joined),
         of_event,
         frozenset(stands.amounts),
         stands.held,
+        joined,
     )
 
 
@@ -1169,7 +1212,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
                         "other_event_id": event.other.id if event.other else None,
                         "reason": _reason(event, event.id in books.read_wrong),
                         "typed_id": books.stood_for.get(event.id),
-                        "transaction_id": ids[_entry_of(event, books.stood_for)],
+                        "transaction_id": ids[_joined_to(books, _entry_of(event, books.stood_for))],
                         "said_by": _said_by(event, of_payers),
                     }
                     for event in books.events
@@ -1227,6 +1270,10 @@ def _entry_of(event: Event, stood_for: Mapping[UUID, UUID]) -> UUID:
     if typed_id := stood_for.get(event.id):
         return typed_id
     return event.other.id if event.other is not None and event.first.money_in else event.id
+
+
+def _joined_to(books: Books, entry_id: UUID) -> UUID:
+    return books.joined.get(entry_id, entry_id)
 
 
 def _subjects(rows: Sequence[Row]) -> dict[UUID, str]:
