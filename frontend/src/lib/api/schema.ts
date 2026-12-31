@@ -611,6 +611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/journal-entries/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Entry
+         * @description What would happen if this note were kept. Nothing is written.
+         */
+        post: operations["preview_entry_journal_entries_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/noted-totals": {
         parameters: {
             query?: never;
@@ -749,7 +769,8 @@ export interface paths {
         };
         /**
          * Book Rows
-         * @description What the books say of each row of a file. A row that they have not taken in is not in the list.
+         * @description What the books say of each row of a file, or of every file without `file_id`. A row that they have not taken in
+         *     is not in the list.
          */
         get: operations["book_rows_book_rows_get"];
         put?: never;
@@ -892,6 +913,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payee-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payee Rules
+         * @description What the person said every movement of a payee is.
+         */
+        get: operations["payee_rules_payee_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payee-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Rule */
+        delete: operations["forget_rule_payee_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/exchange-rates": {
         parameters: {
             query?: never;
@@ -917,7 +975,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Prices
+         * @description Every price of one security that was stated or fetched, the newest day first. What a file prints is in
+         *     `/file-headers`.
+         */
+        get: operations["prices_prices_get"];
         /** Put Price */
         put: operations["put_price_prices_put"];
         post?: never;
@@ -1084,8 +1147,28 @@ export interface paths {
         delete: operations["remove_tags__tag_id__delete"];
         options?: never;
         head?: never;
-        /** Rename */
-        patch: operations["rename_tags__tag_id__patch"];
+        /** Change */
+        patch: operations["change_tags__tag_id__patch"];
+        trace?: never;
+    };
+    "/tags/judged/{run_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Judged
+         * @description The labels that the model gave before a judging hold again. What a person said stays.
+         */
+        post: operations["undo_judged_tags_judged__run_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/reports/coverage": {
@@ -1417,6 +1500,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything
+         * @description The rows of each table that are the user's, the files that they uploaded and the photos that they added.
+         */
+        get: operations["everything_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/packages": {
         parameters: {
             query?: never;
@@ -1668,6 +1771,26 @@ export interface paths {
         put?: never;
         /** Add Trade */
         post: operations["add_trade_trades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{trade_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say Payment
+         * @description Say whether a movement of the books is the payment of a trade.
+         */
+        post: operations["say_payment_trades__trade_id__payment_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2010,7 +2133,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "filed" | "omitted";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "cash" | "amount" | "remark" | "day" | "merged_account" | "reviewed" | "tag" | "tag_node" | "pair" | "category_node" | "judged" | "filed" | "omitted";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -2095,6 +2218,11 @@ export interface components {
             investment_gain_loss: string;
             /** Valuation Adjustment */
             valuation_adjustment: string;
+            /**
+             * Trades To Reconcile
+             * @default 0
+             */
+            trades_to_reconcile: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -2236,6 +2364,20 @@ export interface components {
             transfer: components["schemas"]["OtherSideOut"] | null;
             /** Typed */
             typed: boolean;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Own Account */
+            own_account: string;
+            /** Counterparty */
+            counterparty: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "counted" | "duplicate" | "evidence" | "struck" | "read_wrong";
         };
         /** CashBridge */
         CashBridge: {
@@ -2452,6 +2594,8 @@ export interface components {
             valuation: string;
             /** Added */
             added: string;
+            /** Reconcile */
+            reconcile: string;
             /** Fx */
             fx: string;
         };
@@ -2937,6 +3081,16 @@ export interface components {
             /** Locked */
             locked: boolean;
             /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /**
+             * Rows
+             * @default 0
+             */
+            rows: number;
+            /**
              * Booked
              * @default false
              */
@@ -2971,6 +3125,11 @@ export interface components {
              * @enum {string}
              */
             by: "person" | "model" | "category" | "";
+            /**
+             * Own
+             * @default false
+             */
+            own: boolean;
         };
         /** FilingAnswer */
         FilingAnswer: {
@@ -2978,6 +3137,24 @@ export interface components {
             name: string;
             /** Answer */
             answer: ("same" | "apart") | null;
+        };
+        /**
+         * Foreseen
+         * @description What the books would make of a note that is not kept yet. `line`: it is a line of a file, and only says what
+         *     that money was for. `waits`: it is counted nowhere until the person answers. `counted`: it counts as typed.
+         */
+        Foreseen: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "line" | "waits" | "counted";
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "" | "covered" | "alike";
+            line: components["schemas"]["LineOfFile"] | null;
         };
         /**
          * FoundAccount
@@ -3047,6 +3224,11 @@ export interface components {
             investment_gain_loss: string;
             /** Valuation Adjustment */
             valuation_adjustment: string;
+            /**
+             * Trades To Reconcile
+             * @default 0
+             */
+            trades_to_reconcile: number;
             /** Fx Warnings */
             fx_warnings: {
                 [key: string]: string;
@@ -3790,6 +3972,23 @@ export interface components {
                 [key: string]: string;
             }[];
         };
+        /** JudgedOut */
+        JudgedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Tag Id */
+            tag_id: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Moved */
+            moved: number;
+        };
         /** JudgingOut */
         JudgingOut: {
             /** Running */
@@ -3846,6 +4045,29 @@ export interface components {
             /** By Total */
             by_total: boolean;
         };
+        /** LineOfFile */
+        LineOfFile: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Money In */
+            money_in: boolean;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Text */
+            text: string;
+        };
         /** LineOut */
         LineOut: {
             /**
@@ -3888,6 +4110,10 @@ export interface components {
             name: string;
             /** Built In */
             built_in: boolean;
+            /** Several */
+            several: boolean;
+            /** Keeps One */
+            keeps_one: boolean;
             /** Filed */
             filed: number;
             /** Asking */
@@ -4313,6 +4539,26 @@ export interface components {
             /** Same */
             same: boolean;
         };
+        /** PayeeRuleList */
+        PayeeRuleList: {
+            /** Items */
+            items: components["schemas"]["PayeeRuleOut"][];
+        };
+        /** PayeeRuleOut */
+        PayeeRuleOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Payee */
+            payee: string;
+            /** Money In */
+            money_in: boolean;
+            category: components["schemas"]["Category"];
+            /** Account */
+            account: string | null;
+        };
         /** Performance */
         Performance: {
             /**
@@ -4636,11 +4882,6 @@ export interface components {
             /** Photo Id */
             photo_id: string | null;
         };
-        /** Renamed */
-        Renamed: {
-            /** Name */
-            name: string;
-        };
         /** ReportLine */
         ReportLine: {
             /**
@@ -4760,6 +5001,16 @@ export interface components {
             /** Pages */
             pages?: number[] | null;
         };
+        /** SaidPayment */
+        SaidPayment: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Same */
+            same: boolean;
+        };
         /**
          * SecurityPerformance
          * @description One security, in the base currency. None: not known, and a note of the section says why.
@@ -4788,6 +5039,8 @@ export interface components {
             look_budget_tokens: number;
             /** Ai Classification */
             ai_classification: boolean;
+            /** Fetch Prices */
+            fetch_prices: boolean;
             accounting_standard: components["schemas"]["Standard"];
         };
         /** SettingsChanges */
@@ -4798,6 +5051,8 @@ export interface components {
             look_budget_tokens?: number | null;
             /** Ai Classification */
             ai_classification?: boolean | null;
+            /** Fetch Prices */
+            fetch_prices?: boolean | null;
             accounting_standard?: components["schemas"]["Standard"] | null;
         };
         /** SettledOut */
@@ -4957,6 +5212,25 @@ export interface components {
             /** Open Points */
             open_points: components["schemas"]["OpenPoint"][];
         };
+        /** StoredPrice */
+        StoredPrice: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: string;
+            /** Stated */
+            stated: boolean;
+        };
+        /** StoredPriceList */
+        StoredPriceList: {
+            /** Items */
+            items: components["schemas"]["StoredPrice"][];
+        };
         /** TagChange */
         TagChange: {
             /**
@@ -4969,18 +5243,31 @@ export interface components {
              * Format: uuid
              */
             group_id: string;
-            /** Tag Id */
-            tag_id?: string | null;
+            /** Tag Ids */
+            tag_ids?: string[];
+            /** Posting */
+            posting?: string | null;
             /**
              * Reset
              * @default false
              */
             reset: boolean;
         };
+        /** TagChanges */
+        TagChanges: {
+            /** Name */
+            name?: string | null;
+            /** Several */
+            several?: boolean | null;
+        };
         /** TagList */
         TagList: {
             /** Items */
             items: components["schemas"]["ListedTag"][];
+            /** Judging */
+            judging: boolean;
+            /** Judged */
+            judged: components["schemas"]["JudgedOut"][];
         };
         /** TagOut */
         TagOut: {
@@ -5000,6 +5287,10 @@ export interface components {
             name: string;
             /** Built In */
             built_in: boolean;
+            /** Several */
+            several: boolean;
+            /** Keeps One */
+            keeps_one: boolean;
         };
         /** TotalList */
         TotalList: {
@@ -5127,7 +5418,7 @@ export interface components {
             /** Units */
             units: number | string;
             /** Price */
-            price: number | string;
+            price?: number | string | null;
             /** Currency */
             currency: string;
             /**
@@ -5187,6 +5478,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Price Stated */
+            price_stated: boolean;
             /** Amount */
             amount: string;
             /** Cost */
@@ -5195,8 +5488,31 @@ export interface components {
             gain: string | null;
             /** In Reports */
             in_reports: boolean;
-            /** To Confirm */
-            to_confirm: boolean;
+            /** To Reconcile */
+            to_reconcile: boolean;
+            payment: components["schemas"]["TradePayment"] | null;
+            /** Judged */
+            judged: string;
+        };
+        /**
+         * TradePayment
+         * @description A movement of the books beside a trade: its payment, or one that may be.
+         */
+        TradePayment: {
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Amount */
+            amount: string;
         };
         /** TransactionLineOut */
         TransactionLineOut: {
@@ -5221,6 +5537,10 @@ export interface components {
              * Format: date
              */
             day: string;
+            /** Posting */
+            posting: string | null;
+            /** Tags */
+            tags: components["schemas"]["FiledOut"][];
         };
         /** TransactionList */
         TransactionList: {
@@ -5266,6 +5586,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Judged */
+            judged: string;
             /** Month Only */
             month_only: boolean;
             /**
@@ -5332,6 +5654,8 @@ export interface components {
             changed: boolean;
             /** Needs Look */
             needs_look: boolean;
+            /** Judged */
+            judged: string;
             /** Month Only */
             month_only: boolean;
             /**
@@ -5392,6 +5716,24 @@ export interface components {
              * @default []
              */
             unexplained_months: string[];
+        };
+        /**
+         * TriedEntry
+         * @description A note that is not kept yet: what of a `TypedEntry` decides where it goes.
+         */
+        TriedEntry: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Lines */
+            lines: components["schemas"]["TypedLine"][];
+            /**
+             * Month Only
+             * @default false
+             */
+            month_only: boolean;
         };
         /** TypedEntry */
         TypedEntry: {
@@ -7035,6 +7377,39 @@ export interface operations {
             };
         };
     };
+    preview_entry_journal_entries_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriedEntry"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Foreseen"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     noted_totals_noted_totals_get: {
         parameters: {
             query?: never;
@@ -7271,8 +7646,8 @@ export interface operations {
     };
     book_rows_book_rows_get: {
         parameters: {
-            query: {
-                file_id: string;
+            query?: {
+                file_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -7493,6 +7868,55 @@ export interface operations {
             };
         };
     };
+    payee_rules_payee_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayeeRuleList"];
+                };
+            };
+        };
+    };
+    forget_rule_payee_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     exchange_rates_exchange_rates_get: {
         parameters: {
             query?: never;
@@ -7532,6 +7956,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prices_prices_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPriceList"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -7851,7 +8306,7 @@ export interface operations {
             };
         };
     };
-    rename_tags__tag_id__patch: {
+    change_tags__tag_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -7862,7 +8317,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Renamed"];
+                "application/json": components["schemas"]["TagChanges"];
             };
         };
         responses: {
@@ -7874,6 +8329,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TagOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_judged_tags_judged__run_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -8503,6 +8987,26 @@ export interface operations {
             };
         };
     };
+    everything_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+        };
+    };
     list_packages_reports_packages_get: {
         parameters: {
             query?: {
@@ -9104,6 +9608,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TradeId"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_payment_trades__trade_id__payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trade_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaidPayment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
