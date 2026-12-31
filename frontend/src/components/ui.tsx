@@ -1,3 +1,5 @@
+import { useSaid } from "@/lib/said";
+
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-6">
@@ -16,9 +18,10 @@ export function Loading({ label }: { label: string }) {
 }
 
 export function ErrorAlert({ message }: { message: string }) {
+  const said = useSaid();
   return (
     <p role="alert" className="alert-error">
-      {message}
+      {said(message)}
     </p>
   );
 }

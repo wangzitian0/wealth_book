@@ -174,7 +174,7 @@ function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
 function Original({ file }: { file: FileState }) {
   const t = useTranslations("files.list");
   const address = `/api/files/${file.id}/content`;
-  const link = "text-accent hover:underline";
+  const link = "tap text-accent hover:underline";
   return (
     <p className="flex flex-wrap gap-x-3 text-xs">
       <a
@@ -259,7 +259,7 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
               type="button"
               onClick={() => onDelete(file)}
               aria-label={t("deleteOf", { name: file.name })}
-              className="btn-secondary py-1 text-xs"
+              className="btn-danger py-1 text-xs"
             >
               {t("delete")}
             </button>

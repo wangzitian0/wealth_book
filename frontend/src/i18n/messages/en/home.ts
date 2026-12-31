@@ -47,12 +47,8 @@ const home = {
   add: {
     upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
     asset: { title: "Add an asset", about: "Shares, a fund, property, a car, gold or money lent" },
-    value: { title: "Typed value", about: "Property, a loan, a pension, restricted stock" },
     record: { title: "Record one", about: "Money that you paid or got" },
-    saved: "Saved. <link>See it on {page}</link>",
     sent: "See the sent files",
-    loadingAccounts: "Loading your accounts",
-    loadingKinds: "Loading the kinds of value",
   },
   // The question to the chat about one figure of a report.
   figure: {
@@ -153,8 +149,8 @@ const home = {
     },
     review: {
       title: "Needs review",
-      says: "{count, plural, one {# point is open} other {# points are open}}. First: {name}: {says}",
-      limit: "Open points do not stop a report. What no file says is booked and marked to confirm.",
+      says: "{count, plural, one {# item} other {# items}} to do. First: {name}: {says}",
+      limit: "What is to do does not stop a report. What no file says is booked and marked to confirm.",
     },
     prices: {
       title: "Refresh market data",

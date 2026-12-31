@@ -2,12 +2,20 @@
 files, and deletes what they added."""
 
 import re
+from decimal import Decimal
 
 import pytest
 from playwright.sync_api import expect
 from test_accounts import REISSUED
+from test_every_action import HOUSEHOLD
 from test_screens import PHONE, assert_no_sideways_scroll, drop, go, page, sign_up, web  # noqa: F401
 from test_to_confirm import JANUARY, a_model_of_these_files
+
+
+def open_account(screen, side: str = "Assets"):
+    """The form of a new account, opened on a side of the list. It closes once the account is there."""
+    screen.get_by_role("region", name=side).get_by_role("button", name="＋ Open an account").click()
+    return screen.get_by_role("form", name="New account")
 
 
 @pytest.mark.uc("UC-03", "UC-04")
@@ -27,10 +35,14 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     recent = page.get_by_role("dialog", name="2333").get_by_role("list", name="Recent transactions")
     expect(recent.get_by_role("listitem").filter(has_text="PAY ACME")).to_contain_text("+SGD 1,000.00")
     page.get_by_role("dialog").get_by_role("button", name="Close").click()
-    form = page.get_by_role("form", name="New account")
+    # The list stands first: the form of a new account opens from it.
+    expect(page.get_by_role("form", name="New account")).to_have_count(0)
+    form = open_account(page)
     form.get_by_label("Name").fill("Savings")
     form.get_by_role("button", name="Add account").click()
     expect(assets.get_by_role("listitem", name="Savings")).to_be_visible()
+    expect(form).to_have_count(0)
+    form = open_account(page)
     form.get_by_label("Name").fill("Rainy day jar")
     form.get_by_label("What is this account?").select_option("bank")
     form.get_by_label("Part of").select_option(label="Savings (SGD)")
@@ -91,6 +103,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
 
     # Money on an account of which nobody said what kind it is, is open: counted, listed, and said on Accounts.
     go(page, "Accounts")
+    form = open_account(page)
     form.get_by_label("Name").fill("Flat deposit")
     form.get_by_role("button", name="Add account").click()
     page.get_by_role("button", name="Set opening balances").click()
@@ -132,6 +145,7 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
 
     # The kind of an account that nobody knows is suggested by the AI, and the person can change it.
     go(page, "Accounts")
+    form = open_account(page)
     form.get_by_label("Name").fill("Holiday fund")
     form.get_by_role("button", name="Add account").click()
     unknown = page.get_by_role("region", name="Unknown kinds")
@@ -186,3 +200,56 @@ def test_a_person_says_that_two_accounts_are_one_and_takes_it_back_on_a_phone(pa
     one.get_by_role("button", name="Take the merged account out of 2333 (also 8999)").click()
     expect(assets.get_by_role("listitem", name="8999", exact=True)).to_contain_text("SGD 1,800.00")
     expect(assets.get_by_role("listitem", name="2333", exact=True)).to_contain_text("SGD 1,870.00")
+
+
+@pytest.mark.uc("UC-03", "UC-26")
+def test_a_person_opens_a_cash_account_under_assets_and_spends_the_cash_taken_out(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    model.judges = lambda payers: [
+        {"index": of["index"], "category": "CASH_WITHDRAWAL" if of["text"].startswith("ATM") else "TO_CONFIRM"}
+        | {"why": "printed"}
+        for of in payers
+    ]
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, {"january.csv": HOUSEHOLD})
+    files = page.get_by_role("list", name="Files", exact=True)
+    expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
+    page.set_viewport_size(PHONE)
+
+    def spent() -> str:
+        of = page.request.get("/api/reports/income-statement?start_date=2026-01-01&end_date=2026-01-31")
+        return of.json()["total_expenses"]
+
+    before = spent()
+
+    # The ＋ of a level of the assets opens an account on it.
+    page.goto("/classification")
+    tree = page.get_by_role("region", name="Categories")
+    tree.get_by_role("button", name="Assets").click()
+    tree.get_by_role("button", name="Open an account under Cash and cash equivalents").click()
+    form = page.get_by_role("dialog").get_by_role("form", name="New account")
+    expect(form.get_by_label("What is this account?")).to_have_value("bank")
+    form.get_by_label("Name").fill("Cash")
+    form.get_by_role("button", name="Add account").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(tree.get_by_role("status")).to_contain_text("Cash is open.")
+    # It stands under the level at once, and on the balance sheet, before any money is on it.
+    expect(tree.get_by_role("listitem").filter(has_text=re.compile("^Cash$"))).to_be_visible()
+    assert_no_sideways_scroll(page)
+    held = page.request.get("/api/reports/balance-sheet?as_of_date=2026-01-31").json()["assets"]
+    assert [Decimal(of["amount"]) for of in held if of["name"] == "Cash"] == [0]
+
+    # It is offered at once to a record, and the cash that it paid is not spent twice.
+    page.get_by_role("navigation", name="Main").get_by_role("button", name="Add").click()
+    sheet = page.get_by_role("dialog")
+    sheet.get_by_role("button", name="Record one").click()
+    record = sheet.get_by_role("form", name="Record one")
+    record.get_by_label("Date").fill("2026-01-22")
+    record.get_by_label("Amount").fill("20")
+    record.get_by_label("Account").select_option(label="Cash (SGD)")
+    record.get_by_label("Payee").fill("Noodles")
+    record.get_by_label("Category (optional)").select_option(label="Dining")
+    record.get_by_role("button", name="Record", exact=True).click()
+    expect(sheet.get_by_role("status")).to_contain_text("Recorded.")
+    assert spent() == before

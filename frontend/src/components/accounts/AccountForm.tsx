@@ -131,17 +131,19 @@ interface NewProps {
   base: string;
   saving: boolean;
   error: Error | null;
+  /** What the form starts from: the side that it was opened on, and the kind where the place says one. */
+  of?: Pick<NewAccount, "type" | "kind">;
   /** True when the account is there. */
   onCreate: (account: NewAccount) => Promise<boolean>;
 }
 
-export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewProps) {
+export function NewAccountForm({ accounts, base, saving, error, of, onCreate }: NewProps) {
   const t = useTranslations("wealth.accountForm");
   const types = useTranslations("wealth.accounts.type");
   const [name, setName] = useState("");
-  const [type, setType] = useState<NewAccount["type"]>("asset");
+  const [type, setType] = useState<NewAccount["type"]>(of?.type ?? "asset");
   const [currency, setCurrency] = useState(base);
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState<string>(of?.kind ?? "");
   const [parent, setParent] = useState("");
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
@@ -157,16 +159,11 @@ export function NewAccountForm({ accounts, base, saving, error, onCreate }: NewP
       code: code.trim() || null,
       description: description.trim() || null,
     };
-    if (await onCreate(account)) {
-      setName("");
-      setCode("");
-      setDescription("");
-    }
+    await onCreate(account);
   }
 
   return (
-    <form onSubmit={save} aria-label={t("newTitle")} className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">{t("newTitle")}</h2>
+    <form onSubmit={save} aria-label={t("newTitle")} className="space-y-3">
       <div className="flex flex-wrap gap-2">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-content-muted">
           {t("name")}

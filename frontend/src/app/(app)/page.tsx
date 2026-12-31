@@ -41,7 +41,7 @@ function Card({ title, href, aside, children }: { title: string; href: string; a
     <section aria-label={title} className="card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold text-content-muted">{title}</h2>
-        <Link href={href} className="shrink-0 text-xs font-medium text-accent">
+        <Link href={href} className="tap shrink-0 text-xs font-medium text-accent">
           {aside} ›
         </Link>
       </div>

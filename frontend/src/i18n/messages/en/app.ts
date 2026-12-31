@@ -10,6 +10,13 @@ const app = {
   mainNav: "Main",
   expandSidebar: "Expand sidebar",
   collapseSidebar: "Collapse sidebar",
+  errors: {
+    credentials: "Invalid email or password",
+    exists: "An account with this email already exists",
+    closed: "Registration is closed",
+    brokeOff: "The answer broke off. Ask again.",
+    tooLarge: "A file is at most 10 MB",
+  },
   // The names of the screens: in the navigation, on their tabs and where another page speaks of one.
   nav: {
     home: "Home",

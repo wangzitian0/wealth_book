@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { ErrorAlert } from "@/components/ui";
+
 interface Props {
   onSubmit: (values: { email: string; password: string; displayName?: string; create: boolean }) => void;
   busy: boolean;
@@ -67,11 +69,7 @@ export function LoginForm({ onSubmit, busy, error }: Props) {
         />
         {create && <span className="mt-1 block text-xs font-normal text-content-muted">{t("atLeast")}</span>}
       </label>
-      {error && (
-        <p role="alert" className="alert-error">
-          {error}
-        </p>
-      )}
+      {error && <ErrorAlert message={error} />}
       <button type="submit" disabled={busy} className="btn-primary w-full">
         {create ? t("create") : t("signIn")}
       </button>

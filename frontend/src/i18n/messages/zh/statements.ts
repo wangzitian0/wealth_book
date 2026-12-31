@@ -208,7 +208,7 @@ const statements: typeof en = {
   sheet: {
     balanced: "已配平",
     offBy: "差 {amount}",
-    unequal: "有些分录借贷不相等。在“文件”页面把其中一笔所在的账单重新读取一次，账本就会重新计算。",
+    unequal: "有些分录借贷不相等。在“账单”页面把其中一笔所在的账单重新识别一次，账本就会重新计算。",
     assets: "资产",
     liabilities: "负债",
     equity: "权益",
@@ -216,12 +216,12 @@ const statements: typeof en = {
     earned: "收益、持仓与汇率",
     investment: "持仓市值高出买入成本的部分",
     statementDifference: "账单对不平的差额",
-    typedLessOwed: "手工录入的价值，减去录入的欠款",
-    typed: "手工录入的价值与未计入的部分",
+    typedLessOwed: "手录的价值，减去手录的欠款",
+    typed: "手录的价值与未计入的部分",
     unrealized: "未实现汇兑损益",
     translation: "外币折算差额",
     equation:
-      "资产 = 负债 + 权益 + 净利润 + 账单对不平的差额 + 持仓市值高出买入成本的部分 + 手工录入的价值 + 未实现汇兑损益 + 外币折算差额。",
+      "资产 = 负债 + 权益 + 净利润 + 账单对不平的差额 + 持仓市值高出买入成本的部分 + 手录的价值 + 未实现汇兑损益 + 外币折算差额。",
   },
   holdings: {
     units: "{units} 份",
@@ -241,7 +241,7 @@ const statements: typeof en = {
     entries: "{count} 笔分录，合计",
     ask: "问问这个数字",
     list: "组成这个数字的分录",
-    typed: "手工录入",
+    typed: "手录",
     sources: "{memo} 的来源",
   },
   packages: {
@@ -288,7 +288,7 @@ const statements: typeof en = {
     noRegion: "未注明国家或地区",
   },
   trace: {
-    basis: { files: "来自账单", typed: "手工录入", none: "没有来源" },
+    basis: { files: "来自账单", typed: "手录", none: "没有来源" },
     sources: "{line} 的来源",
     noEntry: "这一行没有任何分录。",
     row: "，第 {position} 行：{text}",
@@ -300,7 +300,7 @@ const statements: typeof en = {
     dividend: "股息和债券利息",
     days: "{start}至 {end} 的 365 天。",
     restricted: "受限持仓",
-    none: "没有手工录入价值的受限股票或期权。",
+    none: "没有手录价值的受限股票或期权。",
     totalRestricted: "受限合计",
   },
   quality: {
@@ -320,7 +320,7 @@ const statements: typeof en = {
       equation: "打开资产负债表",
       balances: "查看待确认事项",
       categories: "说明这些钱是什么",
-      files: "打开文件页面",
+      files: "打开账单页面",
     },
     at: "截至 {day}",
     outOf: "/ 100",

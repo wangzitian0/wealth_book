@@ -35,7 +35,7 @@ export function DeletedFiles() {
               <button
                 type="button"
                 disabled={busy}
-                className="btn-secondary py-1 text-xs text-status-error"
+                className="btn-danger py-1 text-xs"
                 aria-label={t("purgeOf", { name: file.name })}
                 onClick={() => window.confirm(t("confirmPurge", { name: file.name })) && purging.mutate(file)}
               >

@@ -25,8 +25,6 @@ type Method = NonNullable<NewTrade["method"]>;
 
 const METHODS = ["FIFO", "LIFO", "AvgCost"] as const;
 
-const NOTHING_TYPED = { sell: false, symbol: "", currency: "" };
-
 interface FormProps {
   /** The accounts that hold securities: a trade can say which one bought or sold. */
   held: TradeList["accounts"];
@@ -34,14 +32,17 @@ interface FormProps {
   accounts: Account[];
   disabled: boolean;
   onSave: (trade: NewTrade, saved: () => void) => void;
+  /** What the form starts from: the security whose page it is on, or a trade that is changed. */
+  of?: Partial<NewTrade>;
   className?: string;
 }
 
 /** A purchase or a sale, as a person types it. */
-export function TradeForm({ held, accounts, disabled, onSave, className = "" }: FormProps) {
+export function TradeForm({ held, accounts, disabled, onSave, of, className = "" }: FormProps) {
   const t = useTranslations("wealth.trades");
   // What the form says so far: a sale of what several accounts hold has to say which one sold.
-  const [typed, setTyped] = useState(NOTHING_TYPED);
+  const start = { sell: of?.side === "SELL", symbol: of?.symbol ?? "", currency: of?.currency ?? "" };
+  const [typed, setTyped] = useState(start);
   // A form of its own after each save: what a reset leaves behind would not be heard when it is typed again.
   const [saved, setSaved] = useState(0);
   const listed = held.filter((of) => of.symbols.includes(typed.symbol));
@@ -63,7 +64,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         const named = { account_id: said.account_id || null, cash_account_id: said.cash_account_id || null };
         onSave({ ...trade, ...numbers, ...named }, () => {
           setSaved((count) => count + 1);
-          setTyped(NOTHING_TYPED);
+          setTyped(start);
         });
       }}
       onChange={(event) => {
@@ -77,38 +78,38 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
       <fieldset disabled={disabled} className="contents">
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("side")}</span>
-          <select name="side" className="input">
+          <select name="side" defaultValue={of?.side} className="input">
             <option value="BUY">{t("buy")}</option>
             <option value="SELL">{t("sell")}</option>
           </select>
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("security")}</span>
-          <input name="symbol" required maxLength={200} className="input uppercase" />
+          <input name="symbol" required maxLength={200} defaultValue={of?.symbol} className="input uppercase" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("day")}</span>
-          <input type="date" name="day" required className="input" />
+          <input type="date" name="day" required defaultValue={of?.day} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("units")}</span>
-          <input name="units" required inputMode="decimal" pattern={grouped(6)} className="input" />
+          <input name="units" required inputMode="decimal" pattern={grouped(6)} defaultValue={of?.units} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("price")}</span>
-          <input name="price" inputMode="decimal" pattern={grouped(8)} placeholder={t("dayPrice")} className="input" />
+          <input name="price" inputMode="decimal" pattern={grouped(8)} placeholder={t("dayPrice")} defaultValue={of?.price ?? ""} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("currency")}</span>
-          <input name="currency" required maxLength={3} className="input uppercase" />
+          <input name="currency" required maxLength={3} defaultValue={of?.currency} className="input uppercase" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("fees")}</span>
-          <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" className="input" />
+          <input name="fees" inputMode="decimal" pattern={grouped(4)} placeholder="0" defaultValue={of?.fees} className="input" />
         </label>
         <label className="grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{t("saleTakes")}</span>
-          <select name="method" className="input">
+          <select name="method" defaultValue={of?.method} className="input">
             {METHODS.map((method) => (
               <option key={method} value={method}>
                 {t(`method.${method}`)}
@@ -119,7 +120,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         {held.length > 0 && (
           <label className="col-span-2 grid grid-cols-1 gap-1">
             <span className="text-xs text-content-muted">{typed.sell ? t("soldFrom") : t("boughtInto")}</span>
-            <select name="account_id" required={listed.length > 1} className="input">
+            <select name="account_id" defaultValue={of?.account_id ?? ""} required={listed.length > 1} className="input">
               <option value="">{listed.length > 1 ? t("whichAccount") : t("notSaid")}</option>
               {holders.map((of) => (
                 <option key={of.id} value={of.id}>
@@ -131,7 +132,7 @@ export function TradeForm({ held, accounts, disabled, onSave, className = "" }: 
         )}
         <label className="col-span-2 grid grid-cols-1 gap-1">
           <span className="text-xs text-content-muted">{typed.sell ? t("receivedIn") : t("paidFrom")}</span>
-          <select name="cash_account_id" className="input">
+          <select name="cash_account_id" defaultValue={of?.cash_account_id ?? ""} className="input">
             <option value="">{t("asStatement")}</option>
             {paying.map((of) => (
               <option key={of.id} value={of.id}>
@@ -220,6 +221,11 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod,
               </span>
               <span className="shrink-0 tabular-nums">{money(of.amount, of.currency)}</span>
             </p>
+            {of.had && (
+              <p className="text-xs">
+                <span className="badge-muted">{t("had")}</span>
+              </p>
+            )}
             {of.to_reconcile && (
               <p className="flex flex-wrap items-center gap-2 text-xs text-content-muted">
                 <span className="badge-warning">{t("toReconcile")}</span>

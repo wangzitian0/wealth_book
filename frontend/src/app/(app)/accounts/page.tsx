@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { NewAccountForm } from "@/components/accounts/AccountForm";
 import { AccountList } from "@/components/accounts/AccountList";
+import { NewAccountSheet } from "@/components/accounts/NewAccountSheet";
 import { OpeningBalances } from "@/components/accounts/OpeningBalances";
 import { UnknownKinds } from "@/components/accounts/UnknownKinds";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
@@ -12,7 +12,6 @@ import {
   type Account,
   useAccounts,
   useChangeAccount,
-  useCreateAccount,
   useDeleteAccount,
   useMergeAccount,
   useOpeningBalances,
@@ -25,7 +24,6 @@ export default function AccountsPage() {
   const t = useTranslations("wealth.accounts");
   const accounts = useAccounts();
   const settings = useSettings();
-  const creation = useCreateAccount();
   const change = useChangeAccount();
   const deletion = useDeleteAccount();
   const merge = useMergeAccount();
@@ -33,6 +31,8 @@ export default function AccountsPage() {
   const opening = useOpeningBalances();
   const suggestion = useSuggestKinds();
   const [isOpening, setIsOpening] = useState(false);
+  // The side that an account is being opened on.
+  const [adding, setAdding] = useState<Account["type"]>();
   const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? merge.error ?? unmerge.error;
   const done = (action: Promise<unknown>) =>
     action.then(
@@ -58,12 +58,14 @@ export default function AccountsPage() {
             error={suggestion.error}
             onAsk={() => suggestion.mutate()}
           />
-          <NewAccountForm
+          <AccountList
             accounts={accounts.data}
-            base={settings.data.base_currency}
-            saving={creation.isPending}
-            error={creation.error}
-            onCreate={(account) => done(creation.mutateAsync(account))}
+            saving={change.isPending || merge.isPending || unmerge.isPending}
+            onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
+            onDelete={confirmDelete}
+            onMerge={(id, into) => done(merge.mutateAsync({ id, into }))}
+            onUnmerge={(id) => unmerge.mutate(id)}
+            onAdd={setAdding}
           />
           {isOpening ? (
             <OpeningBalances
@@ -81,14 +83,7 @@ export default function AccountsPage() {
               {t("setOpening")}
             </button>
           )}
-          <AccountList
-            accounts={accounts.data}
-            saving={change.isPending || merge.isPending || unmerge.isPending}
-            onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
-            onDelete={confirmDelete}
-            onMerge={(id, into) => done(merge.mutateAsync({ id, into }))}
-            onUnmerge={(id) => unmerge.mutate(id)}
-          />
+          {adding && <NewAccountSheet of={{ type: adding }} onClose={() => setAdding(undefined)} />}
         </>
       ) : (
         !failed && <Loading label={t("loading")} />

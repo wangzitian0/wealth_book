@@ -96,7 +96,7 @@ export function Totals({ accounts }: { accounts: Account[] }) {
                 <button
                   type="button"
                   disabled={voiding.isPending}
-                  className="btn-secondary py-1 text-xs"
+                  className="btn-danger py-1 text-xs"
                   onClick={() => voiding.mutate(of.id)}
                 >
                   {t("journal.totals.delete")}

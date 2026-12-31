@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ComponentProps, useEffect, useId, useState } from "react";
+import { type ComponentProps, useId, useState } from "react";
 
 import { accountLabel } from "@/components/journal/accountLabel";
 import { placed } from "@/components/tags/tree";
@@ -17,21 +17,11 @@ import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
+import { useStill } from "@/lib/still";
 
 type Way = "out" | "in";
 
 const AMOUNT = new RegExp(`^(${grouped(2)})$`);
-
-/** The value once it has stood still for a moment: what is half typed is not asked about. */
-function useStill<Value>(value: Value): Value {
-  const [still, setStill] = useState(value);
-  const written = JSON.stringify(value);
-  useEffect(() => {
-    const later = setTimeout(() => setStill(written === undefined ? undefined : JSON.parse(written)), 300);
-    return () => clearTimeout(later);
-  }, [written]);
-  return still;
-}
 
 /** A choice with its name beside it, not around it: the name of the field is then the words alone, not its options. */
 function Choice({ label, wide, ...select }: ComponentProps<"select"> & { label: string; wide?: boolean }) {
@@ -45,7 +35,7 @@ function Choice({ label, wide, ...select }: ComponentProps<"select"> & { label: 
 }
 
 /** What the books would make of it, said before it is saved. */
-function Preview({ tried }: { tried: Tried }) {
+export function Preview({ tried }: { tried: Tried }) {
   const t = useTranslations("pages.record");
   const dates = useDates();
   const { data, error } = useForeseen(tried);

@@ -5,7 +5,7 @@ import { Sheet } from "@/components/Sheet";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { type Account, useAccountEntries } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
-import { money } from "@/lib/format";
+import { money, signed } from "@/lib/format";
 
 import { FilingAnswer, OmittedAnswer } from "./BalanceAnswers";
 
@@ -135,8 +135,7 @@ export function AccountSheet({ account, siblings, onOpen, onClose }: Props) {
                       </span>
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      {line.direction === "debit" ? "+" : "−"}
-                      {money(line.amount, line.currency)}
+                      {signed(line.direction === "debit" ? line.amount : `-${line.amount}`, line.currency)}
                     </span>
                   </li>
                 )),

@@ -155,7 +155,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     page.get_by_label("Conversation", exact=True).select_option(label="New conversation")
     brief = page.get_by_role("region", name="Advisor brief")
     card = brief.get_by_role("listitem").filter(has_text="Needs review")
-    expect(card).to_contain_text("open. First: ")
+    expect(card).to_contain_text("to do. First: ")
     expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
     card.get_by_role("button", name="Ask about this").click()
     assert question.input_value().startswith("Explain this from my books: ")

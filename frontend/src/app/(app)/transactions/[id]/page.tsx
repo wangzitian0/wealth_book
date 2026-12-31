@@ -209,7 +209,7 @@ function RowCard({
           <button
             type="button"
             disabled={busy}
-            className="btn-secondary py-1 text-xs"
+            className="btn-danger py-1 text-xs"
             onClick={() => void onSay({ aspect: "void", row_id: rowId, restore: false })}
           >
             {t("row.strike")}
@@ -742,7 +742,7 @@ export default function TransactionPage() {
   return (
     <div className="space-y-4">
       {!chosen && (
-        <button type="button" className="btn-secondary py-1 text-sm" onClick={() => router.back()}>
+        <button type="button" className="back" onClick={() => router.back()}>
           {t("detail.back")}
         </button>
       )}

@@ -23,7 +23,7 @@ def test_a_person_freezes_a_period_and_reads_the_income_of_the_year(page, work, 
     files = page.get_by_role("list", name="Files", exact=True)
     expect(files.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
     go(page, "Other assets")
-    type_value(page, "Restricted stock units (restricted)", "Pelican grant", "2026-01-15", "625")
+    type_value(page, "Restricted stock units", "Pelican grant", "2026-01-15", "625")
 
     page.goto("/reports?report=packages&start=2026-01-01&end=2026-03-31")
     # The package of the period can be read before it is frozen: nothing is kept and nothing is downloaded.

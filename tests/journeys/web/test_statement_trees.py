@@ -17,7 +17,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     total,
     web,
 )
-from test_values_screen import type_value
+from test_values_screen import add_asset, revalue
 
 SAID = {
     "SALARY ACME": "SALARY",
@@ -99,14 +99,10 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
 
     # What a let property changed by is profit; a home of one's own is other comprehensive income.
     page.goto("/assets")
-    for kind, name, was, now in (
-        ("Let property", "Quay unit", "500", "600"),
-        ("Property", "Harbour flat", "900", "950"),
-    ):
-        for day, value in (("2026-02-28", was), ("2026-03-31", now)):
-            type_value(page, kind, name, day, value)
-            # The second day of a thing is listed already: the form is filled again only once the save has emptied it.
-            expect(page.get_by_role("form", name="Add a value").get_by_label("Name")).to_have_value("")
+    for name, let, was, now in (("Quay unit", True, "500", "600"), ("Harbour flat", False, "900", "950")):
+        add_asset(page, "Property", name, was, "2026-02-28", let=let)
+        revalue(page, name, "2026-03-31", now)
+        page.goto("/assets")
     page.goto(f"/income-statement?{MARCH}")
     expect(total(page, "Fair value change")).to_contain_text("+SGD 100.00")
     expect(total(page, "Other comprehensive income")).to_contain_text("+SGD 50.00")

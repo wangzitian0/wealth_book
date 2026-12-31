@@ -42,7 +42,7 @@ function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], f
 function Bell({ count, className = "" }: { count: number; className?: string }) {
   const t = useTranslations("statements");
   return (
-    <Link href="/todo" aria-label={t("todo", { count })} className={`relative shrink-0 rounded-md p-2 hover:bg-surface-muted ${className}`}>
+    <Link href="/todo" aria-label={t("todo", { count })} className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-surface-muted ${className}`}>
       <BellIcon className="h-5 w-5" aria-hidden="true" />
       {count > 0 && <span className="badge-warning absolute right-0 top-0 px-1 py-0">{count}</span>}
     </Link>
@@ -149,7 +149,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
       <div className="sticky top-0 z-20 border-b bg-surface-card print:hidden lg:static">
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
-            <OpenTabs current={current} name={(href) => tabName(t, nav, files, href)} />
+            {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
+            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href)} />
           </div>
           <Bell count={toDo} />
         </div>
