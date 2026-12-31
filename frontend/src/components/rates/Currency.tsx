@@ -6,9 +6,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { Closes } from "@/components/assets/Closes";
 import { StepChart } from "@/components/assets/StepChart";
 import { Heading, Item } from "@/components/more/Item";
-import type { ExchangeRates, NewRate } from "@/lib/api/queries";
+import { type ExchangeRates, type NewRate, useAccounts } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
-import { plain } from "@/lib/format";
+import { money, plain } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 type Currency = ExchangeRates["items"][number];
 
@@ -62,6 +63,8 @@ interface Props {
 export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
   const t = useTranslations("wealth.rates");
   const current = useCurrent(of);
+  const accounts = useAccounts();
+  const label = useNames();
   const oneUnit = t("oneUnit", { currency: of.currency, base });
   const history = [...of.closes].sort((a, b) => a.day.localeCompare(b.day));
   return (
@@ -86,11 +89,14 @@ export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
         <>
           <Heading>{t("using")}</Heading>
           <ul className="card divide-y">
-            {of.used_by.map((name) => (
-              <li key={name} className="px-3.5 py-2 text-sm">
-                {name}
-              </li>
-            ))}
+            {of.used_by.map((name) => {
+              const held = accounts.data?.find((one) => one.name === name)?.balances.find((one) => one.currency === of.currency);
+              return (
+                <li key={name}>
+                  <Item title={label.account(name)} value={held && money(held.amount, held.currency)} />
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

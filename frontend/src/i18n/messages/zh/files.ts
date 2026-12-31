@@ -206,6 +206,8 @@ const files: typeof en = {
     overlap: "有两份账单都列了 {span}。两份都列出的部分只算一次。",
   },
   records: {
+    remove: "删掉",
+    removeOf: "删掉 {name}",
     empty: "还没有记录。",
     title: "原始记录",
     uploadTitle: "上传文件",

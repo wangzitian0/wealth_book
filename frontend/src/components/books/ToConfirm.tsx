@@ -447,7 +447,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
 
   return (
     <div className="space-y-3">
-      <ul aria-label={label} className="card divide-y">
+      <ul aria-label={label} className={folded ? "space-y-2" : "card divide-y"}>
         {points.map((point) => {
           const ask = <Ask about={point.name} onAsk={() => onAsk(questions.ofPoint(point))} />;
           const unsaved = [point.row_id, ...point.movements.map((of) => of.row_id)].some(
@@ -456,10 +456,10 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
           return (
             <li
               key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason, point.balance_name].join(" ")}
-              className="space-y-1 px-4 py-3 text-sm"
+              className={folded ? "card space-y-1 px-3.5 py-3 text-sm" : "space-y-1 px-4 py-3 text-sm"}
             >
               <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 break-words font-medium">
+                <p className={`min-w-0 break-words ${folded ? "text-base font-bold" : "font-medium"}`}>
                   {place(point) ? (
                     <Link href={place(point)!} className="hover:underline">
                       {point.name}
@@ -468,10 +468,13 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                     point.name
                   )}
                 </p>
-                {point.amount && point.currency && (
+                {!folded && point.amount && point.currency && (
                   <span className="shrink-0 tabular-nums">{money(point.amount, point.currency)}</span>
                 )}
               </div>
+              {folded && point.amount && point.currency && (
+                <p className="text-[22px] font-bold tabular-nums">{money(point.amount, point.currency)}</p>
+              )}
               <p className="break-words text-xs text-content-muted">
                 {says(point)} {(!folded || ELSEWHERE.includes(point.kind)) && ask}
               </p>

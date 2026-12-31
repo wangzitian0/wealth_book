@@ -93,7 +93,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     form = page.get_by_role("form", name="Record one")
     form.get_by_label("Date").fill("2026-01-09")
     form.get_by_label("Amount").fill("40")
-    form.get_by_label("Account").select_option(label="2333 (SGD)")
+    form.get_by_role("group", name="Account").get_by_role("button", name="2333 (SGD)").click()
     form.get_by_label("Payee").fill("Corner stall")
     form.get_by_label("Category (optional)").select_option(label="Dining")
     form.get_by_label("Use (optional)").select_option(label="Groceries")  # a label of one's own choosing
