@@ -48,5 +48,8 @@ def manifest() -> EnvironmentManifest:
 
 @lru_cache
 def config() -> Config:
-    assert_env(manifest())  # names every variable that is missing
+    declared = manifest()
+    # Half-set LLM_* variables turn AI off and stop nothing: the SDK's rule that they come together is left out.
+    llm = [field.env for field in declared.fields if field.env.startswith("LLM_")]
+    assert_env(declared, exclude_envs=llm)  # names every variable that is missing
     return Config()

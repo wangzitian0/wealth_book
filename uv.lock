@@ -1019,8 +1019,8 @@ wheels = [
 
 [[package]]
 name = "infra2-sdk"
-version = "4.19.6"
-source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl" }
+version = "4.19.10"
+source = { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.10/infra2_sdk-4.19.10-py3-none-any.whl" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "pydantic", version = "2.12.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -1028,7 +1028,7 @@ dependencies = [
     { name = "pyyaml" },
 ]
 wheels = [
-    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl", hash = "sha256:4d36b93a1219e1877454c4937e34abb9dfc4188f9cffd5b3a046e54c622eeea4" },
+    { url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.10/infra2_sdk-4.19.10-py3-none-any.whl", hash = "sha256:3f21e7a475c4cad804aad68d7d9f1fdce6fb40038e77136b35ec427cbac4585f" },
 ]
 
 [package.optional-dependencies]
@@ -3226,7 +3226,7 @@ web = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
-    { name = "infra2-sdk", extras = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.6/infra2_sdk-4.19.6-py3-none-any.whl" },
+    { name = "infra2-sdk", extras = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.10/infra2_sdk-4.19.10-py3-none-any.whl" },
     { name = "pillow", specifier = ">=10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
     { name = "pypdfium2", specifier = ">=4" },
