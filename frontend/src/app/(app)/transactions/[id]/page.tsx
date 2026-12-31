@@ -3,7 +3,7 @@
 // One transaction: what it was for, why the books say so and why it wants a look, with one button for that. What it
 // rests on is folded, and what else can be done with its history is in a menu.
 
-import { MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -385,12 +385,19 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
   const bookedOf = (rowId: string | null) => rowOf(rowId)?.amount ?? amount;
   const currencyOf = (rowId: string | null) => rowOf(rowId)?.currency ?? of.moved[0]?.currency;
 
+  // One share of one category, which the person can change: the row itself is the way to it.
+  const only = categorised && !split && !of.transfer && shares.length === 1 ? shares[0] : undefined;
+  const single = only && !only.posting && {
+    name: only.category ? category(only.category) : (accounts.get(only.account_id)?.name ?? ""),
+    amount: money(only.amount, only.currency),
+  };
+
   const folded = rows.length + cash.length + of.remarks.length;
   const settled = of.settles.length + of.settled_by.length > 0;
 
   return (
-    <div className="space-y-4">
-      <div>
+    <div className="space-y-3">
+      <div className="card p-3.5">
         <div className="flex items-start justify-between gap-3">
           <p className="flex items-center gap-2 text-sm text-content-muted">
             {of.month_only ? t("common.monthOnly", { month: dates.month(of.day.slice(0, 7)) }) : dates.day(of.day)}
@@ -421,11 +428,15 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
             </span>
           ))}
         </p>
-        <p className="mt-1 text-sm text-content-muted">
-          {[shown.where, how(of.how)].filter(Boolean).join(" · ")}
-        </p>
-        {of.judged && <p className="mt-1 text-sm text-content-muted">{t("detail.judged", { why: of.judged })}</p>}
-        {of.model_reason && <p className="mt-1 break-words text-sm">{t("detail.modelSays", { reason: of.model_reason })}</p>}
+        {/* Why it is booked so: how it was decided, and what was said for it. */}
+        <div className="mt-2 space-y-1 border-l-[3px] border-accent pl-2.5 text-[13px] text-content-muted">
+          <p className="break-words">
+            {how(of.how) && <span className="badge-warning mr-1.5">{how(of.how)}</span>}
+            {shown.where}
+          </p>
+          {of.judged && <p>{t("detail.judged", { why: of.judged })}</p>}
+          {of.model_reason && <p className="break-words">{t("detail.modelSays", { reason: of.model_reason })}</p>}
+        </div>
       </div>
       {failed && <ErrorAlert message={failed.message} />}
       {of.waiting && <Waiting of={of} busy={busy} onSay={onSay} />}
@@ -436,13 +447,27 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
       )}
 
       {/* A note that waits has no line: its question above is all there is to say of what it was. */}
+      <div className="card divide-y overflow-hidden empty:hidden">
       {(of.lines.length > 0 || !of.waiting) && (
-        <section aria-label={t("detail.category")} className="card space-y-2 p-3">
+        <section aria-label={t("detail.category")} className="space-y-2 px-3.5 py-2">
           {of.lines.length === 0 && !of.successor_id && !of.waiting && (
             <p className="text-sm text-content-muted">{t(noted ? "detail.noteStruck" : "detail.allStruck")}</p>
           )}
           {of.transfer && <p className="text-sm">{t("detail.transfer")}</p>}
-          {shares.length > 0 && (
+          {single && open === null && (
+            <button
+              type="button"
+              aria-label={t("detail.changeCategory")}
+              className="flex min-h-11 w-full items-center gap-3 text-left text-sm"
+              onClick={() => setOpen("category")}
+            >
+              <span className="min-w-10 shrink-0 text-content-muted">{t("detail.category")}</span>
+              <span className="min-w-0 grow break-words font-semibold">{single.name}</span>
+              <span className="sr-only">{single.amount}</span>
+              <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-content-faint" />
+            </button>
+          )}
+          {shares.length > 0 && !(single && open === null) && (
             <ul className="space-y-1">
               {shares.map((line, at) => {
                 const name = line.category ? category(line.category) : (accounts.get(line.account_id)?.name ?? "");
@@ -505,7 +530,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               onClose={() => setOpen(null)}
             />
           )}
-          {categorised && open !== "category" && open !== "split" && !split && (
+          {categorised && !single && open !== "category" && open !== "split" && !split && (
             <div className="flex gap-2">
               {of.transfer && twoSides ? (
                 <button
@@ -542,6 +567,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
       )}
 
       {of.lines.length > 0 && <Labels tags={tags} filed={of.tags} busy={busy} onSay={onSay} />}
+      </div>
 
       {open === "correct" && (
         <div className="card p-3">
@@ -743,9 +769,19 @@ export default function TransactionPage() {
   return (
     <div className="space-y-4">
       {!chosen && (
-        <button type="button" className="back" onClick={() => router.back()}>
-          {t("detail.back")}
-        </button>
+        // On a phone it is the bar of the page, with the bell at its end; its words are the way back.
+        <div className="flex min-h-11 items-center gap-1 text-sm max-md:-mx-3.5 max-md:-mt-4 max-md:min-h-[58px] max-md:border-b max-md:px-2 max-md:pr-14">
+          <button type="button" aria-label={t("detail.back")} className="back shrink-0 gap-0.5 !no-underline" onClick={() => router.back()}>
+            <ChevronLeft aria-hidden="true" className="h-[22px] w-[22px]" />
+            {t("audit.title")}
+          </button>
+          {/* The name of the transaction, drawn and not written: the heading below says it. */}
+          <span
+            aria-hidden="true"
+            data-memo={transaction.data?.memo ?? ""}
+            className="min-w-0 truncate font-bold before:mr-1 before:font-normal before:text-content-faint before:content-['›'] after:content-[attr(data-memo)]"
+          />
+        </div>
       )}
       {failed && <ErrorAlert message={failed.message} />}
       {transaction.data && accounts.data && categories.data && tags.data ? (

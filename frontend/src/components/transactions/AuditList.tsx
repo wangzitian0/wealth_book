@@ -71,8 +71,9 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
         // Beside the list, another one opens without the list moving.
         scroll={false}
         aria-current={here ? "true" : undefined}
-        className={`card block px-3.5 py-2.5 hover:bg-surface-sunk ${here ? "!border-accent" : ""}`}
+        className={`card block px-3 py-2 hover:bg-surface-sunk ${here ? "!border-accent" : ""}`}
       >
+        {/* Two rows: what it was and how much, then what it is filed as and what to look at. */}
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 break-words font-semibold">{of.memo}</span>
           <span className="shrink-0 font-semibold tabular-nums">
@@ -84,19 +85,22 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
             ))}
           </span>
         </div>
-        <p className="mt-0.5 text-xs text-content-muted">{[shown.what, shown.where].filter(Boolean).join(" · ")}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          {shown.what && <span className="badge-accent">{shown.what}</span>}
           {labels.map((name) => (
-            <span key={name} className="badge-accent">
+            <span key={name} className="badge-muted">
               {name}
             </span>
           ))}
-          {of.waiting && <span className="badge-warning">{t("audit.notCounted")}</span>}
-          {of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>}
-          {of.reviewed && <span className="badge-success">{t("common.reviewed")}</span>}
-          {of.changed && <span className="badge-muted">{t("audit.changed")}</span>}
-          <span className="text-xs text-content-muted">{how(of.how)}</span>
-          {of.rows > 1 && <span className="text-xs text-content-muted">{t("audit.rows", { count: of.rows })}</span>}
+          <span className="min-w-0 break-words text-xs text-content-muted">
+            {[shown.where, how(of.how), of.rows > 1 && t("audit.rows", { count: of.rows })].filter(Boolean).join(" · ")}
+          </span>
+          <span className="ml-auto flex shrink-0 gap-1.5">
+            {of.waiting && <span className="badge-warning">{t("audit.notCounted")}</span>}
+            {of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>}
+            {of.reviewed && <span className="badge-success">{t("common.reviewed")}</span>}
+            {of.changed && <span className="badge-muted">{t("audit.changed")}</span>}
+          </span>
         </p>
       </Link>
     </li>

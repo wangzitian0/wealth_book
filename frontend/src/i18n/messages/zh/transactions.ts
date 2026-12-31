@@ -151,7 +151,7 @@ const transactions: typeof en = {
   },
   labels: {
     title: "标签",
-    group: "<muted>{group}：</muted>{value}",
+    group: "<muted>{group}<colon>：</colon></muted><strong>{value}</strong>",
     model: "模型",
     clear: "不打标签",
     reset: "按默认",
