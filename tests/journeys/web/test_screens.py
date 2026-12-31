@@ -367,6 +367,10 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     expect(page.get_by_role("heading", level=1)).to_have_text("PAYNOW TO HUI LING")
     open_evidence(page)
     page.get_by_role("region", name="Rows").get_by_role("link", name=name).click()
+    # The statement stands over the page with the line marked, and leads on to the page of the file.
+    sheet = page.get_by_role("dialog")
+    expect(sheet.locator('li[aria-current="true"]')).to_contain_text("PAYNOW TO HUI LING")
+    sheet.get_by_role("link", name="The file's page").click()
     expect(page.get_by_role("heading", level=1)).to_have_text(name)
     expect(nav.get_by_role("link", name="More")).to_have_attribute("aria-current", "page")
     found = page.get_by_role("region").filter(has=page.get_by_role("list", name="Rows"))

@@ -25,12 +25,16 @@ import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
 
-function Line({ row, book, base }: { row: SourceRow; book?: BookRow; base: string }) {
+function Line({ row, book, base, lit }: { row: SourceRow; book?: BookRow; base: string; lit: boolean }) {
   const t = useTranslations("files.doc");
   const dates = useDates();
   const amount = row.amount && row.direction ? (row.direction === "in" ? row.amount : `-${row.amount}`) : undefined;
   return (
-    <li className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 border-t px-3 py-1.5">
+    <li
+      aria-current={lit ? "true" : undefined}
+      ref={lit ? (node) => node?.scrollIntoView({ block: "center" }) : undefined}
+      className={`grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 border-t px-3 py-1.5 ${lit ? "bg-accent-muted shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
+    >
       <span className="text-content-muted">{row.date && dates.day(row.date)}</span>
       <span className="min-w-0 break-words">
         {row.text}
@@ -46,7 +50,7 @@ function Line({ row, book, base }: { row: SourceRow; book?: BookRow; base: strin
   );
 }
 
-function Paper({ header, rows, books, base }: { header: FileHeader; rows: SourceRow[]; books: BookRow[]; base: string }) {
+function Paper({ header, rows, books, base, row: asked }: { header: FileHeader; rows: SourceRow[]; books: BookRow[]; base: string; row?: string }) {
   const t = useTranslations("files.doc");
   const names = useNames();
   const dates = useDates();
@@ -71,7 +75,7 @@ function Paper({ header, rows, books, base }: { header: FileHeader; rows: Source
       {balance("opening")}
       <ul>
         {rows.map((row) => (
-          <Line key={row.id} row={row} book={known.get(row.id)} base={base} />
+          <Line key={row.id} row={row} book={known.get(row.id)} base={base} lit={row.id === asked} />
         ))}
       </ul>
       {balance("closing")}
@@ -79,7 +83,14 @@ function Paper({ header, rows, books, base }: { header: FileHeader; rows: Source
   );
 }
 
-export function DocSheet({ fileId, onClose }: { fileId: string; onClose: () => void }) {
+interface Props {
+  fileId: string;
+  /** The row that was asked about: it is marked, and brought into sight. */
+  row?: string;
+  onClose: () => void;
+}
+
+export function DocSheet({ fileId, row: asked, onClose }: Props) {
   const t = useTranslations("files.doc");
   const file = useFile(fileId);
   const reading = useFileReading(file.data);
@@ -99,6 +110,7 @@ export function DocSheet({ fileId, onClose }: { fileId: string; onClose: () => v
           rows={reading.data!.rows.filter((row) => row.account_id === header.account_id)}
           books={books.data ?? []}
           base={base}
+          row={asked}
         />
       ))
     : null;
@@ -126,6 +138,11 @@ export function DocSheet({ fileId, onClose }: { fileId: string; onClose: () => v
         {asks && card}
         {papers}
         {!asks && card}
+        {asked !== undefined && (
+          <Link href={`/files/${fileId}`} className="btn-secondary w-full justify-center">
+            {t("page")}
+          </Link>
+        )}
       </div>
     </Sheet>
   );

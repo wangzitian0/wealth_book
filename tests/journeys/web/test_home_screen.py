@@ -115,6 +115,11 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
         page.get_by_text(re.compile("^Evidence")).click()
         sources = page.get_by_role("main").locator('a[href^="/files/"]')
         expect(sources.first).to_be_visible()
+        if at == 0:  # its statement stands over the page, with the line of this transaction marked
+            sources.first.click()
+            sheet = page.get_by_role("dialog")
+            expect(sheet.locator('li[aria-current="true"]')).to_have_count(1)
+            sheet.get_by_role("button", name="Close").click()
         for source in sources.all():
             name = source.inner_text().split(" row ")[0].strip()
             if name not in names and name in STATEMENTS:
