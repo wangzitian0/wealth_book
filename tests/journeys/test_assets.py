@@ -46,7 +46,7 @@ def test_a_car_paid_from_a_bank_and_a_flat_had_before_are_neither_spending_nor_i
     (bank,) = [of for of in app.get("/accounts").json()["items"] if of["nature"] == "bank"]
     assert spending(app) == {"Expense - To Confirm": 40060} and earned(app) == []
 
-    assert add(app, kind="car", name="Old sedan", price="40000", paid_from=bank["id"])["pending"] is None
+    assert add(app, kind="car", name="Old sedan", price="40000", paid_from=bank["id"])["waits"] is False
 
     assert spending(app) == {"Expense - To Confirm": 60} and earned(app) == []
     assert assets(app) == {bank["name"]: 9940, "Old sedan": 40000}
@@ -65,7 +65,7 @@ def test_a_car_paid_from_a_bank_and_a_flat_had_before_are_neither_spending_nor_i
     assert assets(app)["Gold bar"] == 280
 
     # Paid from an account whose statement lists that day and no such payment: it waits, and is counted nowhere.
-    assert add(app, kind="car", name="Second sedan", price="123", paid_from=bank["id"])["pending"] == "waits"
+    assert add(app, kind="car", name="Second sedan", price="123", paid_from=bank["id"])["waits"] is True
     assert "Second sedan" not in assets(app)
 
 
