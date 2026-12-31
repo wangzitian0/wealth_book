@@ -26,6 +26,8 @@ class Aspect(StrEnum):
     ALONE = "alone"  # true: the row is a movement of its own, whatever else says the same
     MERGE = "merge"  # "row ...": its transaction is part of that of this other movement
     AMOUNT = "amount"  # "12.50": what the row moved in truth
+    # Of "remark <uuid>": {"of": the movement, "kind": "receipt" or "remark", "text": ..., "amount": "12.50" or null}
+    REMARK = "remark"
     DAY = "day"  # "2026-01-12": the day it moved in truth
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
     TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
@@ -100,8 +102,12 @@ async def holding(user_id: UUID) -> list[Said]:
 
 
 async def history(user_id: UUID, subjects: Sequence[str], transaction_id: UUID) -> list[Said]:
-    """Every word of these subjects and every word said on this transaction, the first said first."""
-    of_it = or_(WordRow.subject.in_(subjects), WordRow.transaction_id == transaction_id)
+    """Every word of these subjects, every remark on them and every word said on this transaction, the first said
+    first."""
+    remarked = select(WordRow.subject).where(
+        WordRow.user_id == user_id, WordRow.aspect == Aspect.REMARK, WordRow.value["of"].astext.in_(subjects)
+    )
+    of_it = or_(WordRow.subject.in_(subjects), WordRow.subject.in_(remarked), WordRow.transaction_id == transaction_id)
     query = select(WordRow).where(WordRow.user_id == user_id, of_it)
     async with session() as db:
         return [_said(row) for row in await db.scalars(query.order_by(WordRow.number))]

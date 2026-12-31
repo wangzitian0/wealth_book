@@ -1783,7 +1783,7 @@ export interface components {
          * Aspect
          * @enum {string}
          */
-        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
+        Aspect: "category" | "split" | "void" | "alone" | "merge" | "amount" | "remark" | "day" | "reviewed" | "tag" | "tag_node" | "pair";
         /** AttemptOut */
         AttemptOut: {
             /**
@@ -4035,6 +4035,51 @@ export interface components {
             /** Account Id */
             account_id?: string | null;
         };
+        /**
+         * RemarkChange
+         * @description Add to a line what a receipt said, or a few words. Taking it back is undoing the change.
+         */
+        RemarkChange: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            aspect: "remark";
+            /**
+             * Kind
+             * @default remark
+             * @enum {string}
+             */
+            kind: "receipt" | "remark";
+            /** Text */
+            text: string;
+            /** Amount */
+            amount?: number | string | null;
+            /** Row Id */
+            row_id?: string | null;
+        };
+        /**
+         * RemarkOut
+         * @description What a person added to a line: it counts no money.
+         */
+        RemarkOut: {
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            /** Kind */
+            kind: string;
+            /** Text */
+            text: string;
+            /** Amount */
+            amount: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** Renamed */
         Renamed: {
             /** Name */
@@ -4666,6 +4711,8 @@ export interface components {
             settled_by: components["schemas"]["SettledOut"][];
             /** Evidence */
             evidence: components["schemas"]["EvidenceOut"][];
+            /** Remarks */
+            remarks: components["schemas"]["RemarkOut"][];
             /** History */
             history: components["schemas"]["VersionOut"][];
             /** Changes */
@@ -6717,7 +6764,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
+                "application/json": components["schemas"]["CategoryChange"] | components["schemas"]["SplitChange"] | components["schemas"]["VoidChange"] | components["schemas"]["AloneChange"] | components["schemas"]["PairChange"] | components["schemas"]["MergeChange"] | components["schemas"]["RemarkChange"] | components["schemas"]["AmountChange"] | components["schemas"]["DayChange"] | components["schemas"]["ReviewedChange"] | components["schemas"]["TagChange"];
             };
         };
         responses: {

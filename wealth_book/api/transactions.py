@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, reporting
 from wealth_book.api.books import AccountName, Amount, LineOut, line_out
@@ -81,6 +81,18 @@ class EvidenceOut(BaseModel):
     struck: bool  # a person said that the row is not real
 
 
+class RemarkOut(BaseModel):
+    """What a person added to a line: it counts no money."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    row_id: UUID
+    kind: str  # "receipt" or "remark"
+    text: str
+    amount: Decimal | None
+    at: datetime
+
+
 class VersionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -114,6 +126,7 @@ class TransactionOut(Standing):
     settles: list[SettledOut]  # of a repayment of a card: what it paid, oldest debt first
     settled_by: list[SettledOut]  # of a purchase on a card: the repayments that paid it
     evidence: list[EvidenceOut]
+    remarks: list[RemarkOut]  # what a person added, the first first
     history: list[VersionOut]
     changes: list[ActOut]  # what a person did on it, the first first
     successor_id: UUID | None  # the transaction that what it rested on went to
@@ -163,6 +176,18 @@ class MergeChange(BaseModel):
     other_id: UUID
 
 
+class RemarkChange(BaseModel):
+    """Add to a line what a receipt said, or a few words. Taking it back is undoing the change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal["remark"]
+    kind: Literal["receipt", "remark"] = "remark"
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    amount: Amount | None = None
+    row_id: UUID | None = None
+
+
 class PairChange(BaseModel):
     """Of a note: whether it is the line of this row."""
 
@@ -205,6 +230,7 @@ Change = Annotated[
     | AloneChange
     | PairChange
     | MergeChange
+    | RemarkChange
     | AmountChange
     | DayChange
     | ReviewedChange
@@ -338,6 +364,7 @@ async def transaction(transaction_id: UUID, user_id: CurrentUser):
         day=found.day,
         memo=found.memo,
         evidence=await _evidence(user_id, list(found.evidence)),
+        remarks=[RemarkOut.model_validate(of) for of in await book.remarks(user_id, rows)],
         history=[VersionOut.model_validate(of) for of in found.history],
         changes=[ActOut.model_validate(of) for of in await book.acts(user_id, transaction_id, rows)],
         successor_id=found.successor_id,
@@ -369,6 +396,8 @@ async def say_of(transaction_id: UUID, body: Change, user_id: CurrentUser) -> No
             await book.pair(user_id, transaction_id, body.row_id, body.same)
         case MergeChange():
             await book.merge(user_id, transaction_id, body.other_id)
+        case RemarkChange():
+            await book.add_remark(user_id, transaction_id, body.kind, body.text, amount=body.amount, row_id=body.row_id)
         case AmountChange():
             await book.correct(user_id, transaction_id, amount=str(body.amount), row_id=body.row_id)
         case DayChange():
