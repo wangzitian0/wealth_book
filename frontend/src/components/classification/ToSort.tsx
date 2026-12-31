@@ -74,6 +74,11 @@ function Payee({ point, categories, busy, onSay }: {
   );
 }
 
+export const unsaidOf = (points: Point[]) =>
+  points.filter(
+    (point) => point.row_id && !point.transfer && !point.by_person && point.movements.some((of) => !of.by_person),
+  );
+
 export function ToSort() {
   const t = useTranslations("transactions.classification");
   const words = useTranslations("transactions.common");
@@ -82,9 +87,7 @@ export function ToSort() {
   const say = useSay();
   const failed = payers.error ?? categories.error ?? say.error;
   // Those that nobody has said a word on: of a payee, of a transfer between own accounts there is nothing to say.
-  const unsaid = (payers.data ?? []).filter(
-    (point) => point.row_id && !point.transfer && !point.by_person && point.movements.some((of) => !of.by_person),
-  );
+  const unsaid = unsaidOf(payers.data ?? []);
   const waiting = unsaid.filter((point) => point.category === "TO_CONFIRM");
   const guessed = unsaid.filter((point) => point.category !== "TO_CONFIRM");
   const list = (points: Point[], choices: Category[]) => (

@@ -3,6 +3,7 @@
 // To do: the statements that are missing and what the books ask of the person, most money first, each with one button.
 // Then what the app did on its own, and all the payers.
 
+import { useNames } from "@/lib/names";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
@@ -28,6 +29,7 @@ import { useCoverageText } from "@/lib/coverage";
 import { missingStatements } from "@/lib/todo";
 
 export default function TodoPage() {
+  const names = useNames();
   const app = useTranslations("app");
   const t = useTranslations("home.todo");
   const covered = useCoverageText();
@@ -72,7 +74,7 @@ export default function TodoPage() {
           <ul className="space-y-1">
             {missing.map((of) => (
               <li key={of.account_id} className="break-words">
-                {t("missingLine", { name: of.name, months: covered.months(of.months) })}
+                {t("missingLine", { name: names.account(of.name), months: covered.months(of.months) })}
               </li>
             ))}
           </ul>

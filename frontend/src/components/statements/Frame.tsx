@@ -122,16 +122,16 @@ export function useNodeName() {
 /** The name of a line: the accounts that the books make have English names, so they are named here. */
 export function useLineName() {
   const t = useTranslations("statements");
-  const { category, kind } = useNames();
+  const { category, kind, account } = useNames();
   return (line: Named): string => {
     if (line.nature === "in_transit") return t("line.inTransit");
     if (line.nature === "outside") return t("line.elsewhere");
-    if (line.holdings) return t("line.holdings", { name: line.name.replace(/ holdings$/, "") });
+    if (line.holdings) return t("line.holdings", { name: account(line.name.replace(/ holdings$/, "")) });
     if (line.kind) return t("line.typed", { name: line.name.replace(/ \([^)]*\)$/, ""), kind: kind(line.kind) });
     if (line.name === "Income - To Confirm" || line.name === "Expense - To Confirm") return t("toConfirm");
     if (line.name.endsWith("Exchange Differences")) return t("line.exchange");
     if (line.category && /^(Income|Expense) - /.test(line.name)) return category(line.category);
-    return line.name.replace(/^(Income|Expense) - /, "");
+    return account(line.name.replace(/^(Income|Expense) - /, ""));
   };
 }
 

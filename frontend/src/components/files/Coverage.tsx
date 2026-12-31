@@ -2,6 +2,7 @@
 // upload. Below it, for each account, how old the latest file is, the balance that it ends with and the days that no
 // file or two files show.
 
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 
 import type { Coverage as Report } from "@/lib/api/queries";
@@ -18,6 +19,7 @@ interface Props {
 }
 
 function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] }) {
+  const names = useNames();
   const t = useTranslations("files.coverage");
   const grid = useTranslations("pages.coverage");
   const dates = useDates();
@@ -48,11 +50,11 @@ function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] 
           </thead>
           <tbody>
             {items.map((of) => {
-              const name = `${of.name} ${of.currency}`;
+              const name = `${names.account(of.name)} ${of.currency}`;
               return (
                 <tr key={of.account_id} className="border-t">
                   <th scope="row" className="sticky left-0 bg-surface-card px-3 py-2 text-left font-medium">
-                    {of.name} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
+                    {names.account(of.name)} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
                   </th>
                   {months.map((month) => (
                     <td key={month} className="px-2 py-1 text-center">
@@ -67,7 +69,7 @@ function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] 
                       ) : lacking.get(of.account_id)?.includes(month) ? (
                         <button
                           type="button"
-                          aria-label={t("uploadOf", { month: dates.month(month), name: of.name })}
+                          aria-label={t("uploadOf", { month: dates.month(month), name: names.account(of.name) })}
                           className="rounded-md border border-dashed border-status-warning px-2 py-0.5 text-status-warning max-md:w-11"
                           onClick={() => onUpload(of.name, month)}
                         >
@@ -92,6 +94,7 @@ function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] 
 }
 
 export function Coverage({ report, onUpload }: Props) {
+  const names = useNames();
   const t = useTranslations("files.coverage");
   const grid = useTranslations("pages.coverage");
   const dates = useDates();
@@ -103,10 +106,10 @@ export function Coverage({ report, onUpload }: Props) {
       <Grid items={report.items} onUpload={onUpload} />
       <ul aria-label={grid("accounts")} className="card divide-y">
         {report.items.map((of) => (
-          <li key={of.account_id} aria-label={of.name} className="space-y-1.5 px-4 py-3 text-sm">
+          <li key={of.account_id} aria-label={names.account(of.name)} className="space-y-1.5 px-4 py-3 text-sm">
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 break-words font-medium">
-                {of.name} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
+                {names.account(of.name)} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
               </p>
               <span className={of.stale ? "badge-warning" : "badge-success"}>
                 {of.stale ? t("old") : t("upToDate")}

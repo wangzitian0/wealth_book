@@ -6,6 +6,7 @@ const app: typeof en = {
   add: "添加",
   close: "关闭",
   signOut: "退出登录",
+  back: "返回上一页",
   language: "语言",
   mainNav: "主导航",
   expandSidebar: "展开侧栏",
@@ -92,6 +93,13 @@ const app: typeof en = {
     standardHelp: "报表上层的层级、名称和顺序。你自己加的科目保持原位。",
   },
   // The two groups of the menu under More.
+  count: {
+    files: "{count} 份",
+    rows: "{count} 条",
+    assets: "{count} 项",
+    rates: "{count} 个币种",
+    payers: "{count}",
+  },
   moreGroups: { data: "数据", settings: "设置" },
 };
 

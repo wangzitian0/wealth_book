@@ -3,6 +3,7 @@
 // The balance sheet: what is held and owed at the end of a period as a tree of the standard's levels, what no record says
 // of it, and why net worth changed.
 
+import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
@@ -166,6 +167,7 @@ function Check({ report }: { report: Overview }) {
 }
 
 function Statement() {
+  const names = useNames();
   const { span, view, see, held, ready, error } = useSpan("/balance-sheet");
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
   const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
@@ -194,7 +196,7 @@ function Statement() {
             <p className="card border-warning/40 px-4 py-2 text-sm">
               {t("lacking", {
                 list: lacking
-                  .map((of) => t("lackingItem", { name: of.name, months: months(of.months, span.end.slice(0, 4)) }))
+                  .map((of) => t("lackingItem", { name: names.account(of.name), months: months(of.months, span.end.slice(0, 4)) }))
                   .join(t("separator")),
               })}
             </p>

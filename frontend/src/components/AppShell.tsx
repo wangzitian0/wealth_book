@@ -160,7 +160,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
           </div>
           <Bell count={toDo} />
         </div>
-        <div className={`flex items-center gap-1 px-2 py-1.5 md:px-8 ${period ? "md:border-t" : "px-3 pt-4 md:hidden"}`}>
+        <div className={`flex items-center gap-1 px-2 py-1.5 md:px-8 ${period ? "md:border-t" : "px-3 pt-[7px] md:hidden"}`}>
           {period}
           <Bell count={toDo} className="ml-auto md:hidden" />
         </div>
