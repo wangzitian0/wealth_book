@@ -47,6 +47,7 @@ class Standing(BaseModel):
     reviewed: bool  # the person has looked at it as it is now
     changed: bool  # a person has said something of its rows that holds
     needs_look: bool
+    judged: str  # why the model attached a line to the record of it; "": it did not
     month_only: bool  # the person knows its month alone: `day` is the last of it
     # A note or receipt that is in no report: a statement says all the money of its day, a line may be it, or a receipt
     # has no account yet.
@@ -270,6 +271,7 @@ def _standing(
     moved = ledger.moved([line for part in parts for line in part.lines], accounts)
     how = state.how if state and state.how else "typed" if typed else "" if rows else "balance"
     waiting = state.waiting if state else ""
+    judged = state.judged if state else ""
     reviewed = bool(state) and state.seen == number
     pending = any(line.category == book.Category.TO_CONFIRM for line in lines)
     moved_since = bool(state) and state.seen not in (None, number)
@@ -282,7 +284,8 @@ def _standing(
         "how": how,
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
-        "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or moved_since),
+        "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or bool(judged) or moved_since),
+        "judged": judged,
         "month_only": month_only,
         "waiting": waiting,
         "noted": MovedOut(currency=state.noted[0], amount=state.noted[1]) if state and state.noted else None,

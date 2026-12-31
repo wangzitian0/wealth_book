@@ -50,6 +50,7 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     only_changes |= {"/tags/{tag_id}", "/accounts/{account_id}/merge", "/accounts/{account_id}/unmerge"}
     only_changes |= {"/chat/messages/{message_id}/proposals/{number}"}
     only_changes |= {"/files/{file_id}/restore", "/transactions/{transaction_id}/photos"}
+    only_changes |= {"/trades/{trade_id}/payment"}
     of_packages = {"/reports/packages/{package_id}", "/reports/packages/{package_id}/export"}
     typed = {"/journal-entries/{entry_id}/void", "/accounts/{account_id}"}
     typed |= {"/journal-entries/{entry_id}", "/journal-entries/{entry_id}/post", "/noted-totals/{total_id}"}
@@ -165,6 +166,12 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     theirs = {"day": "2026-01-05", "side": "SELL", "symbol": "QZX", "units": "1", "price": "10", "currency": "SGD"}
     assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
     assert other.post("/trades", json=theirs | {"cash_account_id": first}).status_code == 422
+    # Nor can anything be said of the payment of a trade of the first user, or of a trade with a movement of theirs.
+    own_trade = other.post("/trades", json=theirs).json()["id"]
+    for trade, movement in ((trade_id, uuid.uuid4()), (own_trade, entry.json()["id"])):
+        said = {"entry_id": str(movement), "same": True}
+        refused = other.post(f"/trades/{trade}/payment", json=said)
+        assert (refused.status_code, refused.json()["error_id"]) == (404, "not_found")
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
     # Nor is it looked at what a note on it would do; and no row and no price of theirs is listed.
     tried = other.post("/journal-entries/preview", json={"day": "2026-01-05", "lines": lines})

@@ -113,8 +113,10 @@ const statements = {
     valuation: "Valuation change (at current prices)",
     fx: "Exchange rates",
     added: "Assets added later (not income)",
+    reconcile: "Trades to reconcile",
+    toReconcile: "{count, plural, one {# trade to reconcile} other {# trades to reconcile}}",
     formula:
-      "Net worth change = operating profit + valuation change + exchange rates + assets added later. Operating profit already includes what is unexplained.",
+      "Net worth change = operating profit + valuation change + exchange rates + assets added later + trades to reconcile. Operating profit already includes what is unexplained.",
     exact: "✓ Net worth went from {before} at the end of {month} to {now}: it changed by exactly the operating profit",
     changed: "Net worth went from {before} at the end of {month} to {now}, a change of {change}",
   },

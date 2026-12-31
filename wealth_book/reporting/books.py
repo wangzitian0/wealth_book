@@ -26,6 +26,8 @@ class Books:
     valuations: Sequence[pricing.Valuation] = ()  # what a person typed things are worth
     standard: book.Standard = book.Standard.HK  # whose upper levels the statements stand under
     nodes: Sequence[book.Node] = ()  # of the person's own in the category tree
+    to_reconcile: Sequence[date] = ()  # the days of the trades that no payment has matched yet
+    unreconciled: frozenset[UUID] = frozenset()  # the accounts that are the other side of those that count
 
 
 @dataclass
@@ -47,12 +49,21 @@ async def load(user_id: UUID, until: date) -> Books:
     labels = await book.tagging(user_id)
     held = await portfolio.load(user_id)
     accounts, entries = await portfolio.with_withheld_tax(user_id, accounts, entries)
-    held = portfolio.counted(held, portfolio.movements(accounts, entries, held.trades))
+    base = chosen.base_currency
+    found = await portfolio.reconciliation(user_id)
+    standing = {of.id for of in found.trades if of.id in found.standing and of.day <= until}
+    accounts, entries, trades = portfolio.with_unreconciled(
+        user_id, base, rates, accounts, entries, found.trades, standing
+    )
+    held = replace(held, trades=trades)
+    # A trade that no movement of these days is, and that no list covers, is in no figure: it waits, or is paid later.
+    held = portfolio.counted(held, portfolio.unfound(held, portfolio.payments_of(accounts, entries, trades)))
     accounts, entries, booked = portfolio.with_realized_gains(user_id, accounts, entries, held.trades)
     held = replace(held, booked=booked)
-    base = chosen.base_currency
     standard, nodes = book.Standard(chosen.accounting_standard), await book.own_nodes(user_id)
-    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes)
+    days = [of.day for of in found.trades if of.id in found.open]
+    others = frozenset(portfolio.unreconciled_account(user_id, of.currency).id for of in trades if of.id in standing)
+    return Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others)
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

@@ -33,6 +33,7 @@ const transactions = {
     split: "{count, plural, one {Split into # category} other {Split into # categories}}",
   },
   detail: {
+    judged: "Matched by the model: {why}. Split a line off if it is another payment.",
     back: "‹ Back",
     mergedInto: "This transaction is now part of another one. <link>See that one</link>",
     category: "Category",

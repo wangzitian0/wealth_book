@@ -239,7 +239,7 @@ class _StandIn:
     `says(text_in_the_prompt, reply)` sets what it answers to a prompt that holds the text, with or without pictures.
     A reply that is not a string is the JSON of the reply, and `Breaks` breaks off. A request with pictures for which
     nothing was said is answered by `sees(pictures)`, and the question what payers are by `judges(payers)`, with each
-    payer that the question lists.
+    payer that the question lists. The question which line each uncertain record is, `matches(records)` answers.
 
     A request that offers tools is one of the chat. The next of `turns` answers it: a string is said, a tuple of strings
     is joined, a list of `(tool, arguments)` is called, and `Breaks` breaks off. `chats` keeps those requests.
@@ -257,6 +257,8 @@ class _StandIn:
         self.judges = lambda payers: "I cannot tell."
         self.label_questions: list[str] = []  # the questions which label each payer has
         self.labels = lambda labels, payers: "I cannot tell."
+        self.match_questions: list[str] = []  # the questions which line an uncertain record is
+        self.matches = lambda records: "I cannot tell."
         self.chats: list[dict] = []
         self.turns: list[str | tuple | list | Breaks] = []
         self._stand_in = LlmStandIn(api_key="stand-in-key", environ={"ENVIRONMENT": "local_test"})
@@ -303,6 +305,10 @@ class _StandIn:
             labels = [line.split(". ", 1)[1] for line in prompt.splitlines() if line.split(". ", 1)[0].isdigit()]
             payers = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
             return self._to_reply(self.labels(labels, payers))
+        if prompt.startswith("These are records that"):  # which line each uncertain record is
+            self.match_questions.append(prompt)
+            records = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"index"')]
+            return self._to_reply(self.matches(records))
         self.prompts.append(prompt)
         if self.holds:
             self.holds -= 1

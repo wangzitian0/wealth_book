@@ -106,6 +106,7 @@ class BalanceSheet(BaseModel):
     cta_adjustment: Decimal
     investment_gain_loss: Decimal
     valuation_adjustment: Decimal  # what the typed values add to net assets
+    trades_to_reconcile: int = 0  # trades of up to the day that no payment has matched yet
     fx_warnings: list[dict[str, str]]
     equation_delta: Decimal
     is_balanced: bool
@@ -339,6 +340,7 @@ class ChangeParts(BaseModel):
     unexplained: Decimal  # of the profit, what no record says
     valuation: Decimal  # what is held is worth more or less, or a typed value moved
     added: Decimal  # owned before and recorded now: no income
+    reconcile: Decimal  # the worth of trades that no payment has matched
     fx: Decimal
 
 

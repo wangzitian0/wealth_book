@@ -107,6 +107,15 @@ async def fetch_prices(
     return [of for of in found if isinstance(of, Price)], [of for of in found if isinstance(of, str)]
 
 
+async def fetch_close(user_id: UUID, symbol: str, currency: str, day: date) -> None:
+    """Ask the provider for the close of a security on a day, else of the last day before on which it traded, and keep
+    it where it is in this currency."""
+    if ticker := _ticker(symbol):
+        found = await last_close(config().fx_url, ticker, day - _LOOKBACK, day)
+        if found and found[1] == currency and found[2] > 0:
+            await _keep(user_id, symbol, found[0], {"currency": currency, "price": found[2], "stated": False})
+
+
 async def stored_prices(db: AsyncSession, user_id: UUID) -> list[Price]:
     """Every price of the user, stated and fetched, day by day."""
     query = select(PriceRow).where(PriceRow.user_id == user_id).order_by(PriceRow.day)

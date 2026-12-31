@@ -757,6 +757,16 @@ export function useSaveTrade() {
   });
 }
 
+/** A person says whether a movement of the books is the payment of a trade. */
+export function useSayPayment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ trade, ...said }: { trade: string; entry_id: string; same: boolean }) =>
+      post(`/trades/${trade}/payment` as "/trades/{trade_id}/payment", said),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 /** Which units the sales of a holding take, said afterwards. */
 export function useSetMethod() {
   const client = useQueryClient();

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import book, extraction, ledger, llm, pricing, reporting
-from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job
+from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job, enqueue_matching
 from wealth_book.platform import errors, users
 from wealth_book.platform.database import session
 
@@ -579,7 +579,10 @@ async def journal_entries(
 @router.post("/journal-entries", response_model=Created, status_code=201)
 async def type_entry(body: TypedEntry, user_id: CurrentUser):
     lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
-    return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft, body.month_only)}
+    entry_id = await book.type_entry(user_id, body.day, body.memo, lines, body.draft, body.month_only)
+    if not body.draft:
+        await enqueue_matching(user_id)
+    return {"id": entry_id}
 
 
 @router.post("/journal-entries/preview", response_model=Foreseen)
@@ -640,6 +643,7 @@ async def void_total(total_id: UUID, user_id: CurrentUser) -> None:
 @router.post("/journal-entries/{entry_id}/post", status_code=204)
 async def post_entry(entry_id: UUID, user_id: CurrentUser) -> None:
     await book.post_entry(user_id, entry_id)
+    await enqueue_matching(user_id)
 
 
 @router.delete("/journal-entries/{entry_id}", status_code=204)

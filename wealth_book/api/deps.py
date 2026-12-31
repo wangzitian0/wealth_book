@@ -10,7 +10,7 @@ from infra2_sdk.auth import Auth, AuthUser
 from infra2_sdk.jobs import Jobs
 from pydantic import StringConstraints
 
-from wealth_book import reporting
+from wealth_book import book, reporting
 from wealth_book.platform import database
 from wealth_book.platform.config import config
 from wealth_book.platform.errors import Invalid, Unavailable
@@ -62,6 +62,14 @@ async def enqueue_job(kind: str, payload: dict[str, str]) -> None:
         await _jobs().enqueue(kind, payload)
     except RuntimeError as error:
         raise Unavailable("The job queue is not available") from error
+
+
+async def enqueue_matching(user_id: UUID) -> None:
+    """After a person noted something: the model judges what the rules leave uncertain of it. Call it after the commit."""
+    try:
+        await enqueue_job(book.MATCH_JOB, {"user_id": str(user_id)})
+    except Unavailable:  # what was noted is kept; the next file that is read asks about it
+        pass
 
 
 def period(start_date: date | None, end_date: date | None) -> tuple[date, date]:

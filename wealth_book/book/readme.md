@@ -184,6 +184,14 @@ A receipt and a note of one payment (the same account, amount and way, at most 3
 what it was for, and the receipt is what it rests on. A receipt that waits by itself is struck out, or, in a file
 without balances, said to be another payment (`alone`).
 
+What these rules leave to be answered the model judges first (`matches`, job `book.match`, after a file is read and
+after a note is typed): another amount or day, a note that a statement covers, several candidates, a receipt of no known
+account. It is shown each record with the lines of its currency and way within a month, at most 8. A line that it is
+sure of is attached and the transaction says so (`judged`), to be taken apart like any other; else the record stays
+for the person. Each answer is a word of the model on the record and the line, so the books follow from the words again
+without a call, and a record is asked about again only when a line turns up that it was not asked about. What a person
+says beats it. A call that fails stores nothing, so the record is asked about the next time.
+
 A person answers a note that waits: it is the line that it may be, or it is not (`pair`). Once it is, the note takes the
 line's amount and day, and what the person says of its category, split, amount or day holds for the one transaction. A
 split or a category that was said of the line before the note is typed gives way to the note. Splitting the line off
@@ -296,7 +304,9 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
 `put_together`, `restore_entry`, `merge_account`, `unmerge_account`,
 `merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
-`reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
+`reading_anew`, `holders`, `named_accounts`, `investments_account`, `judge_matches`, `ask_matches`, `keep_matches`,
+`matches_judged`, `trade_payments`, `say_of_trade`, `words_held`, `Asked`, `MATCH_JOB`, `MATCH_LINES`, `ALIKE_DAYS`,
+`ALIKE_SHARE`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
 `rename_tag`, `remove_tag`, `file_under`, `tagging`, `filed_counts`, `ask_model_about_tag`, `asked_about`, `tag_asked`,
 `tag_not_queued`, `Tag`, `Tree`, `Tagging`, `Filed`. The
 steps between the reads and writes of the database are `read_of`, `movements_of` and `books_of` of `wealth_book.book.books`;

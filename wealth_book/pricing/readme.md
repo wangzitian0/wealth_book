@@ -45,5 +45,5 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
   itself, and the reports list them and put them in no total.
 
 Tables: `exchange_rates`, `prices`, `valuations`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`,
-`stored_rates`, `rate_of`, `average_rate`, `put_price`, `fetch_prices`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
+`stored_rates`, `rate_of`, `average_rate`, `put_price`, `fetch_prices`, `fetch_close`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
 `delete_valuation`, `stated_valuations`, `latest_valuations`, `KINDS`, `Kind`, `Basis`, `Liquidity`, `Valuation`.

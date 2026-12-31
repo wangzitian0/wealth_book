@@ -34,9 +34,12 @@ class Aspect(StrEnum):
     REVIEWED = "reviewed"  # of a transaction: the number of the state that the person has seen
     TAG = "tag"  # of a movement or a payer in one group of labels: the id of the label, "" for none
     TAG_NODE = "tag_node"  # of a label: {"name": ..., "parent": id or null}
-    # Of "pair <typed entry id> <movement subject>": true, the line is what the note says; false, it is not
+    # Of "pair <typed entry id> <movement subject>": true, the line is what the note says; false, it is not. Of
+    # "trade <id> <entry id>": whether that movement of the books is the payment of the trade.
     PAIR = "pair"
     CATEGORY_NODE = "category_node"  # of "category node <uuid>": {"name": ..., "parent": ..., "category": ...}
+    # The model's answer, of "judged <record> | <line>": {"record": ..., "line": ..., "same": bool}. Only it says these.
+    JUDGED = "judged"
 
 
 # The words that change what is booked of a row.

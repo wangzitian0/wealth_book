@@ -311,6 +311,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
         <p className="mt-1 text-sm text-content-muted">
           {[shown.where, how(of.how)].filter(Boolean).join(" · ")}
         </p>
+        {of.judged && <p className="mt-1 text-sm text-content-muted">{t("detail.judged", { why: of.judged })}</p>}
       </div>
       {failed && <ErrorAlert message={failed.message} />}
       {of.waiting && <Waiting of={of} busy={busy} onSay={onSay} />}
