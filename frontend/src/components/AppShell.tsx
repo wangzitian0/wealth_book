@@ -71,7 +71,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, error, files, 
         </div>
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:flex-1 md:flex-col md:gap-1 md:border-t-0"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card md:static md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:border-t-0"
         >
           {[...nav, { ...MORE, count: waitingUnderMore }].map(({ href, label, icon: Icon, count, tab }) => {
             // A page under a screen, as that of one file, is of that screen.

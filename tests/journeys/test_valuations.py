@@ -8,7 +8,10 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
+from test_file_page import judged_as
 from test_reports import HOME, LAYOUT, OWED_ON_A_CARD, judges
+from test_to_confirm import LAYOUT as STATEMENT_LAYOUT
+from test_to_confirm import export, upload_all
 
 FLAT = {"kind": "property_value", "name": "Harbour flat", "currency": "SGD", "basis": "market_appraisal"}
 LOAN = {"kind": "mortgage_balance", "name": "Harbour flat loan", "currency": "SGD", "basis": "bank_statement"}
@@ -234,3 +237,31 @@ def test_a_typed_value_keeps_the_evidence_that_it_is_from(start, sign_in, rates)
     assert [of["memo"] for of in behind["items"]] == [
         "Harbour flat, typed, market appraisal, from Harbour Bank letter (page 2), document " + "ab12" * 16
     ]
+
+
+@pytest.mark.uc("UC-28")
+def test_net_worth_changes_by_what_was_earned_what_moved_in_price_and_what_is_recorded_late(
+    start, sign_in, work, model, read_files
+):
+    model.judges = judged_as({"PAY NOVA": "SALARY"})
+    model.says("Everyday account of", STATEMENT_LAYOUT)
+    app = sign_in(start())
+    work(**model.settings)
+    quarter = ("2026-01-01", "2026-03-31", "1000.00", "1500.00", "2026-01-15,PAY NOVA,500.00")
+    upload_all(app, read_files, {"everyday.csv": export("Everyday account of", "222-000-999", *quarter)})
+    # A flat that was theirs before, recorded in February, and worth more in March.
+    typed(app, **FLAT, day="2026-02-10", value="500000")
+    typed(app, **FLAT, day="2026-03-10", value="520000")
+
+    def parts(first: str, last: str, **view) -> list[Decimal]:
+        found = report(app, "overview", start_date=first, end_date=last, **view)
+        of = {name: Decimal(value) for name, value in found["change_parts"].items()}
+        assert sum(of.values()) - of["unexplained"] == Decimal(found["change_in_net_assets"]), found["change_parts"]
+        return [of["profit"], of["valuation"], of["added"]]
+
+    assert parts("2026-01-01", "2026-01-31") == [500, 0, 0]
+    assert parts("2026-02-01", "2026-02-28") == [0, 0, 500000]
+    assert parts("2026-03-01", "2026-03-31") == [0, 20000, 0]
+    # Without what cannot be had, the flat is on no line, and makes no part of a change.
+    assert parts("2026-02-01", "2026-02-28", include_restricted="false") == [0, 0, 0]
+    assert parts("2026-03-01", "2026-03-31", include_restricted="false") == [0, 0, 0]

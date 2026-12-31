@@ -2,6 +2,7 @@
 what it was."""
 
 import re
+from datetime import datetime
 
 import pytest
 from playwright.sync_api import expect
@@ -23,6 +24,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     a_model_of_these_files(model)
     rates.closes["USDSGD"] = "2"
     work(**model.settings, **rates.settings)
+    page.clock.set_fixed_time(datetime(2026, 4, 15))  # which statements are missing hangs on today
     sign_up(page)
     listed = page.get_by_role("list", name="Files", exact=True)
     drop(page, {"broken.pdf": b"%PDF-1.4 and nothing more"})
@@ -48,89 +50,90 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(everyday).to_contain_text("Balance SGD 2,485.00.")
     expect(covered.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
 
-    # What is open is counted in the navigation on every page, and Home names what comes first.
+    # What is to do is counted in the navigation on every page and on the bell of Home: the six points, and the
+    # statements that are missing.
     nav = page.get_by_role("navigation", name="Main")
-    waiting = nav.get_by_role("link", name="待确认")
-    expect(waiting).to_have_text("待确认6")
+    waiting = nav.get_by_role("link", name="要你处理")
+    expect(waiting).to_have_text("要你处理7")
     nav.get_by_role("link", name="首页").click()
-    line = page.get_by_role("note", name="What is open")
-    expect(line).to_contain_text("6 points are open. First: broken.pdf: ")
-    line.get_by_role("link", name="6 points are open").click()
-    open_points = page.get_by_role("list", name="To confirm").locator(":scope > li")
+    page.get_by_role("link", name="待办 7 件").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("要你处理")
+    expect(page.get_by_role("region", name="缺账单")).to_contain_text("2333：2026年2月")
+    open_points = page.get_by_role("list", name="要你处理", exact=True).locator(":scope > li")
     # The file that could not be read, then by the money: 370, 60 dollars, 115, 40 and 10.
     expect(open_points).to_have_count(6)
-    for place, words in enumerate(
-        ["broken.pdf", "No file covers", "USD 60.00", "SGD 115.00", "SGD 40.00", "do not reach"]
-    ):
+    for place, words in enumerate(["broken.pdf", "没有账单覆盖", "USD 60.00", "SGD 115.00", "SGD 40.00", "对不上"]):
         expect(open_points.nth(place)).to_contain_text(words)
     payer = open_points.filter(has_text="XK 4471")
-    payer.get_by_text("The payments").click()
-    expect(payer.get_by_role("list", name="Payments of XK 4471").get_by_role("listitem")).to_have_count(2)
+    payer.get_by_text("逐笔看").click()
+    expect(payer.get_by_role("list", name="XK 4471 的每一笔").get_by_role("listitem")).to_have_count(2)
 
     # Several answers are chosen and saved together. A word on a payer files all of its payments.
     for name, category in {"XK 4471": "UTILITIES", "QR 7F3K": "DINING", "ZB TRADING": "SHOPPING"}.items():
-        open_points.filter(has_text=name).get_by_label(f"Category of {name}", exact=True).select_option(category)
+        open_points.filter(has_text=name).get_by_label(f"{name} 的分类", exact=True).select_option(category)
     expect(open_points).to_have_count(6)  # nothing is said until it is saved
     # An account that is not there yet is named with the answer.
     rent = open_points.filter(has_text="XK 4471")
-    rent.get_by_role("button", name="Use my own account").first.click()
-    rent.get_by_label("Account for XK 4471", exact=True).fill("Storage unit")
+    rent.get_by_role("button", name="记到我自己的账户").first.click()
+    rent.get_by_label("XK 4471 的账户", exact=True).fill("Storage unit")
     # On a phone, one row of tabs stands at the bottom. It covers neither what saves the answers nor the end of a page,
     # and the pages that it has no room for are under More.
     wide = page.viewport_size
     page.set_viewport_size(PHONE)
     page.evaluate("window.scrollTo(0, 0)")
-    assert_above_the_bar(page, page.get_by_role("button", name="Save 3 answers"))
-    assert_above_the_bar(page, page.get_by_role("button", name="Discard"))
+    assert_above_the_bar(page, page.get_by_role("button", name="保存 3 个回答"))
+    assert_above_the_bar(page, page.get_by_role("button", name="放弃"))
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
     assert_above_the_bar(page, open_points.last)
     bar = page.get_by_role("navigation", name="Main")
-    expect(bar.get_by_role("link")).to_have_text(["首页", "审计", "聊天", "更多6"])
+    expect(bar.get_by_role("link")).to_have_text(["首页", "审计", "聊天", "更多7"])
     page.set_viewport_size(wide)
     # What is chosen and not saved is still there after a look at another page, and after a reload.
     waiting.click()
     page.get_by_role("navigation", name="Main").get_by_role("link", name="手工记账").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("手工记账")
     waiting.click()
-    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
+    expect(rent.get_by_label("XK 4471 的账户", exact=True)).to_have_value("Storage unit")
     page.reload()
-    expect(open_points.filter(has_text="QR 7F3K").get_by_label("Category of QR 7F3K", exact=True)).to_have_value(
+    expect(open_points.filter(has_text="QR 7F3K").get_by_label("QR 7F3K 的分类", exact=True)).to_have_value(
         "DINING"
     )
-    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
-    page.get_by_role("button", name="Save 3 answers").click()
+    expect(rent.get_by_label("XK 4471 的账户", exact=True)).to_have_value("Storage unit")
+    page.get_by_role("button", name="保存 3 个回答").click()
     expect(open_points).to_have_count(3)
-    expect(waiting).to_have_text("待确认3")
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="收款方").click()
-    payers = page.get_by_role("list", name="Payers", exact=True).locator(":scope > li")
+    expect(waiting).to_have_text("要你处理4")
+    # Every payer is listed below, with its answer to change or to take back.
+    page.get_by_text("所有付款方", exact=False).click()
+    payers = page.get_by_role("list", name="所有付款方", exact=True).locator(":scope > li")
     xk = payers.filter(has_text="XK 4471")
-    expect(xk).to_contain_text("You said what it is. In your account Storage unit.")
-    xk.get_by_text("The payments").click()
-    xk.get_by_label("Category of XK 4471 on Mar 12, 2026").select_option("DINING")
-    page.get_by_role("button", name="Save 1 answer").click()
+    expect(xk).to_contain_text("你定过它是什么。记在你的账户 Storage unit。")
+    xk.get_by_text("逐笔看").click()
+    xk.get_by_label("3月12日 XK 4471 的分类").select_option("DINING")
+    page.get_by_role("button", name="保存 1 个回答").click()
     expect(xk).to_have_count(2)
-    xk.filter(has_text="SGD 90.00").get_by_label("Category of XK 4471", exact=True).select_option("take back")
-    page.get_by_role("button", name="Save 1 answer").click()
-    expect(xk.filter(has_text="SGD 90.00")).to_contain_text("no file says what for")
+    xk.filter(has_text="SGD 90.00").get_by_label("XK 4471 的分类", exact=True).select_option("take back")
+    page.get_by_role("button", name="保存 1 个回答").click()
+    expect(xk.filter(has_text="SGD 90.00")).to_contain_text("没有文件说是干什么的")
 
     # A statement names no payee for a cheque; the picture in the file does, and the list says so.
     a_model_of_the_cheques(model)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="文件").click()
     drop(page, {"march.pdf": pdf("March")})
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(len(FILES) + 1, timeout=120_000)
-    page.get_by_role("navigation", name="Main").get_by_role("link", name="收款方").click()
+    waiting.click()
+    page.get_by_text("所有付款方", exact=False).click()
     league = payers.filter(has_text="City League")
-    league.get_by_text("The payments").click()
-    expect(league.get_by_role("list", name="Payments of City League")).to_contain_text(
+    league.get_by_text("逐笔看").click()
+    expect(league.get_by_role("list", name="City League 的每一笔")).to_contain_text(
         "CHECK 101 · paid to City League, for fees"
     )
 
     # A person has the payers judged once more, here by a model that has learnt what it did not know.
     judge = model.judges
     model.judges = lambda listed: [{**said, "category": "OFFICE", "why": "learnt"} for said in judge(listed)]
-    page.get_by_role("button", name="Judge the payers again").click()
-    expect(page.get_by_text("Judged ", exact=False)).to_be_visible(timeout=120_000)
-    expect(payers.filter(has_text="City League")).to_contain_text("Office")
+    page.get_by_role("button", name="重新判断付款方").click()
+    expect(page.get_by_text("重新判断了", exact=False)).to_be_visible(timeout=120_000)
+    expect(payers.filter(has_text="City League").get_by_label("City League 的分类", exact=True)).to_have_value("OFFICE")
 
     # Nothing of this is left to the next person at the browser.
     page.get_by_role("button", name="Sign out").click()
@@ -156,19 +159,20 @@ def test_a_person_sees_on_a_file_by_how_much_its_rows_fall_short(page, work, mod
 def test_a_person_uploads_a_clean_file_and_has_nothing_to_do(page, work, model, rates):  # noqa: F811
     a_model_of_the_clean_files(model)
     work(**model.settings, **rates.settings)
+    page.clock.set_fixed_time(datetime(2026, 5, 15))  # April is the latest month that there can be a statement of
     sign_up(page)
     drop(page, {"april.csv": EXPORT})
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(listed.get_by_text("In the books", exact=True)).to_have_count(1, timeout=120_000)
 
     # Nothing is counted in the navigation, the list is empty, and the reports say that nothing is open.
-    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="待确认")
+    waiting = page.get_by_role("navigation", name="Main").get_by_role("link", name="要你处理")
     waiting.click()
-    expect(page.get_by_text("Nothing is open.")).to_be_visible()
-    expect(waiting).to_have_text("待确认")
-    page.goto("/?report=quality&end=2026-04-30")
+    expect(page.get_by_text("没有要你处理的事了。")).to_be_visible()
+    expect(waiting).to_have_text("要你处理")
+    page.goto("/reports?report=quality&end=2026-04-30")
     expect(page.get_by_test_id("quality-score")).to_have_text("100 of 100")
-    page.goto("/?report=packages&start=2026-04-01&end=2026-04-30")
+    page.goto("/reports?report=packages&start=2026-04-01&end=2026-04-30")
     readiness = page.get_by_role("region", name="Readiness")
     expect(readiness).to_contain_text("Ready")
     expect(readiness).to_contain_text("Nothing is open.")

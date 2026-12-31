@@ -34,7 +34,7 @@ function cardsOf(of: Brief): Card[] {
       title: "Package not ready",
       says: `The report package is not ready. ${readiness.blockers.map((each) => each.reason).join(" ")}`,
       limit: "Do not rely on a report package as complete until this is resolved.",
-      href: "/?report=packages",
+      href: "/reports?report=packages",
     });
   }
   const [first] = points;
@@ -44,7 +44,7 @@ function cardsOf(of: Brief): Card[] {
       title: "Needs review",
       says: `${count}. First: ${first.name}: ${says(first)}`,
       limit: "Open points do not stop a report. What no file says is booked and marked to confirm.",
-      href: "/to-confirm",
+      href: "/todo",
     });
   }
   const { holdings, total, currency } = held;
@@ -65,7 +65,7 @@ function cardsOf(of: Brief): Card[] {
       title: "Holdings",
       says: `Securities held: ${holdings.length}. Market value: ${money(total, currency)}.`,
       limit: "What you hold, as the files say it. It is not trading, tax or legal advice.",
-      href: "/?report=holdings",
+      href: "/reports?report=holdings",
     });
   }
   const unnamed = quality.parts.find((part) => part.part === "categories")?.open ?? 0;
@@ -74,7 +74,7 @@ function cardsOf(of: Brief): Card[] {
       title: "Cash flow",
       says: `${unnamed === 1 ? "1 movement of money has" : `${unnamed} movements of money have`} no category.`,
       limit: "Spending and income by category are not complete while money waits in To confirm.",
-      href: "/to-confirm",
+      href: "/todo",
     });
   }
   if (!cards.length) {

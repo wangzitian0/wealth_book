@@ -45,6 +45,10 @@ def test_money_on_its_way_at_the_end_of_a_period_is_on_the_reports_of_that_day(s
     assert held("2026-02-28") == ({"2333": 500, "5666": 700}, 1200)
 
     january = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    # Net worth is the same whether the money has arrived or not: nothing made it change.
+    over = report(app, "overview", **january)
+    assert Decimal(over["change_in_net_assets"]) == 0
+    assert {Decimal(value) for value in over["change_parts"].values()} == {0}
     income = report(app, "income-statement", **january)
     assert (Decimal(income["total_income"]), Decimal(income["total_expenses"])) == (0, 0)
     assert Decimal(report(app, "cash-flow", **january)["summary"]["ending_cash"]) == 1200

@@ -25,12 +25,12 @@ const PAGE: Record<OpenPoint["kind"], string> = {
   file: "/files",
   currency: "/files",
   which_account: "/files",
-  difference: "/to-confirm",
-  payer: "/to-confirm",
-  receipt: "/to-confirm",
+  difference: "/todo",
+  payer: "/todo",
+  receipt: "/todo",
   account: "/accounts",
   holding: "/portfolio",
-  note: "/to-confirm",
+  note: "/todo",
 };
 
 export function PackageStatus({ readiness, points }: { readiness: Readiness; points: OpenPoint[] }) {
@@ -57,7 +57,7 @@ export function PackageStatus({ readiness, points }: { readiness: Readiness; poi
         </ul>
       )}
       {points.length > FIRST && (
-        <Link href="/to-confirm" className="text-accent hover:underline">
+        <Link href="/todo" className="text-accent hover:underline">
           And {points.length - FIRST} more
         </Link>
       )}

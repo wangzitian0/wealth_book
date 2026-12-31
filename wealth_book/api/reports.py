@@ -36,6 +36,7 @@ class ReportLine(BaseModel):
     native_amount: Decimal
     holdings: bool = False  # True: the line of what an account holds, beside that of its money
     liquidity: pricing.Liquidity | None = None  # of a thing whose value a person typed
+    kind: pricing.Kind | None = None  # of such a thing
     # Of `amount`: what no record says, in the currency of the report. It is in the profit.
     unexplained: Decimal = Decimal(0)
 
@@ -301,12 +302,23 @@ class Performance(BaseModel):
     sources: list[FigureSource]  # what each figure is from
 
 
+class ChangeParts(BaseModel):
+    """What net assets changed by, by what made it. All but `unexplained` add up to the change."""
+
+    profit: Decimal
+    unexplained: Decimal  # of the profit, what no record says
+    valuation: Decimal  # what is held is worth more or less, or a typed value moved
+    added: Decimal  # owned before and recorded now: no income
+    fx: Decimal
+
+
 class Overview(BaseModel):
     balance_sheet: BalanceSheet  # at the end of the period
     income_statement: IncomeStatement
     cash_flow: CashFlow
     change_since: date | None  # None where the books hold nothing up to the end of the period
     change_in_net_assets: Decimal | None
+    change_parts: ChangeParts | None = None
     savings_rate: Decimal | None  # net income in percent of income; None without income
 
 

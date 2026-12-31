@@ -238,8 +238,8 @@ export function useBookRows(file: FileState | undefined) {
 }
 
 /** What the files cover of each account. Its key is under "reports": what makes a report old makes this old. */
-export function useCoverage() {
-  return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage") });
+export function useCoverage(enabled = true) {
+  return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage"), enabled });
 }
 
 /** The reports are read again when a file gets into the books, without a reload. */
@@ -731,16 +731,18 @@ export function useCurrencies() {
 }
 
 /** `currency`: that the report adds up in; none is the base currency. */
-export function useOverview(start: string, end: string, currency?: string, include_restricted = true) {
+export function useOverview(start: string, end: string, currency?: string, include_restricted = true, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["reports", "overview", start, end, currency, include_restricted],
     queryFn: () => get("/reports/overview", { start_date: start, end_date: end, currency, include_restricted }),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useNetWorth(start: string, end: string, currency?: string, include_restricted = true) {
+export function useNetWorth(start: string, end: string, currency?: string, include_restricted = true, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["reports", "net-worth", start, end, currency, include_restricted],
     queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency, include_restricted }),
     placeholderData: keepPreviousData,
