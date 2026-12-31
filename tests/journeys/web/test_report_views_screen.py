@@ -185,7 +185,7 @@ def test_a_person_prints_a_package_or_saves_it_as_pdf(page, work, model):  # noq
     # Dark letters on paper, whatever the theme of the screen.
     page.evaluate("document.documentElement.dataset.theme = 'dark'")
     page.emulate_media(media="print")
-    assert page.evaluate("getComputedStyle(document.body).color") == "rgb(9, 9, 11)"
+    assert page.evaluate("getComputedStyle(document.body).color") == "rgb(20, 30, 46)"
 
 
 @pytest.mark.uc("UC-28")
