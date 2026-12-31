@@ -227,7 +227,8 @@ class RemarkChange(BaseModel):
 
 
 class PairChange(BaseModel):
-    """Of a note: whether it is the line of this row."""
+    """Of a note: whether it is the line of this row. Of rows of files: whether this row of another file is the same
+    payment."""
 
     model_config = ConfigDict(extra="forbid")
 

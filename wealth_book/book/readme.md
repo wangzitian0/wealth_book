@@ -74,6 +74,11 @@ receipt is not asked about its account.
   So are rows at most 3 days apart that bear one reference number: a number of 8 digits or more that only the rows of
   one movement bear, at most one of a file. A number that rows further apart or of other amounts bear is of a shop or an
   account, and joins nothing; nor do two files whose printed balances are of days apart.
+- Rows of two files of one account that are at most 3 days and 5% apart may be one payment too: booked later by one
+  file, or with a fee. No rule joins them: the model judges the pair. Where it is sure, they are one event, marked as
+  judged; else both count and the pair is on the list of what is open (`same`), until a person says one payment or two.
+  A file never has two of its own rows joined this way. The answer is kept under what the two rows say, so it holds in
+  any order of upload and is not asked again; taking the change back asks it again.
 - A record beside the statements, as a receipt, stands for a listed movement of its currency, direction and amount,
   of its account where it names one, at most 3 days away, as a card books late. The nearest day first, and one record
   for one movement at most, which counts once. A record that stands for none is a movement of its own, so a second

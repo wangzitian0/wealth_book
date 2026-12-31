@@ -59,6 +59,12 @@ def _says(point: book.Point, until: date) -> Iterator[dict]:
             return
         what = "receipt" if point.receipt else "note"
         says = f"The {what} {point.name} of {_money(amount, currency)} waits for an answer: it is in no report."
+    elif point.kind == "same":
+        if point.day > until:
+            return
+        says = (
+            f"{point.name} of {_money(amount, currency)} may be in two files: it is counted twice until somebody says."
+        )
     elif point.kind == "holding":
         says = f"{point.name} has no value: it is in no total."
     elif point.kind == "omitted":

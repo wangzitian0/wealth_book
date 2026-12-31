@@ -13,7 +13,7 @@ from fastapi import APIRouter, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from wealth_book import assistant, book, extraction, ledger, reporting
-from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job
+from wealth_book.api.deps import CurrentUser, Name, Offset, enqueue_job, enqueue_matching
 from wealth_book.money import Currency
 from wealth_book.platform.errors import Invalid, NotFound, Unavailable
 
@@ -142,13 +142,23 @@ async def upload(
     said = await _said(user_id, Said(**{name: value for name, value in given.items() if value is not None}), None)
     # One byte past the bound is enough to tell that a file is over it.
     content = await file.read(extraction.MAX_FILE_BYTES + 1)
-    file_id = await extraction.add_file(user_id, file.filename or "", content, said)
+    file_id, was = await extraction.add_file(user_id, file.filename or "", content, said)
+    if was is extraction.Stage.READ:  # a deleted file that was read before: nothing is read again
+        await _taken_back(user_id, "file restored")
+        return Added(id=file_id)
     try:
         await enqueue_job(READ_JOB, {"file_id": str(file_id)})
-    except Unavailable:
-        await extraction.discard(user_id, file_id)
+    except Unavailable:  # leave things as they were, so that the same file can be uploaded again
+        await (extraction.discard if was is None else extraction.delete_file)(user_id, file_id)
         raise
+    if was is not None:
+        await book.reading_anew(user_id, file_id)
     return Added(id=file_id)
+
+
+async def _taken_back(user_id: UUID, cause: str) -> None:
+    await book.rebuild(user_id, cause)
+    await enqueue_matching(user_id)  # files that came while it was away may list its payments
 
 
 async def _out(user_id: UUID, states: list[extraction.FileState]) -> list[FileOut]:
@@ -229,7 +239,7 @@ async def delete_file(file_id: UUID, user_id: CurrentUser, purge: bool = False) 
 @router.post("/{file_id}/restore", status_code=204)
 async def restore_file(file_id: UUID, user_id: CurrentUser) -> None:
     await extraction.restore_file(user_id, file_id)
-    await book.rebuild(user_id, "file restored")
+    await _taken_back(user_id, "file restored")
 
 
 def _found(header: extraction.FileHeader) -> FoundAccount:

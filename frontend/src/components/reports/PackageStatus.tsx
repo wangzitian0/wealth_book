@@ -24,6 +24,7 @@ const PAGE: Record<OpenPoint["kind"], string> = {
   account: "/accounts",
   holding: "/portfolio",
   note: "/todo",
+  same: "/todo",
   omitted: "/todo",
   filing: "/todo",
 };

@@ -48,7 +48,7 @@ class Asked:
 Answers = Mapping[str, tuple[str | None, str]]  # by record: the line that the model is sure of, or None; and why
 
 
-async def ask(records: Sequence[Asked]) -> Answers:
+async def ask(records: Sequence[Asked], question: str = _QUESTION) -> Answers:
     """What the model says of each record. One that it gives no answer for is left out, and is asked another time."""
     found: dict[str, tuple[str | None, str]] = {}
     decoding = llm.DecodingSpec(decoding_version=PROMPT_VERSION, thinking="high", timeout=170.0)
@@ -69,7 +69,7 @@ async def ask(records: Sequence[Asked]) -> Answers:
             reply = await llm.complete(
                 llm.CallSite.BOOK_MATCHES,
                 "small",
-                _QUESTION.format(records=shown),
+                question.format(records=shown),
                 decoding=decoding,
                 max_attempts=2,
             )

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, ledger, llm, pricing
-from wealth_book.book import matches, payers, typed, words
+from wealth_book.book import matches, payers, twins, typed, words
 from wealth_book.book.accounts import Listing, OwnAccount, Printed, bank_of, own_accounts
 from wealth_book.book.categories import CATEGORIES, OWN_MOVE, Category
 from wealth_book.book.omitted import Omitted, closed_out, omitted
@@ -35,6 +35,7 @@ from wealth_book.book.resolution import (
     may_be,
     move_of,
     of_several,
+    one_payment,
     or_elsewhere,
     pair_transfers,
     payer,
@@ -741,6 +742,8 @@ READ_WRONG = "read wrong"  # how the reason of a row starts where a person typed
 def _reason(event: Event, wrong: bool) -> str:
     if wrong:
         return f"{READ_WRONG}: the entry that a person typed moves what the printed balances of the file show"
+    if event.told:
+        return "the same payment in two files, as a person said"
     if event.other is not None:
         return "exchange between own accounts" if event.exchanged else "transfer between own accounts"
     files = len({row.file_id for row in event.rows})
@@ -1036,6 +1039,7 @@ def books_of(
     said_on: Collection[tuple[UUID, UUID]] = (),  # by a row and a transaction: what it is was said on the latter
     of_notes: Mapping[UUID, Mapping[Aspect, Any]] = {},  # by a typed entry: what a person said of it since
     judged: Mapping[tuple[str, str], str] = {},  # by a record and a row: the model is sure that they are one, and why
+    same: Mapping[frozenset[str], bool] = {},  # by two rows: a person said they are one payment, or two
 ) -> Books:
     """The books that follow from all rows, what the payers are, what a person said of single rows, and what a person
     typed."""
@@ -1058,6 +1062,7 @@ def books_of(
     ]
 
     of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
+    periods = {of.reading_account_id: (of.printed.start, of.printed.end) for of in read.listings if of.printed}
     events = events_of(
         rows,
         {
@@ -1065,8 +1070,9 @@ def books_of(
             for row in rows
             if row.reading_account_id in of_receipt
         },
-        {of.reading_account_id: (of.printed.start, of.printed.end) for of in read.listings if of.printed},
+        periods,
     )
+    events, paired = one_payment(events, read.subjects, of_receipt, periods, judged, same)
     events, attached = _with_judged_receipts(events, of_receipt, read.subjects, judged)
     _drop_listed_receipts(own, events)
     of_ledger = {key: account for key, account in of_ledger.items() if key in own}  # `Receipts` can be gone
@@ -1112,7 +1118,7 @@ def books_of(
     stands = _what_notes_say(
         by_hand, now, events, moves, printed, pairs, of_receipt, own, types, book, read.subjects, judged
     )
-    attached |= stands.judged
+    attached |= paired | stands.judged
     accounts = dict(of_ledger) | said_accounts
     for row in rows:
         if row.cash and row.cash not in accounts:
@@ -1633,10 +1639,11 @@ async def judge_matches(user_id: UUID) -> None:
             return
         read, holding, books = await _worked_out(db, user_id)
         memos = {of.id: of.memo for of in await typed.hands(db, user_id)}
-    if not (records := _to_judge(read, holding, books, memos)):
+    records, pairs = _to_judge(read, holding, books, memos), twins.to_ask(read, holding, books.events, books.accounts)
+    if not (records or pairs):
         return
-    answers = await matches.ask(records)
-    await matches.keep(user_id, records, answers)
+    answers = {**await matches.ask(records), **await matches.ask(pairs, twins.QUESTION)}
+    await matches.keep(user_id, [*records, *pairs], answers)
     if any(line for line, _ in answers.values()):
         await rebuild(user_id, "matched")
 
@@ -1729,6 +1736,7 @@ async def _worked_out(
         _said_on(holding, read),
         _note_words(holding),
         matches.judged(holding)[1],
+        twins.said_same(holding),
     )
     return read, holding, books
 

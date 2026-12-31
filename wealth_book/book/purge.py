@@ -75,6 +75,8 @@ def _on(of: Said, subjects: frozenset[str], payers: frozenset[str], file_id: UUI
         return True
     if subject.startswith("pair "):
         return subject.split(" ", 2)[2] in subjects
+    if subject.startswith("same "):
+        return any(each in subjects for each in subject.removeprefix("same ").split("\n"))
     if subject.startswith("tag "):
         ends = [*subjects, *(f"payer {way} {name}" for name in payers for way in ("in", "out"))]
         return any(subject.endswith(f" {end}") for end in ends)

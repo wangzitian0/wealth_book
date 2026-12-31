@@ -80,6 +80,7 @@ const home = {
     filing:
       "{how, select, continues {The statement calls it “{name}”. It opens where a balance closed, so it was filed there. Is it the same?} other {The statement lists “{name}” for the first time, with money that no balance here closed with. Is it a balance of its own?}}",
     note: "{kind, select, receipt {This receipt} other {What you recorded}}{dated, select, yes { ({day})} other {}}: {reason, select, covered {the statement lists all the money of that day, and no line matches} several {it can be one of several lines of the statement} elsewhere {a line of another account looks like it} other {a line of the statement looks like it}}. Until you answer, it is in no report.",
+    same: "“{text}” of {day} may be the same payment as a line of another file below. Both count until you say.",
     account: "Say what this account is.",
     holding: "It has no price, so it is not in the total.",
     currency: "The file names no currency, so the amounts are taken as {currency} for now.",

@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import extraction, ledger, pricing
+from wealth_book.book import resolution, twins
 from wealth_book.book.balances import ASKED, balances
 from wealth_book.book.books import (
     ResolutionRow,
@@ -77,6 +78,8 @@ class Point:
         "note",
         "omitted",
         "filing",
+        # "same": a payment that another file of its account lists with another day or amount. Both count.
+        "same",
     ]
     name: str  # of the file, of the account, of the security, or as the latest row of the payer or a receipt prints it
     file_id: UUID | None = None  # that could not be read, prints the balance or lists the security; the receipt
@@ -328,6 +331,51 @@ async def _notes(user_id: UUID, base: str, rates: dict) -> list[Point]:
     ]
 
 
+async def _twins(user_id: UUID, base: str, rates: dict) -> list[Point]:
+    """One point for each payment that another file of its account lists with another day or amount, where the model is
+    not sure and no person has said. Both count until then."""
+    read, holding = await _read_as_said(user_id)
+    of_receipt, periods = twins.of_read(read)
+    query = select(ResolutionRow.row_id, ResolutionRow.account_id, ResolutionRow.event_id, ResolutionRow.transaction_id)
+    async with session() as db:
+        found = {row: rest for row, *rest in await db.execute(query.where(ResolutionRow.user_id == user_id))}
+    grouped: defaultdict[tuple[UUID, UUID], list[Row]] = defaultdict(list)
+    for row in read.rows:
+        if row.id in found:
+            account_id, event_id, transaction_id = found[row.id]
+            grouped[(event_id, transaction_id)].append(replace(row, account_id=account_id))
+    events, transaction = [], {}
+    for (event_id, transaction_id), rows in grouped.items():
+        rows.sort(
+            key=lambda row: (row.reading_account_id not in periods, row.on, row.amount, row.text, str(row.file_id))
+        )
+        events.append(Event(event_id, rows))
+        transaction[event_id] = transaction_id
+    points = []
+    for record, lines in resolution.twins(events, read.subjects, of_receipt, periods, twins.said_same(holding)):
+        if not (lines := [of for of in lines if transaction[of.id] != transaction[record.id]]):
+            continue
+        row = record.first
+        points.append(
+            Point(
+                "same",
+                row.text,
+                file_id=row.file_id,
+                money_in=row.money_in,
+                currency=row.currency,
+                amount=row.amount,
+                base_amount=_worth(row.amount, row.currency, row.on, base, rates),
+                day=row.on,
+                transaction_id=transaction[record.id],
+                movements=tuple(
+                    Movement(of.id, of.file_id, of.on, of.text, of.amount, False, "", (of.file_id,))
+                    for of in (line.first for line in lines)
+                ),
+            )
+        )
+    return points
+
+
 async def _rates(user_id: UUID) -> tuple[str, dict]:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
@@ -432,7 +480,8 @@ async def to_confirm(user_id: UUID) -> list[Point]:
     ]
     receipts = [] if sorting else await _receipts(user_id, base, rates)
     notes = [] if sorting else await _notes(user_id, base, rates)
-    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts, *notes])
+    pairs = [] if sorting else await _twins(user_id, base, rates)  # a file to come may be what decides
+    money = _most_money_first([*await _differences(user_id, base, rates), *unknown, *receipts, *notes, *pairs])
     rows = await extraction.rows(user_id, limit=None, offset=0)
     partly = unread(rows, [(of.id, of.name) for of in files])
     of_balances = [] if sorting else await _balances(user_id)  # a statement to come may list what one leaves out

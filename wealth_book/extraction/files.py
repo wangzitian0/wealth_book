@@ -105,10 +105,12 @@ def _state(row: File) -> FileState:
     )
 
 
-async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, object]) -> UUID:
-    """Store the bytes and record the file with what was `said` of it, by the name of the column.
+async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, object]) -> tuple[UUID, Stage | None]:
+    """Store the bytes and record the file with what was `said` of it, by the name of the column. It gives the id of
+    the file, and of a deleted file that is taken back the stage it was deleted in; None for a new one.
 
-    The same bytes twice, under any name, are a conflict.
+    The same bytes twice, under any name, are a conflict. Those of a deleted file take that file back, with its id and
+    name, what was read from it and what was said of it; one that was not read waits to be read once more.
     """
     name = PurePath(name).name
     if "\0" in name:
@@ -121,6 +123,14 @@ async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, 
     async with session() as db:
         if await db.scalar(select(File.id).where(File.user_id == user_id, File.hash == digest, LIVE)):
             raise Conflict(_DUPLICATE)
+        deleted = select(File).where(File.user_id == user_id, File.hash == digest, File.deleted_at.is_not(None))
+        if back := await db.scalar(deleted.order_by(File.deleted_at.desc()).limit(1).with_for_update()):
+            back.deleted_at = None
+            for column, value in said.items():
+                setattr(back, column, value)
+            if (was := back.stage) is not Stage.READ:
+                back.stage, back.stage_at, back.reason = Stage.UPLOADED, now(), None
+            return back.id, was
         chosen = await users.settings_of(db, user_id)
         taken = chosen.default_currency or chosen.base_currency
     file_id = uuid4()
@@ -144,7 +154,7 @@ async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, 
         )
     if added is None:
         raise Conflict(_DUPLICATE)
-    return added
+    return added, None
 
 
 async def discard(user_id: UUID, file_id: UUID) -> None:
@@ -277,11 +287,13 @@ async def set_stage(db: AsyncSession, file_id: UUID, stage: Stage, reason: str |
 
 
 async def list_files(user_id: UUID, *, limit: int, offset: int, deleted: bool = False) -> list[FileState]:
-    """The files of a user, the newest first: those that are there, or those that were `deleted`."""
+    """The files of a user, the newest first: those that are there, or those that were `deleted`. A deleted record
+    whose bytes are there again, left from before an upload took it back, is in neither."""
+    gone = File.deleted_at.is_not(None) & File.hash.not_in(select(File.hash).where(File.user_id == user_id, LIVE))
     async with session() as db:
         rows = await db.scalars(
             select(File)
-            .where(File.user_id == user_id, File.deleted_at.is_not(None) if deleted else LIVE)
+            .where(File.user_id == user_id, gone if deleted else LIVE)
             .order_by(File.created_at.desc(), File.id)
             .limit(limit)
             .offset(offset)

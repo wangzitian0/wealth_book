@@ -76,6 +76,7 @@ const home: typeof en = {
     filing:
       "{how, select, continues {账单称它为“{name}”。期初接上了某笔余额的期末，所以归在那里。是同一笔吗？} other {账单第一次列出“{name}”，期初金额接不上任何余额。它是单独一笔吗？}}",
     note: "{kind, select, receipt {这张收据} other {你记的这一笔}}{dated, select, yes {（{day}）} other {}}：{reason, select, covered {账单列全了那天的钱，没有一行对得上} several {账单里有好几行都可能是它} elsewhere {另一个账户里有一行很像它} other {账单里有一行很像它}}。你回答之前它不计入任何报表。",
+    same: "{day}的“{text}”可能和下面另一个文件里的一行是同一笔付款。你回答之前两笔都计入。",
     account: "说一下这是什么账户。",
     holding: "没有价格，所以不在合计里。",
     currency: "文件里没写币种，金额先按 {currency} 算。",
