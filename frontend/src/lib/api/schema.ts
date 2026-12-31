@@ -3361,10 +3361,7 @@ export interface components {
              * Format: date
              */
             statement_date: string;
-            /**
-             * File Id
-             * Format: uuid
-             */
+            /** File Id */
             file_id: string | null;
             /** Confirmed */
             confirmed: boolean;
@@ -3690,10 +3687,7 @@ export interface components {
              * Format: date
              */
             statement_date: string;
-            /**
-             * File Id
-             * Format: uuid
-             */
+            /** File Id */
             file_id: string | null;
             /** Confirmed */
             confirmed: boolean;
