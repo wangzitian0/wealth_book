@@ -1,99 +1,178 @@
-// Which months of each account the files hold, as a grid of accounts by months: a month that is missing opens the
-// upload. Below it, for each account, how old the latest file is, the balance that it ends with and the days that no
-// file or two files show.
+// The statements that are missing: how many, the grid of accounts by months, and each gap with what the balance did
+// across it. A missing month opens the upload, one that is held opens its file. Below, how old each account's latest
+// file is and the days that no file or two files show.
 
-import { useNames } from "@/lib/names";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
-import type { Coverage as Report } from "@/lib/api/queries";
-import { monthsBetween } from "@/lib/coverage";
+import { useShortMonth } from "@/components/files/RecordRow";
+import type { Gaps } from "@/lib/api/pages";
+import type { Coverage as Report, FileHeader } from "@/lib/api/queries";
+import { monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
-import { money } from "@/lib/format";
+import { money, signed } from "@/lib/format";
+import { useNames } from "@/lib/names";
+import { today } from "@/lib/period";
 import { missingStatements } from "@/lib/todo";
 
 type Held = Report["items"][number];
 
-interface Props {
-  report: Report;
+export interface CoverageActions {
   onUpload: (name: string, month: string) => void;
+  onUploadAll: () => void;
+  onOpen: (fileId: string) => void;
 }
 
-function Grid({ items, onUpload }: { items: Held[]; onUpload: Props["onUpload"] }) {
+function fileOf(headers: FileHeader[], account: string, month: string) {
+  return headers.find(
+    (of) => of.account_id === account && of.start && of.end && of.start.slice(0, 7) <= month && of.end.slice(0, 7) >= month,
+  )?.file_id;
+}
+
+interface GridProps extends Pick<CoverageActions, "onUpload" | "onOpen"> {
+  items: Held[];
+  headers: FileHeader[];
+}
+
+function Grid({ items, headers, onUpload, onOpen }: GridProps) {
   const names = useNames();
   const t = useTranslations("files.coverage");
   const grid = useTranslations("pages.coverage");
   const dates = useDates();
+  const locale = useLocale();
   // What is missing is what the to-do list and Home say is missing: up to the month before this one.
   const lacking = new Map(missingStatements(items).map((of) => [of.account_id, of.months]));
   const spoken = [...items.flatMap((of) => of.months), ...[...lacking.values()].flat()].sort();
-  const months = spoken.length ? monthsBetween(`${spoken[0]}-01`, `${spoken.at(-1)}-01`) : [];
-  const held = items.reduce((sum, of) => sum + of.months.length, 0);
-  const missing = [...lacking.values()].reduce((sum, of) => sum + of.length, 0);
+  const year = today().slice(0, 4);
+  // One year stands whole; a longer span is scrolled.
+  const oneYear = spoken.every((of) => of.startsWith(year));
+  const months = !spoken.length
+    ? []
+    : monthsBetween(oneYear ? `${year}-01-01` : `${spoken[0]}-01`, oneYear ? `${year}-12-01` : `${spoken.at(-1)}-01`);
+  const short = (month: string) => (locale === "zh" && oneYear ? String(Number(month.slice(5))) : dates.month(month));
+  const cell = "flex h-7 w-full min-w-5 items-center justify-center rounded-md text-xs";
   return (
-    <section aria-label={t("title")} className="card">
-      <p className="border-b px-4 py-2 text-sm font-semibold">
-        {grid("summary", { missing, held, expected: held + missing })}
-      </p>
-      <div className="overflow-x-auto">
-        <table aria-label={grid("grid")} className="min-w-full text-sm">
-          <thead>
-            <tr className="text-xs text-content-muted">
-              <th scope="col" className="sticky left-0 bg-surface-card px-3 py-2 text-left font-medium">
-                {grid("account")}
+    <div className="card overflow-x-auto p-2">
+      <table aria-label={grid("grid")} className="w-full border-separate border-spacing-x-0.5 border-spacing-y-1 text-xs">
+        <thead>
+          <tr className="text-content-muted">
+            <th scope="col" className="sticky left-0 bg-surface-card pr-1 text-left font-medium">
+              <span className="sr-only">{grid("account")}</span>
+            </th>
+            {months.map((month) => (
+              <th key={month} scope="col" className="whitespace-nowrap font-normal">
+                {short(month)}
               </th>
-              {months.map((month) => (
-                <th key={month} scope="col" className="whitespace-nowrap px-2 py-2 font-medium">
-                  {dates.month(month)}
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((of) => {
+            const name = `${names.account(of.name)} ${of.currency}`;
+            return (
+              <tr key={of.account_id}>
+                <th scope="row" className="sticky left-0 max-w-20 bg-surface-card pr-1 text-left font-normal text-content-muted">
+                  <span className="line-clamp-2">{names.account(of.name)}</span> {of.currency}
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((of) => {
-              const name = `${names.account(of.name)} ${of.currency}`;
-              return (
-                <tr key={of.account_id} className="border-t">
-                  <th scope="row" className="sticky left-0 bg-surface-card px-3 py-2 text-left font-medium">
-                    {names.account(of.name)} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
-                  </th>
-                  {months.map((month) => (
-                    <td key={month} className="px-2 py-1 text-center">
-                      {of.months.includes(month) ? (
-                        <span
-                          role="img"
-                          aria-label={grid("held", { name, month: dates.month(month) })}
-                          className="badge-success"
-                        >
+                {months.map((month) => {
+                  const held = of.months.includes(month);
+                  const label = grid("held", { name, month: dates.month(month) });
+                  const file = held ? fileOf(headers, of.account_id, month) : undefined;
+                  return (
+                    <td key={month} className="p-0 text-center">
+                      {held && file ? (
+                        <button type="button" aria-label={label} className="block w-full !min-w-0" onClick={() => onOpen(file)}>
+                          <span aria-hidden="true" className={`${cell} bg-accent font-bold text-content-inverse`}>
+                            ✓
+                          </span>
+                        </button>
+                      ) : held ? (
+                        <span role="img" aria-label={label} className={`${cell} bg-accent font-bold text-content-inverse`}>
                           ✓
                         </span>
                       ) : lacking.get(of.account_id)?.includes(month) ? (
                         <button
                           type="button"
                           aria-label={t("uploadOf", { month: dates.month(month), name: names.account(of.name) })}
-                          className="rounded-md border border-dashed border-status-warning px-2 py-0.5 text-status-warning max-md:w-11"
+                          className="block w-full !min-w-0"
                           onClick={() => onUpload(of.name, month)}
                         >
-                          +
+                          <span aria-hidden="true" className={`${cell} border border-dashed text-content-faint`}>
+                            +
+                          </span>
                         </button>
                       ) : (
                         // Before the first file of the account, or this month and after: nothing is expected.
-                        <span aria-hidden="true" className="text-content-muted">
+                        <span aria-hidden="true" className="text-content-faint">
                           ·
                         </span>
                       )}
                     </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function GapCard({ of, currency, onUpload, onUploadAll }: { of: Gaps["items"][number]; currency: string } & Pick<CoverageActions, "onUpload" | "onUploadAll">) {
+  const t = useTranslations("files.coverage");
+  const names = useNames();
+  const shortly = useShortMonth();
+  const text = useCoverageText();
+  const name = [of.institution, names.account(of.name)].filter(Boolean).join(" · ");
+  const middle = of.months[Math.floor((of.months.length - 1) / 2)];
+  const span = text.months(of.months, today().slice(0, 4));
+  const unchanged = of.parts.length > 0 && of.parts.every((part) => part.native_amount !== null && Number(part.native_amount) === 0);
+  return (
+    <section aria-label={`${name} ${span}`} className="card space-y-1 px-3.5 py-3">
+      <p className="flex items-baseline justify-between gap-3">
+        <b className="min-w-0 break-words">
+          {name} · {span}
+        </b>
+        <span className="shrink-0 text-xs text-content-muted">{t("lacks", { count: of.months.length })}</span>
+      </p>
+      {of.parts.map((part) => (
+        <p key={`${part.account_id} ${part.source_currency}`} className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 text-xs text-content-muted">
+            {of.parts.length > 1 && `${names.account(part.name)} `}
+            {t("balance")} {part.balance_before === null ? t("noStatement") : money(part.balance_before, part.source_currency)}
+            {" → "}
+            {part.balance_after === null ? t("noStatement") : money(part.balance_after, part.source_currency)}
+          </span>
+          <span className="shrink-0 text-xl font-bold tabular-nums">
+            {part.native_amount === null ? "—" : t("difference", { amount: signed(part.native_amount, part.source_currency) })}
+          </span>
+        </p>
+      ))}
+      {of.parts.length > 1 && of.amount !== null && (
+        <p className="text-right text-xs text-content-muted">{t("together", { amount: signed(of.amount, currency) })}</p>
+      )}
+      {unchanged && <p className="rounded-lg bg-status-warning-muted px-2.5 py-1.5 text-xs">{t("unchanged")}</p>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="button" className="btn-secondary grow text-sm" onClick={() => onUpload(of.name, middle)}>
+          {t(of.months.length > 1 ? "middle" : "one", { month: shortly(middle) })}
+        </button>
+        {of.months.length > 1 && (
+          <button type="button" className="btn-secondary grow text-sm" onClick={onUploadAll}>
+            {t("together_upload", { count: of.months.length })}
+          </button>
+        )}
       </div>
     </section>
   );
 }
 
-export function Coverage({ report, onUpload }: Props) {
+interface Props extends CoverageActions {
+  report: Report;
+  gaps?: Gaps;
+  headers: FileHeader[];
+}
+
+export function Coverage({ report, gaps, headers, ...actions }: Props) {
   const names = useNames();
   const t = useTranslations("files.coverage");
   const grid = useTranslations("pages.coverage");
@@ -101,19 +180,53 @@ export function Coverage({ report, onUpload }: Props) {
   if (report.items.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">{grid("empty")}</p>;
   const span = ({ start, end }: { start: string; end: string }) =>
     start === end ? dates.day(start) : `${dates.day(start)} – ${dates.day(end)}`;
+  const held = report.items.reduce((sum, of) => sum + of.months.length, 0);
+  const missing = missingStatements(report.items).reduce((sum, of) => sum + of.months.length, 0);
+  const cards = [...(gaps?.items ?? [])].sort((a, b) => Math.abs(Number(b.amount ?? 0)) - Math.abs(Number(a.amount ?? 0)));
   return (
-    <div className="space-y-4">
-      <Grid items={report.items} onUpload={onUpload} />
+    <div className="space-y-3">
+      <section aria-label={t("title")} className="space-y-3">
+        <div className="card px-3.5 py-3">
+          <p className="flex justify-between gap-3 text-xs font-semibold text-content-muted">
+            <span>{t("missingLabel")}</span>
+            <span>{t("heldOf", { held, expected: held + missing })}</span>
+          </p>
+          <p className="text-3xl font-bold tabular-nums">{t("count", { count: missing })}</p>
+          <div aria-hidden="true" className="my-1.5 h-2 overflow-hidden rounded bg-surface-muted">
+            <div className="h-full bg-accent" style={{ width: `${(held / (held + missing)) * 100}%` }} />
+          </div>
+          <p className="text-xs text-content-muted">{t("carried")}</p>
+        </div>
+        {missing > 0 ? (
+          <>
+            <button type="button" className="btn-primary w-full py-2.5" onClick={actions.onUploadAll}>
+              {t("uploadAll")}
+            </button>
+            <p className="text-center text-xs text-content-muted">{t("uploadAllHelp")}</p>
+          </>
+        ) : (
+          <p className="rounded-lg bg-status-success-muted px-3 py-2 text-xs font-semibold text-status-success">{t("whole")}</p>
+        )}
+        <Grid items={report.items} headers={headers} onUpload={actions.onUpload} onOpen={actions.onOpen} />
+      </section>
+      {cards.length > 0 && (
+        <>
+          <h2 className="mx-1 text-[13px] font-semibold text-content-muted">{t("gapsTitle", { count: cards.length })}</h2>
+          {cards.map((of) => (
+            <GapCard key={`${of.name} ${of.months[0]}`} of={of} currency={gaps!.currency} {...actions} />
+          ))}
+          <p className="text-xs text-content-muted">{t("gapsHelp")}</p>
+        </>
+      )}
+      <h2 className="mx-1 text-[13px] font-semibold text-content-muted">{grid("accounts")}</h2>
       <ul aria-label={grid("accounts")} className="card divide-y">
         {report.items.map((of) => (
-          <li key={of.account_id} aria-label={names.account(of.name)} className="space-y-1.5 px-4 py-3 text-sm">
+          <li key={of.account_id} aria-label={names.account(of.name)} className="space-y-1.5 px-3.5 py-3 text-sm">
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 break-words font-medium">
                 {names.account(of.name)} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
               </p>
-              <span className={of.stale ? "badge-warning" : "badge-success"}>
-                {of.stale ? t("old") : t("upToDate")}
-              </span>
+              <span className={of.stale ? "badge-warning" : "badge-success"}>{of.stale ? t("old") : t("upToDate")}</span>
             </div>
             <p className="text-xs text-content-muted">
               {t("latest", { day: dates.day(of.latest), days: Math.max(of.days_old, 0) })}
