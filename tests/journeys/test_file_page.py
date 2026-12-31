@@ -312,6 +312,40 @@ def test_a_file_is_read_again_with_keywords_pages_and_a_note(start, sign_in, wor
         assert app.post(f"/files/{statement}/reading", json=refused).status_code == 422, refused
 
 
+@pytest.mark.uc("UC-03")
+def test_a_file_that_could_go_on_with_two_accounts_is_counted_once_while_it_is_asked(start, sign_in, work, model):
+    months = [("10", "31", "777-888-6021", 1000), ("11", "30", None, 900), ("12", "31", "999-888-7777", 800)]
+    work(**model.settings)
+    app = sign_in(start())
+    files = {}
+    for month, last, number, opening in months:
+        row = {"date": f"2026-{month}-05", "description": "CORNER BAKERY", "amount": "100.00", "direction": "OUT"}
+        account = {"account_number": number, "currency": "SGD", "transactions": [row]}
+        account |= {"opening_balance": f"{opening}.00", "closing_balance": f"{opening - 100}.00"}
+        said = {"institution": "Invented Bank", "period_start": f"2026-{month}-01", "accounts": [account]}
+        model.sees = lambda pictures, said=said | {"period_end": f"2026-{month}-{last}"}: said
+        files[month] = upload(app, f"{month}.pdf", sheets(month))
+        booked(app)
+
+    def total(day: str) -> Decimal:
+        sheet = report(app, "balance-sheet", as_of_date=day)
+        assert sheet["is_balanced"], sheet
+        return Decimal(sheet["total_assets"])
+
+    # November goes on from 6021 and is gone on from by 7777: it stays where it was before December came.
+    assert (total("2026-11-30"), total("2026-12-31")) == (800, 1500)
+    asked = [(of["kind"], of["name"]) for of in open_points(app) if of["kind"] == "which_account"]
+    assert asked == [("which_account", "11.pdf")]
+    holds = {of["name"]: of["file_ids"] for of in app.get("/accounts").json()["items"] if of["file_ids"]}
+    assert set(holds) == {"Invented Bank 6021", "Invented Bank 7777"}
+    assert files["11"] in holds["Invented Bank 6021"]
+
+    own = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"] == "Invented Bank 6021")
+    assert app.patch(f"/files/{files['11']}", json={"account_id": own}).status_code == 204
+    assert (total("2026-11-30"), total("2026-12-31")) == (800, 1500)
+    assert [of for of in open_points(app) if of["kind"] == "which_account"] == []
+
+
 def judged_as(said: dict[str, str]):
     """A model that says of each payer what `said` says of it."""
     return lambda listed: [{"index": of["index"], "category": said[of["text"]], "why": "printed"} for of in listed]

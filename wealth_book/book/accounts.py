@@ -191,6 +191,15 @@ def _goes_on(one: Listing, other: Listing) -> bool:
     return shared is not None and (bool(shared) or not _agree(late.printed.opening, 0))
 
 
+def _continues(group: Sequence[Listing], account: "OwnAccount") -> bool:
+    """Whether the files go on where an earlier one of the account stops."""
+    return any(
+        _goes_on(one, other) and _place_in_time(other) < _place_in_time(one)
+        for one in group
+        for other in account.listings
+    )
+
+
 def _is_another(one: Listing, other: Listing) -> bool:
     """Whether they cannot be of one account: they cover the same days, and most of what they show there differs."""
     if one.printed is None or other.printed is None:
@@ -415,10 +424,13 @@ def own_accounts(listings: Iterable[Listing], filed: Filed = _nothing_said) -> l
         left = []
         for group in _joined(of_kind):
             going_on = [a for a in known if _same_bank(group, a) and _any(_goes_on, group, a.listings)]
-            if len(going_on) == 1:
-                going_on[0].listings += group
-            elif going_on:
-                accounts.append(_new(group, sure=False))
+            if going_on:
+                # Where there are several, the money is still counted once: in the one that the files go on from, and
+                # the person is asked.
+                home = max(going_on, key=lambda a: _continues(group, a))
+                home.listings += group
+                if len(going_on) > 1:
+                    home.guessed |= {of.file_id for of in group}
             else:
                 left.append(group)
         for group in sorted(left, key=lambda group: min(map(_place_in_time, group))):
