@@ -1,5 +1,6 @@
-"""What the books say of each row of one file: what it was, the other side of a transfer, and whether a person said it.
-All of it is read from the records of the books and the words that they were worked out from."""
+"""What the books say of each row of the files: what it was and on which account, the other side of a transfer, whether
+it counts and whether a person said what it is. All of it is read from the records of the books and the words that they
+were worked out from."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -9,9 +10,9 @@ from uuid import UUID
 from sqlalchemy import select
 
 from wealth_book import ledger
-from wealth_book.book.books import ResolutionRow, _payer_words, _read_as_said, _row_words
+from wealth_book.book.books import READ_WRONG, ResolutionRow, _payer_words, _read_as_said, _row_words
 from wealth_book.book.categories import Category
-from wealth_book.book.resolution import Event, judge, speaks
+from wealth_book.book.resolution import Event, Row, judge, payer_of, speaks
 from wealth_book.platform.database import session
 
 
@@ -33,13 +34,33 @@ class RowSaid:
     single: bool  # what a person said, they said of this movement alone
     transfer: OtherSide | None
     typed: bool  # an entry that a person typed stands for it
+    file_id: UUID
+    own_account: str  # the account of the person that the row is of
+    counterparty: str  # who is on the other side, as far as the row or a picture of it says
+    # "counted"; "duplicate": another file lists the same money, which counts once; "evidence": a receipt of a line of a
+    # statement; "struck": a person struck it out; "read_wrong": the person typed what it moved in truth.
+    state: str
 
 
-async def file_rows(user_id: UUID, file_id: UUID) -> list[RowSaid]:
-    """The rows of the file that the books have taken in, in the order of the file."""
+def _state(row: Row, event: Event, receipts: set[UUID], wrong: bool) -> str:
+    """Whether the row moves money in the books, and why not. `event.rows` is in the order of the uploads."""
+    if row.void:
+        return "struck"
+    counted = [of for of in event.rows if not of.void]
+    statements = [of for of in counted if of.reading_account_id not in receipts]
+    if row.reading_account_id in receipts and statements:
+        return "evidence"
+    if row.id != (statements or counted)[0].id:
+        return "duplicate"
+    return "read_wrong" if wrong else "counted"
+
+
+async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]:
+    """The rows that the books have taken in, in the order of the uploads and of each file: those of one file, or of
+    all of them."""
     async with session() as db:
         found = {
-            of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id)
+            of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id, of.reason)
             for of in await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id))
         }
     read, holding = await _read_as_said(user_id)
@@ -49,12 +70,17 @@ async def file_rows(user_id: UUID, file_id: UUID) -> list[RowSaid]:
         if row.id in found:
             of_event[found[row.id][0]].append(row)
     accounts = {of.id: of.name for of in await ledger.accounts(user_id)}
+    receipts = {of.reading_account_id for of in read.listings if of.receipt}
 
+    asked = [row for row in read.rows if file_id is None or row.file_id == file_id]
+    if file_id is not None:
+        asked.sort(key=lambda row: row.position)
     items = []
-    for row in sorted((row for row in read.rows if row.file_id == file_id), key=lambda row: row.position):
+    for row in asked:
         if row.id not in found:  # the books have not taken it in yet
             continue
-        event_id, other_id, _, typed_id = found[row.id]
+        event_id, other_id, account_id, typed_id, reason = found[row.id]
+        state = _state(row, Event(event_id, of_event[event_id]), receipts, reason.startswith(READ_WRONG))
         event = Event(event_id, sorted(of_event[event_id], key=lambda of: (of.text, str(of.file_id))))
         judge([event], words, said)
         word = None if event.stated else speaks(event.rows, words)
@@ -70,6 +96,10 @@ async def file_rows(user_id: UUID, file_id: UUID) -> list[RowSaid]:
                 single=event.stated,
                 transfer=transfer,
                 typed=typed_id is not None,
+                file_id=row.file_id,
+                own_account=accounts.get(account_id, ""),
+                counterparty=payer_of(row),
+                state=state,
             )
         )
     return items

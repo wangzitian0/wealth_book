@@ -17,12 +17,14 @@ class Settings(BaseModel):
     base_currency: str
     look_budget_tokens: int
     ai_classification: bool
+    fetch_prices: bool
 
 
 class SettingsChanges(BaseModel):
     base_currency: str | None = None
     look_budget_tokens: int | None = Field(default=None, ge=0)
     ai_classification: bool | None = None
+    fetch_prices: bool | None = None
 
 
 @router.get("", response_model=Settings)
@@ -38,4 +40,7 @@ async def change(body: SettingsChanges, user_id: CurrentUser):
     if body.base_currency is not None:
         # Every entry is worth something else in another base currency.
         await book.rebuild(user_id, "base currency")
+    elif body.fetch_prices:
+        # What was not asked of the market while this was off is asked now.
+        await book.rebuild(user_id, "rates")
     return changed

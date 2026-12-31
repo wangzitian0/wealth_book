@@ -2,6 +2,7 @@
 person says back to the books and to the prices."""
 
 from collections import defaultdict
+from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -230,6 +231,33 @@ class TypedEntry(BaseModel):
     month_only: bool = False  # True: only the month of `day` is known; it is kept as the last day of the month
 
 
+class TriedEntry(BaseModel):
+    """A note that is not kept yet: what of a `TypedEntry` decides where it goes."""
+
+    day: date
+    lines: list[TypedLine] = Field(min_length=2, max_length=100)
+    month_only: bool = False
+
+
+class LineOfFile(BaseModel):
+    file_id: UUID
+    file_name: str
+    day: date
+    money_in: bool
+    amount: Decimal
+    currency: str
+    text: str
+
+
+class Foreseen(BaseModel):
+    """What the books would make of a note that is not kept yet. `line`: it is a line of a file, and only says what
+    that money was for. `waits`: it is counted nowhere until the person answers. `counted`: it counts as typed."""
+
+    outcome: Literal["line", "waits", "counted"]
+    why: Literal["", "covered", "alike"]
+    line: LineOfFile | None  # the line that it is, or that it looks like
+
+
 Month = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 
 
@@ -318,6 +346,12 @@ class BookRowOut(BaseModel):
     single: bool  # True: a person said it of this movement alone
     transfer: OtherSideOut | None  # where the same money is on another own account
     typed: bool  # True: an entry that a person typed stands for it
+    file_id: UUID
+    own_account: str  # the account of the person that the row is of
+    counterparty: str  # who is on the other side, as far as the row says
+    # "duplicate": another file lists the same money; "evidence": a receipt of a line of a statement; "struck": a person
+    # struck it out; "read_wrong": the person typed what it moved in truth.
+    state: Literal["counted", "duplicate", "evidence", "struck", "read_wrong"]
 
 
 class BookRowList(BaseModel):
@@ -328,6 +362,17 @@ class Rate(BaseModel):
     currency: str
     day: date
     rate: Decimal = Field(gt=0, max_digits=19, decimal_places=6)  # one unit of it in the base currency
+
+
+class StoredPrice(BaseModel):
+    day: date
+    currency: str
+    price: Decimal  # of one unit
+    stated: bool  # True: a person said it; False: the close of the market
+
+
+class StoredPriceList(BaseModel):
+    items: list[StoredPrice]
 
 
 class Price(BaseModel):
@@ -520,6 +565,26 @@ async def type_entry(body: TypedEntry, user_id: CurrentUser):
     return {"id": await book.type_entry(user_id, body.day, body.memo, lines, body.draft, body.month_only)}
 
 
+@router.post("/journal-entries/preview", response_model=Foreseen)
+async def preview_entry(body: TriedEntry, user_id: CurrentUser):
+    """What would happen if this note were kept. Nothing is written."""
+    lines = [book.NewLine(of.account_id, of.direction, of.amount, of.rate) for of in body.lines]
+    found = await book.foresee(user_id, body.day, lines, body.month_only)
+    line = None
+    if row := found.row:
+        name = (await extraction.get_file(user_id, row.file_id)).name
+        line = LineOfFile(
+            file_id=row.file_id,
+            file_name=name,
+            day=row.on,
+            money_in=row.money_in,
+            amount=row.amount,
+            currency=row.currency,
+            text=row.text,
+        )
+    return Foreseen(outcome=found.outcome, why=found.why, line=line)
+
+
 def _month(month: str) -> date:
     return date.fromisoformat(f"{month}-01")
 
@@ -589,9 +654,11 @@ _SIDES = {ledger.AccountType.INCOME: "in", ledger.AccountType.EXPENSE: "out"}
 
 
 @router.get("/book-rows", response_model=BookRowList)
-async def book_rows(user_id: CurrentUser, file_id: UUID):
-    """What the books say of each row of a file. A row that they have not taken in is not in the list."""
-    await extraction.get_file(user_id, file_id)
+async def book_rows(user_id: CurrentUser, file_id: UUID | None = None):
+    """What the books say of each row of a file, or of every file without `file_id`. A row that they have not taken in
+    is not in the list."""
+    if file_id is not None:
+        await extraction.get_file(user_id, file_id)
     return {"items": await book.file_rows(user_id, file_id)}
 
 
@@ -661,6 +728,15 @@ async def put_rate(body: Rate, user_id: CurrentUser) -> None:
         base = (await users.settings_of(db, user_id)).base_currency
     await pricing.put_rate(user_id, body.currency, base, body.day, body.rate)
     await book.rebuild(user_id, "rate")
+
+
+@router.get("/prices", response_model=StoredPriceList)
+async def prices(user_id: CurrentUser, symbol: Annotated[str, Query(min_length=1, max_length=200)]):
+    """Every price of one security that was stated or fetched, the newest day first. What a file prints is in
+    `/file-headers`."""
+    async with session() as db:
+        found = await pricing.stored_prices(db, user_id)
+    return {"items": [asdict(of) for of in reversed(found) if of.symbol == symbol.strip().upper()]}
 
 
 @router.put("/prices", status_code=204)

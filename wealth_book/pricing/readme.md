@@ -3,6 +3,12 @@
 What a unit is worth: the exchange rates of a user, one unit of a currency in the base currency on a day, the
 prices of securities, and what a person types that other things are worth.
 
+## Fetching can be turned off
+
+`fetch_prices` of the settings, on unless a person turns it off. Off, no rate is asked of the market and the daily
+job asks no price for that user: the reports use what statements print, what a person states and what was stored
+before. `POST /prices/fetch`, which a person asks for by itself, still asks.
+
 ## Typed values
 
 - What no statement says - property, a loan, a pension, restricted stock - a person types (`PUT /valuations`): a kind,

@@ -4,11 +4,11 @@
 def test_settings_start_with_defaults_and_keep_changes(start, sign_in):
     app = sign_in(start())
     defaults = {"base_currency": "SGD", "look_budget_tokens": 150_000}
-    defaults["ai_classification"] = True
+    defaults |= {"ai_classification": True, "fetch_prices": True}
     assert app.get("/settings").json() == defaults
 
     assert app.patch("/settings", json={"base_currency": " usd "}).json() == {**defaults, "base_currency": "USD"}
-    changed = {"look_budget_tokens": 0, "ai_classification": False}
+    changed = {"look_budget_tokens": 0, "ai_classification": False, "fetch_prices": False}
     chosen = {"base_currency": "USD", **changed}
     assert app.patch("/settings", json=changed).json() == chosen
     assert app.get("/settings").json() == chosen

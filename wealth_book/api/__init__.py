@@ -24,6 +24,7 @@ routers = [
     tags.router,
     reports.router,
     exports.router,
+    exports.takeout_router,
     packages.router,
     chat.router,
     valuations.router,

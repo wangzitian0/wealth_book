@@ -9,9 +9,9 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /auth/logout` | end the session of this cookie (`204`) |
 | `POST /auth/bearer/login`, `POST /auth/bearer/logout` | issue or revoke a Redis-backed bearer token |
 | `POST /auth/logout-all`, `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `DELETE /auth/me`, `/auth/api-keys` | SDK account management routes |
-| `GET /settings`, `PATCH /settings` | base currency, whether the model judges payers, token budget of the look at pictures |
+| `GET /settings`, `PATCH /settings` | base currency, whether the model judges payers, token budget of the look at pictures, and `fetch_prices`: whether prices and exchange rates are asked of the market without being told |
 | `POST /files` | upload one file (multipart field `file`); it is queued for reading. Fields `account_id` (of an account of files, or one that the person made of what is had or owed), `currency`, `institution` and `note` may say what it is of |
-| `GET /files` | the user's files, newest first, with stage, reason, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
+| `GET /files` | the user's files, newest first, with stage, reason, upload time, how many `rows` each lists, whether they are in the books and what a person is asked about each, `asks` (`limit`, `offset`) |
 | `GET /files/{id}`, `GET /files/{id}/content` | one file, and its bytes |
 | `GET /files/{id}/readings` | each attempt to read the file, the newest first: when, why it failed, what went with it, and what it found (rows, accounts, whether they add up) |
 | `GET /files/{id}/pages`, `GET /files/{id}/pages/{page}` | how many pages can be looked at (`shown`, `count`; a CSV export has none), and one of them as a picture |
@@ -32,6 +32,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `DELETE /accounts/{id}` | delete an account that a person made and that nothing is on (`409` else); what is part of it moves up |
 | `GET /journal-entries` | the entries, day by day, with their lines (`limit`, `offset`); `typed` marks those that a person typed, `files` names those that each is from, `typed=true` lists only those and `account_id` only those of one account; `newest_first=true` turns the order round. `status=void`: the voided ones, newest first; `status=draft`: those that wait to be posted |
 | `POST /journal-entries` | type an entry: `day`, `memo`, at least two `lines` of `account_id`, `direction`, `amount`, for another currency `rate`; debits that differ from the credits are `422`. A line without `account_id` is to confirm: nobody has said what the money was for. `draft`: keep it, and book it only once it is posted |
+| `POST /journal-entries/preview` | what would happen if a note of `day`, `lines` and `month_only` were kept: it is a `line` of a file, it `waits` (`why`), or it is `counted` as typed, with the line that it is or looks like. Nothing is written |
 | `POST /journal-entries/{id}/post` | take a draft into the books (`204`) |
 | `DELETE /journal-entries/{id}` | delete a draft (`204`); what is in the books is voided, not deleted (`404`) |
 | `POST /journal-entries/{id}/void` | take a typed entry out of the books, with the `reason` (`204`); what files say is not voided (`404`) |
@@ -44,7 +45,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `POST /transactions/{id}/words` | say one thing of it, by `aspect`: `merge` (`other_id`, whose rows join it), `remark` (`kind`, `text`, `amount` that counts nowhere), `category` (with `account` or `for_payer`), `split` (`shares`), `cash` (`account_id`: the cash account that the money of a withdrawal went to), `void` (`restore` takes it back; of a transaction of notes, the notes), `alone` (of a note, it takes off its line or the withdrawal that its cash is of; of a transaction with a receipt, the receipt), `pair` (`row_id`, `same`: whether a note is that line), `amount`, `day`, `reviewed` or `tag` (`group_id` and `tag_id`, `null` for none; `reset` takes it back); `row_id` when it is of one row (`204`) |
 | `POST /transactions/{id}/photos`, `GET /transactions/{id}/photos/{photo_id}` | keep a PNG or JPEG picture with it (multipart `file`, `text`, `row_id`; `204`), and give it back. It counts no money; `remarks` of the transaction names it |
 | `POST /transactions/{id}/undo` | take back one of its `changes`, by `act`: what held before it holds again (`204`). Where later changes would lose what they were done on, `409` names them and `with_later` takes them along |
-| `GET /book-rows` | for each row of the file `file_id` that is in the books: its category, a named account, the other side of a transfer, and whether a person said it, of the row or of its payer |
+| `GET /book-rows` | for each row that is in the books, of the file `file_id` or of all files: its category, a named account, the account that it is of, the other side of a transfer, who is on the other side, whether a person said it, and its `state`: `counted`, `duplicate`, `evidence`, `struck` or `read_wrong` |
 | `GET /categories` | the categories that a person can choose, and the accounts that they have named under each |
 | `GET /payers` | every payer of what is in the books, with its category, who said it, and its movements, most money first |
 | `POST /payers/judging` | have the model judge every payer that no person said, once more (`202`) |
@@ -52,6 +53,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /to-confirm` | the one list of what is open: files that could not be read, what a file does not say of its currency or account, then money that no row explains, payers that nobody knows and notes and receipts that are not counted (`note`, with the line that each may be in `movements`, its `transaction_id`, and `receipt` where it is one), most money first, then accounts of unknown kind and securities without a value |
 | `PUT /judgements` | a list of a person's words: a category for the movement of a row, or for its payer, and if wanted an account of their own under it; `null` takes it back. All are kept, or none, and the books are worked out once |
 | `PUT /exchange-rates` | the rate of a currency on a day, in the base currency |
+| `GET /prices` | every price of the security `symbol` that was stated or fetched, the newest day first |
 | `PUT /prices` | the price of a unit of a security, named by its symbol or else its name, on a day |
 | `GET /valuations` | the values that the person typed, the newest day first, and the kinds that one can be typed of |
 | `PUT /valuations` | what a thing is worth on a day, and the evidence of it: `source` (what says it, and where) and the `evidence_sha256` of that document; the same thing and day typed again is corrected |
@@ -76,6 +78,7 @@ How the outside speaks to the app. A route checks its input, calls one function 
 | `GET /reports/holdings` | what is held at the end of `as_of_date` (today); `include_disposed=true` lists what was held before and is not |
 | `GET /reports/overview` | the three of the same period, what net assets changed by in it, and the savings rate |
 | `GET /reports/{balance-sheet,income-statement,cash-flow}/export` | that report of the same days as CSV |
+| `GET /export` | all that is stored of the user as a ZIP: the settings, the rows of each table as JSON, the uploaded files and the photos. Passwords, keys and tokens are not in it |
 | `GET /reports/coverage` | the first day of the books up to `as_of_date` (today) |
 | `POST /reports/packages` | freeze the reports from `start_date` (1 January) to `end_date` (today) as a package (`201`); what is restricted or illiquid, and what is owed on it, is left off its balance sheet and named in its notes, unless `include_restricted` is true |
 | `GET /reports/packages/preview` | the document of a package of the same days, as it would be frozen now; nothing is kept |

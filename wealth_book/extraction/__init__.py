@@ -20,6 +20,7 @@ from wealth_book.extraction.files import (
     queue_again,
     restore_file,
     say_of,
+    stored_files,
     take_back,
     unlock,
 )
@@ -38,6 +39,7 @@ from wealth_book.extraction.readings import (
     latest_readings,
     look,
     read,
+    row_counts,
     rows,
     sources,
 )
@@ -78,8 +80,10 @@ __all__ = [
     "put_back",
     "queue_again",
     "read",
+    "row_counts",
     "earlier_rows",
     "rows",
+    "stored_files",
     "say_of",
     "sources",
     "take_back",

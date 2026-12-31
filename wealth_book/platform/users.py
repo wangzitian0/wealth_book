@@ -40,6 +40,7 @@ class UserSettings:
     base_currency: str
     look_budget_tokens: int
     ai_classification: bool
+    fetch_prices: bool  # ask the market for prices and exchange rates without being told
 
 
 async def get_user(db: AsyncSession, user_id: UUID) -> User:
@@ -58,6 +59,7 @@ async def settings_of(db: AsyncSession, user_id: UUID) -> UserSettings:
         user.base_currency,
         user.settings.get("look_budget_tokens", DEFAULT_LOOK_BUDGET_TOKENS),
         user.settings.get("ai_classification", True),
+        user.settings.get("fetch_prices", True),
     )
 
 
@@ -65,6 +67,9 @@ async def update_settings(db: AsyncSession, user_id: UUID, changes: Mapping[str,
     user = await get_user(db, user_id)
     if "base_currency" in changes:
         user.base_currency = Currency(changes["base_currency"]).code
-    if kept := {name: changes[name] for name in ("look_budget_tokens", "ai_classification") if name in changes}:
+    kept = {
+        name: changes[name] for name in ("look_budget_tokens", "ai_classification", "fetch_prices") if name in changes
+    }
+    if kept:
         user.settings = {**user.settings, **kept}
     return await settings_of(db, user_id)

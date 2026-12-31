@@ -98,6 +98,11 @@ A payer is judged once. A person can have the model judge every payer that they 
 for example with a better model or after a file was read again with a hint. It runs as a job; a payer that the model
 gives no answer for stays as it was.
 
+`GET /book-rows` says of each row of a file, or of all files: its category, the account that it is of, who is on the
+other side, and whether it counts. It does not count where another file lists the same money (`duplicate`), where it is
+a receipt of a line of a statement (`evidence`) or where a person struck it out (`struck`). The Rows page groups the
+rows of all files by category, account, counterparty, file or this state.
+
 ## What a person says of a transaction
 
 A person can say what a transaction is, split it over several categories, strike out a row that is not real, correct an
@@ -197,6 +202,10 @@ file prints, so what a person typed can explain a difference. A few cents are wr
 spending or an income, on the day that the list of what is open shows for the difference. An account that a person typed on stays, also when no file
 gives rise to it now.
 
+Before a note is kept, `POST /journal-entries/preview` says what the books would make of it: that it is a line of a
+file, that it would wait, or that it would count as typed. It runs the books with one more note and writes nothing, so
+there is no second rule to differ.
+
 ## Days without a statement
 
 A note may know its month alone (`month_only`). It is kept as the last day of the month, stands for a line of that
@@ -277,7 +286,7 @@ The pages and the chat read this list through `reporting.open_points`, which add
 
 Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`, `looks`, `judge_runs`, `tag_runs`, and of what a person types `typed_entries`,
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `file_was_read`, `rebuild`, `refresh_rates`, `say`,
-`type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
+`type_entry`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
