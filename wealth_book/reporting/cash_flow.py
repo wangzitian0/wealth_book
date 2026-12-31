@@ -11,11 +11,12 @@ paid with money of another currency takes what was paid, and no rate is in it.
 """
 
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book import book, ledger
+from wealth_book import book, ledger, portfolio
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
 from wealth_book.platform.errors import Invalid, NotFound
@@ -42,6 +43,15 @@ def _shares(amounts: list[Decimal], value: Decimal, native: Decimal) -> list[tup
         else:
             found.append((to_money(value * amount / whole), to_money(native * amount / whole)))
     return found
+
+
+def _as_received(entry: ledger.Entry, sale: portfolio.Booked) -> ledger.Entry:
+    """A sale as its money moved: what it gained or lost is in what the investments gave for it, so the cash flow has
+    all of it as that trade. The income statement reads the two lines."""
+    cost, gain = sale.line, sale.gain
+    amount = cost.amount + (gain.amount if gain.direction is cost.direction else -gain.amount)
+    lines = [replace(cost, amount=amount) if each == cost else each for each in entry.lines if each != gain]
+    return replace(entry, lines=tuple(lines))
 
 
 def _paid_across(books: Books, part: ledger.Entry, cash: list, others: list, paid: dict) -> ledger.Line | None:
@@ -110,7 +120,10 @@ def cash_flow(books: Books, start: date, end: date, group_id: UUID | None = None
     gaps, reasons = set[str](), set[str]()
     late = set[str]()  # the accounts of which the first balance is inside the period
     first_day: dict[UUID, date] = {}  # of each cash account
+    sales = {of.entry.part: of for of in books.holdings.booked.values() if of.gain}
     for entry in held:
+        if sale := sales.get(entry.part):
+            entry = _as_received(entry, sale)
         cash, others = [], []
         for each in entry.lines:
             (cash if books.accounts[each.account_id].nature in _CASH else others).append(each)
