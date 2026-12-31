@@ -48,9 +48,11 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
                   {of.price !== null &&
                     ` · ${t("price", { price: plain(of.price), currency: of.currency, day: dates.day(of.price_date), from: of.price_source })}`}
                 </span>
-                <a href={`/api/files/${of.file_id}/content`} className="text-xs text-accent hover:underline">
-                  {t("listOf", { day: dates.day(of.statement_date) })}
-                </a>
+                {of.file_id && (
+                  <a href={`/api/files/${of.file_id}/content`} className="text-xs text-accent hover:underline">
+                    {t("listOf", { day: dates.day(of.statement_date) })}
+                  </a>
+                )}
                 {of.stale && <span className="badge-warning ml-2">{t("stale")}</span>}
               </span>
               <span className="shrink-0 tabular-nums">

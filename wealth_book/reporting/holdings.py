@@ -15,7 +15,7 @@ from uuid import UUID
 
 from wealth_book import ledger, portfolio
 from wealth_book.ledger import SECURITIES, AccountType, Nature
-from wealth_book.money import Ratio
+from wealth_book.money import Ratio, to_money
 from wealth_book.reporting.books import ZERO, Books, Sum, closing, missing_rates, rated
 
 _ONE_DAY = timedelta(days=1)
@@ -93,6 +93,12 @@ def valuation(books: Books, day: date) -> Valuation:
         into.native += of.line.amount  # it puts money into the investments: a debit of an asset
         into.booked += ledger.base_amount(of.line, books.base) or ZERO
         into.entries.append((of.entry, of.line.amount))
+    for _, lot, booked in portfolio.kept_alone(books.holdings, day):  # its cost: the holding stands for it
+        line, amount = booked.line, to_money(lot.units * lot.unit_cost)
+        into = replaced[line.account_id, line.currency]
+        into.native += amount
+        into.booked += ledger.base_amount(replace(line, amount=amount), books.base) or ZERO
+        into.entries.append((booked.entry, amount))
     for of in portfolio.sold_since(books.holdings, day):
         line, entry = of.booked.line, of.booked.entry
         if of.replaced:

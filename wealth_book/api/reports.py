@@ -230,8 +230,8 @@ class Holding(BaseModel):
     cost_amount: Decimal | None  # in the base currency at the rate of the day of the list
     gain: Decimal | None  # unrealized: `amount` less `cost_amount`
     gain_percent: Decimal | None  # of the cost; None where it cost nothing
-    statement_date: date
-    file_id: UUID
+    statement_date: date  # of the list; without one, of the newest purchase
+    file_id: UUID | None  # None: no list shows it, the typed trades say it
     confirmed: bool
     sector: str | None = None  # as the list says it
     geography: str | None = None
