@@ -75,6 +75,16 @@ body {
     @apply rounded-md border px-4 py-2 text-content-muted transition-colors hover:bg-surface-muted hover:text-content;
   }
 
+  /* The way back from the page of one thing, at its head. */
+  .back {
+    @apply inline-flex min-h-11 items-center text-sm text-accent hover:underline;
+  }
+
+  /* A button that takes something away. */
+  .btn-danger {
+    @apply btn-secondary text-status-error hover:text-status-error;
+  }
+
   .input {
     @apply rounded-md border bg-surface px-3 py-2 text-content;
   }

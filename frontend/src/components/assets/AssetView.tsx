@@ -432,7 +432,7 @@ function Security({ of }: { of: Asset }) {
             <button
               type="button"
               disabled={remove.isPending}
-              className="btn-secondary mt-2 w-full text-status-error"
+              className="btn-danger mt-2 w-full"
               onClick={() => {
                 const said = portfolio("confirmTradeDelete", { symbol, day: dates.day(changed.day) });
                 if (!window.confirm(said)) return;

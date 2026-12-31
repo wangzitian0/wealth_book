@@ -72,7 +72,7 @@ export function LabelTrees() {
           <button
             type="button"
             disabled={busy}
-            className="btn-secondary py-1 text-xs"
+            className="btn-danger py-1 text-xs"
             aria-label={t("tags.deleteNamed", { name: label(tag.name) })}
             onClick={() => remove.mutate(tag.id)}
           >

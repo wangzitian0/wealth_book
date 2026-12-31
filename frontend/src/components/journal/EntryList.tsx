@@ -27,7 +27,7 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
     return (
       <button
         type="button"
-        className="btn-secondary py-1 text-xs"
+        className="btn-danger py-1 text-xs"
         aria-label={t("journal.entry.strikeNamed", { memo })}
         onClick={() => setAsking(true)}
       >
@@ -53,7 +53,7 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
-      <button type="submit" disabled={busy} className="btn-primary py-1 text-xs">
+      <button type="submit" disabled={busy} className="btn-danger py-1 text-xs">
         {t("journal.entry.strikeEntry")}
       </button>
       <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setAsking(false)}>
@@ -88,7 +88,7 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete, o
                 <button
                   type="button"
                   disabled={busy}
-                  className="btn-secondary py-1 text-xs"
+                  className="btn-danger py-1 text-xs"
                   aria-label={t("journal.entry.deleteNamed", { memo: entry.memo })}
                   onClick={() => window.confirm(t("journal.entry.confirmDelete", { memo: entry.memo })) && onDelete(entry.id)}
                 >

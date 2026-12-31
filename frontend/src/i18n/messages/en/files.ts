@@ -22,7 +22,7 @@ const files = {
     confirmPurge: "Delete {name} and its original for good? What was read from it, what you said on those transactions, and each chat and report package that names it go too. This cannot be undone.",
   },
   detail: {
-    all: "All files",
+    all: "‹ All files",
     title: "File",
     description: "What was read from this file.",
     loading: "Loading the file",

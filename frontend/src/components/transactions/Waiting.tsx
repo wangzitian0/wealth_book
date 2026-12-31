@@ -99,7 +99,7 @@ export function Waiting({ of, busy, onSay }: Props) {
           <button
             type="button"
             disabled={busy || drop.isPending}
-            className="btn-secondary py-1"
+            className="btn-danger py-1"
             onClick={() => drop.mutate({ id: of.id, reason: t("waiting.dropReason") })}
           >
             {t("waiting.drop")}

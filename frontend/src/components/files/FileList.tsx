@@ -259,7 +259,7 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
               type="button"
               onClick={() => onDelete(file)}
               aria-label={t("deleteOf", { name: file.name })}
-              className="btn-secondary py-1 text-xs"
+              className="btn-danger py-1 text-xs"
             >
               {t("delete")}
             </button>

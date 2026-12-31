@@ -86,7 +86,7 @@ export default function ChatPage() {
           {open && (
             <button
               type="button"
-              className="btn-secondary text-sm"
+              className="btn-danger text-sm"
               disabled={asking.isPending || remove.isPending}
               onClick={() => confirmDelete(open)}
             >

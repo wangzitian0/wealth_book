@@ -132,7 +132,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                         {account.made && (
                           <button
                             type="button"
-                            className="btn-secondary py-1 text-xs"
+                            className="btn-danger py-1 text-xs"
                             aria-label={t("deleteOf", { name: account.name })}
                             onClick={() => onDelete(account)}
                           >

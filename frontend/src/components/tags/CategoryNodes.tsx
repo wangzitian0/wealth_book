@@ -136,7 +136,7 @@ export function CategoryNodes() {
             <button
               type="button"
               disabled={remove.isPending}
-              className="btn-secondary py-1 text-xs"
+              className="btn-danger py-1 text-xs"
               aria-label={t("tags.deleteNamed", { name })}
               onClick={() => remove.mutate(node.ref)}
             >

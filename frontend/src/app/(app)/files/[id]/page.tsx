@@ -51,7 +51,7 @@ export default function FilePage() {
   }
   return (
     <div className="space-y-4">
-      <Link href="/files" className="text-sm text-accent hover:underline">
+      <Link href="/files" className="back">
         {t("detail.all")}
       </Link>
       <PageHeader title={file.data?.name ?? t("detail.title")} description={t("detail.description")} />

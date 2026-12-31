@@ -24,7 +24,7 @@ function Rates() {
   return (
     <div className="space-y-4">
       {chosen && (
-        <Link href="/rates" className="text-sm text-accent hover:underline">
+        <Link href="/rates" className="back">
           {t("all")}
         </Link>
       )}

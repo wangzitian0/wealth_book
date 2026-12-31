@@ -23,7 +23,7 @@ const files: typeof en = {
     confirmPurge: "彻底删除 {name} 和它的原件？从中读出的内容、你在这些交易上写过的话、提到它的对话和报表包都会一起删掉。删了就找不回来。",
   },
   detail: {
-    all: "全部账单",
+    all: "‹ 全部账单",
     title: "账单",
     description: "从这份账单里识别出的内容。",
     loading: "正在加载这份账单",

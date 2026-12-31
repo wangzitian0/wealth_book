@@ -93,7 +93,7 @@ export function Closes({ label, rows, add, valueLabel, currency, column, places 
             {remove && rows.some((row) => row.removable && row.day === typed.day) && (
               <button
                 type="button"
-                className="btn-secondary col-span-2 py-1.5 text-sm text-status-error"
+                className="btn-danger col-span-2 py-1.5 text-sm"
                 onClick={() => remove.run(typed.day, () => setTyped(undefined))}
               >
                 {remove.label}
