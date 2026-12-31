@@ -53,6 +53,24 @@ const transactions: typeof en = {
     takenBack: "收回",
     undo: "撤销",
     looksRight: "没问题",
+    remarks: "补充的凭证",
+    remarksNote: "这里补充的内容不计金额。",
+    undoAnyway: "之后的改动依赖这一步。仍要撤销吗？",
+  },
+  remark: {
+    add: "补充凭证",
+    kind: "类型",
+    receipt: "收据",
+    remark: "备注",
+    text: "内容",
+    amount: "金额（可不填）",
+  },
+  merge: {
+    open: "合并",
+    title: "把另一笔并进这一笔",
+    explain: "选中的那笔并进这一笔。可以撤销。",
+    search: "搜索",
+    none: "这一天前后一个月内没有符合的交易。",
   },
   row: {
     fileRow: "{file} 第 {row} 行",
@@ -62,7 +80,7 @@ const transactions: typeof en = {
     restore: "恢复",
     correct: "改金额/日期",
     strike: "废弃",
-    takeOut: "移出这笔",
+    takeOut: "移出",
   },
   forms: {
     changeCategory: "改科目",

@@ -7,10 +7,12 @@ import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { CategoryForm, CorrectionForm, SplitForm } from "@/components/transactions/ChangeForms";
+import { CategoryForm, CorrectionForm, RemarkForm, SplitForm } from "@/components/transactions/ChangeForms";
 import { Labels } from "@/components/transactions/Labels";
+import { MergePicker } from "@/components/transactions/MergePicker";
 import { Waiting } from "@/components/transactions/Waiting";
 import { ErrorAlert, Loading } from "@/components/ui";
+import { Refused } from "@/lib/api/client";
 import {
   type Account,
   type Category,
@@ -30,7 +32,7 @@ import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
 
-type Open = "category" | "split" | { correct: string } | null;
+type Open = "category" | "split" | "merge" | { correct: string } | { remark: string } | { split: string } | null;
 
 interface Sends {
   busy: boolean;
@@ -52,6 +54,10 @@ function useSaid() {
     }
     if (aspect === "amount") return String(value);
     if (aspect === "day") return dates.day(String(value));
+    if (aspect === "remark") {
+      const { text, amount } = value as { text: string; amount: string | null };
+      return amount ? `${text} ${amount}` : text;
+    }
     return "";
   };
 }
@@ -84,15 +90,24 @@ function Debts({ title, none, of }: { title: string; none: string; of: Transacti
 function RowCard({
   of,
   apart,
+  splits,
   open,
   setOpen,
   busy,
   onSay,
-}: Sends & { of: Evidence; apart: boolean; open: Open; setOpen: (open: Open) => void }) {
+}: Sends & {
+  of: Evidence;
+  apart: boolean;
+  splits: Category[] | null; // where a split says which movement: the categories to split this one over
+  open: Open;
+  setOpen: (open: Open) => void;
+}) {
   const t = useTranslations("transactions");
   const dates = useDates();
   const rowId = of.row_id as string;
-  const editing = typeof open === "object" && open?.correct === rowId;
+  const editing = typeof open === "object" && open !== null && "correct" in open && open.correct === rowId;
+  const remarking = typeof open === "object" && open !== null && "remark" in open && open.remark === rowId;
+  const splitting = typeof open === "object" && open !== null && "split" in open && open.split === rowId;
   return (
     <li className="card space-y-2 p-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
@@ -125,6 +140,18 @@ function RowCard({
           onSay={onSay}
           onClose={() => setOpen(null)}
         />
+      ) : splitting && splits ? (
+        <SplitForm
+          rowId={rowId}
+          categories={splits}
+          moneyIn={of.money_in}
+          amount={of.amount}
+          busy={busy}
+          onSay={onSay}
+          onClose={() => setOpen(null)}
+        />
+      ) : remarking ? (
+        <RemarkForm rowId={rowId} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />
       ) : of.struck ? (
         <button
           type="button"
@@ -146,6 +173,14 @@ function RowCard({
             onClick={() => void onSay({ aspect: "void", row_id: rowId, restore: false })}
           >
             {t("row.strike")}
+          </button>
+          {splits && (
+            <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ split: rowId })}>
+              {t("detail.split")}
+            </button>
+          )}
+          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ remark: rowId })}>
+            {t("remark.add")}
           </button>
           {apart && (
             <button
@@ -179,11 +214,23 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
   const say = useSayOfTransaction(of.id);
   const undo = useUndoOfTransaction(of.id);
   const busy = say.isPending || undo.isPending;
-  const failed = say.error ?? undo.error;
+  // An undo that would take later changes along is not a failure: the server asks, and the page asks the person.
+  const asks = (error: unknown) => error instanceof Refused && error.status === 409;
+  const failed = say.error ?? (asks(undo.error) ? null : undo.error);
   const onSay = (change: ChangeSaid) =>
     say.mutateAsync(change).then(
       () => true,
       () => false,
+    );
+  const takeBack = (act: string) =>
+    undo.mutate(
+      { act, with_later: false },
+      {
+        onError: (error) => {
+          if (asks(error) && window.confirm(`${t("detail.undoAnyway")}\n\n${error.message}`))
+            undo.mutate({ act, with_later: true });
+        },
+      },
     );
 
   const shown = movement(of, accounts);
@@ -262,9 +309,11 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
                 <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("category")}>
                   {t("detail.changeCategory")}
                 </button>
-                <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("split")}>
-                  {t("detail.split")}
-                </button>
+                {!of.several && (
+                  <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("split")}>
+                    {t("detail.split")}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -300,11 +349,40 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
                 of={each}
                 // Also the one line of a note can be taken off it.
                 apart={rows.length > 1 || of.how === "typed"}
+                splits={of.several && canSay ? categories : null}
                 open={open}
                 setOpen={setOpen}
                 busy={busy}
                 onSay={onSay}
               />
+            ))}
+          </ul>
+          {canSay && of.how !== "typed" && (
+            <button type="button" className="btn-secondary py-1 text-sm" onClick={() => setOpen("merge")}>
+              {t("merge.open")}
+            </button>
+          )}
+          {open === "merge" && <MergePicker into={of} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />}
+        </section>
+      )}
+
+      {of.remarks.length > 0 && (
+        <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">
+          <h2 className="font-medium text-content-muted">{t("detail.remarks")}</h2>
+          <p className="text-xs text-content-muted">{t("detail.remarksNote")}</p>
+          <ul className="space-y-1">
+            {of.remarks.map((each, at) => (
+              <li key={at} className="flex justify-between gap-3">
+                <span className="min-w-0 break-words">
+                  <span className="badge-muted mr-2">{t(each.kind === "receipt" ? "remark.receipt" : "remark.remark")}</span>
+                  {each.text}
+                </span>
+                {each.amount && (
+                  <span className="shrink-0 tabular-nums">
+                    {money(each.amount, rows.find((row) => row.row_id === each.row_id)?.currency ?? rows[0].currency)}
+                  </span>
+                )}
+              </li>
             ))}
           </ul>
         </section>
@@ -321,7 +399,7 @@ function One({ of, accounts, categories, tags }: { of: Transaction } & Books) {
                   <span className="ml-2 text-xs text-content-muted">{dates.moment(change.at)}</span>
                 </span>
                 {!change.undone && (
-                  <button type="button" disabled={busy} className="btn-secondary shrink-0 py-1 text-xs" onClick={() => undo.mutate(change.id)}>
+                  <button type="button" disabled={busy} className="btn-secondary shrink-0 py-1 text-xs" onClick={() => takeBack(change.id)}>
                     {t("detail.undo")}
                   </button>
                 )}

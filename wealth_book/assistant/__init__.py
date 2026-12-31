@@ -2,6 +2,6 @@
 the books."""
 
 from wealth_book.assistant.chat import ask
-from wealth_book.assistant.conversations import Conversation, Turn, conversations, delete, turns
+from wealth_book.assistant.conversations import Conversation, Turn, answered, conversations, delete, turns
 
-__all__ = ["Conversation", "Turn", "ask", "conversations", "delete", "turns"]
+__all__ = ["Conversation", "Turn", "answered", "ask", "conversations", "delete", "turns"]

@@ -250,6 +250,7 @@ def test_two_movements_are_put_into_one_transaction_and_one_is_taken_out_again(s
     assert gone["lines"] == [] and gone["successor_id"] == purchase, gone
     assert spent(app) == 130  # the same money, in the same categories
     assert Decimal(report(app, "balance-sheet", as_of_date="2026-01-31")["total_assets"]) == closing
+    assert (one["several"], transaction(app, pay)["several"]) == (True, False)  # a split says which row
 
     read_again(app, read_files)
 

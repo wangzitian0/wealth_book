@@ -90,8 +90,12 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
     page.goto(f"/income-statement?{MARCH}")
     spent = page.get_by_role("region", name="Total spending")
     expect(total(page, "Total spending")).to_have_text("SGD 1,045.00")
-    # The rent is more than half; each of the three others is under a twentieth, so they stand together.
-    expect(spent.get_by_role("listitem")).to_have_count(2)
+    # All of it is of the running of the household: the one heading is open. The rent is more than half; each of the
+    # three others is under a twentieth, so they stand together.
+    heading = spent.get_by_role("button", name="Operating spending")
+    expect(heading).to_contain_text("SGD 1,045.00")
+    expect(heading).to_have_attribute("aria-expanded", "true")
+    expect(spent.get_by_role("listitem")).to_have_count(3)
     expect(spent).to_contain_text("HousingSGD 1,000.00")
     other = spent.get_by_role("button", name="3 other items")
     expect(other).to_contain_text("SGD 45.00")

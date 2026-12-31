@@ -101,8 +101,14 @@ a word on the movements of its rows, so it holds when a file is read or uploaded
 is to confirm. A struck-out row is in no report and stays with its transaction. An amount or a day is put right on every
 row of one side, so that they stay one movement; the balances that a file prints stay what they are.
 
+A person can also put one transaction into another (`merge`): its rows join the other's, which keeps its id, and
+each row keeps the category and labels that were its own. Taking a row out (`alone`) gives it back the id that it had.
+They can add what a receipt said, or a remark, to a line (`add_remark`): it is shown with the transaction and counts no
+money.
+
 Words are added and never changed: what was said, when and by whom is kept, and taking one back is one more word that
-brings back what held before. A look holds for the state of the transaction that was seen: one that changes afterwards
+brings back what held before. Where later steps were done on what the step taken back made, as a split of a
+transaction that a merge put together, taking it back asks first (`Conflict`) and takes them along. A look holds for the state of the transaction that was seen: one that changes afterwards
 wants a look again.
 
 ## Labels
@@ -202,6 +208,12 @@ worked out again; an account of a file is found again by its file when a later f
 that a person made, with no file of it, nothing on it and no draft of it, is deleted; what was part of it moves to where
 it was.
 
+## Two accounts that are one
+
+A person can merge a bank account or a card that files are of into another of the same currency (`merge_account`): the
+files of both are then of the one that stays, which shows both numbers, and what was typed on the other goes with it.
+`unmerge_account` takes it out again; nothing is lost, as the books are worked out from the rows.
+
 ## The kind that the model suggests
 
 A person can ask for it when nobody knows the kind of some of what they have or owe. The model reads the name, type and
@@ -246,7 +258,8 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `words`, `booked_files`,
 `type_entry`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
 `to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `split`,
-`strike`, `struck`, `keep_apart`, `pair`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
+`strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `remarks`, `merge_account`, `unmerge_account`,
+`merged_accounts`, `correct`, `looked_at`, `undo`, `files_of_accounts`, `booked_files`, `not_booked`, `KINDS`,
 `reading_anew`, `holders`, `named_accounts`, `Category`, `CATEGORIES`, `Answer`, `NewLine`, `Point`, `Question`, `Aspect`, `Act`, `State`, `Share`, `tag_tree`, `add_tag`,
 `rename_tag`, `remove_tag`, `file_under`, `tagging`, `filed_counts`, `ask_model_about_tag`, `asked_about`, `tag_asked`,
 `tag_not_queued`, `Tag`, `Tree`, `Tagging`, `Filed`. The

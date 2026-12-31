@@ -21,7 +21,7 @@ Work that does not serve this waits.
 | 3. Accounts | the events | **Words**: what the model or a person said of a payer, a row or a transaction; and one balanced **transaction** for each event, one for the two sides of a transfer |
 | 4. Reports | the transactions, prices and rates | Nothing. They add up |
 
-A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload.
+A source row is added, never merged and never edited. Steps 2 and 3 are worked out again from all rows, what a person typed and the words each time, so there is nothing in them to repair: a better rule or a new file gives the right books, in any order of upload, and keeps what a person said.
 
 What is worked out is then matched to the transactions that are stored, by the rows that both rest on. So a transaction keeps its identity and its history while files are added, read again or taken away. Nothing stored of a transaction is rewritten: a change adds a state to it, with what made it.
 
@@ -29,6 +29,14 @@ A word is added and never overwritten, and a person's latest one holds over the 
 movement says, so it holds when the file is read or uploaded again, and it can be taken back.
 
 What no row says is booked and marked `to confirm`. It never stops a report.
+
+## What a person can do
+
+Say what a transaction is, split it, put two together or take one out again, correct a figure that was read wrong,
+strike out what is not real, add what a receipt said, merge two accounts that are one, and take any of it back. Each is
+a word, so it holds when the files are read again. Taking back only the step clicked leaves the later ones; where they
+would lose what they were done on, the person is asked first. The chat can propose a change and writes nothing until the
+person confirms it. The pages are in English and in Chinese.
 
 ## Which amount counts
 
