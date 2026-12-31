@@ -314,8 +314,7 @@ def _proven(entries: list[_Entry], card: bool) -> Decimal | None:
     """What the rows move, where they lead from a printed opening balance to a printed closing one in each currency."""
     currency = min(_currencies(entries), default=None)
     ends = _ends(entries, currency, card)
-    rows = [_row(line, currency, card) for entry in entries for line in entry.transactions]
-    rows = _without_balance_lines(rows, ends)
+    rows = _without_balance_lines(_rows(entries, currency, card), ends)
     total = Decimal(0)
     for code, found in ends.items():
         net = moved(row for row in rows if row.currency == code)
@@ -441,6 +440,11 @@ def _row(line: _Line, currency: str | None, card: bool) -> Row:
     )
 
 
+def _rows(entries: list[_Entry], currency: str | None, card: bool) -> list[Row]:
+    """A line that names no currency is of that of its entry."""
+    return [_row(line, currency_of(of.currency) or currency, card) for of in entries for line in of.transactions]
+
+
 @dataclass
 class _Currency:
     """The balances that the pages print for one currency."""
@@ -453,7 +457,7 @@ def _ends(entries: list[_Entry], currency: str | None, card: bool) -> dict[str |
     """Per currency: the opening of the first pages that print one, and the closing of the last."""
     ends: dict[str | None, _Currency] = {}
     for entry in entries:
-        said = [_Ends(currency=currency, opening=entry.opening_balance, closing=entry.closing_balance)]
+        said = [_Ends(currency=entry.currency, opening=entry.opening_balance, closing=entry.closing_balance)]
         for balance in [*said, *(entry.balances or [])]:
             opening, closing = _balance(balance.opening, card), _balance(balance.closing, card)
             if opening is None and closing is None:
@@ -588,7 +592,7 @@ def _account(
     currency = stated or (of_rows.pop() if len(of_rows) == 1 else None)
     card = named_as_card(institution) or any(entry.card for entry in entries)
     ends = _ends(entries, currency, card)
-    rows = _without_balance_lines([_row(line, currency, card) for line in lines], ends)
+    rows = _without_balance_lines(_rows(entries, currency, card), ends)
     if fix:
         rows = _within_period(rows, *period)
     balances, turned = [], False
