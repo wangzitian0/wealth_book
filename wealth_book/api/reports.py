@@ -97,7 +97,7 @@ class BalanceSheet(BaseModel):
     as_of_date: date
     currency: str
     include_restricted: bool = True  # False: what cannot be had, and what is owed on it, is on no line
-    nodes: list[TreeNode] = []  # current and non-current, as the accounting standard orders them
+    nodes: list[TreeNode] = []  # the levels of assets and liabilities of the category tree that have a line
     excluded_holdings: list[ExcludedHolding] = []  # what is left out, by class
     assets: list[ReportLine]
     liabilities: list[ReportLine]

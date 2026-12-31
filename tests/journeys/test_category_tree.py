@@ -186,24 +186,79 @@ def test_a_total_over_several_months_is_marked_with_its_range(start, sign_in, wo
 @pytest.mark.uc("UC-42")
 def test_the_balance_sheet_stands_under_the_levels_of_the_standard(start, sign_in, work, model, read_files):
     app = books_of_january(start, sign_in, work, model, read_files)
+    held = {
+        "Shares at a broker": "investment",
+        "Unit trust": "fund",
+        "Quay unit": "investment_property",
+        "Pension pot": "retirement_and_insurance",
+        "Flat deposit": None,  # nobody said what it is: money
+    }
+    balances = {}
+    for name, kind in held.items():
+        made = app.post("/accounts", json={"name": name, "type": "asset", "currency": "SGD", "kind": kind})
+        assert made.status_code == 201, made.text
+        balances[made.json()["id"]] = "100"
+    opened = app.put("/accounts/opening-balances", json={"day": "2026-01-01", "balances": balances})
+    assert opened.status_code == 204, opened.text
     for kind, name, value in (
         ("property_value", "Harbour flat", "1200"),
+        ("let_property_value", "Canal shop", "900"),
+        ("esop", "Kite grant", "50"),
         ("mortgage_balance", "Harbour flat loan", "700"),
         ("tax_payable", "Income tax", "30"),
     ):
         typed(app, kind=kind, name=name, day="2026-01-31", currency="SGD", value=value)
 
-    sheet = report(app, "balance-sheet", as_of_date="2026-01-31")
-    stands = {of["name"]: of["node"] for of in [*sheet["assets"], *sheet["liabilities"]]}
-    assert stands == {
-        "2333": "assets.current",
-        "Harbour flat (property)": "assets.non_current",
-        "Harbour flat loan (mortgage balance)": "liabilities.non_current",
-        "Income tax (tax payable)": "liabilities.current",
+    def stands() -> tuple[dict, list[str]]:
+        """Each line of the sheet with the node of the category tree that it stands on, and the nodes of the sheet. The
+        classification page shows the tree of `/categories`: each node of the sheet is there, under its side and by
+        the same name."""
+        sheet = report(app, "balance-sheet", as_of_date="2026-01-31")
+        nodes = tree(app)
+        for of in sheet["nodes"]:
+            there = nodes[of["key"]]
+            assert (there["label"], there["parent"]) == (of["label"], of["key"].split(".")[0])
+            assert (there["category"], there["account"]) == (None, None)  # no posting is booked on it
+        order = [of["key"] for of in sheet["nodes"]]
+        assert order == [ref for ref in nodes if ref in order]
+        return {of["name"]: of["node"] for of in [*sheet["assets"], *sheet["liabilities"]]}, order
+
+    lines, order = stands()
+    assert lines == {
+        "2333": "assets.cash",
+        "Flat deposit": "assets.cash",
+        "Shares at a broker": "assets.fair_value",
+        "Kite grant (esop)": "assets.fair_value",
+        "Unit trust": "assets.funds",
+        "Quay unit": "assets.investment_property",
+        "Canal shop (let property)": "assets.investment_property",
+        "Harbour flat (property)": "assets.private",
+        "Pension pot": "assets.private",
+        "Harbour flat loan (mortgage balance)": "liabilities.financial",
+        "Income tax (tax payable)": "liabilities.financial",
     }
-    order = [of["key"] for of in sheet["nodes"]]
-    assert order == ["assets.non_current", "assets.current", "liabilities.current", "liabilities.non_current"]
+    assert order == [
+        "assets.cash",
+        "assets.fair_value",
+        "assets.funds",
+        "assets.investment_property",
+        "assets.private",
+        "liabilities.financial",
+    ]
+    assert tree(app)["assets.fair_value"]["label"] == "financial_assets_at_fair_value"
+    assert [of["ref"] for of in tree(app).values() if of["kind"] == "side"] == [
+        "income",
+        "expense",
+        "assets",
+        "liabilities",
+    ]
+    # No category of one's own goes under a level of the sheet: what stands there is an account or a thing.
+    refused = app.post("/category-nodes", json={"parent": "assets.cash", "name": "Jar"})
+    assert refused.status_code == 404, refused.text
+
+    # The other standard names its levels its own way, and has no level of its own for property that is let.
     assert app.patch("/settings", json={"accounting_standard": "US"}).status_code == 200
-    american = report(app, "balance-sheet", as_of_date="2026-01-31")["nodes"]
-    assert [of["key"] for of in american][:2] == ["assets.current", "assets.non_current"]
-    assert american[-1]["label"] == "long_term_liabilities"
+    lines, order = stands()
+    assert lines["Quay unit"] == lines["Canal shop (let property)"] == "assets.private"
+    assert order == ["assets.cash", "assets.fair_value", "assets.funds", "assets.private", "liabilities.financial"]
+    assert tree(app)["assets.fair_value"]["label"] == "marketable_securities"

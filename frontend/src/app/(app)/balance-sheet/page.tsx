@@ -10,7 +10,6 @@ import { Behind } from "@/app/(app)/Behind";
 import { balanceLine, causes, type Target } from "@/components/reports/lines";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
 import { NetWorth } from "@/components/reports/NetWorth";
-import { PeriodStepper } from "@/components/reports/PeriodStepper";
 import { useLineName, useSpan, Views } from "@/components/statements/Frame";
 import { useLevel } from "@/components/statements/Levels";
 import { type Item, Part } from "@/components/statements/Tree";
@@ -37,7 +36,7 @@ interface SideProps {
   onOpen: (target: Target) => void;
 }
 
-/** One side of the sheet under its levels: current and not current, an account that is part of another one under it. */
+/** One side of the sheet under the levels of the category tree, an account that is part of another one under it. */
 function Side({ side, title, total, sheet, held, unsaid, onOpen }: SideProps) {
   const { currency, as_of_date } = sheet;
   const t = useTranslations("statements");
@@ -166,7 +165,7 @@ function Check({ report }: { report: Overview }) {
 }
 
 function Statement() {
-  const { span, view, go, see, held, ready, error } = useSpan("/balance-sheet");
+  const { span, view, see, held, ready, error } = useSpan("/balance-sheet");
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
   const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
   const [target, setTarget] = useLevel<Target>(`${span.start} ${span.end} ${view.currency} ${view.restricted}`);
@@ -185,7 +184,6 @@ function Statement() {
         title={t("report.balance_sheet")}
         description={sheet ? t("balanceSheet.description", { month: month(sheet.as_of_date) }) : undefined}
       />
-      <PeriodStepper span={span} onChange={go} held={held} />
       {failed && <ErrorAlert message={failed.message} />}
       {!found || !sheet ? (
         !failed && <Loading label={t("loading")} />

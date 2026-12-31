@@ -24,6 +24,8 @@ interface Props {
   error?: string;
   /** The files by their id, to name the tab of the page of each. */
   files?: { id: string; name: string }[];
+  /** The picker of the period, on the pages that show one. */
+  period?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -57,8 +59,10 @@ function widthOf(current: string, menu: boolean) {
 }
 
 /** The frame of every screen: on a wide screen a sidebar that folds to its icons, tabs of the opened pages above the
- * page, and the menu under More beside each page of it; on a phone one row of tabs at the bottom. */
-export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, files, children }: Props) {
+ * page, and the menu under More beside each page of it; on a phone one row of tabs at the bottom. Above the page stays a
+ * header with the period, where the page has one, and on a phone the bell. The theme and the way out are in the sidebar;
+ * a phone has them under More. */
+export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, files, period, children }: Props) {
   const t = useTranslations("app");
   const tabs = nav.filter((item) => item.tab);
   const beforeAdd = tabs[1]?.href;
@@ -79,12 +83,13 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
   const Fold = folded ? PanelLeftOpen : PanelLeftClose;
   return (
     <div className={`min-h-dvh print:pl-0 ${folded ? "md:pl-16" : "md:pl-56"}`}>
+      {/* On a phone it holds the tabs at the bottom and nothing else. */}
       <header
-        className={`print:hidden flex items-center justify-between gap-3 border-b bg-surface-card px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r ${
+        className={`print:hidden max-md:contents md:fixed md:inset-y-0 md:left-0 md:flex md:flex-col md:gap-3 md:border-r md:bg-surface-card md:px-4 md:py-3 ${
           folded ? "md:w-16 md:px-2" : "md:w-56"
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 max-md:hidden">
           <span className={`font-semibold ${words}`}>wealth_book</span>
           <button
             type="button"
@@ -131,9 +136,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
             );
           })}
         </nav>
-        <div className="flex min-w-0 items-center gap-2 md:flex-col md:items-stretch">
-          <Bell count={toDo} className="md:hidden" />
-          <span className={`truncate text-xs text-content-muted max-md:sr-only ${words}`}>{email}</span>
+        <div className="flex min-w-0 flex-col gap-2 max-md:hidden">
+          <span className={`truncate text-xs text-content-muted ${words}`}>{email}</span>
           <ThemeSwitch folded={folded} />
           <button type="button" onClick={onSignOut} className="btn-secondary shrink-0 py-1 text-sm">
             {folded && <LogOut className="mx-auto hidden h-4 w-4 md:block" />}
@@ -141,16 +145,20 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
           </button>
         </div>
       </header>
-      {/* Paper holds the report alone: no tabs and no offer to install. */}
-      <div className="print:hidden">
-        <div className="hidden items-center gap-2 border-b bg-surface-card pr-4 md:flex">
+      {/* Paper holds the report alone: no tabs, no period and no offer to install. */}
+      <div className="sticky top-0 z-20 border-b bg-surface-card print:hidden lg:static">
+        <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
             <OpenTabs current={current} name={(href) => tabName(t, nav, files, href)} />
           </div>
           <Bell count={toDo} />
         </div>
+        <div className={`flex items-center gap-1 px-3 py-2 md:px-8 ${period ? "md:border-t" : "md:hidden"}`}>
+          {period || <span className="font-semibold">wealth_book</span>}
+          <Bell count={toDo} className="ml-auto md:hidden" />
+        </div>
       </div>
-      <main className={`mx-auto px-4 pb-24 pt-6 md:px-8 md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
+      <main className={`mx-auto px-4 pb-24 pt-4 md:px-8 md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
         <div className="print:hidden">
           <InstallPrompt />
         </div>

@@ -21,6 +21,7 @@ const home: typeof en = {
     net: "净额 {amount}",
     none: "这段时间没有现金进出。",
     unexplained: "未解释",
+    exchange: "净额另含汇率变动影响 {amount}。",
   },
   coverage: {
     title: "账单记录",

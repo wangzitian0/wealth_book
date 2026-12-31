@@ -83,6 +83,7 @@ class TransactionSummary(Standing):
 class GroupOut(BaseModel):
     key: str | None  # "2026-01", a category, or a label; None: nothing files it
     count: int  # transactions
+    ids: list[UUID]  # which of them, the latest first: a page lists them under the group
     amount: Decimal  # income above zero, spending below, in the base currency
 
 
@@ -365,7 +366,7 @@ async def transactions(
     end: date | None = None,
     limit: Annotated[int, Query(ge=1, le=5000)] = 500,
     offset: Offset = 0,
-    status: Literal["to_look", "changed", "listed_twice"] | None = None,
+    status: Literal["to_look", "changed", "listed_twice", "paired"] | None = None,
     tag_id: Annotated[list[UUID] | None, Query()] = None,
     node: Annotated[list[str] | None, Query()] = None,
     group_by: Literal["month", "category", "label"] | None = None,
@@ -394,7 +395,9 @@ async def transactions(
                 number, [entry], accounts, entry.typed, rows, state, tagging, entry.id, month_only, named.get(entry.id)
             )
             found.append(TransactionSummary(id=entry.id, day=entry.day, memo=entry.memo, rows=rows, **said))
-    if status:
+    if status == "paired":  # two rows of one movement, or a transfer between own accounts
+        found = [of for of in found if of.rows > 1 or of.transfer]
+    elif status:
         flag = {"to_look": "needs_look", "changed": "changed", "listed_twice": "listed_twice"}[status]
         found = [of for of in found if getattr(of, flag)]
     wanted: defaultdict[UUID, set[UUID]] = defaultdict(set)  # by group, with what is under each label asked for
@@ -419,7 +422,7 @@ async def transactions(
             of.settles = SettlesOut(purchases=badges[of.id][0], without_record=badges[of.id][1])
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
-    total, sums, counts = Decimal(0), defaultdict(Decimal), defaultdict(set)
+    total, sums, members = Decimal(0), defaultdict(Decimal), defaultdict(dict)
     for of in found:
         for line in of.lines:
             account = accounts[line.account_id]
@@ -438,8 +441,10 @@ async def transactions(
             else:
                 continue
             sums[key] += value
-            counts[key].add(of.id)
-    groups = [GroupOut(key=key, count=len(counts[key]), amount=value) for key, value in sums.items()]
+            members[key][of.id] = None
+    groups = [
+        GroupOut(key=key, count=len(members[key]), ids=list(members[key]), amount=value) for key, value in sums.items()
+    ]
     return {
         "items": found[offset : offset + limit],
         "total": len(found),

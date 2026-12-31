@@ -44,7 +44,6 @@ def test_what_is_agreed_and_not_built_says_so(start, sign_in):
         app.get("/reports/gaps", params=days),
         app.get("/reports/income-statement/category", params=days | {"category": "GROCERIES"}),
         app.get("/reports/income-statement/exchange", params=days),
-        app.get("/reports/cash-flow/bridge", params=days),
         app.get("/reports/tag", params=days | {"tag_id": NOBODY}),
         app.get(f"/transactions/{NOBODY}/exchange"),
         app.get("/records"),

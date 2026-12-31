@@ -53,7 +53,7 @@ withheld from a dividend (`portfolio`).
   What is recorded now for the first time changes neither. A filtered statement has none of these figures.
 - **The category tree** (`tree.py`): the upper levels are those of the accounting standard that the person chose, Hong
   Kong or United States, which also names and orders them: of the income statement revenue, other income and costs, of
-  the balance sheet what is held and owed for more than a year and within one (`nodes` of each). Under an upper level
+  the balance sheet the kinds of asset and liability, the same as in the category tree (`nodes` of each). Under an upper level
   stand the categories that have money, and under them, or under any level, the person's own nodes.
 - **Cash flow** of a period: cash is the bank accounts and the money on its way between them. A movement is filed by
   its other side, under the label of one group (`group_id`; without one, the use of money; a group that takes several
@@ -67,6 +67,8 @@ withheld from a dividend (`portfolio`).
   `fx_effect` is what the rates did: to the cash that was held, and between the two sides of an exchange. A card
   paid with money of another currency is filed with what was paid, shared out as the purchases that it paid off are.
   `late_accounts` names the accounts whose first balance is inside the period, so that the cash before it is not known.
+  The bridge (`cash_bridge`) says why that cash moved by another amount than the operating profit: it takes each entry
+  that is in one and not in the other by what its other side is, and what is unexplained outside the money accounts.
 
 - **Allocation** of a day: the lines of the balance sheet by class (cash, public equity, restricted compensation,
   real estate, retirement and benefit assets, liability, other), liquidity and the currency they are in, each with its

@@ -22,6 +22,7 @@ const home = {
     net: "Net {amount}",
     none: "No cash moved in this period.",
     unexplained: "Unexplained",
+    exchange: "Net also includes {amount} of exchange rate effect.",
   },
   coverage: {
     title: "Statement coverage",

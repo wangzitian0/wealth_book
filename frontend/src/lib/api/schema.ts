@@ -1502,6 +1502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/cash-flow/bridge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cash Bridge
+         * @description From profit to cash.
+         */
+        get: operations["cash_bridge_reports_cash_flow_bridge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/balance-sheet/export": {
         parameters: {
             query?: never;
@@ -2083,26 +2103,6 @@ export interface paths {
          * @description What the exchange gain is made of.
          */
         get: operations["exchange_sources_reports_income_statement_exchange_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/cash-flow/bridge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Cash Bridge
-         * @description From profit to cash.
-         */
-        get: operations["cash_bridge_reports_cash_flow_bridge_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4455,6 +4455,8 @@ export interface components {
             key: string | null;
             /** Count */
             count: number;
+            /** Ids */
+            ids: string[];
             /** Amount */
             amount: string;
         };
@@ -7169,7 +7171,7 @@ export interface components {
             base_amount: string | null;
         };
         /** CashBridge */
-        wealth_book__api__contract__CashBridge: {
+        wealth_book__api__cash_bridge__CashBridge: {
             /** Currency */
             currency: string;
             /** Operating Profit */
@@ -9309,7 +9311,7 @@ export interface operations {
                 end?: string | null;
                 limit?: number;
                 offset?: number;
-                status?: ("to_look" | "changed" | "listed_twice") | null;
+                status?: ("to_look" | "changed" | "listed_twice" | "paired") | null;
                 tag_id?: string[] | null;
                 node?: string[] | null;
                 group_by?: ("month" | "category" | "label") | null;
@@ -10181,6 +10183,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Behind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cash_bridge_reports_cash_flow_bridge_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                group_id?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["wealth_book__api__cash_bridge__CashBridge"];
                 };
             };
             /** @description Validation Error */
@@ -11412,46 +11448,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExchangeSources"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Not built yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    cash_bridge_reports_cash_flow_bridge_get: {
-        parameters: {
-            query: {
-                start_date: string;
-                end_date: string;
-                group_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["wealth_book__api__contract__CashBridge"];
                 };
             };
             /** @description Validation Error */

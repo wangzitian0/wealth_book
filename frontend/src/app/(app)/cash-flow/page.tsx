@@ -3,22 +3,20 @@
 // The cash flow statement: what money was paid for and received for, by the labels of one group, on the day that it moved.
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
-import { PeriodStepper } from "@/components/reports/PeriodStepper";
 import { Sheet } from "@/components/Sheet";
+import { useSpan } from "@/components/statements/Frame";
 import { useLevel } from "@/components/statements/Levels";
 import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type CashFlow, useCashFlow, useCashFlowEntries, useCoverage, useTags, useTransactions } from "@/lib/api/queries";
+import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useCashFlowEntries, useTags } from "@/lib/api/queries";
 import { useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
-import { today } from "@/lib/period";
-import { readSpan, useNamedSpan } from "@/lib/span";
 import { useWide } from "@/lib/wide";
 
 /** Why the figures are not proven, and what is left out of them. */
@@ -151,30 +149,46 @@ function ByLabel({ report, onChoose }: { report: CashFlow; onChoose?: (id: strin
   );
 }
 
+/** Why the cash moved by another amount than the profit: the server says each step, and they add up. */
+function Bridge({ of }: { of: CashBridge }) {
+  const t = useTranslations("statements.cashFlow.bridge");
+  const rows = [
+    [t("profit"), of.operating_profit] as const,
+    ...of.steps.map((step) => [t(`step.${step.key}`), step.amount] as const),
+  ];
+  return (
+    <section aria-label={t("title")} className="space-y-1.5">
+      <h2 className="text-sm font-semibold">{t("title")}</h2>
+      <dl className="card divide-y text-sm">
+        {rows.map(([name, amount]) => (
+          <div key={name} className="flex justify-between gap-3 px-4 py-2.5">
+            <dt>{name}</dt>
+            <dd className="shrink-0 tabular-nums">{signed(amount, of.currency)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3 px-4 py-2.5 font-semibold">
+          <dt>{t("net")}</dt>
+          <dd className="shrink-0 tabular-nums">{signed(of.net_cash_flow, of.currency)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function Statement() {
-  const router = useRouter();
   const params = useSearchParams();
-  const transactions = useTransactions();
-  const held = useCoverage().data?.items ?? [];
+  const { span, show, ready, error } = useSpan("/cash-flow");
   const tags = useTags();
   const t = useTranslations("statements");
   const { label } = useNames();
-  const named = useNamedSpan();
   const warnings = useWarnings();
-  // The month of the latest movement, where the address asks for no days.
-  const span = named(readSpan(params, transactions.data?.[0]?.day ?? today()));
   // A group that takes several labels of a transaction only filters: it cannot head the statement.
   const groups = (tags.data ?? []).filter((of) => of.parent_id === null && !of.several);
   const asked = params.get("group");
   const group = groups.find((of) => of.id === asked)?.id;
-  const report = useCashFlow(span.start, span.end, undefined, group, transactions.data !== undefined);
-  const failed = transactions.error ?? tags.error ?? report.error;
-
-  function go(changes: Record<string, string>) {
-    const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries({ start: span.start, end: span.end, ...changes })) next.set(key, value);
-    router.replace(`/cash-flow?${next}`, { scroll: false });
-  }
+  const report = useCashFlow(span.start, span.end, undefined, group, ready);
+  const bridge = useCashBridge(span.start, span.end, undefined, group, ready);
+  const failed = error ?? tags.error ?? report.error ?? bridge.error;
 
   const found = report.data;
   const wide = useWide();
@@ -183,7 +197,6 @@ function Statement() {
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.cash_flow")} />
-      <PeriodStepper span={span} onChange={(to) => go({ start: to.start, end: to.end })} held={held} />
       {groups.length > 1 && (
         <div role="group" aria-label={t("cashFlow.groups")} className="flex flex-wrap gap-1.5">
           {groups.map((of) => (
@@ -192,7 +205,7 @@ function Statement() {
               type="button"
               aria-pressed={(group ?? groups[0].id) === of.id}
               className={`btn-secondary rounded-full px-3 py-1 text-sm ${(group ?? groups[0].id) === of.id ? "border-accent font-medium text-accent" : ""}`}
-              onClick={() => go({ group: of.id })}
+              onClick={() => show({ start: span.start, end: span.end, group: of.id })}
             >
               {label(of.name)}
             </button>
@@ -218,6 +231,7 @@ function Statement() {
             </section>
           )}
           <Figures report={found} />
+          {bridge.data && <Bridge of={bridge.data} />}
           <a
             href={`/api/reports/cash-flow/export?start_date=${span.start}&end_date=${span.end}`}
             download

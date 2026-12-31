@@ -177,46 +177,6 @@ async def exchange_sources(user_id: CurrentUser, start_date: date, end_date: dat
     _not_built()
 
 
-class BridgeStep(BaseModel):
-    key: Literal[
-        "non_cash_value",
-        "card_debt",
-        "fund_trades",
-        "asset_purchases",
-        "loan_principal",
-        "in_transit",
-        "unexplained_not_in_bank",
-        "rates",
-    ]
-    amount: Decimal
-
-
-class CashBucket(BaseModel):
-    """Money that no label of the group takes."""
-
-    key: Literal["no_label", "card_without_rows", "in_transit", "unexplained"]
-    money_in: Decimal
-    money_out: Decimal
-    net: Decimal
-
-
-class CashBridge(BaseModel):
-    currency: str
-    operating_profit: Decimal
-    steps: list[BridgeStep]  # with the operating profit they add up to the net cash flow
-    net_cash_flow: Decimal
-    opening_cash: Decimal
-    closing_cash: Decimal
-    buckets: list[CashBucket]
-
-
-@router.get("/reports/cash-flow/bridge", response_model=CashBridge)
-async def cash_bridge(user_id: CurrentUser, start_date: date, end_date: date, group_id: UUID | None = None):
-    """From profit to cash."""
-    period(start_date, end_date)
-    _not_built()
-
-
 class TagEntry(BaseModel):
     transaction_id: UUID
     day: date  # of the transaction

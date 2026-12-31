@@ -52,44 +52,62 @@ interface Props {
   onChange: (to: Days) => void;
   /** What the files cover; with it the period opens a list to choose from. */
   held?: Held[];
+  /** Of a page that can also list all of the time: whether it does, and the way to ask for it. */
+  all?: { on: boolean; choose: () => void };
 }
 
 /** Month, quarter or year, one step back or forth. */
-export function PeriodStepper({ span, onChange, held }: Props) {
+export function PeriodStepper({ span, onChange, held, all }: Props) {
   const [choosing, setChoosing] = useState(false);
   const by: By = span.by ?? "m";
   const year = Number(span.start.slice(0, 4));
   const t = useTranslations("statements.period");
+  const on = all?.on ?? false;
+  const label = on ? t("all") : span.label;
+  const step = "btn-secondary px-2.5 py-1.5 text-sm disabled:opacity-40";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label={t("length")} className="inline-flex gap-0.5 rounded-md bg-surface-muted p-0.5">
+    <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:gap-2">
+      <div role="group" aria-label={t("length")} className="inline-flex shrink-0 gap-0.5 rounded-md bg-surface-muted p-0.5">
         {KINDS.map((key) => (
           <button
             key={key}
             type="button"
-            aria-pressed={span.by === key}
-            className={`rounded px-3 py-1.5 text-sm ${span.by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
+            aria-pressed={!on && span.by === key}
+            className={`rounded px-2 py-1.5 text-xs sm:px-3 sm:text-sm ${!on && span.by === key ? "bg-surface-card font-medium shadow-sm" : "text-content-muted"}`}
             onClick={() => onChange(spanOf(key, span.end))}
           >
             {t(`by.${key}`)}
           </button>
         ))}
       </div>
-      <button type="button" aria-label={t("previous")} className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, -1))}>
+      <button type="button" aria-label={t("previous")} disabled={on} className={step} onClick={() => onChange(spanOf(by, span.start, -1))}>
         ‹
       </button>
       {held ? (
-        <button type="button" className="min-w-28 text-center text-sm font-medium underline-offset-4 hover:underline" onClick={() => setChoosing(true)}>
-          {span.label}
+        <button type="button" className="min-w-0 flex-1 text-center text-sm font-medium underline-offset-4 hover:underline sm:min-w-28 sm:flex-none" onClick={() => setChoosing(true)}>
+          {label}
         </button>
       ) : (
-        <span className="min-w-28 text-center text-sm font-medium">{span.label}</span>
+        <span className="min-w-0 flex-1 text-center text-sm font-medium sm:min-w-28 sm:flex-none">{label}</span>
       )}
-      <button type="button" aria-label={t("next")} className="btn-secondary px-3 py-1.5 text-sm" onClick={() => onChange(spanOf(by, span.start, 1))}>
+      <button type="button" aria-label={t("next")} disabled={on} className={step} onClick={() => onChange(spanOf(by, span.start, 1))}>
         ›
       </button>
       {choosing && held && (
         <Sheet title={t("choose", { year: String(year) })} onClose={() => setChoosing(false)}>
+          {all && (
+            <button
+              type="button"
+              aria-pressed={on}
+              className="btn-secondary mb-4 w-full py-2 text-sm"
+              onClick={() => {
+                setChoosing(false);
+                all.choose();
+              }}
+            >
+              {t("all")}
+            </button>
+          )}
           <Periods
             year={year}
             held={held}

@@ -241,6 +241,8 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
         expect(page.get_by_role("heading", level=1)).to_be_visible()
         assert_no_sideways_scroll(page)
 
+    # A phone signs out under More.
+    page.goto("/more")
     page.get_by_role("button", name="Sign out").click()
     expect(page).to_have_url("/login")
     page.goto("/files")
@@ -688,11 +690,13 @@ def test_a_wide_screen_keeps_the_pages_that_were_opened_and_folds_its_sidebar(pa
     page.get_by_role("button", name="Expand sidebar").click()
     assert nav.bounding_box()["width"] == wide
 
-    # A phone has neither.
+    # A phone has neither. The theme and the way out are not in its header: they are under More.
     page.set_viewport_size(PHONE)
     expect(opened).to_be_hidden()
     expect(page.get_by_role("button", name="Collapse sidebar")).to_be_hidden()
+    expect(page.get_by_role("button", name="Sign out")).to_be_hidden()
     assert_no_sideways_scroll(page)
+    page.get_by_role("link", name="More").click()
 
     # The next person at this browser finds no tabs of this one.
     page.get_by_role("button", name="Sign out").click()

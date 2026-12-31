@@ -151,11 +151,12 @@ def test_the_audit_stands_beside_the_transaction_on_a_laptop(page, work, model, 
     assert_no_sideways_scroll(page)
 
     # What is chosen to be listed stays, also when another one is opened.
-    page.get_by_role("button", name="Needs a look").click()
+    page.get_by_role("button", name="Status").click()
+    page.get_by_role("dialog", name="Status").get_by_role("button", name="Needs a look").click()
     expect(page).to_have_url("/transactions?show=look")
     page.get_by_role("link", name="PAY ACME").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("PAY ACME")
-    expect(page.get_by_role("button", name="Needs a look")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("button", name="Needs a look ▾")).to_be_visible()
     page.get_by_role("button", name="Looks right").click()
     expect(page.get_by_text("✓ Reviewed", exact=True).first).to_be_visible()
 
