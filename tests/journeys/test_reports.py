@@ -442,6 +442,16 @@ def test_the_cash_flow_lays_every_movement_out_by_label_and_reconciles(start, si
     assert figures(bridge, "classified_activity", "cash_delta", "fx_effect", "discrepancy") == [17543, 17543, 0, 0]
     assert (bridge["reconciles"], flow["proof_state"]) == (True, "proven")
 
+    # Every category stands under one fixed line of the income statement.
+    statement = report(app, "income-statement", **JANUARY)
+    assert {(of["category"], of["heading"]) for side in ("income", "expenses") for of in statement[side]} == {
+        ("SALARY", "operating_income"),
+        ("INTEREST", "investment_income"),
+        ("INVESTMENT_INCOME", "investment_income"),
+        ("HOUSING", "operating_expense"),
+        ("INTEREST_EXPENSE", "other_expense"),
+    }
+
     # A loan and the units are no income and no spending: they stand on the balance sheet.
     income = report(app, "income-statement", **JANUARY)
     assert figures(income, "total_income", "total_expenses") == [5123, 1580]

@@ -130,6 +130,29 @@ CATEGORIES: dict[Category, Definition] = {
     ),
 }
 
+
+class Heading(StrEnum):
+    """The fixed lines of the income statement: every category stands under one, and a person adds none."""
+
+    OPERATING_INCOME = "operating_income"
+    INVESTMENT_INCOME = "investment_income"
+    OPERATING_EXPENSE = "operating_expense"
+    OTHER_EXPENSE = "other_expense"
+
+
+_APART = {
+    (Category.INTEREST, True): Heading.INVESTMENT_INCOME,
+    (Category.INVESTMENT_INCOME, True): Heading.INVESTMENT_INCOME,
+    (Category.INTEREST_EXPENSE, False): Heading.OTHER_EXPENSE,
+    (Category.INCOME_TAX, False): Heading.OTHER_EXPENSE,
+}
+
+
+def heading_of(category: str | None, income: bool) -> Heading:
+    """Of a line of income, or of spending. What is not said to be apart is of the running of the household."""
+    return _APART.get((category, income), Heading.OPERATING_INCOME if income else Heading.OPERATING_EXPENSE)
+
+
 #: The text itself says that both sides are the owner's.
 OWN_MOVE = frozenset({Category.TRANSFER, Category.CARD_REPAYMENT})
 
