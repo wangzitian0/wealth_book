@@ -42,7 +42,7 @@ function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], f
 function Bell({ count, className = "" }: { count: number; className?: string }) {
   const t = useTranslations("statements");
   return (
-    <Link href="/todo" aria-label={t("todo", { count })} className={`relative shrink-0 rounded-md p-2 hover:bg-surface-muted ${className}`}>
+    <Link href="/todo" aria-label={t("todo", { count })} className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-surface-muted ${className}`}>
       <BellIcon className="h-5 w-5" aria-hidden="true" />
       {count > 0 && <span className="badge-warning absolute right-0 top-0 px-1 py-0">{count}</span>}
     </Link>

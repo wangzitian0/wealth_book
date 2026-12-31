@@ -156,7 +156,7 @@ function Reports() {
                 key={key}
                 href={address({ report: key })}
                 aria-current={shown === key ? "page" : undefined}
-                className={`-mb-px border-b-2 px-2 py-2 text-sm sm:px-3 ${
+                className={`-mb-px inline-flex min-h-11 items-center border-b-2 px-2 text-sm sm:px-3 ${
                   shown === key ? "border-accent font-medium text-accent" : "border-transparent text-content-muted"
                 }`}
               >

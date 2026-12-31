@@ -31,7 +31,7 @@ export function Spending({ report, period, href }: { report: IncomeStatement; pe
     <section aria-label={t("title")} className="card overflow-hidden">
       <h2 className="flex justify-between gap-3 border-b px-4 py-2.5 text-sm font-semibold">
         <span>{t("title")}</span>
-        <Link href={href} className="shrink-0 text-xs font-medium text-accent">
+        <Link href={href} className="tap shrink-0 text-xs font-medium text-accent">
           {period} ›
         </Link>
       </h2>

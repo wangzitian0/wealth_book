@@ -106,7 +106,7 @@ export default function AssetsPage() {
               ),
             })}
           </p>
-          <Link href="/portfolio" className="block text-sm text-accent hover:underline">
+          <Link href="/portfolio" className="flex min-h-11 items-center text-sm text-accent hover:underline">
             {t("portfolio")} ›
           </Link>
         </>

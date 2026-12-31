@@ -62,7 +62,40 @@ body {
   outline-offset: 2px;
 }
 
+/* A finger needs 44px: on a phone, and wherever a finger points. A utility of a page still wins. */
+@layer base {
+  @media (max-width: 767px), (pointer: coarse) {
+    button,
+    select,
+    summary,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    label:has(> input:is([type="checkbox"], [type="radio"])) {
+      min-height: 44px;
+    }
+
+    summary {
+      line-height: 44px;
+    }
+
+    button {
+      min-width: 44px;
+    }
+  }
+}
+
 @layer components {
+  /* A link that looks like a button is as tall as one. */
+  .btn-primary:where(a),
+  .btn-secondary:where(a),
+  .btn-danger:where(a) {
+    @apply inline-flex min-h-11 items-center justify-center;
+  }
+
+  /* A short text link whose touch area reaches past its words, without moving what is around it. */
+  .tap {
+    @apply relative after:absolute after:-inset-x-2 after:-inset-y-3.5;
+  }
+
   .card {
     @apply rounded-lg border bg-surface-card shadow-sm;
   }
