@@ -53,6 +53,7 @@ const words = {
     alone: "Taken apart",
     amount: "Amount",
     day: "Date",
+    account: "Moved to another account",
     tag: "Labels",
     pair: "Matched to a statement",
     merge: "Put together",

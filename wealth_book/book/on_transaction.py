@@ -20,6 +20,7 @@ from wealth_book.book.books import (
     _payer_words,
     _read,
     _read_as_said,
+    files_of_accounts,
     judged_reason,
     note_subject,
     pair_subject,
@@ -167,7 +168,8 @@ async def struck(user_id: UUID) -> set[UUID]:
 
 @dataclass(frozen=True)
 class Remark:
-    """What a person added to say why a line is so: what a receipt said, a few words or a photo. It counts no money."""
+    """What a person added to say why a line is so: what a receipt said, a few words or a photo. It counts no money,
+    but for a receipt where no statement line and no correction says the amount (`_by_receipt`)."""
 
     row_id: UUID | None  # a row of the movement that it is of; None: it is of a note
     kind: str  # "receipt", "remark" or "photo"
@@ -239,9 +241,44 @@ async def add_remark(
     value = {"of": subject, "kind": kind, "text": text, "amount": str(amount) if amount else None}
     if photo:
         value |= {"key": photo[0], "content_type": photo[1]}
-    async with session() as db:
-        said = [New(f"remark {uuid4()}", Aspect.REMARK, value)]
+    money = []
+    if kind == "receipt" and amount:
+        money = await _by_receipt(user_id, transaction_id, row_id, amount)
+    async with session() as db:  # one act: taking the receipt back takes back what it changed
+        said = [New(f"remark {uuid4()}", Aspect.REMARK, value), *money]
         await words.add(db, user_id, said, by_person=True, transaction_id=transaction_id)
+    if money:
+        await rebuild(user_id, "answer")
+
+
+async def _by_receipt(user_id: UUID, transaction_id: UUID, row_id: UUID | None, amount: Decimal) -> list[New]:
+    """What a typed receipt says of the money. A correction and a line of a statement are stronger: then it is kept as
+    evidence alone. Else a note, or the picture of a receipt, moved what this receipt says."""
+    found = await ledger.transaction(user_id, transaction_id)
+    read = await _read(user_id)
+    listed = {of.row_id for of in found.evidence if of.row_id}
+    rows = [row for row in read.rows if row.id in listed]
+    of_receipt = {of.reading_account_id for of in read.listings if of.receipt}
+    if any(row.reading_account_id not in of_receipt for row in rows):
+        return []
+    if rows:  # of one payment, not of several that were put together
+        chosen = [row for row in rows if row_id in (None, row.id)]
+        if len({(row.money_in, row.amount, row.currency) for row in chosen}) != 1:
+            return []
+        before = {read.subjects[row.id]: row.amount for row in chosen}
+    else:
+        ids = await _notes(user_id, found)
+        async with session() as db:
+            entries = [of for of in await typed.hands(db, user_id) if of.id in ids]
+        if len(entries) != 1 or len({(line.currency, line.amount) for line in entries[0].lines}) != 1:
+            return []
+        before = {note_subject(entries[0].id): entries[0].lines[0].amount}
+    for of in await words.holding(user_id):
+        if of.aspect is Aspect.AMOUNT and of.subject in before:
+            if not any(each.aspect is Aspect.REMARK for each in await words.of_act(user_id, of.act)):
+                return []  # the person corrected it
+            before[of.subject] = Decimal(of.value)
+    return [New(subject, Aspect.AMOUNT, str(amount)) for subject, was in before.items() if was != amount]
 
 
 _PICTURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}  # by how their bytes begin
@@ -600,6 +637,32 @@ async def _correct_note(user_id: UUID, found: ledger.Transaction, amount: str | 
         raise Invalid("This note has several amounts: void it and type it again")
     said = [(Aspect.AMOUNT, amount), (Aspect.DAY, day.isoformat() if day else None)]
     return [New(note_subject(entry.id), aspect, to) for aspect, to in said if to is not None]
+
+
+async def move_account(user_id: UUID, transaction_id: UUID, account_id: UUID) -> None:
+    """Of a note, or a thing that was added, which waits: the money is of another account of the person's."""
+    held = next((of for of in await waiting(user_id) if of.transaction_id == transaction_id), None)
+    if held is None or held.receipt:
+        raise Invalid("Only a note or a thing that waits can be said to be of another account")
+    accounts = {of.id: of for of in await ledger.accounts(user_id)}
+    if not (account := accounts.get(account_id)):
+        raise NotFound("There is no such account of yours")
+    holds = (ledger.AccountType.ASSET, ledger.AccountType.LIABILITY)
+    if account.type not in holds or account.nature not in (None, ledger.Nature.BANK, ledger.Nature.CARD):
+        raise Invalid(f"The account {account.name} holds no money that could have paid")
+    if account.currency != held.currency:
+        raise Invalid(f"The account {account.name} is not in {held.currency}")
+    note_id = (await _notes(user_id, await ledger.transaction(user_id, transaction_id)))[0]
+    subject = note_subject(note_id)
+    before = next(
+        (of.value for of in await words.holding(user_id) if (of.subject, of.aspect) == (subject, Aspect.ACCOUNT)),
+        None,
+    )
+    typed_on = before["from"] if before and before["to"] == str(held.account_id) else str(held.account_id)
+    of_files = await files_of_accounts(user_id)
+    async with session() as db:  # it is there also when no file gives rise to it
+        await by_hand.speak_of(db, user_id, account, of_files.get(account_id, ()))
+    await _add(user_id, transaction_id, [New(subject, Aspect.ACCOUNT, {"from": typed_on, "to": str(account_id)})])
 
 
 async def looked_at(user_id: UUID, transaction_id: UUID) -> None:

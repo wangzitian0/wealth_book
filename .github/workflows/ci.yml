@@ -218,7 +218,7 @@ jobs:
           - area: files
             files: test_files.py test_file_page.py test_coverage.py test_upload.py test_transaction_routes.py
           - area: books
-            files: test_acceptance.py test_person_words.py test_transactions.py test_receipts.py
+            files: test_acceptance.py test_person_words.py test_transactions.py test_receipts.py test_typed_records.py
           - area: accounts-and-todo
             files: >-
               test_to_confirm.py test_accounts.py test_journal.py test_judge_again.py test_tags.py test_splits.py

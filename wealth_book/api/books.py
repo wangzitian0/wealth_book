@@ -313,7 +313,7 @@ class Foreseen(BaseModel):
     that money was for. `waits`: it is counted nowhere until the person answers. `counted`: it counts as typed."""
 
     outcome: Literal["line", "waits", "counted"]
-    why: Literal["", "covered", "alike"]
+    why: Literal["", "covered", "alike", "fills"]  # `fills`: counted, and exactly what a gap lacked
     line: LineOfFile | None  # the line that it is, or that it looks like
 
 

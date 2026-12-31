@@ -372,18 +372,26 @@ def _is_cash(ends: dict, rows: Sequence[Row], held: Sequence[Decimal]) -> bool:
 
 
 def _printed(ends: dict, rows: Sequence[Row], worked: tuple[Decimal, Decimal] | None = None) -> Printed | None:
-    """Both balances and the days that they are of; a day that is not printed is that of the first or last row.
+    """Both balances and the days that they are of; a day that is not printed is that of the first or last row, or of
+    the other balance.
 
-    A balance that the file prints is never replaced. `worked` stands for one that it does not print.
+    A balance that the file prints is never replaced. `worked` stands for one that it does not print; where there is
+    none and the file prints one balance, the other is what the rows lead from or to.
     """
     opening, closing = ends.get("opening"), ends.get("closing")
-    if worked is None and (opening is None or closing is None):
+    if worked is None and opening is None and closing is None:
         return None
     days = sorted(row.on for row in rows)
-    start = opening.on if opening and opening.on else (days[0] if days else None)
-    end = closing.on if closing and closing.on else (days[-1] if days else None)
+    start = opening.on if opening and opening.on else (days[0] if days else closing and closing.on)
+    end = closing.on if closing and closing.on else (days[-1] if days else opening and opening.on)
     if start is None or end is None:
         return None
+    if worked is None:
+        moved = sum((row.amount if row.money_in else -row.amount for row in rows), ZERO)
+        worked = (
+            opening.amount if opening else closing.amount - moved,
+            closing.amount if closing else opening.amount + moved,
+        )
     return Printed(start, end, opening.amount if opening else worked[0], closing.amount if closing else worked[1])
 
 
@@ -572,7 +580,8 @@ def typed_entry(
     def rate(line: typed.HandLine) -> Decimal | None:
         if line.currency == base:
             return None
-        if line.rate is not None and of.base_currency == base:  # a typed rate is to the base currency of then
+        # A rate that the person typed stays, to the base currency of then; any other follows the closes of the day.
+        if line.rate is not None and of.base_currency == base:
             return line.rate
         return pricing.rate_of(rates.get(line.currency), of.day)
 
@@ -705,8 +714,32 @@ def _with_totals(
     return found
 
 
+# What a person can have made to stand for a debt: a repayment that names it goes to it.
+_LOAN_KINDS = (None, Nature.LOAN.value, Nature.MORTGAGE.value, Nature.OTHER_LIABILITY.value)
+
+Loans = Mapping[tuple[str, str], UUID]  # by the name, folded, and the currency of a debt that a person made
+
+
+def _loans(known: Sequence[typed.Known], now: Mapping[UUID, UUID]) -> dict[tuple[str, str], UUID]:
+    """The debts that a person made, by each name of them: what they were first called, and what they are now."""
+    return {
+        (name.casefold(), of.currency): now[of.account_id]
+        for of in sorted(known, key=lambda of: str(of.account_id))
+        if of.made and of.type is AccountType.LIABILITY and of.kind in _LOAN_KINDS
+        for name in (of.known_as, of.name)
+        if name
+    }
+
+
+def _loan_of(of: UUID | Side | Category | Named, currency: str, loans: Loans) -> UUID | None:
+    """The debt of the person's own that the principal of a loan is said to be of."""
+    if isinstance(of, Named) and of.category is Category.LOAN_PRINCIPAL:
+        return loans.get((of.name.casefold(), currency))
+    return None
+
+
 def _derived(
-    user_id: UUID, base: str, accounts: dict[UUID, ledger.Account], entries: Sequence[Entry]
+    user_id: UUID, base: str, accounts: dict[UUID, ledger.Account], entries: Sequence[Entry], loans: Loans
 ) -> list[ledger.Entry]:
     """The entries as the ledger takes them. `accounts` holds the own ones and takes the others that entries use."""
     own = dict(accounts)
@@ -714,6 +747,8 @@ def _derived(
     def line(of: Line) -> ledger.Line:
         if isinstance(of.of, UUID):
             account = own[of.of]
+        elif loan := _loan_of(of.of, of.currency, loans):
+            account = accounts[loan] = replace(accounts[loan], nature=accounts[loan].nature or Nature.LOAN)
         else:
             account = _other_account(user_id, base, of.of, of.currency)
             accounts[account.id] = account
@@ -801,9 +836,18 @@ def _as_said_of(
     said: Mapping[Aspect, Any],
     what_for: Collection[UUID],  # the accounts of income, spending, loans and investments
     accounts: dict[UUID, ledger.Account],  # takes those that the words name
+    now: Mapping[UUID, UUID],
+    loans: Loans,
 ) -> typed.Hand:
-    """The note with what a person said since it was typed: the amount or the day that it should have had, and a
-    category or shares of what the money was for. What was typed stays as it is."""
+    """The note with what a person said since it was typed: the amount or the day that it should have had, the account
+    that the money is of, and a category or shares of what it was for. What was typed stays as it is."""
+    if moved := said.get(Aspect.ACCOUNT):
+        old, new = (now.get(UUID(moved[end]), UUID(moved[end])) for end in ("from", "to"))
+        lines = (
+            replace(line, account_id=new) if now.get(line.account_id, line.account_id) == old else line
+            for line in of.lines
+        )
+        of = replace(of, lines=tuple(lines))
     if amount := said.get(Aspect.AMOUNT):
         of = replace(of, lines=tuple(replace(line, amount=Decimal(amount)) for line in of.lines))
     if day := said.get(Aspect.DAY):
@@ -823,6 +867,8 @@ def _as_said_of(
             target = Side.CONFIRM_EXPENSE if way is Direction.DEBIT else Side.CONFIRM_INCOME
         elif part["account"]:
             target = Named(category, part["account"])
+        if loan := _loan_of(target, currency, loans):
+            return loan
         account = _other_account(user_id, base, target, currency)
         accounts[account.id] = account
         return account.id
@@ -1084,8 +1130,10 @@ def books_of(
         for of in by_hand.known
         if of.type in (AccountType.INCOME, AccountType.EXPENSE) or of.category is not None
     }
+    loans = _loans(by_hand.known, now)
     entries_of_notes = [
-        _as_said_of(user_id, base, of, of_notes.get(of.id, {}), what_for, said_accounts) for of in by_hand.entries
+        _as_said_of(user_id, base, of, of_notes.get(of.id, {}), what_for, said_accounts, now, loans)
+        for of in by_hand.entries
     ]
     by_hand = replace(by_hand, entries=entries_of_notes)
     moves = []
@@ -1137,7 +1185,10 @@ def books_of(
     booked = [
         replace(entry, evidence=tuple(of for of in entry.evidence if of.row_id not in of_closing)) for entry in booked
     ]
-    entries = _derived(user_id, base, accounts, booked)
+    for of in by_hand.known:
+        if now[of.account_id] in loans.values():  # there before a line is booked on it
+            accounts.setdefault(now[of.account_id], _spoken_of(of, now[of.account_id]))
+    entries = _derived(user_id, base, accounts, booked, loans)
     for of in by_hand.known:
         # One that a person made or typed on stays, also when no file gives rise to it.
         if of.made or of.account_id in by_hand.used:
@@ -1156,7 +1207,7 @@ def books_of(
         else:
             said = any((row.id, of.id) in said_on for event, _ in matched for row in event.rows)
             entry = _noted(
-                user_id, base, of, matched, receipts, spent, said, stands.amounts, rates, accounts, now, book
+                user_id, base, of, matched, receipts, spent, said, stands.amounts, rates, accounts, now, book, loans
             )
         evidence = evidence_of(rests_on, counted=False) + cash_of(withdrawals.values())
         entries.append(replace(entry, evidence=evidence))
@@ -1418,6 +1469,7 @@ def _noted(
     accounts: dict[UUID, ledger.Account],
     now: Mapping[UUID, UUID],
     book: Book,
+    loans: Loans,
 ) -> ledger.Entry:
     """The entry of a note. Where it says lines of statements, the amounts and the days are theirs, and what the person
     typed says what the money was for, unless they said something else of the line since."""
@@ -1431,14 +1483,16 @@ def _noted(
 
     if len(matched) == 1 and said_here:
         of_line = book.of_line(put_right(matched[0][0]))
-        (entry,) = _derived(user_id, base, accounts, [replace(of_line, id=of.id, memo=of.memo)])
+        (entry,) = _derived(user_id, base, accounts, [replace(of_line, id=of.id, memo=of.memo)], loans)
         return replace(entry, typed=True)
 
     by_way = sorted((put_right(event) for event, _ in matched), key=lambda event: event.first.money_in)
     if len(of.lines) == 2 and [event.first.money_in for event in by_way] == [False, True]:
         out, into = by_way
         if out.first.account_id != into.first.account_id:  # two own accounts: each side on its own day
-            (entry,) = _derived(user_id, base, accounts, [replace(book.between(out, into), id=of.id, memo=of.memo)])
+            (entry,) = _derived(
+                user_id, base, accounts, [replace(book.between(out, into), id=of.id, memo=of.memo)], loans
+            )
             return replace(entry, typed=True)
 
     lines = list(of.lines)
@@ -1748,6 +1802,13 @@ def _spoken_anew(of: ledger.Account, files: Sequence[UUID]) -> typed.Known:
     return typed.Known(of.id, False, of.type, of.currency, of.name, nature, of.category, file_id, None, None, None)
 
 
+async def as_kept(user_id: UUID) -> Books:
+    """The books as `rebuild` would make them now. Nothing is written."""
+    async with session() as db:
+        _, _, books = await _worked_out(db, user_id)
+    return books
+
+
 async def with_note(user_id: UUID, note: typed.Hand, on: Sequence[ledger.Account]) -> Books:
     """The books as `rebuild` would make them with one more note, which names the accounts `on`. Nothing is written."""
     async with session() as db:
@@ -1964,8 +2025,13 @@ async def forget_rule(user_id: UUID, rule_id: UUID) -> None:
 
 
 async def named_accounts(user_id: UUID) -> dict[Category, list[str]]:
-    """The accounts that the person has named, by their category."""
+    """The accounts that the person has named, by their category. A debt that they made is one of loan principal."""
     found: defaultdict[Category, set[str]] = defaultdict(set)
+    async with session() as db:
+        known = await typed.known(db, user_id)
+    for of in known:
+        if of.made and of.type is AccountType.LIABILITY and of.kind in _LOAN_KINDS:
+            found[Category.LOAN_PRINCIPAL].add(of.name or of.known_as)
     for of in await words.holding(user_id):
         parts = of.value if of.aspect is Aspect.SPLIT else [of.value] if of.aspect is Aspect.CATEGORY else []
         for part in parts:

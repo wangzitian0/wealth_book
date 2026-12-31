@@ -29,6 +29,8 @@ class Aspect(StrEnum):
     REFUND = "refund"  # of a movement: "row ..." or "note <id>" of the purchase that it gives back
     COUNTERPARTY = "counterparty"  # of "note <id>": who is on the other side, as the person typed it
     AMOUNT = "amount"  # "12.50": what the row moved in truth
+    # Of "note <id>": {"from": the id of the account that the money was typed on, "to": the id of the one that it is of}
+    ACCOUNT = "account"
     # Of "remark <uuid>": {"of": the movement, "kind": "receipt" or "remark", "text": ..., "amount": "12.50" or null}
     REMARK = "remark"
     DAY = "day"  # "2026-01-12": the day it moved in truth

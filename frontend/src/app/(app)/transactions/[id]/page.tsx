@@ -82,6 +82,7 @@ function useSaid(accounts: Map<string, Account>) {
     if (aspect === "amount") return String(value);
     if (aspect === "day") return dates.day(String(value));
     if (aspect === "cash") return accounts.get(String(value))?.name ?? "";
+    if (aspect === "account") return accounts.get((value as { to: string }).to)?.name ?? "";
     if (aspect === "remark") {
       const { text, amount } = value as { text: string; amount: string | null };
       return amount ? `${text} ${amount}` : text;
