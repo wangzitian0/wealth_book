@@ -332,6 +332,18 @@ def _latest_readings(user_id: UUID):
     )
 
 
+async def row_counts(user_id: UUID) -> dict[UUID, int]:
+    """How many rows the newest reading of each file has, by the file. A file with none has no entry."""
+    query = (
+        select(Reading.file_id, func.count())
+        .join(SourceRow, SourceRow.reading_id == Reading.id)
+        .where(Reading.id.in_(_latest_readings(user_id)))
+        .group_by(Reading.file_id)
+    )
+    async with session() as db:
+        return {file_id: count for file_id, count in await db.execute(query)}
+
+
 def _row(row: SourceRow, file_id: UUID, said_currency: str | None, picture: RowPicture | None = None) -> RowState:
     return RowState(
         id=row.id,

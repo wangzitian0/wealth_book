@@ -211,6 +211,12 @@ async def photo(user_id: UUID, transaction_id: UUID, photo_id: UUID) -> tuple[by
     raise NotFound("There is no such photo")
 
 
+async def stored_photos(user_id: UUID) -> list[tuple[str, str]]:
+    """Each picture that a user added, also one that was taken back: a name that tells it, and its key in the store."""
+    kept = {of["key"]: of["content_type"] for of in await words.every_remark(user_id) if of["kind"] == "photo"}
+    return [(f"{key}.{content_type.removeprefix('image/')}", key) for key, content_type in kept.items()]
+
+
 async def acts(user_id: UUID, transaction_id: UUID) -> list[Act]:
     """What a person did on the transaction and on the movements and notes of it, the first first."""
     said = await words.history(user_id, list(await _subjects_of(user_id, transaction_id)), transaction_id)

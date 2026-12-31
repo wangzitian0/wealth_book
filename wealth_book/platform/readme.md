@@ -8,6 +8,7 @@ Who is asking, and how the process runs. It decides nothing about money, and of 
 | `database` | `session()`, `Base` and the table mixins, `owned()`: the one place that refuses another user's row |
 | `users` | `User` (with SDK `Auth` columns and `api_keys` table), `get_user`, `every_id`, `settings_of`, `update_settings` |
 | `files` | `put`, `get` and `delete` of stored bytes under a key; only a person's purge of a file deletes |
+| `takeout` | `archive`: all that is stored of one user as a ZIP, the rows of every table that are theirs and the files that the caller names |
 | `errors` | `AppError` and its kinds; `api` maps each kind to a status |
 
 The app does not start unless these are set: `ENVIRONMENT`, `DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `S3_BUCKET`,

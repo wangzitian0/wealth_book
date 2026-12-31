@@ -1,14 +1,20 @@
-"""`/reports/.../export`: one report of a period, or of a day, as CSV: the table that a package is exported as."""
+"""`/reports/.../export`: one report of a period, or of a day, as CSV: the table that a package is exported as.
+`/export`: all that is stored of the user, as a ZIP."""
 
+from collections.abc import Iterator
 from datetime import date
+from typing import IO
 
 from fastapi import APIRouter, Response
+from fastapi.responses import StreamingResponse
 
-from wealth_book import reporting
+from wealth_book import book, extraction, reporting
 from wealth_book.api.deps import CurrentUser
 from wealth_book.api.reports import OneSide, Tags, ViewCurrency
+from wealth_book.platform import takeout
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+takeout_router = APIRouter(tags=["export"])
 
 _CSV = {"response_class": Response, "responses": {200: {"content": {"text/csv": {}}}}}
 
@@ -51,3 +57,19 @@ async def cash_flow(
     start, end = reporting.period_of(start_date, end_date)
     report = reporting.cash_flow(await reporting.books_for(user_id, end, start, view=view), start, end)
     return await _csv(user_id, "cash_flow", report, f"{start}-to-{end}")
+
+
+def _in_pieces(made: IO[bytes]) -> Iterator[bytes]:
+    with made:
+        while piece := made.read(64 * 1024):
+            yield piece
+
+
+@takeout_router.get("/export", response_class=Response, responses={200: {"content": {"application/zip": {}}}})
+async def everything(user_id: CurrentUser) -> StreamingResponse:
+    """The rows of each table that are the user's, the files that they uploaded and the photos that they added."""
+    blobs = [*await extraction.stored_files(user_id), *await book.stored_photos(user_id)]
+    made = await takeout.archive(user_id, blobs)
+    name = f"wealth_book-{date.today()}.zip"
+    headers = {"Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"}
+    return StreamingResponse(_in_pieces(made), media_type="application/zip", headers=headers)

@@ -112,6 +112,13 @@ async def holding(user_id: UUID) -> list[Said]:
         return [_said(row) for row in found if row.value is not None]
 
 
+async def every_remark(user_id: UUID) -> list[dict]:
+    """What every remark of a user holds, taken back or not, the first said first."""
+    query = select(WordRow.value).where(WordRow.user_id == user_id, WordRow.aspect == Aspect.REMARK)
+    async with session() as db:
+        return [value for value in await db.scalars(query.order_by(WordRow.number)) if value is not None]
+
+
 async def last_said(user_id: UUID, aspects: Sequence[Aspect]) -> dict[UUID, int]:
     """By transaction: the number of the latest word of these aspects that was said on it, taken back or not."""
     query = (

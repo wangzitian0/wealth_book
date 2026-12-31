@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wealth_book import ledger, pricing
 from wealth_book.book import books, kinds, typed, words
+from wealth_book.book.resolution import Row
 from wealth_book.book.words import Aspect, New
 from wealth_book.money import Currency
 from wealth_book.platform import users
@@ -184,18 +185,16 @@ def _month_end(day: date) -> date:
     return day.replace(day=monthrange(day.year, day.month)[1])
 
 
-async def type_entry(
-    user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False, month_only: bool = False
-) -> UUID:
-    """Keep the entry that a person typed, and book anew. Its debits equal its credits. A draft is kept and booked
-    nowhere until it is posted. Of an entry of a month alone, `day` is any day of it: it is kept as its last."""
-    day = _month_end(day) if month_only else day
-    base = await _base_of(user_id)
+async def _placed(
+    user_id: UUID, base: str, lines: Sequence[NewLine]
+) -> tuple[list[tuple[NewLine, UUID]], dict[UUID, ledger.Account]]:
+    """Each line with its account: the one that the person named, else that of what is to confirm. With them, the
+    accounts of the user and those of what is to confirm."""
     accounts = {account.id: account for account in await ledger.accounts(user_id)}
     if any(line.account_id is not None and line.account_id not in accounts for line in lines):
         raise NotFound("There is no such account of yours")
     said = {accounts[line.account_id].currency for line in lines if line.account_id is not None}
-    typed_lines = []
+    placed = []
     for line in lines:
         account_id = line.account_id
         if account_id is None:  # a note needs no category: what it was for is to confirm
@@ -203,6 +202,20 @@ async def type_entry(
                 raise Invalid("Say which account the money is of")
             account = books.to_confirm_account(user_id, base, line.direction is ledger.Direction.CREDIT, *said)
             accounts[account.id], account_id = account, account.id
+        placed.append((line, account_id))
+    return placed, accounts
+
+
+async def type_entry(
+    user_id: UUID, day: date, memo: str, lines: Sequence[NewLine], draft: bool = False, month_only: bool = False
+) -> UUID:
+    """Keep the entry that a person typed, and book anew. Its debits equal its credits. A draft is kept and booked
+    nowhere until it is posted. Of an entry of a month alone, `day` is any day of it: it is kept as its last."""
+    day = _month_end(day) if month_only else day
+    base = await _base_of(user_id)
+    placed, accounts = await _placed(user_id, base, lines)
+    typed_lines = []
+    for line, account_id in placed:
         currency = accounts[account_id].currency
         rate = None if currency == base else line.rate or await _rate_of(user_id, base, currency, day)
         typed_lines.append(ledger.Line(account_id, line.direction, line.amount, currency, rate))
@@ -212,6 +225,39 @@ async def type_entry(
         raise Invalid(f"The debits and credits of the entry of {day} differ")
     await _keep(user_id, [entry], accounts, draft=draft, month_only=month_only)
     return entry_id
+
+
+@dataclass(frozen=True)
+class Foreseen:
+    """What the books would make of a note that is not kept yet."""
+
+    outcome: str  # "line": it is a line of a file; "waits": counted nowhere until answered; "counted": as it is typed
+    why: str = ""  # of one that waits: "covered" or "alike", as of those that are kept
+    row: Row | None = None  # the line that it is, or that it looks like
+
+
+async def foresee(user_id: UUID, day: date, lines: Sequence[NewLine], month_only: bool = False) -> Foreseen:
+    """What `type_entry` of these lines would lead to, worked out by the same books and kept nowhere."""
+    day = _month_end(day) if month_only else day
+    base = await _base_of(user_id)
+    placed, accounts = await _placed(user_id, base, lines)
+    on = [accounts[account_id] for _, account_id in placed]
+    said = tuple(
+        typed.HandLine(of.id, line.direction, line.amount, of.currency)
+        for (line, _), of in zip(placed, on, strict=True)
+    )
+    note_id = uuid4()
+    lines_of_it = tuple(ledger.Line(of.account_id, of.direction, of.amount, of.currency) for of in said)
+    if not ledger.balanced(ledger.Entry(note_id, day, "", note_id, base, lines_of_it, typed=True)):
+        raise Invalid(f"The debits and credits of the entry of {day} differ")
+    found = await books.with_note(user_id, typed.Hand(note_id, day, "", base, said, month_only=month_only), on)
+    if waiting := next((of for of in found.held if of.note.entry_id == note_id), None):
+        rows = {row.id: row for event in found.events for row in event.rows}
+        return Foreseen("waits", waiting.why, rows.get(waiting.row_id))
+    of_note = (event for event in found.events if found.stood_for.get(event.id) == note_id)
+    if event := next(of_note, None):
+        return Foreseen("line", row=event.first)
+    return Foreseen("counted")
 
 
 async def month_notes(user_id: UUID) -> dict[UUID, date]:

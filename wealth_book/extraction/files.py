@@ -76,6 +76,7 @@ class FileState:
     stage: Stage
     stage_at: datetime
     reason: str | None
+    uploaded_at: datetime
 
     @property
     def locked(self) -> bool:
@@ -94,7 +95,14 @@ def content_type_of(name: str) -> str | None:
 
 
 def _state(row: File) -> FileState:
-    return FileState(id=row.id, name=row.name, stage=Stage(row.stage), stage_at=row.stage_at, reason=row.reason)
+    return FileState(
+        id=row.id,
+        name=row.name,
+        stage=Stage(row.stage),
+        stage_at=row.stage_at,
+        reason=row.reason,
+        uploaded_at=row.created_at,
+    )
 
 
 async def add_file(user_id: UUID, name: str, content: bytes, said: Mapping[str, object]) -> UUID:
@@ -270,6 +278,15 @@ async def list_files(user_id: UUID, *, limit: int, offset: int, deleted: bool = 
             .offset(offset)
         )
         return [_state(row) for row in rows]
+
+
+async def stored_files(user_id: UUID) -> list[tuple[str, str]]:
+    """Each file of a user, also a deleted one that can be restored: a name that tells it, and its key in the store."""
+    query = (
+        select(File.id, File.name, File.stored_key).where(File.user_id == user_id).order_by(File.created_at, File.id)
+    )
+    async with session() as db:
+        return [(f"files/{file_id}/{name}", key) for file_id, name, key in await db.execute(query)]
 
 
 async def get_file(user_id: UUID, file_id: UUID) -> FileState:

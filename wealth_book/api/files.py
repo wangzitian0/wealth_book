@@ -35,6 +35,8 @@ class FileOut(BaseModel):
     stage_at: datetime
     reason: str | None
     locked: bool  # True: it waits for its password
+    uploaded_at: datetime
+    rows: int = 0  # the rows that its newest reading lists
     booked: bool = False  # True: the books have taken this reading in
     asks: list[book.Question] = []  # what it does not say and a person is asked
 
@@ -152,8 +154,11 @@ async def upload(
 async def _out(user_id: UUID, states: list[extraction.FileState]) -> list[FileOut]:
     booked = await book.booked_files(user_id)
     asked = await book.questions(user_id)
+    listed = await extraction.row_counts(user_id)
     return [
-        FileOut.model_validate(of).model_copy(update={"booked": of.id in booked, "asks": asked.get(of.id, [])})
+        FileOut.model_validate(of).model_copy(
+            update={"booked": of.id in booked, "asks": asked.get(of.id, []), "rows": listed.get(of.id, 0)}
+        )
         for of in states
     ]
 

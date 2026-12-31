@@ -141,7 +141,10 @@ async def _price_each_day() -> None:
                 everyone = await users.every_id(db)
             for user_id in everyone:
                 try:
-                    await portfolio.fetch_prices(user_id, date.today())
+                    async with database.session() as db:
+                        asks = (await users.settings_of(db, user_id)).fetch_prices
+                    if asks:
+                        await portfolio.fetch_prices(user_id, date.today())
                 except Exception:  # an answer that no one thought of: see above
                     logger.exception("no prices today for one user")
         except (SQLAlchemyError, OSError) as error:  # as above: the database restarts when the app is deployed

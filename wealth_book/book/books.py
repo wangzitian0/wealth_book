@@ -10,6 +10,7 @@ from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import ForeignKey, Numeric, String, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as upsert
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book import extraction, ledger, pricing
@@ -680,9 +681,12 @@ def _derived(
     ]
 
 
+READ_WRONG = "read wrong"  # how the reason of a row starts where a person typed what it moved in truth
+
+
 def _reason(event: Event, wrong: bool) -> str:
     if wrong:
-        return "read wrong: the entry that a person typed moves what the printed balances of the file show"
+        return f"{READ_WRONG}: the entry that a person typed moves what the printed balances of the file show"
     if event.other is not None:
         return "exchange between own accounts" if event.exchanged else "transfer between own accounts"
     files = len({row.file_id for row in event.rows})
@@ -1373,23 +1377,7 @@ async def rebuild(user_id: UUID, cause: str) -> None:
     async with session() as db:
         # Many files of one upload finish at once: one rebuild of a user at a time, and each reads what is there then.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"book:{user_id}", 0))))
-        base = (await users.settings_of(db, user_id)).base_currency
-        rates = await pricing.stored_rates(db, user_id, base)
-        read, holding = await _read_as_said(user_id)
-        of_payers, of_rows = _payer_words(holding), _row_words(holding, read)
-        books = books_of(
-            user_id,
-            base,
-            read,
-            of_payers,
-            of_rows,
-            rates,
-            await typed.load(db, user_id),
-            _pair_words(holding, read),
-            _said_on(holding, read),
-            _note_words(holding),
-        )
-
+        books, of_payers = await _worked_out(db, user_id)
         ids = await ledger.record(db, user_id, books.accounts, books.entries, cause=cause)
         await db.execute(delete(ResolutionRow).where(ResolutionRow.user_id == user_id))
         await db.execute(delete(FileAccountRow).where(FileAccountRow.user_id == user_id))
@@ -1418,6 +1406,56 @@ async def rebuild(user_id: UUID, cause: str) -> None:
         file_accounts = [{"id": uuid4(), "user_id": user_id, **of} for of in file_accounts_of(user_id, books)]
         if file_accounts:
             await db.execute(insert(FileAccountRow), file_accounts)
+
+
+async def _worked_out(
+    db: AsyncSession, user_id: UUID, tried: typed.Hand | None = None, on: Sequence[ledger.Account] = ()
+) -> tuple[Books, dict[tuple[str, bool], Word]]:
+    """The books that follow from what is there, and what the payers are. `tried`: one more note, which is not kept,
+    with the accounts `on` that it names."""
+    base = (await users.settings_of(db, user_id)).base_currency
+    rates = await pricing.stored_rates(db, user_id, base)
+    read, holding = await _read_as_said(user_id)
+    of_payers = _payer_words(holding)
+    by_hand = await typed.load(db, user_id)
+    if tried is not None:
+        # As keeping it would leave them: the note among the entries, and its accounts spoken of.
+        files = await files_of_accounts(user_id)
+        spoken = {of.account_id for of in by_hand.known}
+        new = [_spoken_anew(of, files.get(of.id, ())) for of in on if of.id not in spoken]
+        by_hand = replace(
+            by_hand,
+            entries=[*by_hand.entries, tried],
+            known=[*by_hand.known, *new],
+            used=by_hand.used | {of.id for of in on},
+        )
+    books = books_of(
+        user_id,
+        base,
+        read,
+        of_payers,
+        _row_words(holding, read),
+        rates,
+        by_hand,
+        _pair_words(holding, read),
+        _said_on(holding, read),
+        _note_words(holding),
+    )
+    return books, of_payers
+
+
+def _spoken_anew(of: ledger.Account, files: Sequence[UUID]) -> typed.Known:
+    """What keeping a note writes of an account that nobody spoke of before."""
+    nature = None if of.nature is None else of.nature.value
+    file_id = files[0] if files else None
+    return typed.Known(of.id, False, of.type, of.currency, of.name, nature, of.category, file_id, None, None, None)
+
+
+async def with_note(user_id: UUID, note: typed.Hand, on: Sequence[ledger.Account]) -> Books:
+    """The books as `rebuild` would make them with one more note, which names the accounts `on`. Nothing is written."""
+    async with session() as db:
+        books, _ = await _worked_out(db, user_id, note, on)
+    return books
 
 
 def _held_rows(user_id: UUID, books: Books, ids: Mapping[UUID, UUID]) -> list[dict]:

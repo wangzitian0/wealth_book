@@ -161,6 +161,10 @@ def test_a_second_user_finds_nothing_of_the_first(start, sign_in, model):
     assert other.post("/trades", json=theirs | {"account_id": first}).status_code == 422
     assert other.post("/trades", json=theirs | {"cash_account_id": first}).status_code == 422
     assert other.post("/journal-entries", json={"day": "2026-01-05", "memo": "Coin", "lines": lines}).status_code == 404
+    # Nor is it looked at what a note on it would do; and no row and no price of theirs is listed.
+    tried = other.post("/journal-entries/preview", json={"day": "2026-01-05", "lines": lines})
+    assert (tried.status_code, tried.json()["error_id"]) == (404, "not_found")
+    assert other.get("/book-rows").json() == other.get("/prices", params={"symbol": "QZX"}).json() == {"items": []}
     assert (
         other.put("/accounts/opening-balances", json={"day": "2026-01-01", "balances": {first: "5"}}).status_code == 404
     )

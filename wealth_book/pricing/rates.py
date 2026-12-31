@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from wealth_book.money import Currency
+from wealth_book.platform import users
 from wealth_book.platform.config import config
 from wealth_book.platform.database import Base, IdMixin, OwnedMixin, session
 from wealth_book.pricing.yahoo import daily_closes
@@ -63,9 +64,12 @@ async def stored_rates(db: AsyncSession, user_id: UUID, quote: str) -> dict[str,
 
 async def fetch_missing(user_id: UUID, quote: str, days: Mapping[str, Collection[date]]) -> bool:
     """Ask the provider for the days of each currency that have no rate in the week before them, and store what
-    it says. True: a rate was stored. A currency of which a person stated a rate is not asked for.
+    it says. True: a rate was stored. A currency of which a person stated a rate is not asked for, and nothing is
+    for a user who turned the fetching off.
     """
     async with session() as db:
+        if not (await users.settings_of(db, user_id)).fetch_prices:
+            return False
         query = select(ExchangeRateRow.currency, ExchangeRateRow.day, ExchangeRateRow.stated)
         stored = list(await db.execute(query.where(ExchangeRateRow.user_id == user_id, ExchangeRateRow.quote == quote)))
         turned = select(ExchangeRateRow.quote).where(

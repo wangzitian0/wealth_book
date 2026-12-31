@@ -29,6 +29,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - The bytes go to the file store under a key of their own; no database transaction is open meanwhile.
 - A file is `uploaded`, `reading`, `read` or `failed`, with the time of that stage. A failed file gives a reason
   that a person can read.
+- The list says of each file when it was uploaded and how many rows its newest reading lists. The Files page sorts
+  by the period that a file shows or by the upload, and shows all files, those still being read, those that ask for
+  something (failed, a question, or a balance that does not add up) and those that are done.
 - A file that a stopped or killed worker was reading, or left waiting, is read when a worker starts. Two jobs for one
   file read it once.
 
@@ -167,5 +170,5 @@ with it.
 
 Import from `wealth_book.extraction`: `add_file`, `unlock`, `say_of`, `queue_again`, `put_back`, `delete_file`, `discard`,
 `restore_file`, `purge_file`, `list_files`, `get_file`, `original`, `pages`, `page`, `read`, `look`, `latest_readings`, `rows`, `headers`, `attempts`,
-`sources`, `Source`, `earlier_rows`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
+`sources`, `Source`, `earlier_rows`, `row_counts`, `is_reading`, `owner_of`, `take_back`, `accounts_in`. `read`, `look`, `owner_of` and `take_back`
 run in a worker; `accounts_in` takes the bytes of one file; the others take the user.
