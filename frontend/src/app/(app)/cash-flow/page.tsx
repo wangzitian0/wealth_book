@@ -129,7 +129,7 @@ const linesOf = (report: CashFlow, of: Label) =>
 
 /** The labels as a tree: a label with none under it opens to the transactions that make it up, under its row or, with
  * `onChoose`, beside the tree. */
-function ByLabel({ report, onChoose }: { report: CashFlow; onChoose?: (id: string) => void }) {
+function ByLabel({ report, onChoose, tabs }: { report: CashFlow; onChoose?: (id: string) => void; tabs?: React.ReactNode }) {
   const { label } = useNames();
   const labels = report.by_label;
   const items: Item[] = labels.map((of) => {
@@ -147,6 +147,7 @@ function ByLabel({ report, onChoose }: { report: CashFlow; onChoose?: (id: strin
   });
   return (
     <div className="card overflow-hidden">
+      {tabs}
       <Tree statement="cash-flow" items={items} format={(amount) => signed(amount, report.currency)} />
     </div>
   );
@@ -197,24 +198,26 @@ function Statement() {
   const wide = useWide();
   const [level, setLevel] = useLevel<string>(`${span.start} ${span.end} ${group}`);
   const chosen = found?.by_label.find((of) => idOf(of) === level);
+  // The group of labels that heads the statement: tabs at the head of its card, or above what says there is nothing.
+  const tabs = groups.length > 1 && (
+    <div role="group" aria-label={t("cashFlow.groups")} className="flex gap-1 border-b bg-surface-sect px-2">
+      {groups.map((of) => (
+        <button
+          key={of.id}
+          type="button"
+          aria-pressed={(group ?? groups[0].id) === of.id}
+          className="min-h-11 px-3 text-sm text-content-muted aria-pressed:font-bold aria-pressed:text-content"
+          onClick={() => show({ start: span.start, end: span.end, group: of.id })}
+        >
+          <span aria-hidden="true">{t("cashFlow.by")}</span>
+          {label(of.name)}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.cash_flow")} />
-      {groups.length > 1 && (
-        <div role="group" aria-label={t("cashFlow.groups")} className="flex flex-wrap gap-1.5">
-          {groups.map((of) => (
-            <button
-              key={of.id}
-              type="button"
-              aria-pressed={(group ?? groups[0].id) === of.id}
-              className="chip"
-              onClick={() => show({ start: span.start, end: span.end, group: of.id })}
-            >
-              {label(of.name)}
-            </button>
-          ))}
-        </div>
-      )}
       {failed && <ErrorAlert message={failed.message} />}
       {!found ? (
         !failed && <Loading label={t("loading")} />
@@ -226,10 +229,13 @@ function Statement() {
             </p>
           ))}
           {found.by_label.length === 0 ? (
-            <p className="card p-6 text-center text-sm text-content-muted">{t("cashFlow.empty")}</p>
+            <div className="card overflow-hidden">
+              {tabs}
+              <p className="p-6 text-center text-sm text-content-muted">{t("cashFlow.empty")}</p>
+            </div>
           ) : (
             <section aria-label={t("cashFlow.byLabel")} className="space-y-1.5">
-              <ByLabel report={found} onChoose={wide ? setLevel : undefined} />
+              <ByLabel report={found} tabs={tabs} onChoose={wide ? setLevel : undefined} />
               <p className="px-1 text-xs text-content-muted">{t("cashFlow.basis")}</p>
             </section>
           )}

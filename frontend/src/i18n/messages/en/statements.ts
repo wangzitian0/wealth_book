@@ -182,6 +182,7 @@ const statements = {
     statementOf: "Statement does not add up · {name}",
     newAccounts: "Opening balances of new accounts",
     closing: "Cash at the end",
+    by: "",
     groups: "Label groups",
     byLabel: "By label",
     net: "Net cash flow",

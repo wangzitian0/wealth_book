@@ -175,6 +175,7 @@ const statements: typeof en = {
     statementOf: "账单对不平 · {name}",
     newAccounts: "新开账户的期初余额",
     closing: "期末现金",
+    by: "按",
     groups: "标签组",
     byLabel: "按标签",
     net: "现金净额",
