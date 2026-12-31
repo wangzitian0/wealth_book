@@ -564,7 +564,12 @@ async def correct(
     day: date | None = None,
     row_id: UUID | None = None,
 ) -> None:
-    """The amount or the day was read wrong. It is put right on every row of that side, so they stay one movement."""
+    """The amount or the day was read or typed wrong. Of rows of files, it is put right on every row of that side, so
+    they stay one movement; of a note that no line stands for, on the note."""
+    found = await ledger.transaction(user_id, transaction_id)
+    if row_id is None and found.typed and not any(of.row_id for of in found.evidence):
+        await _add(user_id, transaction_id, await _correct_note(user_id, found, amount, day))
+        return
     rows, subjects = await _rows(user_id, transaction_id, row_id)
     side = await _meant(user_id, rows, subjects, row_id)
     said = []
@@ -575,6 +580,19 @@ async def correct(
     if (await ledger.transaction(user_id, transaction_id)).typed:  # a note stays of the line that is put right
         said += [New(pair_subject(transaction_id, subjects[row.id]), Aspect.PAIR, True) for row in side]
     await _add(user_id, transaction_id, said)
+
+
+async def _correct_note(user_id: UUID, found: ledger.Transaction, amount: str | None, day: date | None) -> list[New]:
+    ids = await _notes(user_id, found)
+    async with session() as db:
+        entries = [of for of in await typed.hands(db, user_id) if of.id in ids]
+    if len(entries) != 1:
+        raise Invalid("This is not one note: take it apart, or restore it, to correct it")
+    (entry,) = entries
+    if amount is not None and len({(line.currency, line.amount) for line in entry.lines}) != 1:
+        raise Invalid("This note has several amounts: void it and type it again")
+    said = [(Aspect.AMOUNT, amount), (Aspect.DAY, day.isoformat() if day else None)]
+    return [New(note_subject(entry.id), aspect, to) for aspect, to in said if to is not None]
 
 
 async def looked_at(user_id: UUID, transaction_id: UUID) -> None:

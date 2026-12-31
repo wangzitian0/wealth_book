@@ -96,10 +96,12 @@ function Figures({ report }: { report: CashFlow }) {
     }),
     ...(report.statement_difference_of ?? []).map((of) => [t("ofWhichStatement", { name: of.name }), of.amount]),
     [t("ofWhichFx"), bridge.fx_effect],
-    [t("ofWhichNew"), bridge.opening_stock_adjustment],
   ].filter(([, value]) => Number(value) !== 0);
+  // The first balances of accounts that start inside the period are no part of the change: they are added beside it.
+  const added = Number(bridge.opening_stock_adjustment) !== 0 ? bridge.opening_stock_adjustment : null;
   const rows: [string, string, boolean][] = [
     [t("opening"), summary.beginning_cash, false],
+    ...(added ? [[t("newAccounts"), added, true] as [string, string, boolean]] : []),
     [t("change"), summary.net_cash_flow, true],
     ...parts.map(([label, value]): [string, string, boolean] => [label, value, true]),
     [t("closing"), summary.ending_cash, false],

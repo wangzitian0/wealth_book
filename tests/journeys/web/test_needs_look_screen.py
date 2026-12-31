@@ -70,7 +70,8 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     expect(payer.get_by_role("button", name="Ask about XK 4471")).to_be_visible()
     note = things.filter(has_text="Pens")
     note.get_by_role("button", name="Answer").click()
-    expect(note.get_by_role("button", name="It is this line")).to_be_visible()
+    # Each line that the note may be can be answered with: the one that is asked about, then the others.
+    expect(note.get_by_role("button", name="It is this line")).to_have_count(3)
     assert_no_sideways_scroll(page)
 
     # What the app did on its own, each leading to its transaction.

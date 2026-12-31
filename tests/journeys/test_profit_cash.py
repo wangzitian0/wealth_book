@@ -97,6 +97,12 @@ def test_a_sales_gain_stands_apart_and_a_label_is_seen_three_ways(start, sign_in
     assert Decimal(gain["amount"]) == 200
     assert "REALIZED_GAIN" in {of["key"] for of in income["nodes"]}
 
+    # From profit to cash: the gain is taken out, and the securities step is the money the trades moved.
+    bridge = report(app, "cash-flow/bridge", **days)
+    steps = {of["key"]: Decimal(of["amount"]) for of in bridge["steps"]}
+    assert (steps["realized_gain"], steps["fund_trades"]) == (-200, -400), steps
+    assert Decimal(bridge["operating_profit"]) + sum(steps.values()) == Decimal(bridge["net_cash_flow"]), bridge
+
     seen = report(app, "tag", **days, tag_id=food)
     assert seen["path"] == ["Food trips"]
     assert Decimal(seen["paid"]["net"]) == -80  # the lunch, paid with the bill of the card

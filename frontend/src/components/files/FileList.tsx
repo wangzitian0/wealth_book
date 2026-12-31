@@ -136,7 +136,10 @@ function balancesOf(header: FileHeader, base: string) {
 
 function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
   const t = useTranslations("files.list");
-  const lines = headers.flatMap((header) => balancesOf(header, base).map((of) => ({ header, ...of })));
+  // A list of holdings alone has no balances and no rows to check.
+  const lines = headers
+    .filter((header) => !header.listed || header.checks.length > 0 || header.balances.length > 0)
+    .flatMap((header) => balancesOf(header, base).map((of) => ({ header, ...of })));
   return lines.map(({ header, currency, opening, closing, adds, off }) => (
     <p key={`${header.account_id} ${currency}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
       {lines.length > 1 && (
@@ -144,14 +147,19 @@ function Balances({ headers, base }: { headers: FileHeader[]; base: string }) {
           {[header.institution, header.account, currency].filter(Boolean).join(" · ")}
         </span>
       )}
-      <span>
-        <span className="text-content-muted">{t("opening")}</span>{" "}
-        {opening ? money(opening, currency) : t("notPrinted")}
-      </span>
-      <span>
-        <span className="text-content-muted">{t("closing")}</span>{" "}
-        {closing ? money(closing, currency) : t("notPrinted")}
-      </span>
+      {/* A file that prints neither balance says nothing of them. */}
+      {(opening || closing) && (
+        <>
+          <span>
+            <span className="text-content-muted">{t("opening")}</span>{" "}
+            {opening ? money(opening, currency) : t("notPrinted")}
+          </span>
+          <span>
+            <span className="text-content-muted">{t("closing")}</span>{" "}
+            {closing ? money(closing, currency) : t("notPrinted")}
+          </span>
+        </>
+      )}
       {adds === undefined ? (
         <span className="badge-muted">{t("notChecked")}</span>
       ) : (

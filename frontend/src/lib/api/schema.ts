@@ -3069,6 +3069,11 @@ export interface components {
             /** Typed */
             typed: boolean;
             /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
              * File Id
              * Format: uuid
              */
@@ -3104,7 +3109,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "non_cash_value" | "card_debt" | "fund_trades" | "asset_purchases" | "loan_principal" | "in_transit" | "unexplained_not_in_bank" | "statement_difference" | "rates";
+            key: "realized_gain" | "non_cash_value" | "card_debt" | "fund_trades" | "asset_purchases" | "loan_principal" | "in_transit" | "unexplained_not_in_bank" | "statement_difference" | "rates";
             /** Amount */
             amount: string;
         };

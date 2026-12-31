@@ -57,6 +57,13 @@ function Row({ row, book, currency, onlyThis, categories, disabled, onSay, onAsk
           )}
         </span>
       </div>
+      {book && (
+        <p className="text-xs">
+          <Link href={`/transactions/${book.transaction_id}`} aria-label={t("openOf", { name })} className="text-accent hover:underline">
+            {t("open")}
+          </Link>
+        </p>
+      )}
       {book?.transfer && (
         <p className="text-xs">
           <Link href={`/files/${book.transfer.file_id}`} className="text-accent hover:underline">

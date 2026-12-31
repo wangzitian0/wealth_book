@@ -132,7 +132,8 @@ A person can say what a transaction is, split it over several categories, strike
 amount or a day that was read wrong, keep rows apart that are no one movement, and mark it as looked at. Each is kept as
 a word on the movements of its rows, so it holds when a file is read or uploaded again. What a split leaves of the money
 is to confirm. A struck-out row is in no report and stays with its transaction. An amount or a day is put right on every
-row of one side, so that they stay one movement; the balances that a file prints stay what they are. A movement is
+row of one side, so that they stay one movement; the balances that a file prints stay what they are. Of a note that no
+line stands for, the amount and the day are put right on the note, where it has one amount. A movement is
 known by what it was first read as, so what was said of it holds when a file read again shows another day, amount or
 payer: the old and the new rows are aligned by day, amount and balance, the rest by their place in the file.
 
@@ -234,6 +235,10 @@ sure of is attached and the transaction says so (`judged`), to be taken apart li
 for the person. Each answer is a word of the model on the record and the line, so the books follow from the words again
 without a call, and a record is asked about again only when a line turns up that it was not asked about. What a person
 says beats it. A call that fails stores nothing, so the record is asked about the next time.
+
+A note that waits is shown with the line that it is asked about and with the other lines of its currency and way
+within a month, the nearest in amount first, at most 5 of them. A person may say that it is any of these (`pair`), or
+put its amount or day right (`amount`, `day`), as they may of any note that no line stands for.
 
 A person answers a note that waits: it is the line that it may be, or it is not (`pair`). Once it is, the note takes the
 line's amount and day, and what the person says of its category, split, amount or day holds for the one transaction. A

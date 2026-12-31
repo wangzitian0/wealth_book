@@ -37,6 +37,7 @@ class RowSaid:
     single: bool  # what a person said, they said of this movement alone
     transfer: OtherSide | None
     typed: bool  # an entry that a person typed stands for it
+    transaction_id: UUID  # the transaction that it is booked in, or struck out of
     file_id: UUID
     own_account: str  # the account of the person that the row is of
     counterparty: str  # who is on the other side, as far as the row or a picture of it says
@@ -68,10 +69,9 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
     """The rows that the books have taken in, in the order of the uploads and of each file: those of one file, or of
     all of them."""
     async with session() as db:
-        found = {
-            of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id, of.reason)
-            for of in await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id))
-        }
+        kept = list(await db.scalars(select(ResolutionRow).where(ResolutionRow.user_id == user_id)))
+        found = {of.row_id: (of.event_id, of.other_event_id, of.account_id, of.typed_id, of.reason) for of in kept}
+        booked_in = {of.row_id: of.transaction_id for of in kept}
         # A balance that was closed left by no row of a file: the other side is the balance itself.
         closed = {
             closed_id(of.account_id, of.listed_until): of
@@ -113,6 +113,7 @@ async def file_rows(user_id: UUID, file_id: UUID | None = None) -> list[RowSaid]
                 single=event.stated,
                 transfer=transfer,
                 typed=typed_id is not None,
+                transaction_id=booked_in[row.id],
                 file_id=row.file_id,
                 own_account=accounts.get(account_id, ""),
                 counterparty=payer_of(row),

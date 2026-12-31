@@ -21,7 +21,7 @@ export function useMovement() {
   const listed = (items: string[]) => format.list(items, { type: "conjunction", style: "narrow" });
 
   return (
-    of: Pick<TransactionSummary, "lines" | "paid_from" | "paid_to" | "transfer">,
+    of: Pick<TransactionSummary, "lines" | "paid_from" | "paid_to" | "transfer" | "waiting">,
     accounts: Map<string, Account>,
   ): Movement => {
     const own = new Set([...of.paid_from, ...of.paid_to]);
@@ -31,7 +31,15 @@ export function useMovement() {
       what:
         categories.length > 2
           ? t("movement.split", { count: categories.length })
-          : listed(categories) || (of.transfer ? category("TRANSFER") : of.lines.length === 0 ? t("common.struck") : ""),
+          : listed(categories) ||
+            // A record that waits for the person has no line either: nobody has struck it out.
+            (of.waiting
+              ? t("waiting.title")
+              : of.transfer
+                ? category("TRANSFER")
+                : of.lines.length === 0
+                  ? t("common.struck")
+                  : ""),
       where: of.transfer ? `${names(of.paid_from)} → ${names(of.paid_to)}` : names(own),
     };
   };

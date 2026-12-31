@@ -435,6 +435,7 @@ class BookRowOut(BaseModel):
     single: bool  # True: a person said it of this movement alone
     transfer: OtherSideOut | None  # where the same money is on another own account
     typed: bool  # True: an entry that a person typed stands for it
+    transaction_id: UUID  # the transaction that it is booked in, or struck out of
     file_id: UUID
     own_account: str  # the account of the person that the row is of
     counterparty: str  # who is on the other side, as far as the row says

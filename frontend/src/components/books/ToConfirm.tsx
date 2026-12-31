@@ -3,8 +3,10 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
 import { FilingAnswer, OmittedAnswer } from "@/components/accounts/BalanceAnswers";
+import { NoteLines } from "@/components/books/NoteLines";
 import { FileQuestions } from "@/components/files/FileQuestions";
 import { NEW_ACCOUNT, newAccountIn, NewAccountFields } from "@/components/files/NewAccount";
+import { CorrectionForm } from "@/components/transactions/ChangeForms";
 import {
   type Account,
   type Category,
@@ -266,8 +268,10 @@ interface ListProps {
  * struck out, or said to be another payment than the line that looks like it. */
 function LineAnswer({ point }: { point: Point }) {
   const t = useTranslations("home.point");
+  const note = useTranslations("transactions.waiting");
   const { day } = useDates();
   const say = useSayOfTransaction(point.transaction_id!);
+  const [correcting, setCorrecting] = useState(false);
   const [line] = point.movements;
   const answers: [string, Parameters<typeof say.mutate>[0]][] = point.receipt
     ? [
@@ -276,18 +280,31 @@ function LineAnswer({ point }: { point: Point }) {
           ? [[t("otherPayment"), { aspect: "alone" }] as [string, Parameters<typeof say.mutate>[0]]]
           : []),
       ]
-    : line
-      ? [
-          [t("thisLine"), { aspect: "pair", row_id: line.row_id, same: true }],
-          [t("otherPayment"), { aspect: "pair", row_id: line.row_id, same: false }],
-        ]
-      : [];
+    : [];
   return (
     <div className="space-y-1 text-xs">
-      {line && (
-        <p className="break-words">
-          {t("onStatement", { day: day(line.day), text: line.text, amount: money(line.amount, point.currency!) })}
-        </p>
+      {point.receipt ? (
+        line && (
+          <p className="break-words">
+            {t("onStatement", { day: day(line.day), text: line.text, amount: money(line.amount, point.currency!) })}
+          </p>
+        )
+      ) : (
+        <NoteLines point={point} busy={say.isPending} onSay={say.mutate} />
+      )}
+      {correcting && (
+        <CorrectionForm
+          amount={point.amount!}
+          day={point.day!}
+          busy={say.isPending}
+          onSay={(said) =>
+            say.mutateAsync(said).then(
+              () => true,
+              () => false,
+            )
+          }
+          onClose={() => setCorrecting(false)}
+        />
       )}
       <div className="flex flex-wrap items-center gap-2">
         {answers.map(([label, said], at) => (
@@ -301,6 +318,11 @@ function LineAnswer({ point }: { point: Point }) {
             {label}
           </button>
         ))}
+        {!point.receipt && !correcting && (
+          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setCorrecting(true)}>
+            {note("correct")}
+          </button>
+        )}
         <Link href={`/transactions/${point.transaction_id}`} className="text-accent">
           {t("open")}
         </Link>

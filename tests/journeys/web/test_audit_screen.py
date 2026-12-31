@@ -32,6 +32,11 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     expect(page.get_by_role("link", name="PAY ACME")).to_contain_text("+SGD 1,000.00")
     assert_no_sideways_scroll(page)
 
+    # By category, what nobody has said the use of stands under the name that the pages give it everywhere.
+    page.get_by_role("button", name="Categories", exact=True).click()
+    expect(page.get_by_role("region", name="To confirm", exact=True)).to_contain_text("XK 4471")
+    page.get_by_role("button", name="Time", exact=True).click()
+
     page.get_by_role("link", name="XK 4471").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("XK 4471")
     subject = page.get_by_role("region", name="Category")
@@ -43,9 +48,10 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     expect(subject).to_contain_text("Dining")
     assert_no_sideways_scroll(page)
 
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").click()
+    # The way back is where the change was made.
+    subject.get_by_role("button", name="Undo").click()
     expect(subject).to_contain_text("To confirm")
+    expect(subject.get_by_role("button", name="Undo")).to_have_count(0)
 
     open_evidence(page)
     rows = page.get_by_role("region", name="Rows")
@@ -84,14 +90,19 @@ def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, 
     page.set_viewport_size(PHONE)
 
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Audit").click()
-    expect(page.get_by_role("link", name="Pens")).to_contain_text("Not counted")
+    # It waits: nobody has struck it out.
+    noted = page.get_by_role("link", name="Pens")
+    expect(noted).to_contain_text("Waiting for your answer")
+    expect(noted).to_contain_text("Not counted")
+    expect(noted).not_to_contain_text("Struck out")
     page.get_by_role("link", name="Pens").click()
     asked = page.get_by_role("region", name="Waiting for your answer")
     expect(asked).to_contain_text("Noted: -SGD 41.00")
     expect(asked).to_contain_text("QR 7F3K")
     assert_no_sideways_scroll(page)
 
-    asked.get_by_role("button", name="It is this line").click()
+    # The line that is asked about comes first; another one that the note may be is offered after it.
+    asked.get_by_role("button", name="It is this line").first.click()
     expect(asked).to_have_count(0)
     expect(page.get_by_role("region", name="Category")).to_contain_text("SGD 40.00")
     open_evidence(page)

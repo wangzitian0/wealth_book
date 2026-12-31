@@ -1,9 +1,12 @@
-// A note or a receipt that no line of a statement stands for: why it is counted nowhere, the line that it may be, and
+// A note or a receipt that no line of a statement stands for: why it is counted nowhere, the lines that it may be, and
 // the person's answer.
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
+import { NoteLines } from "@/components/books/NoteLines";
 import { PaidBy } from "@/components/books/ToConfirm";
+import { CorrectionForm } from "@/components/transactions/ChangeForms";
 import {
   type ChangeSaid,
   type Transaction,
@@ -30,15 +33,11 @@ export function Waiting({ of, busy, onSay }: Props) {
   const drop = useVoidEntry();
   const accounts = useFileTargets();
   const answer = useAnswerFile();
+  const [correcting, setCorrecting] = useState(false);
   const [line] = point?.movements ?? [];
   const noted = of.how === "typed"; // else a receipt
   const answers: [string, ChangeSaid][] = noted
-    ? line
-      ? [
-          [t("waiting.same"), { aspect: "pair", row_id: line.row_id, same: true }],
-          [t("waiting.different"), { aspect: "pair", row_id: line.row_id, same: false }],
-        ]
-      : []
+    ? []
     : [
         [t("waiting.strikeReceipt"), { aspect: "void", restore: false }],
         ...(of.waiting === "alike" ? [[t("waiting.another"), { aspect: "alone" }] as [string, ChangeSaid]] : []),
@@ -60,7 +59,8 @@ export function Waiting({ of, busy, onSay }: Props) {
           }}
         />
       )}
-      {line && point && (
+      {noted && point && <NoteLines point={point} busy={busy} onSay={(said) => void onSay(said)} />}
+      {!noted && line && point && (
         <p className="break-words">
           {t("waiting.onStatement", {
             day: dates.day(line.day),
@@ -68,6 +68,15 @@ export function Waiting({ of, busy, onSay }: Props) {
             amount: money(line.amount, point.currency!),
           })}
         </p>
+      )}
+      {correcting && of.noted && (
+        <CorrectionForm
+          amount={of.noted.amount.replace("-", "")}
+          day={of.day}
+          busy={busy}
+          onSay={onSay}
+          onClose={() => setCorrecting(false)}
+        />
       )}
       <div className="flex flex-wrap gap-2">
         {answers.map(([label, said], at) => (
@@ -81,6 +90,11 @@ export function Waiting({ of, busy, onSay }: Props) {
             {label}
           </button>
         ))}
+        {noted && !correcting && of.noted && (
+          <button type="button" className="btn-secondary py-1" onClick={() => setCorrecting(true)}>
+            {t("waiting.correct")}
+          </button>
+        )}
         {noted && (
           <button
             type="button"

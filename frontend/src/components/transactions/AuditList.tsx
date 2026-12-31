@@ -115,7 +115,7 @@ export function AuditList({ current, beside = false }: { current?: string; besid
   const tags = useTags().data ?? [];
   const nodes = useCategoryTree().data ?? [];
   const nodeName = useNodeName();
-  const { label } = useNames();
+  const { category, label } = useNames();
   const failed = transactions.error ?? accounts.error ?? found.error ?? period.error;
   const byId = new Map(listed.map((of) => [of.id, of]));
   const inGroups = new Set(found.data?.groups.flatMap((group) => group.ids));
@@ -142,7 +142,8 @@ export function AuditList({ current, beside = false }: { current?: string; besid
   const groupName = (key: string | null | undefined) => {
     if (by !== "category") return (key && tagNames.get(key)) || t("audit.noLabel");
     const node = nodes.find((of) => of.ref === key);
-    return node ? nodeName(node) : t("audit.noCategory");
+    // Money whose use nobody has said has a category code and no node in the tree.
+    return node ? nodeName(node) : key ? category(key) : t("audit.noCategory");
   };
 
   const rows = (of: TransactionSummary[]) => (

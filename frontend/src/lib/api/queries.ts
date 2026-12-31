@@ -4,6 +4,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient }
 import { useEffect, useRef, useState } from "react";
 
 import type { Target } from "@/components/reports/lines";
+import { today } from "@/lib/period";
 import { forgetTabs } from "@/lib/tabs";
 
 import {
@@ -250,7 +251,11 @@ export function useBookRows(file: FileState | undefined) {
 
 /** What the files cover of each account. Its key is under "reports": what makes a report old makes this old. */
 export function useCoverage(enabled = true) {
-  return useQuery({ queryKey: ["reports", "statements-held"], queryFn: () => get("/accounts/coverage"), enabled });
+  return useQuery({
+    queryKey: ["reports", "statements-held"],
+    queryFn: () => get("/accounts/coverage", { as_of_date: today() }),
+    enabled,
+  });
 }
 
 /** The reports are read again when a file gets into the books, without a reload. */

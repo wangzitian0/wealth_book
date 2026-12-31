@@ -8,7 +8,7 @@ import pytest
 from chat_client import answered, ask
 from household_books import booked, report
 from infra2_sdk.storage import S3, Postgres, S3NotFoundError
-from test_acceptance import expense, note, spending
+from test_acceptance import expense, note, spending, waiting
 from test_csv import upload
 from test_person_words import read_again, say, undo
 from test_to_confirm import a_model_of_these_files, export, upload_all
@@ -145,6 +145,49 @@ def test_what_a_person_said_of_a_note_holds_when_its_line_comes_and_goes(start, 
 
     assert transaction(app, typed)["evidence"] == []
     assert ("Expense - Healthcare", "debit", 40) in lines(app, typed)
+
+
+@pytest.mark.uc("UC-26")
+def test_a_note_that_waits_is_offered_lines_and_is_put_right_until_it_is_one(start, sign_in, work, model, read_files):
+    app = household(start, sign_in, work, model, read_files)
+    bank = next(of["id"] for of in app.get("/accounts").json()["items"] if of["name"].endswith("2333"))
+    # Each row of the file leads to its transaction.
+    rows = app.get("/book-rows").json()["items"]
+    assert {of["transaction_id"] for of in rows} == {of["id"] for of in listed(app)}
+
+    typed = note(app, "2026-01-09", "Stationery", "45.50", expense(app, "Gym"), bank)
+
+    # The line that it is asked about comes first, then the others that it may be, the nearest in amount first.
+    (point,) = waiting(app)
+    assert [of["text"] for of in point["movements"]] == ["QR 7F3K", "ZB 1180", "XK 4471", "ATM 0001"]
+    assert transaction(app, typed)["waiting"] == "covered"
+
+    say(app, typed, aspect="amount", amount="40.00")  # what was typed was wrong
+
+    assert not waiting(app)
+    assert lines(app, typed)[0][2] == 40 and [of["text"] for of in transaction(app, typed)["evidence"]] == ["QR 7F3K"]
+
+    undo(app, typed)
+
+    assert transaction(app, typed)["waiting"] == "covered"
+
+    # Any of the lines that are offered can be picked, and its amount is what counts.
+    (point,) = waiting(app)
+    say(app, typed, aspect="pair", row_id=point["movements"][1]["row_id"], same=True)
+    assert lines(app, typed)[0][2] == 30
+    assert not waiting(app)
+
+
+@pytest.mark.uc("UC-52")
+def test_the_day_of_a_note_is_put_right(start, sign_in):
+    app = sign_in(start())
+    typed = note(app, "2026-01-10", "Noodles", "30", expense(app, "Food"), made(app, "Wallet"))
+
+    say(app, typed, aspect="day", day="2026-01-12")
+    say(app, typed, aspect="amount", amount="30.60")
+
+    found = transaction(app, typed)
+    assert (found["day"], [Decimal(of["amount"]) for of in found["lines"]]) == ("2026-01-12", [Decimal("30.60")] * 2)
 
 
 @pytest.mark.uc("UC-52")

@@ -348,7 +348,7 @@ def flow_of(books: Books, start: date, end: date, group_id: UUID) -> dict:
     }
 
 
-_STEPS = ("non_cash_value", "card_debt", "fund_trades", "asset_purchases", "loan_principal", "in_transit",
+_STEPS = ("realized_gain", "non_cash_value", "card_debt", "fund_trades", "asset_purchases", "loan_principal", "in_transit",
           "unexplained_not_in_bank", "statement_difference", "rates")  # fmt: skip
 
 
@@ -380,6 +380,7 @@ def cash_bridge(books: Books, start: date, end: date, group_id: UUID | None = No
     held = [entry for entry in books.entries if entry.day <= end]
     paid = settled(books.accounts, held)
     steps: defaultdict[str, Decimal] = defaultdict(Decimal)
+    sales = {of.entry.part: of for of in books.holdings.booked.values() if of.gain}
     steps["rates"] = flow["cash_bridge"]["fx_effect"]
     # The income statement says what is unexplained of everything, the cash flow of the money accounts alone.
     steps["unexplained_not_in_bank"] = flow["cash_bridge"]["unexplained"] - income["unexplained"]
@@ -411,6 +412,12 @@ def cash_bridge(books: Books, start: date, end: date, group_id: UUID | None = No
                 steps[_step(account, bool(cash))] += value
             elif across or not cash:  # else the statement has it among the effects of the rates
                 steps["rates"] += value
+        # A gain is inside the profit and inside the money received: taken out of the one and put with the other, the
+        # step of what was sold says the money and not its cost.
+        if sale := sales.get(entry.part):
+            gain = -_delta(sale.gain, ledger.base_amount(sale.gain, books.base) or ZERO)
+            steps["realized_gain"] -= gain
+            steps[_step(books.accounts[sale.line.account_id], bool(cash))] += gain
 
     unlabelled, blind = [], []  # what no label takes, and of it the debt of a card that no purchase is behind
     for line in flow["lines"]:
