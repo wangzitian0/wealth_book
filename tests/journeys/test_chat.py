@@ -46,7 +46,6 @@ BEHIND = [
     ("Files", "/files"),
     ("Accounts", "/accounts"),
     ("审计", "/transactions"),
-    ("Payers", "/todo"),
 ]
 
 
@@ -89,7 +88,8 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     # It is offered what reads the books, and no more.
     offered = sorted(tool["function"]["name"] for tool in first["tools"])
     assert offered == sorted([*(name for name, _ in EVERYTHING), "read_skill"])
-    # Under the answer: the pages that show what it was made from, and how much is open.
+    # Under the answer: the pages that show what it was made from, and how much is open. The payers are on the list of
+    # what is open, which the last link leads to.
     still_open = len(owner.get("/to-confirm").json()["items"])
     assert still_open > 1
     assert links_of_the_last(owner, session) == [*BEHIND, (f"{still_open} open", "/todo")]
@@ -173,7 +173,7 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     model.chats.clear()
     model.turns = [EVERYTHING, "You have no records."]
     theirs_is = answered(ask(other, "What did I spend on groceries?"))
-    assert links_of_the_last(other, theirs_is) == BEHIND  # nothing of theirs is open, whatever is open of another's
+    assert links_of_the_last(other, theirs_is) == [*BEHIND, ("To do", "/todo")]  # nothing of theirs is open
     theirs = tool_results(model.chats[-1])
     assert theirs["get_balance_sheet"]["assets"] == theirs["get_balance_sheet"]["liabilities"] == []
     assert Decimal(theirs["get_balance_sheet"]["total_assets"]) == 0
