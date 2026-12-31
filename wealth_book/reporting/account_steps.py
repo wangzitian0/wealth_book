@@ -32,14 +32,20 @@ def members(books: Books, account_id: UUID, holder_of: Mapping[UUID, UUID]) -> s
     return found
 
 
-def _lines(sheet: dict, wanted: set[UUID], typed: set[tuple]) -> dict[Key, dict]:
+def _alone(books: Books, line: dict) -> tuple | None:
+    """Of a typed value that no account of the books holds: its kind and name, the same from one value to the next."""
+    value = line.get("typed")
+    return (value.kind, value.name) if value and line["account_id"] not in books.accounts else None
+
+
+def _lines(books: Books, sheet: dict, wanted: set[UUID], typed: set[tuple]) -> dict[Key, dict]:
     """By account and currency: what the sheet has of the wanted, its lines added up."""
     found: dict[Key, dict] = {}
     for line in (*sheet["assets"], *sheet["liabilities"]):
-        value = line.get("typed")
-        if line["account_id"] not in wanted and not (value and (value.kind, value.name) in typed):
+        value, alone = line.get("typed"), _alone(books, line)
+        if line["account_id"] not in wanted and alone not in typed:
             continue
-        key = (value.kind, value.name) if value and line.get("kind") else line["account_id"]
+        key = alone or line["account_id"]
         of = found.setdefault(
             (key, line["source_currency"]),
             {"amount": ZERO, "native": ZERO, "name": line["name"], "id": line["account_id"], "valued": False},
@@ -71,16 +77,12 @@ def account_statement(
     wanted = members(books, account_id, holder_of)
     sheet, before = balance_sheet(books, end), balance_sheet(books, since)
     every = [*sheet["assets"], *sheet["liabilities"], *before["assets"], *before["liabilities"]]
-    typed = {
-        (line["typed"].kind, line["typed"].name)
-        for line in every
-        if line.get("typed") and line.get("kind") and line["account_id"] in wanted
-    }
+    typed = {alone for line in every if line["account_id"] in wanted and (alone := _alone(books, line))}
     own = books.accounts.get(account_id)
     numbered = any(holder == account_id for holder in holder_of.values())
     if not typed and not numbered and (own is None or own.type not in _SHEET):
         raise NotFound("The balance sheet has no line of an account with this id")
-    now, was = _lines(sheet, wanted, typed), _lines(before, wanted, typed)
+    now, was = _lines(books, sheet, wanted, typed), _lines(books, before, wanted, typed)
 
     steps: list[dict] = []
 

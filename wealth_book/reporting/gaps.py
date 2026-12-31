@@ -10,6 +10,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import book
+from wealth_book.ledger import AccountType
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, closing
 from wealth_book.reporting.unexplained import Found
@@ -115,7 +116,7 @@ def gaps(
                     before = held_at(first - _ONE_DAY, key) if had else None
                     after = None
                     if has:
-                        sign = -1 if books.accounts[account_id].type.value == "LIABILITY" else 1
+                        sign = -1 if books.accounts[account_id].type is AccountType.LIABILITY else 1
                         after = held_at(last, key) + sign * later
                     parts.append(
                         {

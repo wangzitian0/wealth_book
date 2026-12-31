@@ -4,7 +4,7 @@ statements, names and closes are invented; every figure is their arithmetic."""
 from decimal import Decimal
 
 import pytest
-from household_books import report
+from household_books import MERIDIAN_LAYOUT, report
 from test_file_page import judged_as
 from test_holdings import EXPORT as HOLDINGS
 from test_to_confirm import FILES, LAYOUT, a_model_of_these_files, export, upload_all
@@ -200,6 +200,18 @@ def test_an_exchange_and_typed_things_in_another_currency_are_each_a_source_of_t
     assert [(of["kind"], Decimal(of["amount"])) for of in steps] == [("opening", 5000), ("revaluation", 200)]
     for line in sheet_lines(app, "2026-02-28"):
         account_of(app, line["account_id"], both)
+    # A thing that was added and then given a value is one line: what was booked of it, then what the value changed.
+    cottage = {"kind": "property", "name": "Invented cottage", "currency": "SGD", "quantity": "1", "price": "800"}
+    assert app.post("/assets", json=cottage | {"day": "2026-01-10"}).status_code == 201
+    value = {"kind": "property_value", "name": "Invented cottage", "currency": "SGD", "value": "1000"}
+    assert app.put("/valuations", json=value | {"day": "2026-02-10"}).status_code == 204
+    (added,) = [of for of in sheet_lines(app, "2026-02-28") if of["name"].startswith("Invented cottage")]
+    for start in ("2026-01-01", "2026-02-01"):
+        found = account_of(app, added["account_id"], {"start_date": start, "end_date": "2026-02-28"})
+        assert ([of["kind"] for of in found["steps"]], len(found["parts"])) == (["opening", "revaluation"], 1)
+    position_of(app, "2026-02-28", "2026-01-01")
+    for period in (january, both):
+        check_exchange(app, period)
     # Each side of a transfer is from the file of its own account.
     for number, file in (("8999", "dollars.csv"), ("5666", "home.csv")):
         (line,) = [of for of in sheet_lines(app, "2026-02-28") if of["name"] == number]
@@ -231,3 +243,39 @@ def test_a_line_of_securities_is_what_was_there_and_what_its_value_changed_by(st
     assert [(of["kind"], Decimal(of["amount"])) for of in steps] == [("opening", 5000), ("revaluation", 200)]
     groups = position_of(app, "2026-04-30", "2026-03-31")
     assert (Decimal(groups["investments"]["amount"]), Decimal(groups["investments"]["change"])) == (5200, 200)
+
+
+def card(month: str, last: str, opening: str, closing: str) -> bytes:
+    return (
+        f"Invented Card export,Opening,{opening},Closing,{closing}\n"
+        f"From,2026-{month}-01,To,2026-{month}-{last}\n"
+        "Date,Details,Amount\n"
+        f"2026-{month}-09,BOOKSHOP HARBOUR,-50.00\n"
+    ).encode()
+
+
+@pytest.mark.uc("UC-30")
+def test_of_a_debt_the_steps_are_of_what_is_owed_and_a_gap_is_of_what_it_takes(start, sign_in, work, model, read_files):
+    model.says("Invented Card export", MERIDIAN_LAYOUT)
+    model.judges = judged_as({"BOOKSHOP HARBOUR": "EDUCATION"})
+    app = sign_in(start())
+    work(**model.settings)
+    # 50 owed at the end of January and 80 before March: February made it 30 more.
+    files = {"january.csv": card("01", "31", "0.00", "-50.00"), "march.csv": card("03", "31", "-80.00", "-130.00")}
+    upload_all(app, read_files, files)
+
+    (line,) = sheet_lines(app, "2026-04-30")
+    steps = account_of(app, line["account_id"], PERIOD)["steps"]
+    assert [(of["kind"], Decimal(of["amount"])) for of in steps if of["kind"] != "opening"] == [
+        ("movement", 50),
+        ("unexplained", 30),
+        ("movement", 50),
+    ]
+    groups = position_of(app, "2026-04-30", "2026-01-31")
+    assert (Decimal(groups["debts"]["amount"]), Decimal(groups["debts"]["change"])) == (130, 80)
+    cards = {tuple(of["months"]): of["parts"][0] for of in report(app, "gaps", **PERIOD)["items"]}
+    february = [cards["2026-02",][name] for name in ("balance_before", "balance_after", "native_amount")]
+    assert [Decimal(of) for of in february] == [50, 80, -30]
+    # No file says anything after April: what it would explain is not known.
+    assert (cards["2026-04",]["balance_after"], cards["2026-04",]["native_amount"]) == (None, None)
+    check_categories(app, PERIOD)
