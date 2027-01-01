@@ -16,7 +16,7 @@ import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useLatest } from "@/lib/api/home";
 import { type Overview, useAccounts, useFiles, useNetWorth, useOverview } from "@/lib/api/queries";
-import { carriedFrom, type Held, stateOf } from "@/lib/coverage";
+import { carriedFrom, type Held, monthsHeld } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { signedSummary, summary } from "@/lib/format";
@@ -221,7 +221,7 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
   const dates = useDates();
   const year = span.end.slice(0, 4);
   const months = Array.from({ length: 12 }, (_, at) => spanOf("m", `${year}-01-01`, at));
-  const states = months.map((of) => stateOf(held, [of.start.slice(0, 7)]));
+  const states = monthsHeld(held, year);
   // The files that the to-do list and the coverage page count as missing.
   const missing = missingStatements(held).reduce((sum, of) => sum + of.months.length, 0);
   const full = states.filter((of) => of === "full").length;

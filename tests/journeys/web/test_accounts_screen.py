@@ -261,7 +261,7 @@ def test_a_person_opens_a_cash_account_under_assets_and_spends_the_cash_taken_ou
     record.get_by_label("Amount").fill("20")
     record.get_by_role("group", name="Account").get_by_role("button", name="Cash (SGD)").click()
     record.get_by_label("Payee").fill("Noodles")
-    record.get_by_label("Category (optional)").select_option(label="Dining")
+    record.get_by_role("button", name="Dining").click()
     record.get_by_role("button", name="Record", exact=True).click()
     expect(sheet.get_by_role("status")).to_contain_text("Recorded.")
     assert spent() == before

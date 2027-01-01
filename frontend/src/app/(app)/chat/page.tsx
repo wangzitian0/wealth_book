@@ -16,6 +16,8 @@ import {
 } from "@/lib/api/queries";
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 import { today } from "@/lib/period";
+import { useSpan } from "@/components/statements/Frame";
+import { monthsHeld } from "@/lib/coverage";
 
 // Kept in the browser once the person has read what the chat sends out.
 const NOTICE_READ = "chat-notice";
@@ -33,6 +35,9 @@ export default function ChatPage() {
   const [noticed, setNoticed] = useState(() => localStorage.getItem(NOTICE_READ) !== null);
   const conversations = useConversations();
   const brief = useBrief(today());
+  // The first bubble says what the answers can rest on: the months of the year of the period that all files cover.
+  const { span, held, ready } = useSpan("/");
+  const year = span.end.slice(0, 4);
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
   const kept = useConversation(open);
   const asking = useAsk(setChosen);
@@ -64,9 +69,11 @@ export default function ChatPage() {
     if (window.confirm(t("confirmDelete"))) remove.mutate(session);
   }
 
+  const asked = new Set(messages.filter((of) => of.role === "user").map((of) => of.content));
+
   return (
-    <div className="space-y-4">
-      <PageHeader title={t("title")} description={t("description")} />
+    <div className="flex min-h-[calc(100dvh-9rem)] flex-col gap-3">
+      <PageHeader title={t("title")} description={t("description")} aside={t("aside")} />
       {conversations.data && conversations.data.length > 0 && (
         <div className="flex gap-2">
           <select
@@ -96,24 +103,14 @@ export default function ChatPage() {
         </div>
       )}
       {!conversations.data && !conversations.error && <Loading label={t("loading")} />}
-      {messages.length > 0 && <Messages messages={messages} />}
-      {messages.length === 0 && !draft && (
-        <ul aria-label={t("suggestions")} className="flex flex-wrap gap-2">
-          {SUGGESTIONS.map((suggestion) => {
-            const question = t(`suggestion.${suggestion}`);
-            return (
-              <li key={suggestion}>
-                <button type="button" className="chip text-left" onClick={() => setDraft(question)}>
-                  {question}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {ready && (
+        <p className="max-w-[90%] self-start rounded-2xl rounded-bl-sm border bg-surface-card px-3.5 py-2.5 text-sm">
+          {t("first", { year, full: monthsHeld(held, year).filter((state) => state === "full").length })}
+        </p>
       )}
+      {messages.length > 0 && <Messages messages={messages} />}
       {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={setDraft} />}
       {error && <ErrorAlert message={error.message} />}
-      <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
       {!noticed && (
         <section aria-label={t("disclaimer")} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
           <p className="min-w-0 flex-1 basis-60 text-content-muted">{t("notice")}</p>
@@ -129,6 +126,25 @@ export default function ChatPage() {
           </button>
         </section>
       )}
+      {/* The suggestions and the box stay at the bottom, above the bar of a phone. */}
+      <div className="sticky bottom-[calc(57px+env(safe-area-inset-bottom))] z-[1] -mx-1 mt-auto space-y-2 bg-surface px-1 pb-2 pt-1.5 md:bottom-0">
+        {!draft && (
+        <ul aria-label={t("suggestions")} className="flex gap-1.5 overflow-x-auto md:flex-wrap">
+          {SUGGESTIONS.map((suggestion) => {
+            const question = t(`suggestion.${suggestion}`);
+            if (asked.has(question)) return null;
+            return (
+              <li key={suggestion} className="shrink-0">
+                <button type="button" className="chip text-left" onClick={() => setDraft(question)}>
+                  {question}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        )}
+        <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
+      </div>
     </div>
   );
 }

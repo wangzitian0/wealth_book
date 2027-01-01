@@ -5,15 +5,16 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ComponentProps, useId, useState } from "react";
+import { useState } from "react";
 
 import { Chips } from "@/components/Chips";
 import { useAccountLabel } from "@/components/journal/accountLabel";
-import { placed } from "@/components/tags/tree";
+import { type PickNode, PickTree } from "@/components/PickTree";
+import { useNodeName } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import { type Tried, useForeseen, useRecord } from "@/lib/api/pages";
-import { useCategories, useFileTargets, useTags } from "@/lib/api/queries";
+import { useCategories, useCategoryTree, useFileTargets, useTags } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -24,16 +25,20 @@ type Way = "out" | "in";
 
 const AMOUNT = new RegExp(`^(${grouped(2)})$`);
 
-/** A choice with its name beside it, not around it: the name of the field is then the words alone, not its options. */
-function Choice({ label, ...select }: ComponentProps<"select"> & { label: string }) {
-  const id = useId();
-  return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs text-content-muted">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} className="input py-1 text-sm" {...select} />
-    </div>
-  );
-}
+// Accounts that hold something other than money: a record is never paid from them.
+const NOT_MONEY = new Set([
+  "investment",
+  "fund",
+  "restricted_compensation",
+  "property",
+  "investment_property",
+  "retirement_and_insurance",
+  "receivable",
+  "other_asset",
+  "tax_receivable",
+  "loan",
+  "mortgage",
+]);
 
 /** What the books would make of it, said before it is saved. */
 export function Preview({ tried }: { tried: Tried }) {
@@ -64,7 +69,10 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   const accountLabel = useAccountLabel();
   const t = useTranslations("pages.record");
   const names = useNames();
-  const accounts = useFileTargets();
+  const targets = useFileTargets();
+  const accounts = { ...targets, data: targets.data?.filter((of) => !NOT_MONEY.has(of.nature ?? "")) };
+  const tree = useCategoryTree();
+  const nodeName = useNodeName();
   const categories = useCategories();
   const tags = useTags();
   const record = useRecord();
@@ -76,6 +84,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   const [payer, setPayer] = useState("");
   const [payee, setPayee] = useState("");
   const [category, setCategory] = useState("");
+  const [open, setOpen] = useState("");
   const [labels, setLabels] = useState<Record<string, string>>({});
 
   const value = ungrouped(amount);
@@ -92,10 +101,26 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   if (accounts.data.length === 0) return <p className="card p-4 text-sm text-content-muted">{t("noAccount")}</p>;
 
   const offered = (categories.data ?? []).filter((of) => of.side === way || of.side === "either");
+  // The categories under the names of the upper levels that the chosen standard puts them in.
+  const nodes = tree.data ?? [];
+  const byRef = new Map(nodes.map((node) => [node.ref, node]));
+  const branches = new Map<string, PickNode>();
+  for (const of of offered) {
+    const parent = byRef.get(nodes.find((node) => node.kind === "category" && node.label === of.code)?.parent ?? "");
+    const upper = parent?.kind === "upper" ? parent : undefined;
+    const key = upper?.ref ?? "";
+    const branch = branches.get(key) ?? { key, name: upper ? nodeName(upper) : t("outside"), heading: true, kids: [] };
+    branch.kids!.push({ key: of.code, name: names.category(of.code) });
+    branches.set(key, branch);
+  }
+  const below = (id: string): PickNode[] =>
+    (tags.data ?? [])
+      .filter((of) => of.parent_id === id)
+      .map((of) => ({ key: of.id, name: names.label(of.name), kids: below(of.id) }));
   const groups = (tags.data ?? [])
     .filter((of) => of.parent_id === null)
-    .map((group) => ({ group, below: placed(tags.data ?? [], group.id) }))
-    .filter(({ below }) => below.length > 0);
+    .map((group) => ({ group, kids: below(group.id) }))
+    .filter(({ kids }) => kids.length > 0);
 
   function save(event: React.FormEvent) {
     event.preventDefault();
@@ -204,29 +229,30 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
             onChange={(e) => setPayee(e.target.value)}
           />
         </label>
-        <Choice label={t("category")} value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">{t("noCategory")}</option>
-          {offered.map((of) => (
-            <option key={of.code} value={of.code}>
-              {names.category(of.code)}
-            </option>
-          ))}
-        </Choice>
-        {groups.map(({ group, below }) => (
-          <Choice
-            key={group.id}
-            label={t("labelOf", { group: names.label(group.name) })}
-            value={labels[group.id] ?? ""}
-            onChange={(e) => setLabels({ ...labels, [group.id]: e.target.value })}
-          >
-            <option value="">{t("noLabel")}</option>
-            {below.map(({ tag, depth }) => (
-              <option key={tag.id} value={tag.id}>
-                {"\u00a0\u00a0".repeat(depth) + names.label(tag.name)}
-              </option>
-            ))}
-          </Choice>
-        ))}
+        <div role="group" aria-label={t("category")} className="space-y-1.5">
+          <p className="text-xs text-content-muted">{t("category")}</p>
+          <PickTree nodes={[...branches.values()]} value={category} onPick={setCategory} />
+        </div>
+        {groups.map(({ group, kids }) => {
+          const name = names.label(group.name);
+          const picked = tags.data?.find((of) => of.id === labels[group.id]);
+          return (
+            <div key={group.id} role="group" aria-label={t("labelOf", { group: name })} className="space-y-1.5">
+              <button
+                type="button"
+                aria-expanded={open === group.id}
+                onClick={() => setOpen(open === group.id ? "" : group.id)}
+                className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-content-secondary"
+              >
+                <span aria-hidden="true">{open === group.id ? "▾" : "▸"}</span>
+                {t("labelled", { group: name, name: picked ? names.label(picked.name) : t("noLabel") })}
+              </button>
+              {open === group.id && (
+                <PickTree nodes={kids} value={labels[group.id] ?? ""} onPick={(id) => setLabels({ ...labels, [group.id]: id })} />
+              )}
+            </div>
+          );
+        })}
         <div className="space-y-3">
           {tried && whole && <Preview tried={tried} />}
           {record.error && <ErrorAlert message={record.error.message} />}
