@@ -39,7 +39,12 @@ const home = {
     "<link>{count, plural, one {# file is still being read} other {# files are still being read}}</link>. The reports will update when {count, plural, one {it is} other {they are}} done.",
   start: {
     title: "Get started",
-    text: "Upload two months of statements to fill the three reports.",
+    head: "Upload two months of statements",
+    first: "① The month you want to see from",
+    firstHelp: "Choose that month's statements of every bank, card and broker together.",
+    last: "② The latest month",
+    lastHelp: "With both ends there, you see how much your net worth changed in between.",
+    text: "All at once is best. If not, any month in between narrows the gap; the bell says what is missing.",
     upload: "Upload statements",
   },
   fxMissing: "Exchange rates are missing, so the totals are incomplete.",

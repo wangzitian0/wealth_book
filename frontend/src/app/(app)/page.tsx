@@ -286,11 +286,18 @@ function Home() {
         </p>
       )}
       {files?.length === 0 && (
-        <section aria-label={t("start.title")} className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
-          <p>{t("start.text")}</p>
-          <Link href="/files" className="btn-primary">
+        <section aria-label={t("start.title")} className="card space-y-3 p-4 text-sm">
+          <h2 className="font-bold">{t("start.head")}</h2>
+          {(["first", "last"] as const).map((step) => (
+            <p key={step}>
+              <strong className="block">{t(`start.${step}`)}</strong>
+              <span className="text-content-muted">{t(`start.${step}Help`)}</span>
+            </p>
+          ))}
+          <Link href="/files" className="btn-primary block w-full text-center">
             {t("start.upload")}
           </Link>
+          <p className="text-xs text-content-muted">{t("start.text")}</p>
         </section>
       )}
       {!report.data ? (
