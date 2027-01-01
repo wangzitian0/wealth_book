@@ -82,7 +82,9 @@ def test_a_receipt_of_no_known_account_waits_for_one_and_is_counted_then(start, 
     assert said.status_code == 204, said.text
     booked(app)
     assert spending(app) == {"Expense - Dining": Decimal("6.50")}
-    assert sheet_on(app, "2026-01-31") == {"Cash in hand": Decimal("-6.50")}
+    # Nothing says what the cash account held, so it is not below zero: what is in it is not known.
+    (line,) = report(app, "balance-sheet", as_of_date="2026-01-31")["assets"]
+    assert (line["name"], Decimal(line["amount"]), line["balance_unknown"]) == ("Cash in hand", 0, True)
     assert transaction(app, listed["id"])["waiting"] == ""
     assert not [of for of in open_points(app) if of["kind"] == "receipt"]
 

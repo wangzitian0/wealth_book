@@ -365,6 +365,17 @@ def _latest_readings(user_id: UUID):
     )
 
 
+async def with_balances(user_id: UUID) -> set[UUID]:
+    """The accounts of files that say a balance: one that is printed, or one beside a row."""
+    of_latest = select(ReadingAccount.id).where(ReadingAccount.reading_id.in_(_latest_readings(user_id)))
+    printed = select(PrintedBalance.account_id).where(PrintedBalance.account_id.in_(of_latest))
+    beside = select(SourceRow.account_id).where(
+        SourceRow.account_id.in_(of_latest), SourceRow.balance_after.is_not(None)
+    )
+    async with session() as db:
+        return set(await db.scalars(printed.union(beside)))
+
+
 async def row_counts(user_id: UUID) -> dict[UUID, int]:
     """How many rows the newest reading of each file has, by the file. A file with none has no entry."""
     query = (

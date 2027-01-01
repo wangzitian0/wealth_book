@@ -116,6 +116,10 @@ const statements = {
     balanced: "✓ Assets {assets} − liabilities {liabilities} = net worth {net}",
     off: "The balance sheet is off by {amount}.",
     difference: "the difference",
+    unknown:
+      "Balance unknown: {names}. No statement or typed balance says what is there, so it counts as nothing instead of below zero.",
+    uploadStatement: "Upload a statement",
+    typeBalance: "Type a balance",
   },
   // Why net worth changed.
   check: {
@@ -128,9 +132,10 @@ const statements = {
     added: "Assets added later (not income)",
     reconcile: "Trades to reconcile",
     statementDifference: "Statements that do not add up",
+    unstated: "Accounts with an unknown balance",
     toReconcile: "{count, plural, one {# trade to reconcile} other {# trades to reconcile}}",
     formula:
-      "Net worth change = operating profit + valuation change + exchange rates + assets added later + trades to reconcile + statements that do not add up. Operating profit already includes what is unexplained.",
+      "Net worth change = operating profit + valuation change + exchange rates + assets added later + trades to reconcile + statements that do not add up + accounts with an unknown balance. Operating profit already includes what is unexplained.",
   },
   chart: { legend: "Legend", noStatement: "No statement", figures: "Show figures", period: "Period" },
   incomeStatement: {
@@ -213,6 +218,7 @@ const statements = {
     restricted: "Restricted",
     noRate: "No exchange rate",
     noValue: "No value",
+    balanceUnknown: "Balance unknown",
     unexplained: "Unexplained in it: {amount}",
   },
   sheet: {
@@ -262,6 +268,7 @@ const statements = {
       movement: "Transaction",
       unexplained: "Unexplained",
       statement_gap: "Statement does not add up",
+      unstated: "Balance not known: left out",
       revaluation: "Change in value",
       rates: "Change from exchange rates",
     },

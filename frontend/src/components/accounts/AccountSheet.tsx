@@ -96,7 +96,9 @@ export function AccountSheet({ account, siblings, onOpen, onClose }: Props) {
         <div>
           <dt className="text-xs text-content-muted">{t("balance")}</dt>
           <dd className="font-semibold tabular-nums">
-            {account.balances.length === 0
+            {account.balance_unknown
+              ? t("balanceUnknown")
+              : account.balances.length === 0
               ? money("0", account.currency)
               : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
           </dd>

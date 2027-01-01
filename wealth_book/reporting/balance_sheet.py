@@ -7,7 +7,8 @@ lost on money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
 that things are worth, less what is typed as owed, a fourth (`typed_values`, less the repayments that a typed loan
 balance has taken off already). What statements do not add up to is a line of its own (`statement_difference`), as it is
-no income. So
+no income. An account that nothing stated a balance of is never below zero: it counts as nothing there, its line says
+`balance_unknown`, and equity takes the other side (`unstated`). So
 assets = liabilities + equity + net income + statement differences + unrealized FX + translation adjustment +
 investment gain + typed values.
 Of a thing that a person added and then typed a value of, that last line holds the value less what was booked of it.
@@ -52,6 +53,7 @@ from wealth_book.reporting.typed_values import (
     typed_values,
 )
 from wealth_book.reporting.unexplained import of_balances, of_securities
+from wealth_book.reporting.unstated import is_unknown
 
 _OWN = (Nature.BANK, Nature.CARD)
 
@@ -120,12 +122,13 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
                 unrealized += differs
             else:  # all of it was changed back or paid off: what its rates differed by is made or lost
                 settled += differs
-        if account.nature in _OWN or of.native or amount:
-            part = {}
+        unknown = is_unknown(books, account_id, day)
+        if account.nature in _OWN or of.native or amount or unknown:
+            part = {"balance_unknown": True} if unknown else {}
             if account.type is not AccountType.EQUITY:
                 came_in = unsaid.get((account_id, currency), ZERO) if rated else ZERO
                 way = -1 if account.type is AccountType.LIABILITY else 1  # of a debt, what came in is owed no more
-                part = {"unexplained": way * closing(books, came_in, currency, day)}
+                part["unexplained"] = way * closing(books, came_in, currency, day)
             lines[account.type].append(line(account, currency, amount, of) | part)
     lines[AccountType.ASSET] += securities.lines
     # An account that others are part of is shown with them, also when nothing is on it.

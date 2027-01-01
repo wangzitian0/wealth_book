@@ -15,6 +15,7 @@ from wealth_book.platform.errors import NotFound
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, closing
 from wealth_book.reporting.unexplained import of_securities, on_statement
+from wealth_book.reporting.unstated import UNSTATED
 
 _ONE_DAY = timedelta(days=1)
 _VALUED = (*SECURITIES, Nature.RESTRICTED_COMPENSATION)
@@ -137,7 +138,9 @@ def account_statement(
         others = [books.accounts[line.account_id] for line in entry.lines if line.account_id not in wanted]
         for key, native in added.items():
             amount = booked[key]
-            if any(of.nature is Nature.OPENING for of in others):
+            if entry.source_id == UNSTATED:
+                kind = "unstated"
+            elif any(of.nature is Nature.OPENING for of in others):
                 kind = "opening"
             elif any(of.nature is Nature.UNEXPLAINED for of in others):
                 kind = "statement_gap" if on_statement(books, entry) else "unexplained"
@@ -151,8 +154,8 @@ def account_statement(
                 entry.memo,
                 native,
                 amount,
-                transaction_id=None if kind == "opening" else entry.id,
-                source=entry.source_id,
+                transaction_id=None if kind in ("opening", "unstated") else entry.id,
+                source=None if kind == "unstated" else entry.source_id,
             )
     for of in of_securities(books, end):
         if start <= of.day and of.account_id in wanted and (of.account_id, of.currency) in accounts:

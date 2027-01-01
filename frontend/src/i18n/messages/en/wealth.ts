@@ -115,6 +115,7 @@ const wealth = {
     cancel: "Cancel",
   },
   accountList: {
+    balanceUnknown: "Balance unknown",
     toAssets: "Other assets",
     others: "Bookkeeping accounts ({count})",
     openOne: "Open an account",
@@ -137,6 +138,7 @@ const wealth = {
     explain: "The files of both become one account, the one you choose here. You can take it back.",
   },
   accountSheet: {
+    balanceUnknown: "Balance unknown",
     type: "Type",
     currency: "Currency",
     status: "Status",

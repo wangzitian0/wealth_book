@@ -116,6 +116,7 @@ const wealth: typeof en = {
     cancel: "取消",
   },
   accountList: {
+    balanceUnknown: "余额不明",
     toAssets: "其他资产",
     others: "记账用的账户（{count}）",
     openOne: "开账户",
@@ -137,6 +138,7 @@ const wealth: typeof en = {
     explain: "两个账户的账单会合成一个账户，也就是你在这里选的那个。可以撤销。",
   },
   accountSheet: {
+    balanceUnknown: "余额不明",
     type: "类型",
     currency: "币种",
     status: "状态",

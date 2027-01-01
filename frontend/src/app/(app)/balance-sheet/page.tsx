@@ -4,6 +4,7 @@
 // of it, and why net worth changed.
 
 import { useNames } from "@/lib/names";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { thingPage } from "@/components/assets/asset";
 import { useTranslations } from "next-intl";
@@ -77,11 +78,12 @@ function Side({ side, title, total, sheet, held, unsaid }: SideProps) {
       marks: (
         <>
           {!line.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}
+          {line.balance_unknown && <span className="badge-warning ml-2">{t("section.balanceUnknown")}</span>}
           {carried && <span className="badge-muted ml-2">{t("balanceSheet.carried", { month: month(carried) })}</span>}
         </>
       ),
       // What asks for something is never among the small ones.
-      alone: !line.confirmed || of !== undefined,
+      alone: !line.confirmed || of !== undefined || line.balance_unknown,
       after: of && (
         <p className="flex items-start justify-between gap-3 py-1.5 pl-8 pr-4 text-xs text-content-muted">
           <span className="min-w-0">{t("balanceSheet.unsaid", { months: months(of.months, as_of_date.slice(0, 4)) })}</span>
@@ -101,6 +103,27 @@ function Side({ side, title, total, sheet, held, unsaid }: SideProps) {
       items={[...levels, ...items]}
       format={(amount) => money(amount, currency)}
     />
+  );
+}
+
+/** The accounts of which nothing says what they hold, and the two ways to say it. */
+function Unknown({ sheet }: { sheet: Sheet }) {
+  const t = useTranslations("statements.balanceSheet");
+  const lineName = useLineName();
+  const names = sheet.assets.filter((line) => line.balance_unknown).map(lineName);
+  if (names.length === 0) return null;
+  return (
+    <div role="note" className="card space-y-1 px-4 py-2 text-sm">
+      <p>{t("unknown", { names: names.join(", ") })}</p>
+      <p className="flex gap-4 font-medium text-accent">
+        <Link href="/upload" className="hover:underline">
+          {t("uploadStatement")}
+        </Link>
+        <Link href="/accounts?opening=1" className="hover:underline">
+          {t("typeBalance")}
+        </Link>
+      </p>
+    </div>
   );
 }
 
@@ -148,6 +171,7 @@ function Check({ report }: { report: Overview }) {
       ["added", t("check.added"), parts.added],
       ["reconcile", t("check.reconcile"), parts.reconcile],
       ["statements", t("check.statementDifference"), parts.statement_difference ?? "0"],
+      ["unstated", t("check.unstated"), parts.unstated ?? "0"],
     ] as const
   ).filter(([key, , value]) => key === "profit" || key === "valuation" || !isZero(value));
   return (
@@ -247,6 +271,7 @@ function Statement() {
             )}
           </StatementHead>
           <LeftOut sheet={sheet} />
+          <Unknown sheet={sheet} />
           {begun && (
             <>
             <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} />

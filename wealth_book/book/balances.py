@@ -87,6 +87,16 @@ async def balances(user_id: UUID) -> dict[UUID, Balance]:
     return found
 
 
+async def stated_by_files(user_id: UUID) -> set[UUID]:
+    """The own accounts of which a file says a balance."""
+    said = await extraction.with_balances(user_id)
+    query = select(books.FileAccountRow.account_id).where(
+        books.FileAccountRow.user_id == user_id, books.FileAccountRow.reading_account_id.in_(said)
+    )
+    async with session() as db:
+        return set(await db.scalars(query))
+
+
 async def answer_omitted(user_id: UUID, account_id: UUID, answer: str | None) -> None:
     """Say of a balance that a later statement leaves out: "still" there, or "closed". None takes it back."""
     if (found := (await left_out(user_id)).get(account_id)) is None:

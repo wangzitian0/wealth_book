@@ -207,6 +207,7 @@ const words: typeof en = {
     opening: "期初余额",
     uncovered: "未解释：没有账单覆盖的日子",
     onStatements: "未解释：账单内对不上",
+    unstated: "余额未说明",
     loans: "应还贷款",
     cardBills: "支出 · 信用卡账单",
     incomeConfirm: "收入 · 待确认",

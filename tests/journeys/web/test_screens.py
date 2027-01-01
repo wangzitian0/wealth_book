@@ -600,7 +600,7 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     assets = page.get_by_role("region", name="Total assets")
     expect(assets).to_contain_text("Sample Bank 4821")
     cash = assets.get_by_role("link", name=re.compile("^Cash (?!and )"))  # the account, not the group it stands in
-    expect(cash).to_contain_text("19.00")
+    expect(cash).to_contain_text("Balance unknown")  # nothing says what it held, so it is not below zero
     assert_no_sideways_scroll(page)
 
 

@@ -32,7 +32,7 @@ function Accounts() {
   const unmerge = useUnmergeAccount();
   const opening = useOpeningBalances();
   const suggestion = useSuggestKinds();
-  const [isOpening, setIsOpening] = useState(false);
+  const [isOpening, setIsOpening] = useState(useSearchParams().has("opening"));
   // The side that an account is being opened on.
   const [adding, setAdding] = useState<Account["type"]>();
   const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? merge.error ?? unmerge.error;

@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from wealth_book import book, extraction, ledger, portfolio, pricing
+from wealth_book.reporting.unstated import UNSTATED
 
 
 def _typed(of: pricing.Valuation) -> dict:
@@ -63,7 +64,7 @@ async def behind(user_id: UUID, line: dict) -> list[dict]:
         + listed_as_held
         + [
             {
-                "entry_id": entry.id,
+                "entry_id": None if entry.source_id == UNSTATED else entry.id,
                 "typed": entry.typed,
                 "day": entry.day,
                 "memo": entry.memo,

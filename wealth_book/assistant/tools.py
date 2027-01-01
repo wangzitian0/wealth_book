@@ -24,6 +24,9 @@ SKILLS = {file.stem: file.read_text(encoding="utf-8") for file in _FILES}
 Skill = StrEnum("Skill", {name: name for name in SKILLS})
 
 
+_UNKNOWN = "no statement or typed balance says what it holds: ask the user for one"
+
+
 def _clean(value: str | None) -> str | None:
     return None if value is None else llm.clean_user_text(value, 200)
 
@@ -46,6 +49,8 @@ def _line(line: dict, name: str = "name") -> dict:
         "to_confirm": not line["confirmed"],
     }
     # Of a thing whose value the user typed: whether it can be turned into money.
+    if line.get("balance_unknown"):  # its amount says nothing of what the account holds
+        shown |= {"balance_unknown": _UNKNOWN}
     return shown | ({"liquidity": line["liquidity"]} if line.get("liquidity") else {})
 
 
@@ -588,6 +593,7 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
                     "description": _clean(of.description),
                     "deactivated": not of.active,
                     "balances": balances[of.id],
+                    "balance_unknown": _UNKNOWN if reporting.is_unknown(books, of.id, day) else None,
                     "opening_balance_typed": openings.get(of.id),
                     "to_confirm": not of.confirmed,
                 }
