@@ -100,8 +100,8 @@ def test_typed_values_are_in_the_balance_sheet_with_the_restricted_part_told_apa
     expect(assets).to_contain_text("Harbour flat")
     expect(assets).to_contain_text("Orchard grant (Restricted stock units)")
     said = (
-        "Of the assets, SGD 542,000.00 is restricted or illiquid. "
-        "Net worth without it, and without what is owed on it: SGD 3,000.00."
+        "Of the assets, SGD 545,000.00 is restricted or illiquid. "  # a thing of one's own is not at hand either
+        "Net worth without it, and without what is owed on it: SGD 0.00."
     )
     expect(page.get_by_text(said)).to_be_visible()
     expect(page.get_by_text("✓ Assets")).to_be_visible()
