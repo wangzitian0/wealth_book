@@ -1,12 +1,13 @@
 "use client";
 
-// Two bars and a line of amounts for each bucket of time. The amounts are the server's text: their numbers only place
-// the marks.
+// Two bars and a third amount for each bucket of time: a line where it is a level that goes on, a dot in each bucket
+// where it is what came of that bucket alone. The amounts are the server's text: their numbers only place the marks and
+// the round figures of the axis.
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { figure, money } from "@/lib/format";
+import { figure, money, tick } from "@/lib/format";
 
 export interface Series {
   name: string;
@@ -18,10 +19,12 @@ interface Props {
   currency: string;
   /** What each bucket is called. */
   labels: string[];
-  /** What the two ends of the time axis say. */
-  ends: [string, string];
+  /** The same, short: what the time axis says under the chart. */
+  short: string[];
   bars: [Series, Series];
   line: Series;
+  /** The third amount is what came of each bucket alone: no line joins one to the next. */
+  apart?: boolean;
   /** The buckets that no statement covers: their bars are drawn hollow. */
   hollow?: boolean[];
 }
@@ -30,17 +33,29 @@ const COLORS = ["var(--series-1)", "var(--series-2)"];
 const LINE = "var(--foreground)";
 /** How tall the outline of a bucket without a figure is, in percent of the chart. */
 const STUB = 12;
+/** About how many periods the time axis names: as many as a phone has room for. */
+const NAMED = 6;
 
-export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props) {
+/** The round figures that the axis says: from under the lowest amount to over the highest, zero among them. */
+function ticks(low: number, high: number): number[] {
+  const rough = (high - low || 1) / 4;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((each) => each * ten).find((each) => each >= rough)!;
+  const first = Math.floor(low / step);
+  const last = Math.max(Math.ceil(high / step), first + 1);
+  return Array.from({ length: last - first + 1 }, (_, at) => Number(((first + at) * step).toPrecision(12)));
+}
+
+export function Chart({ currency, labels, short, bars, line, apart = false, hollow = [] }: Props) {
   const [at, setAt] = useState<number>();
   const t = useTranslations("statements.chart");
   const series = [...bars, line];
-  // The scale holds zero and every amount, so that its two ends are amounts that the server said, or zero.
   const amounts = series.flatMap((each) => each.values).filter((each): each is string => each !== null);
-  const top = amounts.reduce((found, each) => (Number(each) > Number(found) ? each : found), "0");
-  const bottom = amounts.reduce((found, each) => (Number(each) < Number(found) ? each : found), "0");
-  const range = Number(top) - Number(bottom) || 1;
-  const up = (amount: string | number) => ((Number(amount) - Number(bottom)) / range) * 100;
+  const marks = ticks(Math.min(0, ...amounts.map(Number)), Math.max(0, ...amounts.map(Number)));
+  const bottom = marks[0]!;
+  const range = marks.at(-1)! - bottom;
+  const every = Math.ceil(labels.length / NAMED);
+  const up = (amount: string | number) => ((Number(amount) - bottom) / range) * 100;
   const along = (place: number) => ((place + 0.5) / labels.length) * 100;
   const said = (place: number) => {
     const words = [
@@ -55,8 +70,8 @@ export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props
   // The line breaks where a bucket has no figure.
   const runs: string[][] = [[]];
   line.values.forEach((value, place) => {
-    if (value === null) runs.push([]);
-    else runs.at(-1)!.push(`${along(place)},${100 - up(value)}`);
+    if (value === null || apart) runs.push([]);
+    if (value !== null) runs.at(-1)!.push(`${along(place)},${100 - up(value)}`);
   });
 
   return (
@@ -69,7 +84,7 @@ export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props
           </li>
         ))}
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded" style={{ background: LINE }} />
+          <span className={apart ? "h-1.5 w-1.5 rounded-full" : "h-0.5 w-4 rounded"} style={{ background: LINE }} />
           {line.name}
         </li>
         {hollow.some(Boolean) && (
@@ -80,12 +95,27 @@ export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props
         )}
       </ul>
       <div className="flex gap-2">
-        <div className="flex shrink-0 flex-col justify-between text-right text-xs tabular-nums text-content-muted">
-          <span>{figure(top, currency)}</span>
-          <span>{figure(bottom, currency)}</span>
+        {/* The hidden copies give the column the width of its widest figure. */}
+        <div aria-hidden className="relative my-2 shrink-0 text-right text-[11px] tabular-nums text-content-muted">
+          {marks.map((mark) => (
+            <span key={mark} className="invisible block h-0 overflow-hidden whitespace-nowrap">
+              {tick(mark, currency)}
+            </span>
+          ))}
+          {marks.map((mark) => (
+            <span key={mark} data-tick className="absolute right-0 translate-y-1/2 whitespace-nowrap leading-none" style={{ bottom: `${up(mark)}%` }}>
+              {tick(mark, currency)}
+            </span>
+          ))}
         </div>
         <div className="relative my-2 h-64 min-w-0 flex-1" onPointerLeave={() => setAt(undefined)}>
-          <div className="absolute inset-x-0 border-t" style={{ bottom: `${up(0)}%` }} />
+          {marks.map((mark) => (
+            <div
+              key={mark}
+              className={`absolute inset-x-0 border-t ${mark === 0 ? "" : "opacity-40"}`}
+              style={{ bottom: `${up(mark)}%` }}
+            />
+          ))}
           <div className="absolute inset-0 flex">
             {labels.map((label, place) => (
               <button
@@ -152,10 +182,36 @@ export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props
           )}
         </div>
       </div>
-      <p aria-hidden className="flex justify-between gap-2 text-xs text-content-muted">
-        <span>{ends[0]}</span>
-        <span>{labels.length > 1 && ends[1]}</span>
-      </p>
+      {/* Under the buckets, as wide as they are. */}
+      <div aria-hidden className="flex gap-2 text-[11px] text-content-muted">
+        <div className="invisible h-0 shrink-0 overflow-hidden">
+          {marks.map((mark) => (
+            <span key={mark} className="block whitespace-nowrap tabular-nums">
+              {tick(mark, currency)}
+            </span>
+          ))}
+        </div>
+        <div className="relative h-4 min-w-0 flex-1">
+          {short.map((label, place) =>
+            place % every === 0 ? (
+              <span
+                key={labels[place]}
+                data-period
+                className="absolute top-0 whitespace-nowrap"
+                style={
+                  place === 0
+                    ? { left: 0 }
+                    : along(place) > 90
+                      ? { right: 0 }
+                      : { left: `${along(place)}%`, transform: "translateX(-50%)" }
+                }
+              >
+                {label}
+              </span>
+            ) : null,
+          )}
+        </div>
+      </div>
       <details className="mt-2 text-xs">
         <summary className="cursor-pointer text-content-muted">{t("figures")}</summary>
         <div className="overflow-x-auto">

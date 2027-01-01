@@ -178,12 +178,12 @@ function Statement() {
   // The buckets of the period: net worth has no point for the ones before the books begin.
   const cut = useSeries(span.start, span.end, by, undefined, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends } = useBuckets(by, points);
+  const { labels, short } = useBuckets(by, points);
   // A value that a person typed on one of its days makes a balance of a bucket more than one carried over.
   const hollow = points.map((each) => each.no_statement && !each.typed_value);
   const at = new Map(worth.data?.points.map((each) => [each.as_of_date, each]));
   const valuesOf = (name: "total_assets" | "total_liabilities" | "net_assets") =>
-    points.map((each) => at.get(each.end_date)?.[name] ?? null);
+    points.map((each) => (each.begun ? (at.get(each.end_date)?.[name] ?? null) : null));
   const [target, setTarget] = useState<Target>();
   const t = useTranslations("statements");
   const { month } = useDates();
@@ -191,6 +191,7 @@ function Statement() {
   const failed = error ?? report.error ?? worth.error ?? cut.error;
   const found = report.data;
   const sheet = found?.balance_sheet;
+  const begun = Boolean(found?.change_since); // null: the books have nothing by the end of the period
   const lacking = missingIn(held, monthsBetween(span.start, span.end));
   const unsaid = found?.income_statement.unexplained_of ?? [];
   // The statement waits for its chart, so that nothing under the top moves once it is shown.
@@ -220,20 +221,22 @@ function Statement() {
               {t("missingRates")}
             </p>
           )}
+          {/* Before the books begin there is nothing to say: not that nothing was held or owed. */}
           <StatementHead
             title={t("balanceSheet.chart")}
             currency={sheet.currency}
             numbers={[
-              [t("netWorth"), sheet.net_assets],
-              [t("totalLiabilities"), sheet.total_liabilities],
-              [t("totalAssets"), sheet.total_assets],
+              [t("netWorth"), begun ? sheet.net_assets : null],
+              [t("totalLiabilities"), begun ? sheet.total_liabilities : null],
+              [t("totalAssets"), begun ? sheet.total_assets : null],
             ]}
           >
-            {worth.data && cut.data && (
+            {!begun && <p className="py-6 text-center text-sm text-content-muted">{t("balanceSheet.notBegun")}</p>}
+            {begun && worth.data && cut.data && (
               <Chart
                 currency={worth.data.currency}
                 labels={labels}
-                ends={ends}
+                short={short}
                 bars={[
                   { name: t("assets"), values: valuesOf("total_assets") },
                   { name: t("liabilities"), values: valuesOf("total_liabilities") },
@@ -244,37 +247,42 @@ function Statement() {
             )}
           </StatementHead>
           <LeftOut sheet={sheet} />
-          <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} />
-          {!isZero(sheet.restricted_assets) && (
-            <p className="px-1 text-sm text-content-muted">
-              {t("restrictedPart", {
-                amount: money(sheet.restricted_assets, sheet.currency),
-                net: money(sheet.net_assets_without_restricted, sheet.currency),
-              })}
-            </p>
+          {begun && (
+            <>
+            <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} />
+            {!isZero(sheet.restricted_assets) && (
+              <p className="px-1 text-sm text-content-muted">
+                {t("restrictedPart", {
+                  amount: money(sheet.restricted_assets, sheet.currency),
+                  net: money(sheet.net_assets_without_restricted, sheet.currency),
+                })}
+              </p>
+            )}
+            <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} />
+            </>
           )}
-          <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} />
           <ToReconcile count={sheet.trades_to_reconcile} />
-          {sheet.is_balanced ? (
-            <p className="rounded-xl bg-status-success-muted px-3 py-2 text-xs font-semibold text-status-success">
-              {t("balanceSheet.balanced", {
-                assets: money(sheet.total_assets, sheet.currency),
-                liabilities: money(sheet.total_liabilities, sheet.currency),
-                net: money(add(sheet.total_assets, negate(sheet.total_liabilities)), sheet.currency),
-              })}
-            </p>
-          ) : (
-            <p className="alert-error">
-              {t("balanceSheet.off", { amount: money(sheet.equation_delta, sheet.currency) })}
-              <button
-                type="button"
-                className="ml-2 font-medium underline"
-                onClick={() => setTarget(causes(sheet.as_of_date, t("balanceSheet.difference")))}
-              >
-                {t("whyOff")}
-              </button>
-            </p>
-          )}
+          {begun &&
+            (sheet.is_balanced ? (
+              <p className="rounded-xl bg-status-success-muted px-3 py-2 text-xs font-semibold text-status-success">
+                {t("balanceSheet.balanced", {
+                  assets: money(sheet.total_assets, sheet.currency),
+                  liabilities: money(sheet.total_liabilities, sheet.currency),
+                  net: money(add(sheet.total_assets, negate(sheet.total_liabilities)), sheet.currency),
+                })}
+              </p>
+            ) : (
+              <p className="alert-error">
+                {t("balanceSheet.off", { amount: money(sheet.equation_delta, sheet.currency) })}
+                <button
+                  type="button"
+                  className="ml-2 font-medium underline"
+                  onClick={() => setTarget(causes(sheet.as_of_date, t("balanceSheet.difference")))}
+                >
+                  {t("whyOff")}
+                </button>
+              </p>
+            ))}
           <Check report={found} />
           <Views view={view} see={see} restricted />
           <a

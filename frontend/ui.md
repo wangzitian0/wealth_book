@@ -26,15 +26,17 @@ Bookkeeping answers four questions: how much money there is now, how it changed,
 | Note (`card-note`, grey) | why a number is incomplete | nothing forced |
 
 ## The three statements
-Opened from Home. Top: numbers and chart (wide: numbers left, chart right; phone: numbers above). Below: the tree by category or use.
+Opened from Home. Top: numbers and chart (wide: numbers left, chart right; phone: the three numbers in one row above). Below: the tree by category or use.
 
 | Statement | Numbers | Chart |
 | --- | --- | --- |
 | Balance sheet | net worth, total liabilities, total assets | large: asset and liability bars, net-worth line |
-| Income statement | income, spending, net | income and spending bars, net line |
-| Cash flow | in, out, net | in and out bars, net line |
+| Income statement | income, spending, operating profit | income and spending bars, a dot of operating profit in each |
+| Cash flow | in, out, net cash flow | in and out bars, a dot of net cash flow in each |
 
-Buckets get finer with the grain: month by day, quarter by week, year by month. A bucket with no statement is drawn hollow, never as zero.
+Buckets get finer with the grain: month by day, quarter by week, year by month. A bucket with no statement is drawn hollow, never as zero; before the books begin there is no figure. The axis says round amounts with their currency and names periods.
+
+One figure has one name on every page. Net worth is checked against the profit on the balance sheet only. Home leads with the change of net worth without assets recorded late, and says those apart. A tree folds only lines that are small beside their neighbours and no larger than a line that stands by itself.
 
 ## Missing statements
 The coverage page is redone and answers only "which statements are missing". Top: how many are missing and one upload button. Below: one row per account with 12 month cells of the chosen year and the count missing. Tapping an account shows per-month detail and the balance difference. The other lists of the page move into that detail.

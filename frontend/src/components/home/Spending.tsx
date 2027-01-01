@@ -21,7 +21,8 @@ export function Spending({ report, period, href }: { report: IncomeStatement; pe
     let node = line.node ? nodes.get(line.node) : undefined;
     // A node of the person's own is a part of the category above it; one right under a level of the standard is one.
     while (node?.kind === "own" && nodes.get(node.parent ?? "")?.kind !== "upper") node = nodes.get(node.parent ?? "");
-    count(node ? nodeName(node) : lineName(line), line.amount);
+    // An account of a name of its own right under a level of the standard is a line of its own there.
+    count(node && (node.kind !== "upper" || line.own) ? nodeName(node) : lineName(line), line.amount);
   }
   const unexplained = report.unexplained ?? "0";
   if (isNegative(unexplained)) count(statements("unexplained"), negate(unexplained));

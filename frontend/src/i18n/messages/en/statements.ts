@@ -37,7 +37,6 @@ const statements = {
     financial_liabilities: "Financial liabilities",
   },
   summary: "Summary",
-  net: "Net",
   income: "Income",
   spending: "Spending",
   assets: "Assets",
@@ -110,6 +109,7 @@ const statements = {
     chart: "Assets, liabilities and net worth",
     description: "Balances at the end of {month}",
     carried: "Carried from the end of {month}",
+    notBegun: "The books have nothing by this date.",
     onTheWay: "Sent out, not yet received on the other side",
     atRate: "{amount} × {rate}\nclose of {day}",
     unsaid: "Unexplained · no statement covers {months}",
@@ -131,8 +131,6 @@ const statements = {
     toReconcile: "{count, plural, one {# trade to reconcile} other {# trades to reconcile}}",
     formula:
       "Net worth change = operating profit + valuation change + exchange rates + assets added later + trades to reconcile + statements that do not add up. Operating profit already includes what is unexplained.",
-    exact: "✓ Net worth went from {before} at the end of {month} to {now}: it changed by exactly the operating profit",
-    changed: "Net worth went from {before} at the end of {month} to {now}, a change of {change}",
   },
   chart: { legend: "Legend", noStatement: "No statement", figures: "Show figures", period: "Period" },
   incomeStatement: {

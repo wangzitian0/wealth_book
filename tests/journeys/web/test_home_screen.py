@@ -24,6 +24,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
 )
 from test_statements import reader, reading_of
 from test_to_confirm import FILES, a_model_of_these_files
+from test_values_screen import add_asset
 
 from common.testing.household_ledger import balance_sheet_key, expected_reports
 
@@ -70,12 +71,12 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(page).to_have_url(f"/?{quarter}")
     income = page.get_by_role("region", name="Income statement")
     expect(figure(income, "Income")).to_have_text(money(truth["income statement", "total income"]))
-    expect(figure(income, "Expenses")).to_have_text(money(truth["income statement", "total expenses"]))
+    expect(figure(income, "Spending")).to_have_text(money(truth["income statement", "total expenses"]))
     # With them, what the change of value adds and the profit that follows, as the income statement below has them.
     change = figure(income, "Fair value change").inner_text()
     profit = figure(income, "Net profit").inner_text()
     cash = page.get_by_role("region", name="Cash flow")
-    expect(cash).to_contain_text(f"Net {signed(truth['cash flow', 'net change in cash'])}")
+    expect(cash).to_contain_text(f"Net cash flow {signed(truth['cash flow', 'net change in cash'])}")
     expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("/12 months complete")
 
     # A step back and forth, and a month chosen from the list of the year.
@@ -103,7 +104,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
         )
     # A figure of a card on Home leads to what makes it up: a side of the income statement, a group of the sheet.
     page.goto(f"/?{quarter}")
-    page.get_by_role("region", name="Income statement").get_by_role("link", name=re.compile("^Expenses")).click()
+    page.get_by_role("region", name="Income statement").get_by_role("link", name=re.compile("^Spending")).click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Total spending")
     expect(
         page.get_by_role("list", name="What it is made of").get_by_role("link", name=re.compile("Groceries"))
@@ -236,3 +237,61 @@ def test_home_asks_a_new_person_for_a_first_file_and_says_which_wait(page, work,
     expect(empty).to_have_count(0)
     expect(page.get_by_role("region", name="Balance sheet")).to_contain_text("SGD 1,870.00")
     assert_no_sideways_scroll(page)
+
+
+@pytest.mark.uc("UC-40", "UC-44")
+def test_large_lines_stay_in_sight_and_a_figure_has_one_name(page, work, model, rates):  # noqa: F811
+    model.sees = reader(reading_of)
+    books.a_model_of_the_books(model)
+    rates.closes["USDSGD"] = str(LEDGER.rates["USD"])
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    drop(page, STATEMENTS)
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(booked(listed)).to_have_count(len(STATEMENTS), timeout=240_000)
+    # A home and a car that were had already, many times as large as all the accounts together.
+    for kind, name, value in (("Property", "Harbour flat", "900,000"), ("Car", "Blue car", "80,000")):
+        page.goto("/assets")
+        add_asset(page, kind, name, value, "2026-02-10")
+    page.set_viewport_size(PHONE)
+    quarter = "start=2026-01-01&end=2026-03-31"
+
+    # Home leads with the change without what was added, which is said apart.
+    page.goto(f"/?{quarter}")
+    sheet = page.get_by_role("region", name="Balance sheet")
+    profit = figure(page.get_by_role("region", name="Income statement"), "Net profit").inner_text()
+    expect(sheet).to_contain_text(f"{profit} since the start")
+    expect(sheet).to_contain_text(re.compile(r"Assets added later: \+SGD\s9\d\d,"))
+
+    # Each account of the cash is in sight beside the large things: none stands among "other items".
+    page.goto(f"/balance-sheet?{quarter}")
+    assets = page.get_by_role("region", name="Total assets")
+    for account in ("DBS 4175", "DBS 0823", "OCBC 3006", "Citibank 4166"):
+        expect(assets.get_by_role("link", name=re.compile(account))).to_be_visible()
+    # The chart says round amounts with their currency and names its periods; the three numbers are one row.
+    chart = page.get_by_role("region", name="Assets, liabilities and net worth")
+    expect(chart.locator("[data-tick]").filter(has_text="SGD").first).to_be_visible()
+    assert chart.locator("[data-period]").count() >= 3
+    tops = {round(of.bounding_box()["y"]) for of in page.get_by_label("Summary", exact=True).locator("dt").all()}
+    assert len(tops) == 1, tops
+    assert_no_sideways_scroll(page)
+    # Before the books begin there is no figure, which is not zero.
+    page.goto("/balance-sheet?start=2025-01-01&end=2025-12-31")
+    expect(page.get_by_label("Summary", exact=True).locator("dd")).to_have_text(["—", "—", "—"])
+    expect(chart).to_contain_text("The books have nothing by this date.")
+    expect(page.get_by_role("main").get_by_text("SGD 0.00")).to_have_count(0)
+
+    # What Home lists as spent has the names that the income statement has.
+    page.set_viewport_size({"width": 1400, "height": 900})
+    page.goto(f"/?{quarter}")
+    spending = page.get_by_role("region", name="Spending by category").get_by_role("listitem")
+    expect(spending.first).to_be_visible()
+    names = [of.locator("p > span").first.inner_text() for of in spending.all()]
+    page.goto(f"/income-statement?{quarter}")
+    spent = page.get_by_role("region", name="Total spending")
+    others = spent.get_by_role("button", name=re.compile(r"other items?\b"))
+    expect(others.first).to_be_visible()
+    for other in others.all():
+        other.click()
+    for name in names:
+        expect(spent.get_by_text(name, exact=True).first).to_be_visible()
