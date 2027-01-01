@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { useSaid } from "@/lib/said";
 import type { Quality as Report } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 
@@ -10,6 +11,7 @@ const BADGE = { A: "badge-success", B: "badge-success", C: "badge-warning", D: "
 export function Quality({ report, sheet, open }: { report: Report; sheet: string; open: number }) {
   const t = useTranslations("statements.quality");
   const { day } = useDates();
+  const said = useSaid();
   const places: Record<Report["parts"][number]["part"], string> = {
     equation: sheet,
     balances: "/todo",
@@ -38,7 +40,7 @@ export function Quality({ report, sheet, open }: { report: Report; sheet: string
                 {t("points", { points: String(each.points), of: String(each.of) })}
               </span>
             </p>
-            <p className="break-words text-content-muted">{each.summary}</p>
+            <p className="break-words text-content-muted">{said(each.summary)}</p>
             {each.open > 0 && (
               <Link href={places[each.part]} className="text-accent hover:underline">
                 {t(`actions.${each.part}`)}

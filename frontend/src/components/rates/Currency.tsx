@@ -32,7 +32,8 @@ function useCurrencyName(code: string) {
 
 function useUsedBy(of: Currency) {
   const t = useTranslations("wealth.rates");
-  return of.used_by.length > 0 ? t("usedBy", { list: of.used_by.join(t("separator")) }) : null;
+  const names = useNames();
+  return of.used_by.length > 0 ? t("usedBy", { list: of.used_by.map(names.account).join(t("separator")) }) : null;
 }
 
 export function CurrencyRow({ of }: { of: Currency }) {

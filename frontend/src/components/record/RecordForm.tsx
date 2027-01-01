@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Chips } from "@/components/Chips";
-import { accountLabel } from "@/components/journal/accountLabel";
+import { useAccountLabel } from "@/components/journal/accountLabel";
 import { type PickNode, PickTree } from "@/components/PickTree";
 import { useNodeName } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
@@ -66,6 +66,7 @@ export function Preview({ tried }: { tried: Tried }) {
 }
 
 export function RecordForm({ onLeave }: { onLeave?: () => void }) {
+  const accountLabel = useAccountLabel();
   const t = useTranslations("pages.record");
   const names = useNames();
   const targets = useFileTargets();

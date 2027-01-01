@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { useSaid } from "@/lib/said";
 import type { components } from "@/lib/api/schema";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
@@ -11,6 +12,7 @@ type Attempt = components["schemas"]["AttemptOut"];
 export function Attempts({ attempts }: { attempts: Attempt[] }) {
   const t = useTranslations("files.attempts");
   const dates = useDates();
+  const said = useSaid();
 
   function found(account: Attempt["accounts"][number]) {
     const name = [account.institution, account.account].filter(Boolean).join(" ") || t("unnamed");
@@ -42,7 +44,7 @@ export function Attempts({ attempts }: { attempts: Attempt[] }) {
                 t("rows", { count: attempt.rows })
               )}
             </p>
-            {attempt.reason && <p className="break-words">{attempt.reason}</p>}
+            {attempt.reason && <p className="break-words">{said(attempt.reason)}</p>}
             {attempt.accounts.map((account, place) => (
               <p key={place} className="break-words">
                 {found(account)}

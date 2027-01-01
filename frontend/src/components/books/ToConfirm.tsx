@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
+import { useSaid } from "@/lib/said";
 import { FilingAnswer, OmittedAnswer } from "@/components/accounts/BalanceAnswers";
 import { NoteLines } from "@/components/books/NoteLines";
 import { FileQuestions } from "@/components/files/FileQuestions";
@@ -28,6 +29,7 @@ const CASH = "cash";
 export function useSays() {
   const t = useTranslations("home.point");
   const { day } = useDates();
+  const said = useSaid();
   return (point: Point) => {
     const dated = point.day ? "yes" : "no";
     const on = point.day ? day(point.day) : "";
@@ -39,7 +41,7 @@ export function useSays() {
     if (point.kind === "omitted") return t("omitted", { day: on });
     if (point.kind === "filing") return t("filing", { how: point.reason!, name: point.balance_name! });
     // A file that could not be read, or a list of holdings that does not add up, says why itself.
-    if (point.reason) return point.reason;
+    if (point.reason) return said(point.reason);
     if (point.kind === "account") return t("account");
     if (point.kind === "holding") return t("holding");
     if (point.kind === "currency") return t("currency", { currency: point.currency! });
@@ -65,13 +67,14 @@ export function useSays() {
  * person wants to know. */
 function useQuestions() {
   const t = useTranslations("home.question");
+  const words = useSaid();
   const says = useSays();
   const { day } = useDates();
   return {
     ofPoint(point: Point) {
       const { name } = point;
       const said = says(point) ?? "";
-      if (point.kind === "file") return t("file", { name, reason: point.reason ?? "" });
+      if (point.kind === "file") return t("file", { name, reason: words(point.reason ?? "") });
       if (point.kind === "account") return t("account", { name });
       if (point.kind === "holding") return t("holding", { name });
       if (point.kind === "note" || point.kind === "same") return t("note", { name, says: said });

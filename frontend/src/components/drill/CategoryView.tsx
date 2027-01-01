@@ -16,8 +16,10 @@ import { useNames } from "@/lib/names";
 
 import { useNodeName } from "../statements/Frame";
 import { useCoverageText } from "@/lib/coverage";
+import { useMemoWords } from "@/lib/server-words";
 
 function OfCategory({ category }: { category: string }) {
+  const words = useMemoWords();
   const t = useTranslations("statements.drill");
   const { span, view, ready, error } = useSpan(`/income-statement/${category}`);
   const found = useCategoryStatement(category, span.start, span.end, view.currency, ready);
@@ -47,7 +49,7 @@ function OfCategory({ category }: { category: string }) {
           <Row
             key={at}
             href={item.transaction_id ? `/transactions/${item.transaction_id}` : undefined}
-            title={item.memo}
+            title={words(item.memo)}
             note={day(item.day)}
             value={money(item.amount, of.currency)}
             under={item.source_currency === of.currency ? undefined : money(item.native_amount, item.source_currency)}

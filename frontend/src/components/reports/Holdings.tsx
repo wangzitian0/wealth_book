@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import type { Holdings as Report } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, plain } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 import { holdingLine, type Target } from "./lines";
 import { Section, Warnings, type Row } from "./Section";
@@ -32,8 +33,9 @@ export function Holdings({ report, onOpen }: { report: Report; onOpen?: (target:
   const t = useTranslations("statements");
   const { day } = useDates();
   const row = useHoldingRow(currency);
+  const names = useNames();
   const behind = (of: Report["holdings"][number]) =>
-    holdingLine(of, report.as_of_date, (security) => t("holdings.line", { security, account: of.account }));
+    holdingLine(of, report.as_of_date, (security) => t("holdings.line", { security, account: names.account(of.account) }));
   return (
     <div className="space-y-4">
       <p className="text-sm text-content-muted">
@@ -44,7 +46,7 @@ export function Holdings({ report, onOpen }: { report: Report; onOpen?: (target:
       {accounts.map((account) => (
         <Section
           key={account}
-          title={account}
+          title={names.account(account)}
           currency={currency}
           rows={holdings
             .filter((of) => of.account === account)

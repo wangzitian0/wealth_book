@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { choiceOf, NodeOptions } from "@/components/books/NodeOptions";
-import { accountLabel } from "@/components/journal/accountLabel";
+import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import { type Account, type Category, type ChangeSaid, useCreateAccount } from "@/lib/api/queries";
 import { useNames } from "@/lib/names";
@@ -293,6 +293,7 @@ export function CashForm({
   onSay,
   onClose,
 }: Sends & { rowId: string; currency: string; accounts: Account[] }) {
+  const accountLabel = useAccountLabel();
   const t = useTranslations("transactions");
   const create = useCreateAccount();
   // The accounts of money that the person made, in the money of the line.

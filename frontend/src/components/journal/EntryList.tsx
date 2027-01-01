@@ -6,7 +6,8 @@ import type { Account, JournalEntry } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 
-import { accountLabel } from "./accountLabel";
+import { useAccountLabel } from "./accountLabel";
+import { useMemoWords } from "@/lib/server-words";
 
 interface Props {
   entries: JournalEntry[];
@@ -64,6 +65,8 @@ function Voiding({ memo, busy, onVoid }: { memo: string; busy: boolean; onVoid: 
 }
 
 export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete, onRestore }: Props) {
+  const accountLabel = useAccountLabel();
+  const words = useMemoWords();
   const t = useTranslations("transactions");
   const dates = useDates();
   const format = useFormatter();
@@ -79,7 +82,7 @@ export function EntryList({ entries, accounts, busy, onVoid, onPost, onDelete, o
         <li key={`${entry.id} ${entry.day} ${entry.source_id}`} aria-label={entry.memo} className="card space-y-2 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-content-muted">{entry.month_only ? dates.month(entry.day) : dates.day(entry.day)}</span>
-            <span className="min-w-0 flex-1 break-words font-medium">{entry.memo}</span>
+            <span className="min-w-0 flex-1 break-words font-medium">{words(entry.memo)}</span>
             {entry.typed && <span className="badge-muted">{t("journal.entry.typed")}</span>}
             {entry.void_reason && <span className="badge-warning">{t("journal.entry.struckFor", { reason: entry.void_reason })}</span>}
             {entry.draft && (

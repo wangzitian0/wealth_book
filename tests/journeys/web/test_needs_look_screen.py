@@ -188,7 +188,8 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
 
     notices.get_by_role("link", name="重复没有计：PAY ACME").click()
     expect(page.get_by_role("note")).to_have_text("这是模型的判断，还没有经过你确认。")
-    expect(page.get_by_text("模型说：“printed”")).to_be_visible()
+    # The model wrote its reason in English: a Chinese page leaves it out.
+    expect(page.get_by_text("模型说")).to_have_count(0)
     expect(page.get_by_text("凭据 2 份")).to_be_visible()
     expect(page.locator("button.btn-primary:visible")).to_have_text(["没问题"])
     page.get_by_role("button", name="更多操作").click()

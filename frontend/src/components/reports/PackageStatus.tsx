@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { useSaid } from "@/lib/said";
 import type { Package } from "@/lib/api/queries";
 
 type Readiness = NonNullable<Package["document"]["readiness"]>;
@@ -31,6 +32,7 @@ const PAGE: Record<OpenPoint["kind"], string> = {
 
 export function PackageStatus({ readiness, points }: { readiness: Readiness; points: OpenPoint[] }) {
   const t = useTranslations("statements.readiness");
+  const said = useSaid();
   const sentence = readiness.state === "ready" ? t("open", { count: points.length }) : t(readiness.state);
   return (
     <section aria-label={t("name")} className="card space-y-2 p-4 text-sm">
@@ -40,7 +42,7 @@ export function PackageStatus({ readiness, points }: { readiness: Readiness; poi
       </p>
       {readiness.blockers.map((each) => (
         <p key={each.code}>
-          <span className="font-medium">{each.label}.</span> {each.reason}
+          <span className="font-medium">{said(each.label)}.</span> {said(each.reason)}
         </p>
       ))}
       {points.length > 0 && (
@@ -48,7 +50,7 @@ export function PackageStatus({ readiness, points }: { readiness: Readiness; poi
           {points.slice(0, FIRST).map((point, index) => (
             <li key={`${index} ${point.says}`}>
               <Link href={PAGE[point.kind]} className="block break-words py-1.5 hover:underline">
-                {point.says}
+                {said(point.says)}
               </Link>
             </li>
           ))}

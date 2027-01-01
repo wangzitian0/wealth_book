@@ -6,6 +6,7 @@ import { SaidFields, saidIn } from "@/components/files/SaidFields";
 import type { Said } from "@/lib/api/client";
 import type { FileHeader, FileState } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
+import { useSaid } from "@/lib/said";
 import { money } from "@/lib/format";
 
 /** The amount by which something does not add up: how far, not which way. */
@@ -210,6 +211,7 @@ interface Props {
 export function FileList({ files, headers, base, onUnlock, refused, onReadAgain, onDelete, label }: Props) {
   const t = useTranslations("files.list");
   const dates = useDates();
+  const said = useSaid();
   if (files.length === 0) return <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>;
   const of = (file: FileState) => headers?.filter((each) => each.file_id === file.id) ?? [];
   return (
@@ -234,7 +236,7 @@ export function FileList({ files, headers, base, onUnlock, refused, onReadAgain,
                     {t("holdingsOff", { amount: apart(check.difference, check.currency ?? base) })}
                   </p>
                 ))}
-            {file.reason && <p className="mt-1 break-words text-xs text-status-error">{file.reason}</p>}
+            {file.reason && <p className="mt-1 break-words text-xs text-status-error">{said(file.reason)}</p>}
             {file.locked && (
               <PasswordForm
                 file={file}

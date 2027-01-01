@@ -25,6 +25,7 @@ import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
 import { spanOf } from "@/lib/span";
+import { useMemoWords } from "@/lib/server-words";
 
 /** The days that the audit lists, and whether it lists all of the time. `current` is the transaction that is open. */
 export function useAuditSpan(current?: string) {
@@ -59,6 +60,7 @@ export function useListed(current?: string) {
 }
 
 function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accounts: Map<string, Account>; tags: Map<string, string>; href: string; here: boolean }) {
+  const words = useMemoWords();
   const t = useTranslations("transactions");
   const { how } = useNames();
   const movement = useMovement();
@@ -75,7 +77,7 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
       >
         {/* Two rows: what it was and how much, then what it is filed as and what to look at. */}
         <div className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 break-words font-semibold">{of.memo}</span>
+          <span className="min-w-0 break-words font-semibold">{words(of.memo)}</span>
           <span className="shrink-0 font-semibold tabular-nums">
             {of.noted && <span className="text-content-muted">{signed(of.noted.amount, of.noted.currency)}</span>}
             {of.moved.map(({ currency, amount }) => (

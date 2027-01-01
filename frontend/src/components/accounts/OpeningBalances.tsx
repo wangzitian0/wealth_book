@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { accountLabel } from "@/components/journal/accountLabel";
+import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewOpeningBalances } from "@/lib/api/queries";
@@ -24,6 +24,7 @@ interface Props {
 
 /** What many accounts held at the start of one day. An account that is left empty is not spoken of. */
 export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: Props) {
+  const accountLabel = useAccountLabel();
   const t = useTranslations("wealth.opening");
   const [day, setDay] = useState("");
   const [amounts, setAmounts] = useState<Record<string, string>>({});

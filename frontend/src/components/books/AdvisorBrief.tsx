@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { useSaid } from "@/lib/said";
 import type { Brief } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 import { iso } from "@/lib/period";
@@ -29,13 +30,14 @@ function useCards(of: Brief): Card[] {
   const t = useTranslations("home.brief");
   const todo = useTranslations("home.todo");
   const says = useSays();
+  const said = useSaid();
   const { points, covered, held, readiness, quality } = of;
   const cards: Card[] = [];
   // As the server says it of a package of this year so far: no book yet is a draft, and no warning.
   if (readiness.state === "blocked") {
     cards.push({
       title: t("package.title"),
-      says: t("package.says", { reasons: readiness.blockers.map((each) => each.reason).join(" ") }),
+      says: t("package.says", { reasons: readiness.blockers.map((each) => said(each.reason)).join(" ") }),
       limit: t("package.limit"),
       href: "/reports?report=packages",
     });
