@@ -265,6 +265,7 @@ class PointOut(BaseModel):
     transaction_id: UUID | None  # of a "note": the transaction that waits; of a "same": the one that is asked about
     receipt: bool  # of a "note": it is a receipt, not something that a person typed
     balance_name: str | None  # of a "filing": the name that the statement writes
+    payer: str | None  # of a "payer": who it is; it stays when a newer row changes `name` and `row_id`
 
 
 class PointList(BaseModel):

@@ -5946,6 +5946,8 @@ export interface components {
             receipt: boolean;
             /** Balance Name */
             balance_name: string | null;
+            /** Payer */
+            payer: string | null;
         };
         /** Position */
         Position: {
