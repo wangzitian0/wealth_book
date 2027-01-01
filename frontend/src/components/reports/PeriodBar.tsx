@@ -25,7 +25,7 @@ const STEP = "h-11 w-11 md:h-8 md:w-8 rounded-xl text-lg text-accent hover:bg-ac
 export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
   const { preset, start, end, previousEnd, nextEnd } = period;
   const t = useTranslations("statements.period");
-  const { day } = useDates();
+  const { span } = useDates();
   return (
     <div className="space-y-2">
       <div role="group" aria-label={t("reporting")} className="flex flex-wrap items-center gap-2">
@@ -65,7 +65,7 @@ export function PeriodBar({ period, ready, oneDay, onChange }: Props) {
               ‹
             </button>
             <span data-testid="period-range" aria-live="polite" className="min-w-44 text-center text-xs tabular-nums">
-              {ready ? t("range", { start: day(start), end: day(end) }) : "…"}
+              {ready ? t("range", span(start, end)) : "…"}
             </span>
             <button
               type="button"

@@ -134,10 +134,10 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(everyday.get_by_role("img", name="Feb 2026: held")).to_be_visible()
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
-    # They are reached from the files, not from the menu.
+    # No page leads to them: a line is seen in its transaction.
     go(page, "Files")
-    page.get_by_role("link", name="All lines of all files").click()
-    expect(page).to_have_url("/rows")
+    expect(page.locator('a[href="/rows"]')).to_have_count(0)
+    page.goto("/rows")
     by = page.get_by_role("group", name="Group by")
     expect(page.get_by_role("region", name="Salary")).to_contain_text("2 rows")
     by.get_by_role("button", name="Account").click()

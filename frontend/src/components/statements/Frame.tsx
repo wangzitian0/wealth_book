@@ -131,7 +131,9 @@ export function useLineName() {
     if (line.name === "Income - To Confirm" || line.name === "Expense - To Confirm") return t("toConfirm");
     if (line.name.endsWith("Exchange Differences")) return t("line.exchange");
     if (line.category && /^(Income|Expense) - /.test(line.name)) return category(line.category);
-    return account(line.name.replace(/^(Income|Expense) - /, ""));
+    // A side that is no category, as `Expense - Card Bills`, is named whole, and a tree leaves its side out.
+    const whole = account(line.name);
+    return whole === line.name ? account(line.name.replace(/^(Income|Expense) - /, "")) : whole.replace(/^.+? · /, "");
   };
 }
 

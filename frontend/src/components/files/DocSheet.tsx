@@ -56,7 +56,7 @@ function Paper({ header, rows, books, base, row: asked }: { header: FileHeader; 
   const dates = useDates();
   const known = new Map(books.map((of) => [of.row_id, of]));
   const name = [header.institution, names.account(header.account ?? "")].filter(Boolean).join(" · ") || t("noAccount");
-  const span = header.start && header.end ? `${dates.day(header.start)} – ${dates.day(header.end)}` : undefined;
+  const span = header.start && header.end ? Object.values(dates.span(header.start, header.end)).join(" – ") : undefined;
   const balance = (kind: "opening" | "closing") =>
     header.balances
       .filter((of) => of.kind === kind)

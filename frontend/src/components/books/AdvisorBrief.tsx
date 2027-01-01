@@ -49,13 +49,13 @@ function useCards(of: Brief): Card[] {
     const [point] = points;
     const months = missing.reduce((sum, each) => sum + each.months.length, 0);
     const first = months
-      ? { name: todo("missing"), says: todo("missingCount", { count: months }) }
+      ? undefined // the line of the missing statements says what they are
       : point
         ? { name: point.name, says: says(point) ?? "" }
         : { name: t("prices.title"), says: t("prices.says", { count: stalePrices(held.holdings).length }) };
     cards.push({
       title: t("review.title"),
-      says: t("review.says", { count: open, ...first }),
+      says: first ? t("review.says", { count: open, ...first }) : t("review.saysAlone", { count: open, name: todo("missingCount", { count: months }) }),
       limit: t("review.limit"),
       href: "/todo",
     });

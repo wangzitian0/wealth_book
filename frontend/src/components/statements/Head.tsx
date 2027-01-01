@@ -26,11 +26,11 @@ interface Of {
 /** What the chart calls its buckets. */
 export function useBuckets(by: Bucket, points: Of[]) {
   const t = useTranslations("statements.period");
-  const { day, month } = useDates();
+  const { day, month, span } = useDates();
   const name = (of: Of) => {
     if (by === "month") return month(of.start_date);
     if (by === "day") return day(of.start_date);
-    return t("range", { start: day(of.start_date), end: day(of.end_date) });
+    return t("range", span(of.start_date, of.end_date));
   };
   const first = points[0];
   const last = points.at(-1);

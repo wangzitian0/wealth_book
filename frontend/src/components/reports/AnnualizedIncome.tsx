@@ -6,11 +6,13 @@ import type { Package } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
+import { useServerWords } from "@/lib/server-words";
 
 type Schedule = NonNullable<Package["document"]["annualized_income"]>;
 
 export function AnnualizedIncome({ report }: { report: Schedule }) {
   const t = useTranslations("statements");
+  const { said } = useServerWords();
   const { day } = useDates();
   const { kind } = useNames();
   const parts = [
@@ -69,7 +71,7 @@ export function AnnualizedIncome({ report }: { report: Schedule }) {
       </div>
       <ul className="space-y-1 text-xs text-content-muted">
         {report.notes.map((note) => (
-          <li key={note}>{note}</li>
+          <li key={note}>{said(note)}</li>
         ))}
       </ul>
     </section>

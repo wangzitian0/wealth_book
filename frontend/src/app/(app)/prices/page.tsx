@@ -10,6 +10,7 @@ import { Item } from "@/components/more/Item";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useHoldings } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
+import { plain } from "@/lib/format";
 import { today } from "@/lib/period";
 
 export default function PricesPage() {
@@ -37,7 +38,7 @@ export default function PricesPage() {
                 title={of.name ?? securityOf(of)}
                 sub={t("from", { day: dates.day(of.price_date), source: t(`source.${of.price_source}`) })}
                 tag={of.stale && <span className="badge-warning">{t("old")}</span>}
-                value={of.price === null ? t("none") : `${of.currency} ${of.price}`}
+                value={of.price === null ? t("none") : `${of.currency} ${plain(of.price)}`}
               />
             </li>
           ))}

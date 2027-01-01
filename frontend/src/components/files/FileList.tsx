@@ -39,7 +39,7 @@ function Read({ file, headers }: { file: FileState; headers: FileHeader[] }) {
   const said = [
     (file.rows > 0 || holdings === 0) && t("rows", { count: file.rows }),
     holdings > 0 && t("holdings", { count: holdings }),
-    end && (starts[0] && starts[0] !== end ? `${dates.day(starts[0])} – ${dates.day(end)}` : dates.day(end)),
+    end && (starts[0] && starts[0] !== end ? Object.values(dates.span(starts[0], end)).join(" – ") : dates.day(end)),
   ];
   return <p className="text-xs text-content-muted">{said.filter(Boolean).join(" · ")}</p>;
 }
