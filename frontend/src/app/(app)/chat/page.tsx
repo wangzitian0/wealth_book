@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AdvisorBrief } from "@/components/books/AdvisorBrief";
 import { Composer } from "@/components/chat/Composer";
@@ -29,8 +29,10 @@ export default function ChatPage() {
   const t = useTranslations("wealth.chat");
   // Not chosen yet: the newest conversation is open. `null`: a new one.
   const [chosen, setChosen] = useState<string | null>();
-  // A question that another page wrote waits here. This page is built in the browser only, after the sign-in.
-  const [draft, setDraft] = useState(waitingQuestion);
+  // A question that another page asked waits here. This page is built in the browser only, after the sign-in.
+  const [arrived] = useState(waitingQuestion);
+  const [draft, setDraft] = useState(arrived);
+  // It is forgotten at once, so that a reload does not send it again.
   useEffect(forgetQuestion, []);
   const [noticed, setNoticed] = useState(() => localStorage.getItem(NOTICE_READ) !== null);
   const conversations = useConversations();
@@ -64,8 +66,17 @@ export default function ChatPage() {
     const message = question.trim();
     // A question that got no answer comes back to where it was written, unless the next one is being written there.
     asking.mutate({ message, session: open }, { onError: () => setDraft((written) => written || message) });
-    setDraft("");
+    // What else is being written in the box stays there.
+    setDraft((written) => (written.trim() === message ? "" : written));
   }
+
+  // The question that arrived is sent once, when it is known which conversation is open.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!arrived || !conversations.data || sent.current) return;
+    sent.current = true;
+    send(arrived);
+  });
 
   function confirmDelete(session: string) {
     if (window.confirm(t("confirmDelete"))) remove.mutate(session);
@@ -111,7 +122,7 @@ export default function ChatPage() {
         </p>
       )}
       {messages.length > 0 && <Messages messages={messages} />}
-      {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={setDraft} />}
+      {messages.length === 0 && brief && <AdvisorBrief books={brief} onAsk={send} disabled={busy} />}
       {error && <ErrorAlert message={error.message} />}
       {!noticed && (
         <section aria-label={t("disclaimer")} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-xs">

@@ -1,11 +1,12 @@
-// The nodes of the category tree that a posting can be put on beside the categories: the person's own, each by its
-// path, and the upper levels themselves.
+// What a movement can be booked as, out of the category tree: the categories, the person's own nodes and the upper levels
+// themselves.
 
 import { useTranslations } from "next-intl";
 
 import type { PickNode } from "@/components/PickTree";
 import { useNodeName } from "@/components/statements/Frame";
-import { type Category, type CategoryNode, useCategoryTree } from "@/lib/api/queries";
+import { type Category, useCategoryTree } from "@/lib/api/queries";
+import { useNames } from "@/lib/names";
 
 /** A choice as one value: the category, and the name of the node where the choice is one. */
 export const choiceValue = (category: string, account?: string | null) => (account ? `${category}\n${account}` : category);
@@ -14,11 +15,21 @@ export const choiceOf = (value: string) => {
   return { category: category as Category["code"], account: account ?? null };
 };
 
-/** The tree as things to tap: the categories offered and one's own nodes, each under its upper level. A key is what
- * `choiceOf` reads. */
+/** What the choice `value` is called, where the tree has it. */
+export function nameOfPick(nodes: PickNode[], value: string): string | undefined {
+  for (const node of nodes) {
+    const found = !node.heading && node.key === value ? node.name : nameOfPick(node.kids ?? [], value);
+    if (found) return found;
+  }
+}
+
+/** The tree as things to tap: the categories offered and one's own nodes, each under its upper level, and after them
+ * the categories offered that are neither income nor spending, which stand on no node. A key is what `choiceOf` reads. */
 export function useCategoryPicks(offered: Category[]): PickNode[] {
+  const t = useTranslations("transactions.audit");
   const nodes = useCategoryTree().data ?? [];
   const nodeName = useNodeName();
+  const { category } = useNames();
   const codes = new Set(offered.map((of) => of.code));
   const branch = (parent: string): PickNode[] =>
     nodes
@@ -31,38 +42,11 @@ export function useCategoryPicks(offered: Category[]): PickNode[] {
         return [{ key, name: nodeName(node), heading: !can, kids }];
       });
   // The sides say nothing that the direction of the money has not said: the tree starts below them.
-  return nodes.filter((node) => node.parent === null).flatMap((side) => branch(side.ref));
-}
-
-/** Only the nodes that are booked as one of the categories offered. */
-export function NodeOptions({ offered }: { offered: Category[] }) {
-  const t = useTranslations("transactions");
-  const nodes = useCategoryTree().data ?? [];
-  const nodeName = useNodeName();
-  const byRef = new Map(nodes.map((node) => [node.ref, node]));
-  const path = (node: CategoryNode): string => {
-    const above = node.kind === "own" && node.parent ? byRef.get(node.parent) : undefined;
-    return above ? `${path(above)} › ${nodeName(node)}` : nodeName(node);
-  };
-  const codes = new Set(offered.map((of) => of.code));
-  const group = (kind: CategoryNode["kind"], label: string) => {
-    const found = nodes.filter((node) => node.kind === kind && node.category && codes.has(node.category));
-    return (
-      found.length > 0 && (
-        <optgroup label={label}>
-          {found.map((node) => (
-            <option key={node.ref} value={choiceValue(node.category!, node.account)}>
-              {path(node)}
-            </option>
-          ))}
-        </optgroup>
-      )
-    );
-  };
-  return (
-    <>
-      {group("own", t("forms.ownNodes"))}
-      {group("upper", t("forms.upperNodes"))}
-    </>
-  );
+  const picks = nodes.filter((node) => node.parent === null).flatMap((side) => branch(side.ref));
+  const placed = new Set(nodes.map((node) => node.category));
+  const outside = offered.filter((of) => !placed.has(of.code));
+  // Until the tree is read, no category has a node, and none is outside it.
+  if (nodes.length === 0 || outside.length === 0) return picks;
+  const kids = outside.map((of) => ({ key: of.code, name: category(of.code) }));
+  return [...picks, { key: "outside", name: t("outside"), heading: true, kids }];
 }

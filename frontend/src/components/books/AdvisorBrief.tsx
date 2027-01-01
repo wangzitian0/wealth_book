@@ -102,11 +102,12 @@ function useCards(of: Brief): Card[] {
 
 interface Props {
   books: Brief;
-  /** Gets the question to write in the chat. */
+  /** Sends the question to the chat. */
   onAsk: (question: string) => void;
+  disabled: boolean;
 }
 
-export function AdvisorBrief({ books, onAsk }: Props) {
+export function AdvisorBrief({ books, onAsk, disabled }: Props) {
   const t = useTranslations("home.brief");
   const cards = useCards(books);
 
@@ -115,7 +116,7 @@ export function AdvisorBrief({ books, onAsk }: Props) {
       {/* Folded: the bell says what needs doing, and the chat opens on its question box. */}
       <details className="space-y-3">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-accent">{t("title")}</summary>
-        <button type="button" className="btn-secondary text-sm" onClick={() => onAsk(t("summary"))}>
+        <button type="button" className="btn-secondary text-sm" disabled={disabled} onClick={() => onAsk(t("summary"))}>
           {t("askAi")}
         </button>
         <ul className="grid gap-3 md:grid-cols-2">
@@ -132,6 +133,7 @@ export function AdvisorBrief({ books, onAsk }: Props) {
                   <button
                     type="button"
                     className="btn-secondary text-sm"
+                    disabled={disabled}
                     onClick={() => onAsk(t("explain", { says: card.says }))}
                   >
                     {t("askThis")}

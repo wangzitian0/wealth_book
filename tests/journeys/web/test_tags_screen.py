@@ -5,7 +5,17 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, booked, drop, from_menu, page, sign_up, web  # noqa: F401
+from test_screens import (  # noqa: F401
+    PHONE,
+    assert_no_sideways_scroll,
+    booked,
+    drop,
+    from_menu,
+    page,
+    pick,
+    sign_up,
+    web,
+)
 from test_tags import answers_labels
 from test_to_confirm import JANUARY, a_model_of_these_files
 
@@ -86,7 +96,7 @@ def test_a_person_makes_a_label_and_files_a_transaction_on_a_phone(page, work, m
     from_menu(page, "Split")
     form = page.get_by_role("form", name="Split")
     for part, (category, amount) in enumerate((("Dining", "60"), ("Groceries", "30")), 1):
-        form.get_by_label(f"Category of part {part}").select_option(label=category)
+        pick(page, form, f"Category of part {part}", category)
         form.get_by_label(f"Amount of part {part}").fill(amount)
     form.get_by_role("button", name="Save").click()
     groceries = page.get_by_role("region", name="Labels of Groceries")

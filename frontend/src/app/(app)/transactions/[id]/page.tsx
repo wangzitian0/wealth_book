@@ -17,13 +17,13 @@ import { Sheet } from "@/components/Sheet";
 import {
   CashForm,
   CategoryForm,
-  CategorySelect,
   CorrectionForm,
   offered,
   PhotoForm,
   RemarkForm,
   SplitForm,
 } from "@/components/transactions/ChangeForms";
+import { CategoryPicker } from "@/components/books/CategoryPicker";
 import { choiceOf, choiceValue } from "@/components/books/NodeOptions";
 import { Chosen } from "@/components/transactions/chosen";
 import { Labels } from "@/components/transactions/Labels";
@@ -60,7 +60,6 @@ type Open =
   | "remark"
   | "photo"
   | "correct" // a note that no line stands for
-  | { share: number } // one part of a split
   | { correct: string }
   | { remark: string }
   | { split: string }
@@ -585,29 +584,17 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
                       <span>{name}</span>
                       <span className="tabular-nums">{money(line.amount, line.currency)}</span>
                     </div>
-                    {split &&
-                      (typeof open === "object" && open !== null && "share" in open && open.share === at ? (
-                        <div className="flex gap-2">
-                          <CategorySelect
-                            label={t("forms.categoryOfPart", { name })}
-                            categories={offered(categories, moneyIn)}
-                            value=""
-                            onChange={(choice) => void changePart(at, choice)}
-                          />
-                          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen(null)}>
-                            {t("common.cancel")}
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className="text-xs text-accent"
-                          aria-label={t("forms.changePartOf", { name, amount: money(line.amount, line.currency) })}
-                          onClick={() => setOpen({ share: at })}
-                        >
-                          {t("forms.changePart")}
-                        </button>
-                      ))}
+                    {split && (
+                      <CategoryPicker
+                        label={t("forms.changePartOf", { name, amount: money(line.amount, line.currency) })}
+                        title={t("forms.categoryOfPart", { name })}
+                        text={t("forms.changePart")}
+                        className="text-xs text-accent"
+                        categories={offered(categories, moneyIn)}
+                        disabled={busy}
+                        onPick={(choice) => void changePart(at, choice)}
+                      />
+                    )}
                     {line.posting && (
                       <Labels tags={tags} filed={line.tags} busy={busy} onSay={onSay} share={{ posting: line.posting, name }} />
                     )}

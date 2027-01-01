@@ -13,6 +13,7 @@ from test_screens import (  # noqa: F401
     open_history,
     open_sheet,
     page,
+    pick,
     sign_up,
     web,
 )
@@ -63,14 +64,35 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
 
     from_menu(page, "Split")
     form = page.get_by_role("form", name="Split")
-    form.get_by_label("Category of part 1").select_option(label="Entertainment")
+    pick(page, form, "Category of part 1", "Entertainment")
     form.get_by_label("Amount of part 1").fill("35")
-    form.get_by_label("Category of part 2").select_option(label="Dining")
+    pick(page, form, "Category of part 2", "Dining")
     form.get_by_label("Amount of part 2").fill("15")
+    expect(form.get_by_role("button", name="Category of part 2", exact=True)).to_have_text("Dining")
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("SGD 35.00")
     expect(subject).to_contain_text("SGD 15.00")
     assert_no_sideways_scroll(page)
+    # One part is changed by itself, out of the same tree, which holds what is neither income nor spending too.
+    subject.get_by_role("button", name="Change the part Dining SGD 15.00").click()
+    sheet = page.get_by_role("dialog", name="Category of the part Dining")
+    expect(sheet).to_contain_text("Neither income nor spending")
+    sheet.get_by_role("button", name="Loan principal", exact=True).click()
+    expect(sheet).to_have_count(0)
+    expect(subject).to_contain_text("Loan principal")
+    page.context.add_cookies([{"name": "locale", "value": "zh", "url": page.url}])
+    page.reload()
+    page.get_by_role("button", name="更多操作").click()
+    page.get_by_role("dialog", name="更多操作").get_by_role("button", name="再拆一份", exact=True).click()
+    form = page.get_by_role("form", name="拆分")
+    form.get_by_role("button", name="第 1 项科目", exact=True).click()
+    sheet = page.get_by_role("dialog", name="第 1 项科目")
+    expect(sheet).to_contain_text("不算收支")
+    expect(sheet.get_by_role("button", name="餐饮", exact=True)).to_be_visible()
+    expect(sheet.get_by_role("button", name="贷款本金", exact=True)).to_be_visible()
+    sheet.get_by_role("button", name="关闭").click()
+    page.context.clear_cookies(name="locale")
+    page.reload()
 
     from_menu(page, "Add evidence")
     form = page.get_by_role("form", name="Add evidence")

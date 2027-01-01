@@ -150,8 +150,6 @@ const transactions: typeof en = {
     changePart: "改这一份",
     changePartOf: "改这一份：{name} {amount}",
     categoryOfPart: "这一份的科目：{name}",
-    ownNodes: "你自己加的科目",
-    upperNodes: "准则的层级",
     changeCategory: "改科目",
     category: "科目",
     chooseCategory: "选一个科目",
