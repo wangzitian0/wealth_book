@@ -29,6 +29,10 @@
   --error: light-dark(#b02a21, #ff8f85);
   --error-muted: light-dark(#fbe9e7, #3b1b1a);
   --shadow: 0 1px 2px rgba(20, 30, 46, 0.05), 0 4px 14px rgba(20, 30, 46, 0.04);
+  /* Frosted glass: the light edge of its rim. */
+  --glass-edge: light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.14));
+  /* What stays clear under the floating bar of a phone. */
+  --bar-clear: calc(74px + env(safe-area-inset-bottom));
   /* The parts of a chart, in this order: told apart also without full color vision. */
   --series-1: light-dark(#257de0, #338ced);
   --series-2: light-dark(#f47230, #e76624);
@@ -108,6 +112,66 @@ body {
     box-shadow: var(--shadow);
   }
 
+  /* The five types of card (frontend/ui.md). One result number; a tap opens its statement. */
+  .card-metric {
+    @apply card p-3.5;
+  }
+
+  /* How something changed over the period. */
+  .card-chart {
+    @apply card p-3.5;
+  }
+
+  /* One row per object; a tap on a row opens it. */
+  .card-list {
+    @apply card overflow-hidden;
+  }
+
+  .card-list:is(ul, ol) > li + li {
+    @apply border-t;
+  }
+
+  /* Warm: asks for one thing, with one primary button. */
+  .card-action {
+    @apply card p-4;
+    background: var(--warning-muted);
+    border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  }
+
+  /* Grey: why a number is incomplete. It forces nothing. */
+  .card-note {
+    @apply rounded-2xl p-3.5 text-sm text-content-muted;
+    background: var(--background-muted);
+  }
+
+  /* Frosted glass, for what floats over the page: the element is positioned. The material is a layer behind its
+   * content, so that it does not become the frame of what is fixed inside it, such as a sheet opened from a bar. */
+  .glass {
+    isolation: isolate;
+    box-shadow: 0 0 0 1px rgba(20, 30, 46, 0.07), 0 10px 30px rgba(20, 30, 46, 0.14);
+  }
+
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--glass-edge);
+    border-radius: inherit;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--glass-tint, var(--background-card)) var(--glass-opacity, 68%), transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass::before {
+      background: var(--glass-tint, var(--background-card));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
   /* Net worth: white on navy, in either theme. What stands inside reads its colours from here. */
   .hero {
     --foreground: #ffffff;
@@ -151,8 +215,7 @@ body {
   }
 
   /* Chinese words are short: the switch and the period take the size of the text beside them. */
-  :lang(zh) .seg > button,
-  :lang(zh) .period {
+  :lang(zh) .seg > button {
     @apply text-sm;
   }
 

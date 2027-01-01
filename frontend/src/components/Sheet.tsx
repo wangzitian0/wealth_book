@@ -59,7 +59,7 @@ export function Sheet({ title, onClose, children }: Props) {
       role="dialog"
       aria-modal
       aria-labelledby={titleId}
-      className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[20px] bg-surface shadow-xl md:relative md:inset-auto md:max-h-[86dvh] md:w-full md:max-w-lg md:rounded-[20px] md:border"
+      className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[20px] glass [--glass-opacity:84%] [--glass-tint:var(--background)] md:relative md:inset-auto md:max-h-[86dvh] md:w-full md:max-w-lg md:rounded-[20px]"
     >
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <h2 id={titleId} className="min-w-0 break-words font-semibold">
@@ -80,7 +80,7 @@ export function Sheet({ title, onClose, children }: Props) {
   return (
     // No margin: the column that it was opened from may space its children.
     <div className="fixed inset-0 z-50 !m-0 md:flex md:items-center md:justify-center md:p-6">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
       {column}
     </div>
   );

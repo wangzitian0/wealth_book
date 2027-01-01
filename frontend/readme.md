@@ -75,7 +75,9 @@ transaction. A figure that is one transaction alone leads straight to it. Above 
 names of the last three pages of the way down. A wide screen shows those three side by side, with the row that leads on
 marked; a narrow screen shows the last one.
 
-On Home, the audit and the statement pages the period is chosen by month, quarter or year in a header that stays at the top, stepped through, or picked from a list of the year that says which periods the files cover in full. What is chosen on one of these pages holds on the others.
+On Home, the audit and the statement pages a header that stays at the top names the period. Its arrows move one month, quarter or year. A tap on it opens a panel: month, quarter or year, then the year, then the quarter or month, each marked with what the files cover of it; a period that has not begun cannot be chosen. What is chosen on one of these pages holds on the others.
+
+The design of the entries, the time choice and the types of card is in [ui.md](ui.md). The bar at the bottom of a phone, the header and the panels are frosted glass, and solid where a person asks for less transparency.
 
 The browser speaks to one origin. The web server hands `/api/*` on to the API at `API_URL`
 (`http://localhost:8000` when unset). Its headers let a page load from that origin only and let no other page frame it.

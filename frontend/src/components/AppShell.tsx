@@ -110,7 +110,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
         </div>
         <nav
           aria-label={t("mainNav")}
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-surface-card px-1 pb-[calc(3px+env(safe-area-inset-bottom))] pt-[3px] md:static md:p-0 md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:border-t-0"
+          className="fixed inset-x-3 bottom-[calc(8px+env(safe-area-inset-bottom))] z-10 flex rounded-full px-1.5 py-[3px] max-md:glass md:static md:mt-4 md:min-h-0 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto md:rounded-none md:p-0"
         >
           {links.map(({ href, to, label, icon: Icon, shown }) => {
             const here = href === section;
@@ -120,8 +120,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
                   href={to}
                   aria-current={here ? "page" : undefined}
                   title={folded ? t(`nav.${label}`) : undefined}
-                  className={`flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-xl px-0.5 text-center text-xs md:min-h-12 md:flex-none md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left md:text-[15px] ${shown} ${
-                    here ? "font-bold text-accent md:bg-accent-muted" : "text-content-muted hover:bg-surface-muted"
+                  className={`flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-full px-0.5 text-center text-xs md:min-h-12 md:rounded-xl md:flex-none md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left md:text-[15px] ${shown} ${
+                    here ? "bg-accent-muted font-bold text-accent" : "text-content-muted hover:bg-surface-muted"
                   }`}
                 >
                   <Icon className="h-[22px] w-[22px] shrink-0 md:h-5 md:w-5" strokeWidth={here ? 2.3 : 1.8} />
@@ -133,7 +133,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
                     aria-label={t("add")}
                     onClick={onAdd}
                     title={folded ? t("add") : undefined}
-                    className="flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-xl text-xs text-content-muted md:min-h-12 md:flex-none md:flex-row md:gap-2.5 md:bg-accent md:px-3 md:text-[15px] md:font-bold md:text-content-inverse md:hover:bg-accent-hover"
+                    className="flex min-h-[52px] min-w-0 grow basis-0 flex-col items-center justify-center gap-px rounded-full text-xs text-content-muted md:min-h-12 md:rounded-xl md:flex-none md:flex-row md:gap-2.5 md:bg-accent md:px-3 md:text-[15px] md:font-bold md:text-content-inverse md:hover:bg-accent-hover"
                   >
                     <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-accent text-content-inverse md:h-5 md:w-5 md:bg-transparent">
                       <Plus className="h-5 w-5" aria-hidden="true" />
@@ -156,7 +156,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
       </header>
       {/* Paper holds the report alone: no tabs, no period and no offer to install. */}
       {/* On a phone a page with no period has no bar: its bell floats at the end of the row of its title. */}
-      <div className={`top-0 z-20 print:hidden md:sticky md:border-b md:bg-surface lg:static ${period ? "sticky border-b bg-surface" : "max-md:absolute max-md:right-0"}`}>
+      <div className={`top-0 z-20 print:hidden md:sticky md:glass md:[--glass-tint:var(--background)] lg:relative ${period ? "sticky glass [--glass-tint:var(--background)]" : "max-md:absolute max-md:right-0"}`}>
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
             {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
@@ -169,7 +169,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
           <Bell count={toDo} className="ml-auto md:hidden" />
         </div>
       </div>
-      <main className={`mx-auto px-3.5 pb-24 md:px-8 ${period ? "pt-3" : "pt-4"} md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
+      <main className={`mx-auto px-3.5 pb-[calc(var(--bar-clear)+22px)] md:px-8 ${period ? "pt-3" : "pt-4"} md:pb-10 print:max-w-none print:p-0 ${widthOf(current, menu)}`}>
         <div className={`print:hidden ${period ? "" : "max-md:[&>*]:mr-12"}`}>
           <InstallPrompt />
         </div>
