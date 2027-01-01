@@ -355,6 +355,9 @@ export function useUploads() {
     // A list that was asked for before the upload would not have the file: ask anew.
     await client.cancelQueries({ queryKey: ["files"] });
     await client.invalidateQueries({ queryKey: ["files"] });
+    // A file that is booked by now was never seen on its way, so nothing else reads the reports again for it. One that
+    // is not booked yet is in the list that was just read, and is seen to get there.
+    void client.invalidateQueries({ queryKey: ["reports"] }, { cancelRefetch: false });
     remove(key);
   }
 

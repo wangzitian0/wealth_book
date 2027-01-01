@@ -277,3 +277,28 @@ def test_a_gap_of_years_and_many_payers_stay_readable(page, work, model, rates):
     assert_no_sideways_scroll(page)
     waiting.get_by_role("button", name="Show more (15 left)").click()
     expect(rows).to_have_count(20)
+
+
+def test_a_choice_not_yet_saved_holds_when_a_newer_payment_gets_into_the_books(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    work(**model.settings, **rates.settings)
+    sign_up(page)
+    listed = page.get_by_role("list", name="Files", exact=True)
+    drop(page, {"january.csv": FILES["january.csv"]})
+    expect(booked(listed)).to_have_count(1, timeout=120_000)
+    go(page, "Classification")
+    page.get_by_text("All payers", exact=False).click()
+    payers = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li")
+    xk = payers.filter(has_text="XK 4471")
+    pick(page, xk, "Category of XK 4471", "Utilities")
+
+    go(page, "Files")
+    drop(page, {"march.csv": MARCH})
+    expect(booked(listed)).to_have_count(2, timeout=120_000)
+    go(page, "Classification")
+    page.get_by_text("All payers", exact=False).click()
+    xk.get_by_text("See each one").click()
+    expect(xk.get_by_role("list", name="Each payment of XK 4471").get_by_role("listitem")).to_have_count(2)
+    expect(xk.get_by_role("button", name="Category of XK 4471", exact=True)).to_have_text("Utilities")
+    page.get_by_role("button", name="Save 1 answer").click()
+    expect(xk).to_contain_text("You said what it is.")

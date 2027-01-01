@@ -349,25 +349,30 @@ function place(point: Point) {
   return point.file_id ? `/files/${point.file_id}` : null;
 }
 
-/** The answers of these that would change something: the payer or payment is listed, and says something else. */
+/** What an answer that is not yet saved is kept under. A payer is who it is, not its latest row, which a newer payment
+ * changes; one payment is its row. */
+const ofPayer = (point: Point) => `true ${point.money_in} ${point.payer}`;
+const ofPayment = (row_id: string) => `false ${row_id}`;
+
+/** The answers of these that would change something: the payer or payment is listed, and says something else. Each is
+ * given on the row that is listed now. */
 function pending(words: Record<string, Word>, points: Point[]): Record<string, Word> {
-  const listed = new Map<string, { category: string; account: string; byPerson: boolean }>();
+  const answers: Record<string, Word> = {};
   for (const point of points) {
-    const said = { category: point.category!, account: point.account ?? "" };
     if (point.kind === "note" || point.kind === "same") continue; // no payer is judged there
-    if (point.row_id) listed.set(`true ${point.row_id}`, { ...said, byPerson: point.by_person });
-    for (const movement of point.movements) {
-      listed.set(`false ${movement.row_id}`, { ...said, byPerson: movement.by_person });
+    const listed = point.movements.map((of) => [ofPayment(of.row_id), of.row_id, of.by_person] as const);
+    const payer = point.row_id ? ([[ofPayer(point), point.row_id, point.by_person]] as const) : [];
+    for (const [key, row_id, byPerson] of [...payer, ...listed]) {
+      const word = words[key];
+      if (!word) continue;
+      const changes =
+        word.category === null
+          ? byPerson
+          : word.category !== point.category || (word.account ?? "") !== (point.account ?? "");
+      if (changes) answers[key] = { ...word, row_id };
     }
   }
-  return Object.fromEntries(
-    Object.entries(words).filter(([key, word]) => {
-      const now = listed.get(key);
-      if (!now) return false;
-      if (word.category === null) return now.byPerson;
-      return word.category !== now.category || (word.account ?? "") !== now.account;
-    }),
-  );
+  return answers;
 }
 
 /** The points that are dealt with on the page of the thing. The list itself answers each other one: a new kind shows
@@ -446,8 +451,8 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
   const count = Object.keys(chosen).length;
 
   /** One choice: of a payer or of one payment, with what it shows as long as it is not saved. */
-  function choice(row_id: string, for_payer: boolean, saved: { category: string; account: string }) {
-    const key = `${for_payer} ${row_id}`;
+  function choice(row_id: string, point: Point | null, saved: { category: string; account: string }) {
+    const key = point ? ofPayer(point) : ofPayment(row_id);
     const word = chosen[key];
     const value = word ? (word.category ?? TAKE_BACK) : saved.category;
     const account = word ? (word.account ?? "") : saved.account;
@@ -456,7 +461,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
       setChosen((all) => {
         const next = { ...all };
         if (category === saved.category && name === saved.account) delete next[key];
-        else next[key] = { row_id, for_payer, category: category as Word["category"], account: name || null };
+        else next[key] = { row_id, for_payer: point !== null, category: category as Word["category"], account: name || null };
         return next;
       });
     return {
@@ -476,9 +481,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
       <ul aria-label={label} className={folded ? "space-y-2" : "card divide-y"}>
         {points.map((point) => {
           const ask = <Ask about={point.name} onAsk={() => onAsk(questions.ofPoint(point))} />;
-          const unsaved = [point.row_id, ...point.movements.map((of) => of.row_id)].some(
-            (row_id) => chosen[`true ${row_id}`] || chosen[`false ${row_id}`],
-          );
+          const unsaved = [ofPayer(point), ...point.movements.map((of) => ofPayment(of.row_id))].some((of) => chosen[of]);
           return (
             <li
               key={keyOf(point)}
@@ -516,7 +519,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                 )}
                 {point.kind !== "note" && point.row_id && (
                   <CategoryChoice
-                    {...choice(point.row_id, true, { category: point.category!, account: point.account ?? "" })}
+                    {...choice(point.row_id, point, { category: point.category!, account: point.account ?? "" })}
                     label={t("categoryOf", { name: point.name })}
                     about={point.name}
                     moneyIn={Boolean(point.money_in)}
@@ -541,7 +544,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
                             <span className="shrink-0 tabular-nums">{money(movement.amount, point.currency!)}</span>
                           </div>
                           <CategoryChoice
-                            {...choice(movement.row_id, false, { category: point.category!, account: point.account ?? "" })}
+                            {...choice(movement.row_id, null, { category: point.category!, account: point.account ?? "" })}
                             label={t("categoryOf", { name: `${day(movement.day)} ${movement.text}` })}
                             about={`${day(movement.day)} ${movement.text}`}
                             moneyIn={Boolean(point.money_in)}
