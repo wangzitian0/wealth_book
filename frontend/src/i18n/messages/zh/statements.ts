@@ -164,8 +164,6 @@ const statements: typeof en = {
     unconverted: "{currency} 现金没有汇率，不在合计里：期初 {start}，期末 {end}。",
     gaps: "没有账单覆盖：{months}。",
     off: "现金流量表对不上 {amount}。",
-    repaid: "还 {memo}（{day}的消费）",
-    earlierDebt: "{memo}：还之前欠下的",
     cash: "现金",
     opening: "期初现金",
     change: "现金变化",

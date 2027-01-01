@@ -46,6 +46,7 @@ import {
   useUndoOfTransaction,
 } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
+import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
@@ -94,28 +95,101 @@ function useSaid(accounts: Map<string, Account>) {
   };
 }
 
-/** What a repayment of a card paid, or what paid for a purchase on it, each with a way to it. */
-function Debts({ title, none, of }: { title: string; none: string; of: Transaction["settles"] }) {
+/** How the money of a transaction was settled, with the sum that holds it together: what a repayment paid, what paid
+ * for a purchase on a card and what is still owed of it, or that a bank account paid on the spot. */
+function Settlement({ of, accounts }: { of: Transaction; accounts: Map<string, Account> }) {
+  const t = useTranslations("transactions.detail");
   const dates = useDates();
-  if (of.length === 0) return null;
-  return (
-    <section aria-label={title} className="card space-y-1 p-3 text-sm">
-      <h2 className="text-content-muted">{title}</h2>
-      <ul className="space-y-1">
-        {of.map((each) => (
-          <li key={`${each.transaction_id} ${each.currency}`} className="flex justify-between gap-3">
-            {each.transaction_id ? (
-              <Link href={`/transactions/${each.transaction_id}`} className="min-w-0 break-words text-accent">
-                {dates.day(each.day as string)} {each.memo}
-              </Link>
-            ) : (
-              <span className="min-w-0 break-words">{none}</span>
-            )}
-            <span className="shrink-0 tabular-nums">{money(each.amount, each.currency)}</span>
-          </li>
-        ))}
-      </ul>
+  const lines = of.lines.map((line) => ({ ...line, account: accounts.get(line.account_id) }));
+  const card = lines.filter((line) => line.account?.nature === "card");
+  const bank = lines.filter((line) => line.account?.nature === "bank");
+  const sum = (rows: { amount: string }[]) => add("0", ...rows.map((each) => each.amount));
+
+  const row = (key: string, says: React.ReactNode, amount?: string, href?: string) => (
+    <li key={key} className="flex items-baseline justify-between gap-3 px-3 py-2.5">
+      {href ? (
+        <Link href={href} className="min-w-0 break-words text-accent">
+          {says}
+        </Link>
+      ) : (
+        <span className="min-w-0 break-words">{says}</span>
+      )}
+      {amount && <span className="shrink-0 tabular-nums">{amount}</span>}
+    </li>
+  );
+  const block = (label: string, heading: string, rows: React.ReactNode, tie?: string) => (
+    <section aria-label={label} className="space-y-1.5">
+      <h2 className="text-sm font-medium text-content-muted">{heading}</h2>
+      <ul className="card divide-y overflow-hidden text-sm">{rows}</ul>
+      {tie && <p className="px-1 text-xs text-status-success">✓ {tie}</p>}
     </section>
+  );
+
+  if (of.settles.length > 0) {
+    const currency = of.settles[0].currency;
+    const parts = of.settles.filter((each) => each.currency === currency);
+    const paid = sum(parts);
+    const known = sum(parts.filter((each) => each.transaction_id));
+    const count = parts.filter((each) => each.transaction_id).length;
+    return block(
+      t("settles"),
+      t("repaid", { amount: money(paid, currency), count }),
+      <>
+        {of.settles.map((each) =>
+          row(
+            `${each.transaction_id} ${each.currency}`,
+            each.transaction_id ? `${dates.day(each.day as string)} ${each.memo}` : t("settlesUnknown"),
+            money(each.amount, each.currency),
+            each.transaction_id ? `/transactions/${each.transaction_id}` : undefined,
+          ),
+        )}
+        {bank[0] && row("from", t("paidFrom", { day: dates.day(of.day), account: bank[0].account!.name }))}
+      </>,
+      isZero(add(paid, negate(known)))
+        ? t("tieRepaid", { amount: money(paid, currency) })
+        : t("tieRepaidPart", {
+            amount: money(paid, currency),
+            known: money(known, currency),
+            rest: money(add(paid, negate(known)), currency),
+          }),
+    );
+  }
+
+  const charged = card.filter((line) => line.direction === "credit");
+  if (charged.length > 0) {
+    const currency = charged[0].currency;
+    const whole = sum(charged.filter((each) => each.currency === currency));
+    const paid = sum(of.settled_by.filter((each) => each.currency === currency));
+    const left = add(whole, negate(paid));
+    const rest = isNegative(left) ? "0" : left;
+    return block(
+      t("settledBy"),
+      t("settlement"),
+      <>
+        {of.settled_by.map((each) =>
+          row(
+            `${each.transaction_id} ${each.currency}`,
+            `${dates.day(each.day as string)} ${each.memo}`,
+            money(each.amount, each.currency),
+            `/transactions/${each.transaction_id}`,
+          ),
+        )}
+        {!isZero(rest) && row("owed", t("owed"), money(rest, currency))}
+      </>,
+      t("tieCard", {
+        amount: money(whole, currency),
+        paid: money(paid, currency),
+        rest: money(rest, currency),
+      }),
+    );
+  }
+
+  return block(
+    t("settlement"),
+    t("settlement"),
+    bank[0]
+      ? row("now", t("paidNow", { day: dates.day(of.day), account: bank[0].account!.name }))
+      : row("none", t("noCash")),
   );
 }
 
@@ -407,7 +481,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
   };
 
   const folded = rows.length + cash.length + of.remarks.length;
-  const settled = of.settles.length + of.settled_by.length > 0;
+  const settled = of.lines.length > 0;
 
   return (
     <div className="space-y-3">
@@ -652,8 +726,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               </section>
             )}
 
-            <Debts title={t("detail.settles")} none={t("detail.settlesUnknown")} of={of.settles} />
-            <Debts title={t("detail.settledBy")} none="" of={of.settled_by} />
+            {of.lines.length > 0 && <Settlement of={of} accounts={accounts} />}
 
             {of.remarks.length > 0 && (
               <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">

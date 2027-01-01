@@ -43,12 +43,16 @@ def _add(items: dict, entry: ledger.Entry, paid_on: date | None, amount: Decimal
     item["labels"].update(labels)
 
 
-def _paid(flow: dict, labels: Labels) -> dict[tuple, dict]:
+def _paid(flow: dict, labels: Labels, unsaid: UUID | None) -> dict[tuple, dict]:
+    """`unsaid`: the group, where what is asked for is what has none of its labels."""
     found: dict[tuple, dict] = {}
     for move in flow["moves"]:
         bought = move["bought"]
         if bought and (said := labels(bought.id, move["category"], move["posting"])):
             _add(found, bought, move["paid"].day, move["amount"], said)
+        # A card paid for what no record says has no purchase to name: it stands as the payment.
+        elif unsaid and not bought:
+            _add(found, move["paid"], move["paid"].day, move["amount"], (unsaid,))
     return found
 
 
@@ -105,28 +109,31 @@ def _owed(books: Books, end: date, held: list[ledger.Entry], labels: Labels) -> 
     return found
 
 
-def tag_statement(books: Books, tag_id: UUID, start: date, end: date) -> dict:
+def tag_statement(books: Books, tag_id: UUID, start: date, end: date, untagged: bool = False) -> dict:
+    """`untagged`: `tag_id` is a group of labels, and what is asked for is what has none of them."""
     tree = books.labels.tree
-    if tag_id not in tree.tags:
+    if tag_id not in tree.tags or untagged and tree.tags[tag_id].parent_id is not None:
         raise NotFound("There is no such label")
     group = tree.tags[tag_id].group_id
     under = set(tree.below(tag_id))
 
     def labels(transaction_id: UUID, category: str | None, posting: str | None) -> tuple[UUID, ...]:
         filed = books.labels.of(transaction_id, group, category, posting).tag_ids
+        if untagged:
+            return () if filed else (tag_id,)
         return tuple(each for each in filed if each in under)
 
     held = [entry for entry in books.entries if entry.day <= end]
-    paid = _paid(flow_of(books, start, end, group), labels)
+    paid = _paid(flow_of(books, start, end, group), labels, tag_id if untagged else None)
     children = []
-    for child in tree.children(tag_id):
+    for child in () if untagged else tree.children(tag_id):
         below = set(tree.below(child.id))
         of_it = _flow({key: of for key, of in paid.items() if of["labels"] & below})
         if of_it.pop("items"):
             children.append({"tag_id": child.id, "name": child.name, **of_it})
     return {
         "tag_id": tag_id,
-        "path": tree.path(tag_id),
+        "path": [] if untagged else tree.path(tag_id),
         "start_date": start,
         "end_date": end,
         "currency": books.base,

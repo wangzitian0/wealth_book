@@ -676,11 +676,17 @@ async def cash_flow(
 
 @router.get("/tag", response_model=TagStatement)
 async def tag_statement(
-    user_id: CurrentUser, tag_id: UUID, start_date: date, end_date: date, view: ViewCurrency = None
+    user_id: CurrentUser,
+    tag_id: UUID,
+    start_date: date,
+    end_date: date,
+    view: ViewCurrency = None,
+    untagged: bool = False,
 ):
-    """One label of the cash flow statement, seen three ways."""
+    """One label of the cash flow statement, seen three ways; with `untagged`, what has no label of the group `tag_id`."""
     start, end = period(start_date, end_date)
-    return reporting.tag_statement(await reporting.books_for(user_id, end, start, view=view), tag_id, start, end)
+    books = await reporting.books_for(user_id, end, start, view=view)
+    return reporting.tag_statement(books, tag_id, start, end, untagged)
 
 
 @router.get("/cash-flow/entries", response_model=Behind)

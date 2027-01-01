@@ -10,7 +10,7 @@ import { Head, Row, Total } from "@/components/drill/parts";
 import { useDirect } from "@/components/trail/column";
 import { useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
-import { useTagStatement } from "@/lib/api/queries";
+import { useTags, useTagStatement } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -20,7 +20,11 @@ const VIEWS = ["paid", "incurred", "owed"] as const;
 function OfTag({ id }: { id: string }) {
   const t = useTranslations("statements.drill");
   const { span, view, ready, error } = useSpan(`/cash-flow/${id}`);
-  const found = useTagStatement(id, span.start, span.end, view.currency, ready);
+  // `none-<group>`: what has no label of a group.
+  const untagged = id.startsWith("none-");
+  const tagId = untagged ? id.slice("none-".length) : id;
+  const found = useTagStatement(tagId, span.start, span.end, view.currency, ready, untagged);
+  const group = useTags().data?.find((of) => of.id === tagId);
   const [seen, see] = useState<(typeof VIEWS)[number]>("paid");
   const { day } = useDates();
   const { label } = useNames();
@@ -31,12 +35,12 @@ function OfTag({ id }: { id: string }) {
   useDirect(alone && Number(only?.amount) === Number(of.paid.net) ? only?.transaction_id : undefined);
   if (failed) return <ErrorAlert message={failed.message} />;
   if (!of) return <Loading label={t("loading")} />;
-  const names = of.path.map(label);
-  const name = names.at(-1) ?? "";
+  const names = untagged ? [] : of.path.map(label);
+  const name = untagged ? label("No label") : (names.at(-1) ?? "");
   const flow = of[seen];
   return (
     <div className="space-y-4">
-      <Head title={name} said={names.length > 1 ? names.join(" › ") : span.label} />
+      <Head title={name} said={untagged ? label(group?.name ?? "") : names.length > 1 ? names.join(" › ") : span.label} />
       <div role="group" aria-label={t("views")} className="seg">
         {VIEWS.map((each) => (
           <button key={each} type="button" aria-pressed={seen === each} onClick={() => see(each)}>

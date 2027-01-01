@@ -112,3 +112,9 @@ def test_a_sales_gain_stands_apart_and_a_label_is_seen_three_ways(start, sign_in
     assert Decimal(seen["owed"]["net"]) == -30
     assert [(of["name"], Decimal(of["net"])) for of in seen["children"]] == [("Outings", -80)]
     assert app.get("/reports/tag", params=days | {"tag_id": bank}).status_code == 404
+    # What has no label of the group has a page of its own, and comes to what the statement says of it.
+    rest = report(app, "tag", **days, tag_id=group, untagged=True)
+    (unsaid,) = [of for of in report(app, "cash-flow", **days)["by_label"] if of["tag_id"] is None]
+    assert Decimal(rest["paid"]["net"]) == Decimal(unsaid["total"])
+    assert rest["children"] == [] and rest["paid"]["items"]
+    assert app.get("/reports/tag", params=days | {"tag_id": food, "untagged": True}).status_code == 404

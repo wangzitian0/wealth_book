@@ -178,7 +178,9 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   const rows = labels
     .filter((of) => of.tag_id !== null)
     .map((of) => [names.label(of.name), of.total, statement(`/cash-flow/${of.tag_id}`, span)]);
-  const rest = labels.filter((of) => of.tag_id === null).map((of) => [names.label(of.name), of.total, whole]);
+  const rest = labels
+    .filter((of) => of.tag_id === null)
+    .map((of) => [names.label(of.name), of.total, statement(`/cash-flow/none-${flow.group_id}`, span)]);
   if (!isZero(flow.cash_bridge.unexplained)) rest.push([t("unexplained"), flow.cash_bridge.unexplained, whole]);
   const difference = flow.cash_bridge.statement_difference ?? "0";
   if (!isZero(difference)) rest.push([t("statementDifference"), difference, whole]);

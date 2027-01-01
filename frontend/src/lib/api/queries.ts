@@ -1034,22 +1034,6 @@ export function useCashFlow(start: string, end: string, currency?: string, group
   });
 }
 
-/** The entries of some lines of a cash flow statement, the latest first. */
-export function useCashFlowEntries(report: CashFlow, lineIds: string[]) {
-  const { start_date, end_date, group_id } = report;
-  return useQuery({
-    queryKey: ["reports", "cash-flow", "entries", start_date, end_date, group_id, lineIds],
-    queryFn: async () => {
-      const found = await Promise.all(
-        lineIds.map((line_id) => get("/reports/cash-flow/entries", { line_id, start_date, end_date, group_id })),
-      );
-      return found
-        .flatMap(({ currency, items }) => items.map((of) => ({ ...of, currency })))
-        .sort((one, other) => other.day.localeCompare(one.day));
-    },
-  });
-}
-
 export function useHoldings(asOf: string, currency?: string, includeDisposed?: boolean) {
   return useQuery({
     queryKey: ["reports", "holdings", asOf, currency, includeDisposed],
@@ -1224,10 +1208,17 @@ export function useExchangeSources(start: string, end: string, currency?: string
   });
 }
 
-export function useTagStatement(tagId: string, start: string, end: string, currency?: string, enabled = true) {
+export function useTagStatement(
+  tagId: string,
+  start: string,
+  end: string,
+  currency?: string,
+  enabled = true,
+  untagged = false,
+) {
   return useQuery({
-    queryKey: ["reports", "tag", tagId, start, end, currency],
-    queryFn: () => get("/reports/tag", { tag_id: tagId, start_date: start, end_date: end, currency }),
+    queryKey: ["reports", "tag", tagId, untagged, start, end, currency],
+    queryFn: () => get("/reports/tag", { tag_id: tagId, start_date: start, end_date: end, currency, untagged }),
     placeholderData: keepPreviousData,
     enabled,
   });

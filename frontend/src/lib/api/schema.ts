@@ -1538,7 +1538,7 @@ export interface paths {
         };
         /**
          * Tag Statement
-         * @description One label of the cash flow statement, seen three ways.
+         * @description One label of the cash flow statement, seen three ways; with `untagged`, what has no label of the group `tag_id`.
          */
         get: operations["tag_statement_reports_tag_get"];
         put?: never;
@@ -10466,6 +10466,7 @@ export interface operations {
                 start_date: string;
                 end_date: string;
                 currency?: string | null;
+                untagged?: boolean;
             };
             header?: never;
             path?: never;

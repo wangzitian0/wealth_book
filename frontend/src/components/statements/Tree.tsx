@@ -32,8 +32,6 @@ export interface Item {
   ranked?: boolean;
   /** The page that a leaf leads to. */
   href?: string;
-  /** What a leaf is made of, shown in place. */
-  under?: () => ReactNode;
 }
 
 interface Branch extends Item {
@@ -61,7 +59,7 @@ function grow(items: Item[], notBrokenDown: string): Branch[] {
       const own = { ...of, id: `${of.id} own`, name: notBrokenDown, marks: undefined, after: undefined, ranked: false };
       children.push({ ...own, total: of.amount, children: [] });
     }
-    return { ...of, total, children, native: undefined, href: undefined, under: undefined };
+    return { ...of, total, children, native: undefined, href: undefined };
   };
   return items.filter((of) => above(of) === null).map(branch);
 }
@@ -139,7 +137,7 @@ export function Tree({ statement, items, format }: Props) {
 
   function row(of: Branch, depth: number): ReactNode {
     const branch = of.children.length > 0;
-    const expands = branch || of.under !== undefined;
+    const expands = branch;
     const open = expands && (turned[of.id] ?? byDefault.has(of.id));
     const leads = !expands && of.href !== undefined;
     const shownBeside = leads && next !== undefined && of.href!.split("?")[0] === next;
@@ -181,7 +179,7 @@ export function Tree({ statement, items, format }: Props) {
           </button>
         )}
         {of.after}
-        {open && (branch ? <ul>{level(of.children, depth + 1, of.id)}</ul> : of.under?.())}
+        {open && <ul>{level(of.children, depth + 1, of.id)}</ul>}
       </li>
     );
   }
