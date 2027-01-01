@@ -71,6 +71,8 @@ def test_a_chinese_page_says_each_thing_once_and_by_one_name(page, work, model, 
     expect(page.get_by_role("button", name="Ask", exact=True)).to_be_enabled()
     question.press("Enter")
     expect(page.get_by_role("list", name="Messages")).to_contain_text("Nothing is there.")
+    # The reply is shown as it comes in. The list of conversations has it once it is kept.
+    expect(page.get_by_label("Conversation", exact=True)).to_be_visible()
     page.context.add_cookies([{"name": "locale", "value": "zh", "url": page.url}])
 
     # A card stays in the chat: it says its year, and one day once.
