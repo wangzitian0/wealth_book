@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useNames } from "@/lib/names";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -10,7 +11,16 @@ import { EditAccountForm } from "./AccountForm";
 import { AccountSheet } from "./AccountSheet";
 import { MergeSheet } from "./MergeSheet";
 
-const GROUPS = ["asset", "liability", "equity", "income", "expense"] as const;
+/** The accounts that a person holds money or owes on, and, folded away, what the books keep for themselves. */
+const REAL = ["asset", "liability"] as const;
+const FOLDED = ["things", "books", "equity", "income", "expense"] as const;
+
+type Group = (typeof REAL)[number] | (typeof FOLDED)[number];
+
+/** A thing and not money: it has its page under Other assets. */
+const THINGS: readonly string[] = ["property", "investment_property", "receivable", "other_asset"];
+/** Accounts that the books open for themselves. */
+const OF_THE_BOOKS: readonly string[] = ["in_transit", "outside", "opening", "unexplained"];
 
 interface Props {
   accounts: Account[];
@@ -27,7 +37,7 @@ interface Props {
 }
 
 /** The sides that a person opens accounts on: each has its own way to do so, also while it holds none. */
-const SIDES: readonly string[] = ["asset", "liability"];
+const SIDES: readonly string[] = REAL;
 
 /** A bank account or card that files are of: two of them, of one type and currency, can be said to be one. */
 const ofStatements = (of: Account) =>
@@ -35,7 +45,7 @@ const ofStatements = (of: Account) =>
   (of.type === "asset" || of.type === "liability") &&
   (of.nature === null || of.nature === "bank" || of.nature === "card");
 
-/** The accounts by their type, each under the one that it is part of. */
+/** The real accounts by their side, each under the one that it is part of; the others folded below. */
 export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd, open }: Props) {
   const names = useNames();
   const t = useTranslations("wealth.accountList");
@@ -60,15 +70,14 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
     (of) => of.parent_id,
   );
   // What is part of an account of another type is listed with its holder.
-  const groupOf = new Map<string, string>();
-  let group = "";
+  const groupOf = new Map<string, Group>();
+  let side: Account["type"] = "asset";
   for (const [account, depth] of rows) {
-    if (depth === 0) group = account.type;
-    groupOf.set(account.id, group);
+    if (depth === 0) side = account.type;
+    const nature = account.nature ?? "";
+    groupOf.set(account.id, OF_THE_BOOKS.includes(nature) ? "books" : THINGS.includes(nature) ? "things" : side);
   }
-  return (
-    <div className="space-y-4">
-      {GROUPS.map((type) => {
+  const section = (type: Group) => {
         const listed = rows.filter(([account]) => groupOf.get(account.id) === type);
         if (listed.length === 0 && !SIDES.includes(type)) return null;
         const title = titles(type);
@@ -76,10 +85,15 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
           <section key={type} aria-label={title} className="card">
             <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
               <h2 className="text-sm font-semibold">{title}</h2>
-              {SIDES.includes(type) && (
+              {(type === "asset" || type === "liability") && (
                 <button type="button" className="btn-secondary py-1 text-xs" onClick={() => onAdd(type)}>
                   ＋ {t("openOne")}
                 </button>
+              )}
+              {type === "things" && (
+                <Link href="/assets" className="tap text-xs text-accent hover:underline">
+                  {t("toAssets")} ›
+                </Link>
               )}
             </div>
             <ul>
@@ -101,8 +115,8 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                     />
                   ) : (
                     <>
-                      {/* Where the line is narrow, what is beside the name goes below it: the name is not squeezed. */}
-                      <span className="min-w-0 flex-[1_1_12rem] break-words" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+                      {/* On a phone every row is alike: the name, then the balance and the buttons below it. */}
+                      <span className="min-w-0 basis-full break-words sm:flex-[1_1_12rem]" style={{ paddingLeft: `${depth * 1.25}rem` }}>
                         <button
                           type="button"
                           className="text-left hover:underline"
@@ -123,55 +137,57 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                           <span className="block text-xs text-content-muted">{account.description}</span>
                         )}
                       </span>
-                      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+                      <span className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:ml-auto sm:w-auto sm:justify-end">
                         <span className="text-right tabular-nums">
                           {account.balances.length === 0
                             ? money("0", account.currency)
                             : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
                         </span>
-                        <button
-                          type="button"
-                          className="btn-secondary py-1 text-xs"
-                          aria-label={t("editOf", { name: names.account(account.name) })}
-                          onClick={() => setEditing(account.id)}
-                        >
-                          {t("edit")}
-                        </button>
-                        {account.made && (
-                          <button
-                            type="button"
-                            className="btn-danger py-1 text-xs"
-                            aria-label={t("deleteOf", { name: names.account(account.name) })}
-                            onClick={() => onDelete(account)}
-                          >
-                            {t("delete")}
-                          </button>
-                        )}
-                        {sameAs(account).length > 0 && (
+                        <span className="flex flex-wrap justify-end gap-2">
                           <button
                             type="button"
                             className="btn-secondary py-1 text-xs"
-                            aria-label={t("mergeOf", { name: names.account(account.name) })}
-                            onClick={() => setMerging(account.id)}
+                            aria-label={t("editOf", { name: names.account(account.name) })}
+                            onClick={() => setEditing(account.id)}
                           >
-                            {t("merge")}
+                            {t("edit")}
                           </button>
-                        )}
-                        {account.merged_ids.map((id, at) => {
-                          const which = { many: account.merged_ids.length > 1 ? "yes" : "no", n: at + 1 };
-                          return (
+                          {account.made && (
                             <button
-                              key={id}
                               type="button"
-                              disabled={saving}
-                              className="btn-secondary py-1 text-xs"
-                              aria-label={t("unmergeOf", { ...which, name: names.account(account.name) })}
-                              onClick={() => onUnmerge(id)}
+                              className="btn-danger py-1 text-xs"
+                              aria-label={t("deleteOf", { name: names.account(account.name) })}
+                              onClick={() => onDelete(account)}
                             >
-                              {t("unmerge", which)}
+                              {t("delete")}
                             </button>
-                          );
-                        })}
+                          )}
+                          {sameAs(account).length > 0 && (
+                            <button
+                              type="button"
+                              className="btn-secondary py-1 text-xs"
+                              aria-label={t("mergeOf", { name: names.account(account.name) })}
+                              onClick={() => setMerging(account.id)}
+                            >
+                              {t("merge")}
+                            </button>
+                          )}
+                          {account.merged_ids.map((id, at) => {
+                            const which = { many: account.merged_ids.length > 1 ? "yes" : "no", n: at + 1 };
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                disabled={saving}
+                                className="btn-secondary py-1 text-xs"
+                                aria-label={t("unmergeOf", { ...which, name: names.account(account.name) })}
+                                onClick={() => onUnmerge(id)}
+                              >
+                                {t("unmerge", which)}
+                              </button>
+                            );
+                          })}
+                        </span>
                       </span>
                     </>
                   )}
@@ -180,7 +196,17 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
             </ul>
           </section>
         );
-      })}
+  };
+  const folded = rows.filter(([account]) => (FOLDED as readonly string[]).includes(groupOf.get(account.id)!)).length;
+  return (
+    <div className="space-y-4">
+      {REAL.map(section)}
+      {folded > 0 && (
+        <details className="space-y-4">
+          <summary className="tap cursor-pointer text-sm text-accent">{t("others", { count: folded })}</summary>
+          {FOLDED.map(section)}
+        </details>
+      )}
       {shown && (
         <AccountSheet
           key={shown.id}

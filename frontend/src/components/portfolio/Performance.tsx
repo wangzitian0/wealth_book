@@ -16,6 +16,14 @@ export function Performance({ report }: { report: Report }) {
   const t = useTranslations("wealth.performance");
   const { said } = useServerWords();
   const dates = useDates();
+  // A payment of the books is its memo and its day: `PAY ACME of 2026-03-01, typed by you`.
+  const source = (label: string) => {
+    const paid = /^(.*) of (\d{4}-\d{2}-\d{2})(, (?:recorded|typed) by you)?$/.exec(label);
+    if (!paid) return said(label);
+    const [, memo, day, how] = paid;
+    const key = how === ", recorded by you" ? "paidRecorded" : how ? "paidTyped" : "paid";
+    return t(key, { memo, day: dates.day(day) });
+  };
   const { currency, start_date, end_date } = report;
   const returns = [
     [t("xirr"), report.xirr],
@@ -64,7 +72,7 @@ export function Performance({ report }: { report: Report }) {
                 <ul aria-label={t("sourcesOf", { title })}>
                   {from.map((of) => (
                     <li key={`${of.label} ${of.file_id}`} className="break-words">
-                      {of.label}
+                      {source(of.label)}
                       {of.file_id && (
                         <>
                           {" · "}

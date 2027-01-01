@@ -87,7 +87,7 @@ KINDS: dict[Kind, KindOf] = {
     Kind.STOCK_OPTIONS: _restricted("Stock options", "restricted_comp"),
     Kind.TAX_REFUND: KindOf("Tax refund", Liquidity.LIQUID, "cash"),
     Kind.TAX_PAYABLE: _owed("Tax payable"),
-    Kind.OTHER_ASSET: KindOf("Other asset", Liquidity.LIQUID, "other"),
+    Kind.OTHER_ASSET: KindOf("Other asset", Liquidity.ILLIQUID, "other"),  # a thing, as a car
     Kind.OTHER_LIABILITY: _owed("Other liability"),
 }
 

@@ -67,7 +67,10 @@ export default function FilesPage() {
     (headers ?? []).flatMap((of) => (of.institution ? [[of.file_id, of.institution] as const] : [])),
   );
   const all = records.data ?? [];
-  const groups = useGroups(shown === "all" ? all : all.filter((of) => of.state === shown), order, institutions);
+  const chosen = shown === "all" ? all : all.filter((of) => of.state === shown);
+  // What was uploaded and what was typed by hand are two lists.
+  const groups = useGroups(chosen.filter((of) => of.kind === "file"), order, institutions);
+  const typed = chosen.filter((of) => of.kind !== "file");
   const { uploads, add, resend, remove } = useUploads();
   const [open, setOpen] = useState<string>();
   const close = useCallback(() => setOpen(undefined), []);
@@ -103,7 +106,7 @@ export default function FilesPage() {
         !failed && <Loading label={t("loading")} />
       ) : (
         <>
-          {groups.length === 0 && (
+          {chosen.length === 0 && (
             <p className="card p-8 text-center text-sm text-content-muted">{t(all.length > 0 ? "noneShown" : "empty")}</p>
           )}
           <div role="list" aria-label={t("label")} className="space-y-1">
@@ -118,6 +121,16 @@ export default function FilesPage() {
               </div>
             ))}
           </div>
+          {typed.length > 0 && (
+            <section aria-label={t("typed")}>
+              <h2 className="mx-1 mb-1 mt-4 text-sm font-semibold">{t("typed")}</h2>
+              <div role="list" aria-label={t("typed")} className="card divide-y overflow-hidden">
+                {typed.map((record) => (
+                  <RecordRow key={record.id} of={record} onOpen={setOpen} />
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
       <DeletedFiles />

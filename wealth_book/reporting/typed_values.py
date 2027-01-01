@@ -20,6 +20,28 @@ from wealth_book.ledger import Account, AccountType, Nature
 from wealth_book.reporting.books import ZERO, Books, Sum, closing, sums
 
 _OUT_OF_REACH = (pricing.Liquidity.RESTRICTED, pricing.Liquidity.ILLIQUID)
+# What of the money on an account cannot be had at any time, by what the account is. A bank account, a security and
+# money that is owed to the person are not here.
+_HELD_BY_NATURE = {
+    Nature.PROPERTY: pricing.Liquidity.ILLIQUID,
+    Nature.INVESTMENT_PROPERTY: pricing.Liquidity.ILLIQUID,
+    Nature.OTHER_ASSET: pricing.Liquidity.ILLIQUID,  # a car, furniture: it has to be sold first
+    Nature.RESTRICTED_COMPENSATION: pricing.Liquidity.RESTRICTED,
+    Nature.RETIREMENT_AND_INSURANCE: pricing.Liquidity.RESTRICTED,
+}
+# Of what a person added as another thing, these can be had: gold is sold and a deposit is taken out.
+_CAN_BE_HAD = ("gold", "wealth_product")
+# The class of an asset account of each nature. Any other asset is "other".
+_CLASS_BY_NATURE = {
+    Nature.BANK: "cash",
+    Nature.IN_TRANSIT: "cash",
+    Nature.INVESTMENT: "public_equity",
+    Nature.FUND: "public_equity",
+    Nature.RESTRICTED_COMPENSATION: "restricted_comp",
+    Nature.PROPERTY: "real_estate",
+    Nature.INVESTMENT_PROPERTY: "real_estate",
+    Nature.RETIREMENT_AND_INSURANCE: "retirement_and_benefit_assets",
+}
 # The accounts of a thing that a person added that a typed value of this kind can be of, by the name of the thing.
 _HOMES = (Nature.PROPERTY, Nature.INVESTMENT_PROPERTY)
 _ADDED_AS = {
@@ -112,11 +134,32 @@ def repaid(books: Books, day: date) -> dict[tuple[UUID, str], Sum]:
     return found
 
 
+def held_by_account(books: Books, line: dict) -> pricing.Liquidity | None:
+    """Why what a line of an asset account holds cannot be had; None where it can. A typed value says it itself."""
+    if "typed" in line or "holdings" in line or books.added.get(line["account_id"]) in _CAN_BE_HAD:
+        return None
+    return _HELD_BY_NATURE.get(line["nature"])
+
+
+def class_of(line: dict) -> str:
+    """Where the allocation counts a line."""
+    if "typed" in line:
+        return pricing.KINDS[line["typed"].kind].asset_class
+    if line["type"] is AccountType.LIABILITY:
+        return "liability"
+    return "public_equity" if "holdings" in line else _CLASS_BY_NATURE.get(line["nature"], "other")
+
+
+def _things(assets: Sequence[dict]) -> list[dict]:
+    """The lines that a debt can have paid for: what a person typed a value of, and what cannot be had."""
+    return [of for of in assets if "typed" in of or "liquidity" in of]
+
+
 def out_of_reach(assets: Sequence[dict], liabilities: Sequence[dict]) -> tuple[list[dict], list[dict]]:
     """What cannot be had, and what is owed on it: what a figure without the restricted leaves out."""
-    typed = [of for of in assets if "typed" in of]
-    held = [of for of in typed if of["liquidity"] in _OUT_OF_REACH]
-    owed = [debt for debt in liabilities if (of := _financed(debt, typed)) and of["liquidity"] in _OUT_OF_REACH]
+    things = _things(assets)
+    held = [of for of in things if of["liquidity"] in _OUT_OF_REACH]
+    owed = [debt for debt in liabilities if (of := _financed(debt, things)) and of["liquidity"] in _OUT_OF_REACH]
     return held, owed
 
 
@@ -124,13 +167,13 @@ def excluded(assets: Sequence[dict], liabilities: Sequence[dict], unrated: set[s
     """What a figure without the restricted leaves out, by the class of the thing: its value, what is owed on it, and
     what of the two is left. A class with a value in a currency without a rate has no amount, and names the currency.
     """
-    typed = [of for of in assets if "typed" in of]
+    things = _things(assets)
     held, owed = out_of_reach(assets, liabilities)
     found: dict[str, tuple[list[dict], list[dict]]] = {}
     for side, lines in enumerate((held, owed)):
         for of in lines:
-            thing = of if side == 0 else _financed(of, typed)  # a debt is of the class of what it paid for
-            found.setdefault(pricing.KINDS[thing["typed"].kind].asset_class, ([], []))[side].append(of)
+            thing = of if side == 0 else _financed(of, things)  # a debt is of the class of what it paid for
+            found.setdefault(class_of(thing), ([], []))[side].append(of)
     rows = []
     for asset_class, (things, debts) in sorted(found.items()):
         missing = sorted({of["source_currency"] for of in (*things, *debts)} & unrated)
@@ -159,7 +202,7 @@ def _financed(debt: dict, assets: Sequence[dict]) -> dict | None:
     if named and named[0][0] and (len(named) == 1 or named[0][0] > named[1][0]):
         return assets[named[0][1]]
     if "typed" in debt and debt["typed"].kind is pricing.Kind.MORTGAGE_BALANCE:
-        property_ = [of for of in assets if pricing.KINDS[of["typed"].kind].asset_class == "real_estate"]
+        property_ = [of for of in assets if class_of(of) == "real_estate"]
         if property_ and all(of["liquidity"] in _OUT_OF_REACH for of in property_):
             return property_[0]
     return None

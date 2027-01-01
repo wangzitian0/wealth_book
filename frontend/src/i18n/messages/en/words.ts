@@ -120,6 +120,7 @@ const words = {
   // The names that the server makes up for an account.
   account: {
     holdings: "{name} holdings",
+    thing: "{name} ({kind})",
     unnamed: { account: "Unnamed account", card: "Unnamed card" },
   },
   server: {
@@ -185,6 +186,17 @@ const words = {
     perfNoTrades: "A return needs the trades that bought what is held.",
     perfNoYearly: "No yearly rate fits these payments.",
     perfNeedsStart: "The return of the period needs holdings on {day}.",
+    perfNeedsPrice: "The return of the period needs the price of {symbol} on {when}, when money went in or out.",
+    noPurchase: "No purchase is recorded for {security}: its cost and unrealized gain are not known.",
+    noPurchaseSold: "No purchase is recorded for what was sold of {security}: its gain is not known.",
+    noRateOfAmounts: "No exchange rate from {from} to {to}: its amounts are in no total.",
+    oneTradeTyped: "1 trade that you typed",
+    tradesTyped: "{count} trades that you typed",
+    listedOn: "{account}: holdings listed on {day}",
+    typedTrades: "{account}: {symbol} as you typed its trades",
+    priceTyped: "Price of {symbol} on {day}, typed by you",
+    priceFetched: "Price of {symbol} on {day}, fetched close",
+    saleTyped: "Sale of {units} {symbol} on {day}, typed by you",
     notAdvice: "Personal management report only; not tax advice.",
     restrictedIn: "Restricted holdings are in net assets; net assets without restricted leaves them out.",
     restrictedOut: "The restricted holdings listed here are not in the balance sheet of this package.",

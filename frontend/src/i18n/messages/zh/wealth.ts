@@ -67,7 +67,7 @@ const wealth: typeof en = {
       expense: "支出",
     },
     typeName: { asset: "资产", liability: "负债", equity: "权益", income: "收入", expense: "支出" },
-    group: { asset: "资产", liability: "负债", equity: "权益", income: "收入", expense: "支出" },
+    group: { asset: "资产", liability: "负债", equity: "权益", income: "收入", expense: "支出", things: "实物与借出", books: "账本内部账户" },
     kind: {
       bank: "银行账户或现金",
       investment: "股票、ETF 或债券",
@@ -116,6 +116,8 @@ const wealth: typeof en = {
     cancel: "取消",
   },
   accountList: {
+    toAssets: "其他资产",
+    others: "记账用的账户（{count}）",
     openOne: "开账户",
     open: "打开 {name}",
     inactive: "已停用",
@@ -306,6 +308,9 @@ const wealth: typeof en = {
     dividends: "期间分红",
     realizedIn: "{year} 年已实现收益",
     incomeIn: "{year} 年分红收入",
+    paid: "{day}的{memo}",
+    paidRecorded: "{day}的{memo}（你记录的）",
+    paidTyped: "{day}的{memo}（你录入的）",
     sources: "这些数字从哪里来",
     sourcesOf: "来源：{title}",
     notes: "为什么缺少某些数字",

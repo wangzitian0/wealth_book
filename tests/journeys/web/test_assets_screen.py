@@ -122,6 +122,30 @@ def test_a_person_adds_things_and_opens_each_from_the_list(page, work, model, ra
     expect(records.filter(has_text="Paid back Feb 10, 2026")).to_contain_text("SGD 500.00")
     assert_no_sideways_scroll(page)
 
+    # Accounts lists where money is: a thing is folded away there, and listed here.
+    page.goto("/accounts")
+    held = page.get_by_role("region", name="Assets", exact=True)
+    expect(held.get_by_role("listitem", name="2333")).to_be_visible()
+    expect(page.get_by_role("listitem", name="Harbour flat")).to_be_hidden()
+    page.get_by_text("Bookkeeping accounts").click()
+    expect(
+        page.get_by_role("region", name="Things you own").get_by_role("listitem", name="Harbour flat")
+    ).to_be_visible()
+    assert_no_sideways_scroll(page)
+
+    # What was typed is a list of its own, beside the files.
+    page.goto("/files")
+    expect(files.get_by_role("listitem")).to_have_count(1)
+    expect(page.get_by_role("list", name="Typed by hand").get_by_role("listitem").first).to_be_visible()
+
+    # In Chinese the car and the home are not there to be had at any time, and nothing is left in English.
+    page.context.add_cookies([{"name": "locale", "value": "zh", "url": page.url}])
+    page.goto("/portfolio")
+    flat = page.get_by_role("region", name="资产构成").get_by_role("listitem").filter(has_text="Harbour flat")
+    expect(flat).to_contain_text("难变现")
+    page.context.clear_cookies(name="locale")
+    page.goto("/assets")
+
     # On a wide screen the page of one asset stands under the tab of the assets.
     page.set_viewport_size({"width": 1280, "height": 800})
     tabs = page.get_by_role("navigation", name="Open tabs")

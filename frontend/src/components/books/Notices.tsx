@@ -45,8 +45,11 @@ export function Notices() {
   if (notices.length === 0) return null;
 
   return (
-    <section aria-label={t("title")} className="space-y-2">
-      <h2 className="text-sm font-medium text-content-muted">{t("title")}</h2>
+    <section aria-label={t("title")}>
+    <details className="space-y-2">
+      <summary className="tap cursor-pointer text-sm font-medium text-content-muted">
+        {t("title")} ({notices.length})
+      </summary>
       <ul className="card divide-y">
         {notices.map(({ of, title, says }) => (
           <li key={of.id}>
@@ -58,6 +61,7 @@ export function Notices() {
         ))}
       </ul>
       <p className="text-xs text-content-muted">{t("help")}</p>
+    </details>
     </section>
   );
 }

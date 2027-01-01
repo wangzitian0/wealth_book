@@ -57,6 +57,12 @@ def test_a_car_paid_from_a_bank_and_a_flat_had_before_are_neither_spending_nor_i
     assert assets(app) == {bank["name"]: 9940, "Old sedan": 40000, "Harbour flat": 500000}
     natures = {of["name"]: of["nature"] for of in app.get("/accounts").json()["items"]}
     assert (natures["Old sedan"], natures["Harbour flat"]) == ("other_asset", "property")
+    # Neither a car nor a home can be had at any time: a figure without what cannot be had leaves both out.
+    rows = app.get("/reports/allocation").json()["rows"]
+    had = {of["name"]: row["liquidity"] for row in rows for of in row["lines"]}
+    assert (had["Old sedan"], had["Harbour flat"], had[bank["name"]]) == ("illiquid", "illiquid", "liquid")
+    left = app.get("/reports/allocation", params={"include_restricted": "false"}).json()
+    assert {of["name"] for row in left["rows"] for of in row["lines"]} == {bank["name"]}
 
     # More of the same thing goes onto its account.
     add(app, kind="gold", name="Gold bar", quantity="2", price="90")

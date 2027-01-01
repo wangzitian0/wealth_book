@@ -123,9 +123,10 @@ def test_a_person_reads_what_net_worth_is_made_of_with_and_without_the_restricte
         0
     )
     left = allocation.get_by_role("note", name="Left out").get_by_role("listitem")
-    expect(left).to_have_text(["Restricted compensation SGD 9,000.00"])
+    expect(left).to_have_text(["Other SGD 3,000.00", "Restricted compensation SGD 9,000.00"])
     expect(allocation).to_contain_text("Liquid net worth")
-    expect(allocation.get_by_role("listitem").filter(has_text="Coin collection")).to_contain_text("100.00%")
+    # A thing of one's own cannot be had at any time either.
+    expect(allocation.get_by_role("button", name="Coin collection")).to_have_count(0)
 
 
 @pytest.mark.uc("UC-33")
@@ -456,6 +457,6 @@ def test_a_person_reads_a_stale_price_and_what_the_figures_are_from(page, work, 
     expect(performance).to_contain_text("Money-weighted return a year (XIRR)")
     performance.get_by_text("What the figures are from").click()
     held = performance.get_by_role("list", name="Sources: Held at the end")
-    expect(held).to_contain_text("holdings listed on 2026-01-31")
+    expect(held).to_contain_text("holdings listed on Jan 31, 2026")
     expect(held.get_by_role("link", name="meadow.csv")).to_be_visible()
     assert_no_sideways_scroll(page)

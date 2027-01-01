@@ -30,7 +30,7 @@ def _day(text: str) -> str:
 def report_href(tool: str, found: dict) -> str:
     """The page of the report that a tool read, over the days that it read."""
     report, _ = REPORTS[tool]
-    page = "/reports?report=holdings&" if report == "holdings" else f"/{report}?"
+    page = "/portfolio?" if report == "holdings" else f"/{report}?"
     if "as_of_date" in found:
         day = found["as_of_date"]
         return f"{page}start={day[:7]}-01&end={day}"

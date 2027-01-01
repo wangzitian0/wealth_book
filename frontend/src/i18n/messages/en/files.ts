@@ -212,6 +212,7 @@ const files = {
     overlap: "Two files both show {span}. What both list is counted once.",
   },
   records: {
+    typed: "Typed by hand",
     remove: "Discard",
     removeOf: "Discard {name}",
     empty: "No files yet.",

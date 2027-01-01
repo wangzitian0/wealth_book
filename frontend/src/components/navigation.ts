@@ -55,7 +55,8 @@ export const NAV: NavItem[] = [
   { href: "/accounts", label: "accounts", icon: Landmark, more: "data" },
   { href: "/assets", label: "assets", icon: Gem, more: "data" },
   { href: "/portfolio", label: "portfolio", icon: Wallet, more: "data" },
-  { href: "/journal", label: "journal", icon: BookOpen, more: "data" },
+  // Double entry by hand: an advanced way to add a record, which Add leads to.
+  { href: "/journal", label: "journal", icon: BookOpen, more: "data", unlisted: true },
   // Every line of every file: no page leads here, since a line is seen in its transaction.
   { href: "/rows", label: "rows", icon: Rows3, more: "data", unlisted: true },
   // Outside data: what the app reads from elsewhere.

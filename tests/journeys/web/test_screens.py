@@ -109,7 +109,14 @@ def bell(page: Page):
 
 
 def go(page: Page, name: str) -> None:
-    """Open a screen as a person does: what is to do by the bell, the others from the menu under More."""
+    """Open a screen as a person does: what is to do by the bell, the journal from Add, the others from the menu
+    under More."""
+    if name == "Journal":  # an advanced way to add a record
+        page.get_by_role("navigation", name="Main").get_by_role("button", name="Add").click()
+        page.get_by_role("dialog").get_by_role("button", name="Record one").click()
+        page.get_by_role("button", name="Advanced: double-entry journal").click()
+        expect(page).to_have_url("/journal")
+        return
     if name == "To do":
         link = bell(page)
     else:
@@ -279,16 +286,19 @@ def test_the_household_signs_in_drops_its_files_and_reads_its_reports(page, work
 
     go(page, "Reports")
     expect(page.get_by_role("heading", level=1)).to_have_text("Reports")
+    # The holdings are on Portfolio: an address of the report that is gone leads there, on its day.
     page.goto(f"/reports?report=holdings&end={last}")
-    broker = page.get_by_role("region", name="Moomoo 9021")
+    expect(page).to_have_url(f"/portfolio?end={last}")
+    listed_there = page.get_by_role("region", name="Unrealized gain")
     for of in LEDGER.holdings(LEDGER.end):
-        expect(broker.get_by_role("listitem").filter(has_text=of.symbol)).to_contain_text(f"USD {of.market_value:,.2f}")
+        row = listed_there.get_by_role("listitem").filter(has_text=of.symbol)
+        expect(row).to_contain_text(f"USD {of.market_value:,.2f}")
     held = LEDGER.to_base(LEDGER.balance("moomoo", LEDGER.end), "USD")
     expect(total(page, "Total value")).to_have_text(money(held))
 
     page.set_viewport_size(PHONE)
     statements = ("/balance-sheet", "/income-statement", "/cash-flow")
-    for address in ("/files", "/", *statements, "/todo", "/reports?report=holdings"):
+    for address in ("/files", "/", *statements, "/todo", "/portfolio"):
         page.goto(address)
         expect(page.get_by_role("status")).to_have_count(0)
         expect(page.get_by_role("heading", level=1)).to_be_visible()

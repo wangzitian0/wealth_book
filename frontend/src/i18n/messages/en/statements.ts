@@ -192,8 +192,8 @@ const statements = {
   // The reports page, and what a package holds.
   reports: {
     title: "Reports",
-    description: "Every booked file of yours, as one set of books.",
-    tabs: { holdings: "Holdings", quality: "Data quality", packages: "Packages" },
+    description: "Frozen report packages, and how good the data is.",
+    tabs: { quality: "Data quality", packages: "Packages" },
     loading: "Loading the report",
   },
   // The names of the reports, by the codes of the server where it has one.

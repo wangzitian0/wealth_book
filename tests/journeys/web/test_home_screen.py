@@ -150,8 +150,8 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     # A security of the holdings opens what is behind it alone, not all that its account holds.
     securities = LEDGER.holdings(LEDGER.end)
-    page.goto("/reports?report=holdings&end=2026-03-31")
-    listed_there = page.get_by_role("region", name="Moomoo 9021")
+    page.goto("/portfolio?end=2026-03-31")
+    listed_there = page.get_by_role("region", name="Unrealized gain")
     listed_there.get_by_role("button").filter(has_text=securities[0].symbol).click()
     drawer = page.get_by_role("dialog", name=f"Behind {securities[0].symbol} in Moomoo 9021")
     entries = drawer.get_by_role("list", name="Entries behind the figure").locator(":scope > li")

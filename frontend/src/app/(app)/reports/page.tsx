@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect } from "react";
 
-import { Behind } from "@/app/(app)/Behind";
 import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
-import { Holdings } from "@/components/reports/Holdings";
-import type { Target } from "@/components/reports/lines";
 import { Packages } from "@/components/reports/Packages";
 import { PeriodBar, type PeriodChange } from "@/components/reports/PeriodBar";
 import { Quality } from "@/components/reports/Quality";
@@ -17,7 +14,6 @@ import {
   useCurrencies,
   useFirstDay,
   useFreeze,
-  useHoldings,
   usePackage,
   usePackagePreview,
   usePackages,
@@ -28,12 +24,12 @@ import {
 } from "@/lib/api/queries";
 import { readPeriod } from "@/lib/period";
 
-// What is held, how good the data is, and the reports that are frozen. The statements have pages of their own.
+// The reports that are frozen, and how good the data is. The statements and the holdings have pages of their own.
 
-const REPORTS = ["holdings", "quality", "packages"] as const;
+const REPORTS = ["packages", "quality"] as const;
 
 /** The reports that are of one day, the end of the period. */
-const ONE_DAY: readonly string[] = ["holdings", "quality"];
+const ONE_DAY: readonly string[] = ["quality"];
 /** A score has no currency: every other report is read in the one that is chosen. */
 const NO_CURRENCY: readonly string[] = ["quality"];
 
@@ -43,7 +39,6 @@ interface TabProps {
   /** That the report adds up in; none is the base currency. */
   currency?: string;
   address: (changes: Record<string, string | undefined>) => string;
-  onOpen: (target: Target) => void;
 }
 
 /** Around one report: what there is to show while it is not there. */
@@ -57,15 +52,6 @@ function Frame(props: { loaded: boolean; error: Error | null; stale: boolean; ch
     <div aria-busy={stale} className={stale ? "opacity-40" : ""}>
       {children}
     </div>
-  );
-}
-
-function HoldingsTab({ end, currency, onOpen }: TabProps) {
-  const { data, error, isPlaceholderData } = useHoldings(end, currency);
-  return (
-    <Frame loaded={data !== undefined} error={error} stale={isPlaceholderData}>
-      {data && <Holdings report={data} onOpen={onOpen} />}
-    </Frame>
   );
 }
 
@@ -110,18 +96,13 @@ function PackagesTab({ start, end, currency, address }: TabProps) {
   );
 }
 
-const TABS = {
-  holdings: HoldingsTab,
-  quality: QualityTab,
-  packages: PackagesTab,
-};
+const TABS = { packages: PackagesTab, quality: QualityTab };
 
 function Reports() {
   const router = useRouter();
   const params = useSearchParams();
   const t = useTranslations("statements.reports");
-  const [target, setTarget] = useState<Target>();
-  const shown = REPORTS.find((key) => key === params.get("report")) ?? "holdings";
+  const shown = REPORTS.find((key) => key === params.get("report")) ?? "packages";
   // `All` starts on the first day of the books, which only the server knows.
   const now = new Date();
   const asked = readPeriod(params, now);
@@ -142,11 +123,16 @@ function Reports() {
     const query = next.toString();
     return query ? `/reports?${query}` : "/reports";
   };
+  // The holdings were a report here: a link that names them leads to where they are.
+  const held = params.get("report") === "holdings";
+  const heldAt = new URLSearchParams({ end: period.end, ...(currency ? { currency } : {}) }).toString();
+  useEffect(() => {
+    if (held) router.replace(`/portfolio?${heldAt}`);
+  }, [held, heldAt, router]);
   const change = (to: PeriodChange) => router.push(address(to));
   const Tab = TABS[shown];
   return (
-    <>
-      <div className="space-y-4">
+    <div className="space-y-4">
         {/* Paper holds the report alone, not what chooses it. */}
         <div className="space-y-4 print:hidden">
           <PageHeader title={t("title")} description={t("description")} />
@@ -182,15 +168,11 @@ function Reports() {
             end={period.end}
             currency={currency}
             address={address}
-            onOpen={setTarget}
           />
         ) : (
           <Loading label={t("loading")} />
         )}
-      </div>
-      {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
-      {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
-    </>
+    </div>
   );
 }
 

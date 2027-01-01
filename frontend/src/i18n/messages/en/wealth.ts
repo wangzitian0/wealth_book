@@ -66,7 +66,7 @@ const wealth = {
       expense: "Expense",
     },
     typeName: { asset: "asset", liability: "liability", equity: "equity", income: "income", expense: "expense" },
-    group: { asset: "Assets", liability: "Liabilities", equity: "Equity", income: "Income", expense: "Expenses" },
+    group: { asset: "Assets", liability: "Liabilities", equity: "Equity", income: "Income", expense: "Expenses", things: "Things you own", books: "Kept by the books" },
     kind: {
       bank: "Bank account or cash",
       investment: "Shares, ETFs or bonds",
@@ -115,6 +115,8 @@ const wealth = {
     cancel: "Cancel",
   },
   accountList: {
+    toAssets: "Other assets",
+    others: "Bookkeeping accounts ({count})",
     openOne: "Open an account",
     open: "Open {name}",
     inactive: "Inactive",
@@ -311,6 +313,9 @@ const wealth = {
     dividends: "Dividends since",
     realizedIn: "Realized gain in {year}",
     incomeIn: "Dividend income in {year}",
+    paid: "{memo} of {day}",
+    paidRecorded: "{memo} of {day}, recorded by you",
+    paidTyped: "{memo} of {day}, typed by you",
     sources: "What the figures are from",
     sourcesOf: "Sources: {title}",
     notes: "Why a figure is not there",

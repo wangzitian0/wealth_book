@@ -25,7 +25,7 @@ WIDE = {"width": 1440, "height": 900}
 FILED = {"PAY ACME": "SALARY", "QR 7F3K": "DINING", "XK 4471": "UTILITIES", "ZB TRADING": "SHOPPING"}
 TREND = re.compile(r"^Net worth at the end of each month: Jan 2026 SGD\s[\d,]+\.\d\d, Mar 2026 SGD\s[\d,]+\.\d\d$")
 GROUPS = {
-    "My data": ("Files", "Accounts", "Other assets", "Portfolio", "Journal"),
+    "My data": ("Files", "Accounts", "Other assets", "Portfolio"),
     "Outside data": ("Exchange rates", "Prices"),
     "Settings": ("Classification", "Preferences", "Export", "Reports"),
 }
@@ -175,9 +175,9 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     nav.get_by_role("link", name="More", exact=True).click()
     expect(page).to_have_url("/files")
     left_of(menu, page.get_by_role("heading", level=1, name="Files"))
-    go(page, "Journal")
-    left_of(menu, page.get_by_role("heading", level=1, name="Journal"))
-    expect(menu.get_by_role("link", name="Journal")).to_have_attribute("aria-current", "page")
+    go(page, "Accounts")
+    left_of(menu, page.get_by_role("heading", level=1, name="Accounts"))
+    expect(menu.get_by_role("link", name="Accounts")).to_have_attribute("aria-current", "page")
     expect(nav.get_by_role("link", name="More", exact=True)).to_have_attribute("aria-current", "page")
     expect(bell(page)).to_have_text(count)
     assert_no_sideways_scroll(page)

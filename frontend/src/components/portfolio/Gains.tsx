@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Holdings, Price, TradeList } from "@/lib/api/queries";
+import { holdingLine, type Target } from "@/components/reports/lines";
+import { Warnings } from "@/components/reports/Section";
 import { useDates } from "@/lib/dates";
 import { useNames } from "@/lib/names";
 import { money, plain, signed } from "@/lib/format";
@@ -18,6 +20,10 @@ interface Props {
   showDisposed: boolean;
   disabled: boolean;
   onPrice: (price: Price, saved: () => void) => void;
+  /** A security was chosen: what is behind it. */
+  onOpen: (target: Target) => void;
+  /** Chooses the currency that the holdings are read in. */
+  currencyChoice?: React.ReactNode;
 }
 
 function Gain({ gain, percent, currency }: { gain: string; percent: string | null; currency: string }) {
@@ -29,22 +35,35 @@ function Gain({ gain, percent, currency }: { gain: string; percent: string | nul
   );
 }
 
-export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: Props) {
+export function Gains({ report, lots, sold, showDisposed, disabled, onPrice, onOpen, currencyChoice }: Props) {
   const t = useTranslations("wealth.gains");
   const dates = useDates();
   const names = useNames();
+  const words = useTranslations("statements");
   const { currency, holdings } = report;
+  const behind = (of: Holdings["holdings"][number]) =>
+    holdingLine(of, report.as_of_date, (security) => words("holdings.line", { security, account: names.account(of.account) }));
   const symbols = new Map(holdings.map((of) => [of.symbol ?? of.name ?? "", of.currency]));
   return (
     <section aria-label={t("label")} className="card">
-      <h2 className="border-b px-4 py-2 text-sm font-semibold">{t("title", { currency })}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+        <h2 className="text-sm font-semibold">{t("title", { currency })}</h2>
+        {currencyChoice}
+      </div>
+      <div className="px-4">
+        <Warnings messages={report.fx_warnings.map((each) => each.message)} />
+      </div>
       {holdings.length === 0 && <p className="px-4 py-2 text-sm text-content-muted">{t("empty")}</p>}
       <ul className="divide-y">
         {holdings.map((of) => (
           <li key={`${of.account_id} ${of.symbol ?? of.name} ${of.currency}`} className="space-y-1 px-4 py-3 text-sm">
             <p className="flex items-start justify-between gap-3">
               <span className="min-w-0 break-words">
-                <span className="font-medium">{of.symbol ?? of.name}</span>
+                <button type="button" className="text-left font-medium text-accent hover:underline" onClick={() => onOpen(behind(of))}>
+                  {[of.symbol, of.name !== of.symbol && of.name].filter(Boolean).join(" · ")}
+                </button>
+                {of.units !== null && <span className="text-xs text-content-muted"> · {words("holdings.units", { units: plain(of.units) })}</span>}
+                {!of.confirmed && <span className="badge-warning ml-2">{words("toConfirm")}</span>}
                 <span className="block text-xs text-content-muted">
                   {names.account(of.account)}
                   {of.price !== null &&
@@ -58,7 +77,10 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
                 {of.stale && <span className="badge-warning ml-2">{t("stale")}</span>}
               </span>
               <span className="shrink-0 tabular-nums">
-                {of.amount === null ? t("noValue") : money(of.amount, currency)}
+                {of.value === null ? t("noValue") : of.amount === null ? words("section.noRate") : money(of.amount, currency)}
+                {of.currency !== currency && of.value !== null && (
+                  <span className="block text-right text-xs text-content-muted">{money(of.value, of.currency)}</span>
+                )}
               </span>
             </p>
             <p className="flex flex-wrap items-center justify-between gap-2 text-content-muted">
@@ -96,6 +118,12 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
             ))}
           </ul>
         </div>
+      )}
+      {holdings.length > 0 && (
+        <p className="flex justify-between gap-3 border-t px-4 py-2 text-sm font-semibold">
+          <span>{words("holdings.total")}</span>
+          <span className="tabular-nums">{money(report.total, currency)}</span>
+        </p>
       )}
       {holdings.length > 0 && (
         <p className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-sm font-semibold">

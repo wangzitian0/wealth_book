@@ -42,7 +42,7 @@ BEHIND = [
     ("Balance sheet, Mar 31, 2026", "/balance-sheet?start=2026-03-01&end=2026-03-31"),
     (f"Income statement, {DAYS}", "/income-statement?start=2026-01-01&end=2026-03-31"),
     (f"Cash flow, {DAYS}", "/cash-flow?start=2026-01-01&end=2026-03-31"),
-    ("Holdings, Mar 31, 2026", "/reports?report=holdings&start=2026-03-01&end=2026-03-31"),
+    ("Holdings, Mar 31, 2026", "/portfolio?start=2026-03-01&end=2026-03-31"),
     ("Files", "/files"),
     ("Accounts", "/accounts"),
     ("Audit", "/transactions"),

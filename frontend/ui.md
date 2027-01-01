@@ -53,11 +53,16 @@ A new period whose statements are due, a month with no statement, a file that fa
 ## More: three groups
 | Group | Holds |
 | --- | --- |
-| My data | uploaded files, accounts, other assets and investments, manual entry |
+| My data | uploaded files, accounts, other assets and investments |
 | Outside data | exchange rates, prices |
 | Settings | categories, preferences, export and reports, account |
 
-Uploaded files sort by statement period, upload time, account, institution, or status.
+Uploaded files sort by statement period, upload time, account, institution, or status. What was typed by hand is a list
+of its own below them, and the notices of the app are folded.
+
+Accounts lists the accounts that hold or owe money. Things, income and expense categories, equity and the accounts that
+the books keep for themselves are folded below. The double-entry journal is an advanced entry of "Record one". The
+holdings are on Portfolio; Reports holds the frozen packages and data quality.
 
 ## Add: ask little, land somewhere clear
 | Action | Required | Filled in | After success |

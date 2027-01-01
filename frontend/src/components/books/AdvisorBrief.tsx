@@ -78,7 +78,7 @@ function useCards(of: Brief): Card[] {
       title: t("holdings.title"),
       says: t("holdings.says", { count: holdings.length, value: money(total, currency) }),
       limit: t("holdings.limit"),
-      href: "/reports?report=holdings",
+      href: "/portfolio",
     });
   }
   const unnamed = quality.parts.find((part) => part.part === "categories")?.open ?? 0;

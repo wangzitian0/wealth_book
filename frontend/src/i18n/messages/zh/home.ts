@@ -48,7 +48,7 @@ const home: typeof en = {
   add: {
     upload: { title: "上传文件", about: "账单 PDF、CSV、照片，一次多个" },
     asset: { title: "添加资产", about: "股票、房产、车、借出的钱等" },
-    record: { title: "记一笔", about: "现金等没有账单的" },
+    record: { title: "记一笔", about: "现金等没有账单的", advanced: "高级：手工复式记账" },
     sent: "查看已传的账单",
   },
   figure: {
