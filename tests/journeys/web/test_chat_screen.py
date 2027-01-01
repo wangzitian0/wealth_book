@@ -42,10 +42,6 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     ask_ai = brief.get_by_role("button", name="Ask AI")
     expect(ask_ai).to_be_hidden()  # the brief is folded
     brief.get_by_text("Advisor brief").click()
-    ask_ai.click()
-    expect(question).to_have_value("What needs my attention now, and what is the safest next step?")
-    question.fill("")
-
     page.get_by_role("button", name="Any unusual spending trends?").click()  # a suggested question is sent
     answer = messages.get_by_role("listitem", name="Assistant")
     expect(answer.locator("p")).to_contain_text(
@@ -100,6 +96,17 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(page.get_by_label("Conversation")).to_have_count(0)
     expect(messages).to_have_count(0)
 
+    # "Ask AI" of the brief sends its question as it is tapped; what is being written in the box stays there.
+    question.fill("Half a thought")
+    model.turns = ["Nothing needs you."]
+    brief.get_by_text("Advisor brief").click()
+    ask_ai.click()
+    expect(answer).to_contain_text("Nothing needs you.")
+    expect(messages.get_by_role("listitem", name="You")).to_have_text(
+        "What needs my attention now, and what is the safest next step?"
+    )
+    expect(question).to_have_value("Half a thought")
+
 
 @pytest.mark.uc("UC-17")
 def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes(page, work, model, rates):  # noqa: F811
@@ -115,12 +122,14 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     bell(page).click()
     assert_no_sideways_scroll(page)
 
-    # The question about an item waits in the chat: the person sends it, or changes it first.
+    # An item is asked about on its page: the chat opens and sends the question.
     page.get_by_role("region", name="Payers to sort").get_by_role("link", name="Say what they were").click()
     page.get_by_text("All payers", exact=False).click()
     point = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     # The list from before the last file was booked is shown while the new one is asked: wait for both payments.
     expect(point).to_contain_text("115.00")
+    # The reply breaks off: the question is back in the box, to be sent again.
+    model.turns = [Breaks("These payments "), "These are two payments to XK 4471."]
     point.get_by_role("button", name="Ask about XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
     question, ask = page.get_by_role("textbox", name="Question"), page.get_by_role("button", name="Ask", exact=True)
@@ -129,13 +138,6 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
         'What is the SGD\xa0115.00 paid to "XK 4471"? '
         "Paid 2 times. No file says what it was for. Which category fits it?"
     )
-    expect(question).to_have_value(asked)
-    assert model.chats == []
-
-    # The reply breaks off: the question is back where it was written.
-    model.turns = [Breaks("These payments "), "These are two payments to XK 4471."]
-    expect(ask).to_be_enabled()
-    ask.click()
     expect(page.get_by_role("alert").filter(has_text="ask it again")).to_be_visible()
     expect(question).to_have_value(asked)
     messages = page.get_by_role("list", name="Messages")
@@ -143,34 +145,57 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     ask.click()
     expect(messages.get_by_role("listitem", name="Assistant")).to_contain_text("two payments to XK 4471")
     expect(question).to_have_value("")
+    # A reload does not send it a second time.
     page.reload()
     expect(messages).to_have_count(1)
-    expect(question).to_have_value("")  # it waited once
+    expect(messages.get_by_role("listitem", name="You")).to_have_count(1)
+    expect(question).to_have_value("")
+    assert len(model.chats) == 2
 
-    # One payment, and a figure of a report, can be asked about as well.
+    # One payment, and a figure of a report, are sent the same way.
+    yours = messages.get_by_role("listitem", name="You")
+    model.turns = ["One payment."]
     page.goto("/classification")
     page.get_by_text("All payers", exact=False).click()
     xk = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("See each one").click()
     xk.get_by_role("button", name="Ask about Mar 12, 2026 XK 4471").click()
-    expect(question).to_have_value('What is the SGD\xa025.00 "XK 4471" paid on Mar 12, 2026? Which category fits it?')
+    expect(yours.nth(1)).to_have_text(
+        'What is the SGD\xa025.00 "XK 4471" paid on Mar 12, 2026? Which category fits it?'
+    )
+    expect(messages.get_by_role("listitem", name="Assistant").nth(1)).to_contain_text("One payment.")
+    model.turns = ["It is your pay."]
     page.goto("/income-statement?start=2026-01-01&end=2026-03-31")
     page.get_by_role("region", name="Total income").get_by_role("link", name="Salary").click()
     page.get_by_role("button", name="Ask about this figure").click()
-    expect(question).to_have_value('What makes up "Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
+    expect(yours.nth(2)).to_have_text('What makes up "Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
+    expect(messages.get_by_role("listitem", name="Assistant").nth(2)).to_contain_text("It is your pay.")
+    expect(question).to_have_value("")
 
-    # The chat says what needs attention, and each card leads to its page and to a question.
-    page.goto("/chat")
+    # The chat says what needs attention, and each card leads to its page and to a question, which is sent.
     page.get_by_label("Conversation", exact=True).select_option(label="New conversation")
+    expect(messages).to_have_count(0)
     brief = page.get_by_role("region", name="Advisor brief")
     brief.get_by_text("Advisor brief").click()
     card = brief.get_by_role("listitem").filter(has_text="Needs review")
     expect(card).to_contain_text("to do. First: ")
     expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
+    model.turns = ["Start with the first."]
     card.get_by_role("button", name="Ask about this").click()
-    assert question.input_value().startswith("Explain this from my books: ")
+    expect(yours).to_contain_text("Explain this from my books: ")
+    expect(messages.get_by_role("listitem", name="Assistant")).to_contain_text("Start with the first.")
     assert_no_sideways_scroll(page)
-    assert len(model.chats) == 2  # nothing was sent by itself
+
+    # In Chinese too, "问一下" sends.
+    page.context.add_cookies([{"name": "locale", "value": "zh", "url": page.url}])
+    model.turns = ["两笔付款。"]
+    page.goto("/classification")
+    page.get_by_text("所有收付款方", exact=False).click()
+    xk = page.get_by_role("list", name="所有收付款方", exact=True).locator(":scope > li").filter(has_text="XK 4471")
+    xk.get_by_role("button", name="问一下 XK 4471", exact=True).click()
+    expect(page).to_have_url("/chat")
+    expect(page.get_by_role("list", name="消息")).to_contain_text("两笔付款。")
+    assert len(model.chats) == 6
 
 
 @pytest.mark.uc("UC-50")

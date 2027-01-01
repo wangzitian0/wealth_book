@@ -150,8 +150,6 @@ const transactions = {
     changePart: "Change this part",
     changePartOf: "Change the part {name} {amount}",
     categoryOfPart: "Category of the part {name}",
-    ownNodes: "Your own categories",
-    upperNodes: "Levels of the standard",
     changeCategory: "Change category",
     category: "Category",
     chooseCategory: "Choose a category",

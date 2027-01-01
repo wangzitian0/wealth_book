@@ -3,12 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { CategoryPicker } from "@/components/books/CategoryPicker";
+import { choiceOf, nameOfPick, useCategoryPicks } from "@/components/books/NodeOptions";
 import { PickTree } from "@/components/PickTree";
-import { choiceOf, NodeOptions, useCategoryPicks } from "@/components/books/NodeOptions";
 import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import { type Account, type Category, type ChangeSaid, useCreateAccount } from "@/lib/api/queries";
-import { useNames } from "@/lib/names";
 
 interface Sends {
   busy: boolean;
@@ -21,31 +21,29 @@ export function offered(categories: Category[], moneyIn: boolean) {
   return categories.filter((of) => of.code !== "TO_CONFIRM" && (of.side === "either" || of.side === (moneyIn ? "in" : "out")));
 }
 
-export function CategorySelect({
+/** The category of one part of a split: a button that shows it, and opens the tree. */
+function PartCategory({
   label,
   categories,
   value,
-  onChange,
+  onPick,
 }: {
   label: string;
   categories: Category[];
   value: string;
-  onChange: (choice: string) => void;
+  onPick: (choice: string) => void;
 }) {
-  const t = useTranslations("transactions");
-  const { category } = useNames();
+  const t = useTranslations("transactions.forms");
+  const name = nameOfPick(useCategoryPicks(categories), value);
   return (
-    <select aria-label={label} className="input min-w-0 flex-1 py-1 text-sm" value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="" disabled>
-        {t("forms.chooseCategory")}
-      </option>
-      {categories.map((of) => (
-        <option key={of.code} value={of.code}>
-          {category(of.code)}
-        </option>
-      ))}
-      <NodeOptions offered={categories} />
-    </select>
+    <CategoryPicker
+      label={label}
+      text={name ?? t("chooseCategory")}
+      className="input min-w-0 flex-1 py-1 text-left text-sm"
+      categories={categories}
+      value={value}
+      onPick={onPick}
+    />
   );
 }
 
@@ -94,7 +92,7 @@ export function CategoryForm({
 }
 
 export interface Share {
-  choice: string; // as `NodeOptions` says one, "" before one is chosen
+  choice: string; // as `choiceValue` writes one, "" before one is chosen
   amount: string;
 }
 
@@ -136,11 +134,11 @@ export function SplitForm({
     >
       {shares.map((share, at) => (
         <div key={at} className="flex gap-2">
-          <CategorySelect
+          <PartCategory
             label={t("forms.partCategory", { part: at + 1 })}
             categories={offered(categories, moneyIn)}
             value={share.choice}
-            onChange={(choice) => change(at, { choice })}
+            onPick={(choice) => change(at, { choice })}
           />
           <input
             aria-label={t("forms.partAmount", { part: at + 1 })}
