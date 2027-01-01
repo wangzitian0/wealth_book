@@ -127,8 +127,7 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     assert (Decimal(rows["Real estate"]), Decimal(rows["Real estate: owed on it"])) == (200000, 300000)
     assert (
         "Harbour flat (property) SGD 500,000.00, Lake cabin (other asset) SGD 3,000.00; "
-        "owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00."
-        in said
+        "owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00." in said
     )
 
     for wrong in ({"value": "-1"}, {"currency": "SGX"}, {"kind": "spaceship"}, {"name": "  "}):

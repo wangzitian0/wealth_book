@@ -128,7 +128,9 @@ def test_a_person_adds_things_and_opens_each_from_the_list(page, work, model, ra
     expect(held.get_by_role("listitem", name="2333")).to_be_visible()
     expect(page.get_by_role("listitem", name="Harbour flat")).to_be_hidden()
     page.get_by_text("Bookkeeping accounts").click()
-    expect(page.get_by_role("region", name="Things you own").get_by_role("listitem", name="Harbour flat")).to_be_visible()
+    expect(
+        page.get_by_role("region", name="Things you own").get_by_role("listitem", name="Harbour flat")
+    ).to_be_visible()
     assert_no_sideways_scroll(page)
 
     # What was typed is a list of its own, beside the files.

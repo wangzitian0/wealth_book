@@ -12,6 +12,7 @@ from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books
 from wealth_book.reporting.typed_values import class_of, excluded, out_of_reach
 
+
 def _liquidity(line: dict) -> pricing.Liquidity:
     owed = line["type"] is AccountType.LIABILITY
     return line.get("liquidity", pricing.Liquidity.LIABILITY if owed else pricing.Liquidity.LIQUID)
