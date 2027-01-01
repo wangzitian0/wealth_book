@@ -266,6 +266,33 @@ def test_a_stated_rate_serves_the_other_way_round_after_the_base_currency_change
     assert lines_of(sheet["assets"]) == [("2333", "USD", 980, 980), ("5666", "SGD", 400, 500)]
 
 
+@pytest.mark.uc("UC-30")
+@pytest.mark.parametrize(
+    "direct",
+    [None, {"2026-01-30": "1.6"}],  # no history at all, or only a recent day of it
+    ids=["no-direct-pair", "one-recent-day"],
+)
+def test_a_pair_with_no_history_is_asked_the_other_way_round(start, sign_in, work, model, read_files, rates, direct):
+    a_model_of_both_accounts(model)
+    rates.closes["SGDUSD"] = "0.8"  # one US dollar is then 1.25 Singapore dollars
+    if direct is not None:
+        rates.closes["USDSGD"] = direct
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+
+    sheet = sheet_of(app)
+    # The day of the report takes the pair's own close where it has one: 980 dollars at 1.6, else at 1.25.
+    held = Decimal("1568") if direct else Decimal("1225")
+    assert lines_of(sheet["assets"]) == [("2333", "USD", held, 980), ("5666", "SGD", 500, 500)]
+    assert sheet["fx_warnings"] == []
+    income = report(app, "income-statement", **JANUARY)
+    assert figures(income, "total_income", "total_expenses") == [Decimal("12.5"), Decimal("47.5")]
+
+
 # Exports that print the balance beside each row and nothing above the table. One lists the oldest row first, one the
 # newest first, and a card prints what is owed.
 OLDEST_FIRST = (

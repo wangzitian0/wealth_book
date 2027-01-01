@@ -74,6 +74,31 @@ async def remove_rate(user_id: UUID, currency: str, quote: str, day: date) -> No
             raise NotFound("You set no rate of this currency for this day")
 
 
+def _turned(rate: Decimal) -> Decimal:
+    """The rate of the pair the other way round, as it is stored. Zero: too small to say."""
+    return (1 / rate).quantize(_STEP, rounding=ROUND_HALF_UP)
+
+
+def _lacking(wanted: Collection[date], known: Collection[date]) -> list[date]:
+    """The wanted days that have no close in the week before them."""
+    return [day for day in wanted if not any(day - _RATE_AGE <= each < day for each in known)]
+
+
+async def _asked(currency: str, quote: str, days: Collection[date]) -> dict[date, Decimal]:
+    """What the provider says for these days. Of some pairs it has no history, or only a recent day: where its answer
+    leaves a day without a close, the pair is asked the other way round and turned. The pair's own close of a day wins.
+    """
+    # The last day that is asked for is the one before: a day that still runs has no close yet, and what is stored of
+    # it would stay as one.
+    first, last = min(days) - _RATE_AGE, max(days) - _ONE_DAY
+    closes = await daily_closes(config().fx_url, currency, quote, first, last)
+    if _lacking(days, closes):
+        reverse = await daily_closes(config().fx_url, quote, currency, first, last)
+        turned = {day: _turned(rate) for day, rate in reverse.items()}
+        closes = {day: rate for day, rate in turned.items() if rate} | closes
+    return closes
+
+
 async def stored_closes(db: AsyncSession, user_id: UUID, quote: str) -> dict[str, dict[date, Close]]:
     """The closes of each currency into ``quote``, day by day. A close that a person set wins over a fetched one of its
     day. One stored the other way round, as before a change of the base currency, serves turned round, where the day has
@@ -86,8 +111,8 @@ async def stored_closes(db: AsyncSession, user_id: UUID, quote: str) -> dict[str
     for row in sorted(await db.scalars(query), key=lambda row: row.quote == quote):
         currency, rate = row.currency, row.rate
         if row.quote != quote:
-            currency, rate = row.quote, (1 / row.rate).quantize(_STEP, rounding=ROUND_HALF_UP)
-        if rate:  # turned round, a rate can be too small to say
+            currency, rate = row.quote, _turned(row.rate)
+        if rate:
             (stated if row.stated else fetched).setdefault(currency, {})[row.day] = Close(rate, row.stated)
     return {currency: fetched.get(currency, {}) | stated.get(currency, {}) for currency in fetched | stated}
 
@@ -113,13 +138,10 @@ async def fetch_missing(user_id: UUID, quote: str, days: Mapping[str, Collection
         if currency == quote:
             continue
         known = [day for of, day in stored if of == currency]
-        missing = [day for day in wanted if not any(day - _RATE_AGE <= each < day for each in known)]
+        missing = _lacking(wanted, known)
         if not missing:
             continue
-        # No transaction is open while the provider is asked. The last day that is asked for is the one before: a day
-        # that still runs has no close yet, and what is stored of it would stay as one.
-        first, last = min(missing) - _RATE_AGE, max(missing) - _ONE_DAY
-        closes = await daily_closes(config().fx_url, currency, quote, first, last)
+        closes = await _asked(currency, quote, missing)  # no transaction is open while the provider is asked
         if not closes:
             continue
         values = [
