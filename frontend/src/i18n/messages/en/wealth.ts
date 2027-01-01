@@ -459,6 +459,36 @@ const wealth = {
       done: "Done.",
       see: "View the transaction",
     },
+    card: {
+      figure: {
+        net_worth: "Net worth",
+        net_income: "Income less spending",
+        net_cash_flow: "Net cash flow",
+        holdings: "Holdings",
+        total_in: "Money in",
+        total_out: "Money out",
+        income_spending: "Income and spending by month",
+      },
+      source: "Where it comes from",
+      payments: "{count, plural, one {# payment} other {# payments}}",
+      month: "{month}: income {income}, spending {spending}",
+      income: "Income",
+      spending: "Spending",
+      transaction: "Transaction",
+      open: "View the transaction",
+      first: "First: {name}",
+      missing: {
+        no_records: { title: "No records for these days", button: "Upload statements" },
+        failed_files: {
+          title: "{count, plural, one {# file could not be read} other {# files could not be read}}",
+          button: "See the files",
+        },
+        open_points: {
+          title: "{count, plural, one {# thing to confirm} other {# things to confirm}}",
+          button: "Deal with them",
+        },
+      },
+    },
     aside: "Ask anything beyond the three statements",
     first: "{full}/12 months of {year} have all their statements. The pages under an answer show what it rests on.",
     // Ways in for an empty conversation.

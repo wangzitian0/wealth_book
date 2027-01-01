@@ -12,11 +12,12 @@ import { Suspense, useState } from "react";
 import { Behind } from "@/app/(app)/Behind";
 import { causes, type Target } from "@/components/reports/lines";
 import { ToReconcile } from "@/components/portfolio/ToReconcile";
-import { NetWorth } from "@/components/reports/NetWorth";
+import { Chart } from "@/components/reports/Chart";
+import { bucketOf, StatementHead, useBuckets } from "@/components/statements/Head";
 import { useLineName, useSpan, Views } from "@/components/statements/Frame";
 import { type Item, Part } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type Overview, useNetWorth, useOverview } from "@/lib/api/queries";
+import { type Overview, useNetWorth, useOverview, useSeries } from "@/lib/api/queries";
 import { useAssetWords } from "@/lib/assetClasses";
 import { carriedFrom, type Held, missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
@@ -172,16 +173,26 @@ function Statement() {
   const names = useNames();
   const { span, view, see, held, ready, error } = useSpan("/balance-sheet");
   const report = useOverview(span.start, span.end, view.currency, view.restricted, ready);
-  const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready);
+  const by = bucketOf(span);
+  const worth = useNetWorth(span.start, span.end, view.currency, view.restricted, ready, by);
+  // The buckets of the period: net worth has no point for the ones before the books begin.
+  const cut = useSeries(span.start, span.end, by, undefined, ready);
+  const points = cut.data?.points ?? [];
+  const { labels, ends, lacking: hollow } = useBuckets(by, points, held);
+  const at = new Map(worth.data?.points.map((each) => [each.as_of_date, each]));
+  const valuesOf = (name: "total_assets" | "total_liabilities" | "net_assets") =>
+    points.map((each) => at.get(each.end_date)?.[name] ?? null);
   const [target, setTarget] = useState<Target>();
   const t = useTranslations("statements");
   const { month } = useDates();
   const { months } = useCoverageText();
-  const failed = error ?? report.error;
+  const failed = error ?? report.error ?? worth.error ?? cut.error;
   const found = report.data;
   const sheet = found?.balance_sheet;
   const lacking = missingIn(held, monthsBetween(span.start, span.end));
   const unsaid = found?.income_statement.unexplained_of ?? [];
+  // The statement waits for its chart, so that nothing under the top moves once it is shown.
+  const reading = [worth, cut].some((of) => !of.data && !of.error);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -189,7 +200,7 @@ function Statement() {
         description={sheet ? t("balanceSheet.description", { month: month(sheet.as_of_date) }) : undefined}
       />
       {failed && <ErrorAlert message={failed.message} />}
-      {!found || !sheet ? (
+      {!found || !sheet || reading ? (
         !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
@@ -207,6 +218,29 @@ function Statement() {
               {t("missingRates")}
             </p>
           )}
+          <StatementHead
+            title={t("balanceSheet.chart")}
+            currency={sheet.currency}
+            numbers={[
+              [t("netWorth"), sheet.net_assets],
+              [t("totalLiabilities"), sheet.total_liabilities],
+              [t("totalAssets"), sheet.total_assets],
+            ]}
+          >
+            {worth.data && cut.data && (
+              <Chart
+                currency={worth.data.currency}
+                labels={labels}
+                ends={ends}
+                bars={[
+                  { name: t("assets"), values: valuesOf("total_assets") },
+                  { name: t("liabilities"), values: valuesOf("total_liabilities") },
+                ]}
+                line={{ name: t("netWorth"), values: valuesOf("net_assets") }}
+                hollow={hollow}
+              />
+            )}
+          </StatementHead>
           <LeftOut sheet={sheet} />
           <Side side="assets" title={t("totalAssets")} total={sheet.total_assets} {...{ sheet, held, unsaid }} />
           {!isZero(sheet.restricted_assets) && (
@@ -218,10 +252,6 @@ function Statement() {
             </p>
           )}
           <Side side="liabilities" title={t("totalLiabilities")} total={sheet.total_liabilities} {...{ sheet, held, unsaid }} />
-          <section aria-label={t("netWorth")} className="card flex items-center justify-between gap-3 !border-2 !border-content px-3.5 py-3 text-base font-bold">
-            <span>{t("netWorth")}</span>
-            <span className="tabular-nums">{money(sheet.net_assets, sheet.currency)}</span>
-          </section>
           <ToReconcile count={sheet.trades_to_reconcile} />
           {sheet.is_balanced ? (
             <p className="rounded-xl bg-status-success-muted px-3 py-2 text-xs font-semibold text-status-success">
@@ -244,7 +274,6 @@ function Statement() {
             </p>
           )}
           <Check report={found} />
-          {worth.data && <NetWorth report={worth.data} />}
           <Views view={view} see={see} restricted />
           <a
             href={`/api/reports/balance-sheet/export?${new URLSearchParams({

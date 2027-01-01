@@ -994,11 +994,27 @@ export function useOverview(start: string, end: string, currency?: string, inclu
   });
 }
 
-export function useNetWorth(start: string, end: string, currency?: string, include_restricted = true, enabled = true) {
+export function useNetWorth(
+  start: string,
+  end: string,
+  currency?: string,
+  include_restricted = true,
+  enabled = true,
+  by?: "day" | "week" | "month",
+) {
   return useQuery({
     enabled,
-    queryKey: ["reports", "net-worth", start, end, currency, include_restricted],
-    queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency, include_restricted }),
+    queryKey: ["reports", "net-worth", start, end, currency, include_restricted, by],
+    queryFn: () => get("/reports/net-worth", { start_date: start, end_date: end, currency, include_restricted, by }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSeries(start: string, end: string, by: "day" | "week" | "month", currency?: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["reports", "series", start, end, by, currency],
+    queryFn: () => get("/reports/series", { start_date: start, end_date: end, by, currency }),
     placeholderData: keepPreviousData,
   });
 }

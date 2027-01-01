@@ -1,6 +1,7 @@
 "use client";
 
-// Lines or bars of amounts over time. The amounts are the server's text: their numbers only place the marks.
+// Two bars and a line of amounts for each bucket of time. The amounts are the server's text: their numbers only place
+// the marks.
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -9,110 +10,131 @@ import { figure, money } from "@/lib/format";
 
 export interface Series {
   name: string;
-  values: string[];
+  /** Null: the bucket has no figure, which is not zero. */
+  values: (string | null)[];
 }
 
 interface Props {
-  kind: "line" | "bars";
   currency: string;
-  /** What each place along the time axis is called. */
+  /** What each bucket is called. */
   labels: string[];
-  series: Series[];
-  /** Said with the place that is pointed at, and drawn nowhere. */
-  also?: Series;
+  /** What the two ends of the time axis say. */
+  ends: [string, string];
+  bars: [Series, Series];
+  line: Series;
+  /** The buckets that no statement covers: their bars are drawn hollow. */
+  hollow?: boolean[];
 }
 
 const COLORS = ["var(--series-1)", "var(--series-2)"];
+const LINE = "var(--foreground)";
+/** How tall the outline of a bucket without a figure is, in percent of the chart. */
+const STUB = 12;
 
-export function Chart({ kind, currency, labels, series, also }: Props) {
+export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props) {
   const [at, setAt] = useState<number>();
   const t = useTranslations("statements.chart");
+  const series = [...bars, line];
   // The scale holds zero and every amount, so that its two ends are amounts that the server said, or zero.
-  const amounts = series.flatMap((each) => each.values);
+  const amounts = series.flatMap((each) => each.values).filter((each): each is string => each !== null);
   const top = amounts.reduce((found, each) => (Number(each) > Number(found) ? each : found), "0");
   const bottom = amounts.reduce((found, each) => (Number(each) < Number(found) ? each : found), "0");
   const range = Number(top) - Number(bottom) || 1;
   const up = (amount: string | number) => ((Number(amount) - Number(bottom)) / range) * 100;
   const along = (place: number) => ((place + 0.5) / labels.length) * 100;
-  const said = (place: number) =>
-    [...series, ...(also ? [also] : [])].map((each) => `${each.name} ${money(each.values[place]!, currency)}`);
+  const said = (place: number) => [
+    ...(hollow[place] ? [t("noStatement")] : []),
+    ...series.flatMap((each) => {
+      const value = each.values[place];
+      return value === null || value === undefined ? [] : [`${each.name} ${money(value, currency)}`];
+    }),
+  ];
+  // The line breaks where a bucket has no figure.
+  const runs: string[][] = [[]];
+  line.values.forEach((value, place) => {
+    if (value === null) runs.push([]);
+    else runs.at(-1)!.push(`${along(place)},${100 - up(value)}`);
+  });
 
   return (
     <div>
-      {series.length > 1 && (
-        <ul aria-label={t("legend")} className="mb-3 flex flex-wrap gap-4 text-xs text-content-muted">
-          {series.map((each, index) => (
-            <li key={each.name} className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[index] }} />
-              {each.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul aria-label={t("legend")} className="mb-3 flex flex-wrap gap-4 text-xs text-content-muted">
+        {bars.map((each, index) => (
+          <li key={each.name} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: COLORS[index] }} />
+            {each.name}
+          </li>
+        ))}
+        <li className="flex items-center gap-1.5">
+          <span className="h-0.5 w-4 rounded" style={{ background: LINE }} />
+          {line.name}
+        </li>
+        {hollow.some(Boolean) && (
+          <li className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-content-muted" />
+            {t("noStatement")}
+          </li>
+        )}
+      </ul>
       <div className="flex gap-2">
         <div className="flex shrink-0 flex-col justify-between text-right text-xs tabular-nums text-content-muted">
           <span>{figure(top, currency)}</span>
           <span>{figure(bottom, currency)}</span>
         </div>
-        <div className="relative my-2 h-44 flex-1" onPointerLeave={() => setAt(undefined)}>
+        <div className="relative my-2 h-64 min-w-0 flex-1" onPointerLeave={() => setAt(undefined)}>
           <div className="absolute inset-x-0 border-t" style={{ bottom: `${up(0)}%` }} />
-          {kind === "line" && (
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-              {series.map((each, index) => (
-                <polyline
-                  key={each.name}
-                  points={each.values.map((value, place) => `${along(place)},${100 - up(value)}`).join(" ")}
-                  fill="none"
-                  stroke={COLORS[index]}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-            </svg>
-          )}
           <div className="absolute inset-0 flex">
             {labels.map((label, place) => (
               <button
                 key={label}
                 type="button"
-                tabIndex={kind === "bars" ? undefined : -1} // a line can have a place for each day: its table says them
                 aria-label={`${label}: ${said(place).join(", ")}`}
                 onPointerEnter={() => setAt(place)}
                 onFocus={() => setAt(place)}
                 onClick={() => setAt(place)}
                 onBlur={() => setAt(undefined)}
-                className={`flex h-full min-w-0 flex-1 justify-center gap-0.5 px-px ${at === place ? "bg-surface-muted/50" : ""}`}
+                className={`flex h-full min-w-0 flex-1 justify-center gap-px px-px ${at === place ? "bg-surface-muted/50" : ""}`}
               >
-                {kind === "bars" &&
-                  series.map((each, index) => {
-                    const value = Number(each.values[place]);
-                    return (
-                      <span key={each.name} className="relative h-full w-full max-w-4">
-                        <span
-                          className={`absolute inset-x-0 ${value < 0 ? "rounded-b" : "rounded-t"}`}
-                          style={{
-                            bottom: `${up(Math.min(value, 0))}%`,
-                            height: `${(Math.abs(value) / range) * 100}%`,
-                            background: COLORS[index],
-                          }}
-                        />
-                      </span>
-                    );
-                  })}
+                {bars.map((each, index) => {
+                  const value = Number(each.values[place] ?? 0);
+                  // Without a figure in either, both are outlines: a zero beside a carried balance stays a zero.
+                  const empty = hollow[place] && bars.every((of) => Number(of.values[place] ?? 0) === 0);
+                  return (
+                    <span key={each.name} className="relative h-full w-full max-w-5">
+                      <span
+                        data-hollow={hollow[place] ? "true" : undefined}
+                        className={`absolute inset-x-0 ${value < 0 ? "rounded-b" : "rounded-t"} ${hollow[place] ? "border border-dashed" : ""}`}
+                        style={{
+                          bottom: `${up(Math.min(value, 0))}%`,
+                          height: `${empty ? STUB : (Math.abs(value) / range) * 100}%`,
+                          ...(hollow[place]
+                            ? { borderColor: empty ? "var(--foreground-faint)" : COLORS[index] }
+                            : { background: COLORS[index] }),
+                        }}
+                      />
+                    </span>
+                  );
+                })}
               </button>
             ))}
           </div>
-          {kind === "line" &&
-            at !== undefined &&
-            series.map((each, index) => (
-              <span
-                key={each.name}
-                className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-surface-card"
-                style={{ left: `${along(at)}%`, bottom: `${up(each.values[at]!)}%`, background: COLORS[index] }}
-              />
-            ))}
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
+            {runs
+              .filter((run) => run.length > 0)
+              .map((run) => (
+                <polyline
+                  key={run[0]}
+                  // A run of one bucket is a dot: its two ends are the same, and the round cap draws it.
+                  points={(run.length > 1 ? run : [run[0], run[0]]).join(" ")}
+                  fill="none"
+                  stroke={LINE}
+                  strokeWidth={run.length > 1 ? 2 : 5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+          </svg>
           {at !== undefined && (
             <div
               role="status"
@@ -128,9 +150,44 @@ export function Chart({ kind, currency, labels, series, also }: Props) {
         </div>
       </div>
       <p aria-hidden className="flex justify-between gap-2 text-xs text-content-muted">
-        <span>{labels[0]}</span>
-        <span>{labels.length > 1 && labels.at(-1)}</span>
+        <span>{ends[0]}</span>
+        <span>{labels.length > 1 && ends[1]}</span>
       </p>
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer text-content-muted">{t("figures")}</summary>
+        <div className="overflow-x-auto">
+          <table className="w-full text-right tabular-nums">
+            <thead className="text-content-muted">
+              <tr>
+                <th className="py-1 text-left font-medium">{t("period")}</th>
+                {series.map((each) => (
+                  <th key={each.name} className="px-1 py-1 font-medium">
+                    {each.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {labels.map((label, place) => (
+                <tr key={label} className="border-t">
+                  <th className="py-1 text-left font-normal">
+                    {label}
+                    {hollow[place] && <span className="badge-muted ml-1">{t("noStatement")}</span>}
+                  </th>
+                  {series.map((each) => {
+                    const value = each.values[place];
+                    return (
+                      <td key={each.name} className="px-1 py-1">
+                        {value === null || value === undefined ? "—" : figure(value, currency)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }

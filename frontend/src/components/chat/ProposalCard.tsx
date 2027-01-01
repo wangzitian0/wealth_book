@@ -73,7 +73,7 @@ export function ProposalCard({ of, messageId, number }: { of: Proposal; messageI
   const failed = say.error ?? (undo.error instanceof Refused && undo.error.status === 409 ? null : undo.error);
   const busy = say.isPending || undo.isPending;
   return (
-    <section aria-label={t("name")} className="mt-3 space-y-2 rounded-md border p-3">
+    <section aria-label={t("name")} className="card card-action space-y-2 p-3">
       <p className="font-medium">{asked()}</p>
       <p className="text-xs text-content-muted">{of.about}</p>
       {failed && <ErrorAlert message={failed.message} />}

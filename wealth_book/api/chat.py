@@ -1,13 +1,13 @@
 """`/chat`: ask about the books of the user, and read and delete the conversations."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
 from fastapi.responses import StreamingResponse
 from infra2_sdk.service import sse_response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wealth_book import assistant, llm
 from wealth_book.api.deps import CurrentUser, Offset
@@ -64,6 +64,68 @@ class Proposal(BaseModel):
     answer: Literal["done", "left"] | None = None  # what the person answered, so that it is not asked again
 
 
+class MetricCard(BaseModel):
+    """One figure of a report or of a search, and the page that it comes from."""
+
+    kind: Literal["metric"]
+    figure: Literal["net_worth", "net_income", "net_cash_flow", "holdings", "total_in", "total_out"]
+    amount: str
+    currency: str
+    start: date | None = None
+    end: date | None = None
+    count: int | None = None  # of a search: the payments that the figure adds up
+    href: str
+
+
+class ChartPoint(BaseModel):
+    label: str  # a month as "2026-01", or the name of a holding
+    values: list[str]  # income and spending of the month; or what the holding is worth
+
+
+class ChartCard(BaseModel):
+    kind: Literal["chart"]
+    figure: Literal["income_spending", "holdings"]
+    currency: str
+    points: list[ChartPoint]
+    start: date | None = None
+    end: date
+    href: str
+
+
+class CardLine(BaseModel):
+    day: date
+    text: str
+    amount: str
+    currency: str
+    money_in: bool
+    file: str | None = None
+
+
+class TransactionCard(BaseModel):
+    """One transaction and its lines."""
+
+    kind: Literal["transaction"]
+    transaction_id: UUID
+    day: date
+    memo: str
+    lines: list[CardLine]
+
+
+class MissingCard(BaseModel):
+    """What is missing, and the page where it is dealt with."""
+
+    kind: Literal["missing"]
+    what: Literal["no_records", "failed_files", "open_points"]
+    count: int = 0
+    name: str | None = None  # the first of what is missing
+    start: date | None = None
+    end: date | None = None
+    href: str
+
+
+Card = Annotated[MetricCard | ChartCard | TransactionCard | MissingCard, Field(discriminator="kind")]
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -73,6 +135,7 @@ class MessageOut(BaseModel):
     created_at: datetime
     links: list[AnswerLink]  # under an answer: the pages that show what it was made from
     proposals: list[Proposal]  # under an answer: what a person can confirm
+    cards: list[Card]  # under an answer: its figures, as data
 
 
 class Messages(BaseModel):

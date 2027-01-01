@@ -36,6 +36,8 @@ const statements = {
     private_assets: "Private assets",
     financial_liabilities: "Financial liabilities",
   },
+  summary: "Summary",
+  net: "Net",
   income: "Income",
   spending: "Spending",
   assets: "Assets",
@@ -105,6 +107,7 @@ const statements = {
     gap: "no FX rate for {from} to {to}",
   },
   balanceSheet: {
+    chart: "Assets, liabilities and net worth",
     description: "Balances at the end of {month}",
     carried: "Carried from the end of {month}",
     onTheWay: "Sent out, not yet received on the other side",
@@ -131,15 +134,9 @@ const statements = {
     exact: "✓ Net worth went from {before} at the end of {month} to {now}: it changed by exactly the operating profit",
     changed: "Net worth went from {before} at the end of {month} to {now}, a change of {change}",
   },
-  worth: {
-    name: "Net worth over time",
-    withoutRestricted: "Without restricted",
-    tooShort: "The books have fewer than two days in this period, so there is no line to draw.",
-    figures: "Show figures",
-    date: "Date",
-  },
-  chart: { legend: "Legend" },
+  chart: { legend: "Legend", noStatement: "No statement", figures: "Show figures", period: "Period" },
   incomeStatement: {
+    chart: "Income and spending",
     description: "All of {period}",
     inferred: "Inferred, as statements are missing: {months}",
     savingsRate: "Savings rate {rate} (operating profit as a share of income)",
@@ -151,6 +148,9 @@ const statements = {
   },
   others: "{count, plural, one {# other item} other {# other items}}",
   cashFlow: {
+    chart: "Money in and out",
+    moneyIn: "Money in",
+    moneyOut: "Money out",
     bridge: {
       title: "Where profit and cash differ",
       profit: "Operating profit",

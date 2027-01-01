@@ -53,6 +53,18 @@ a report over the days that the tool read, each page once. An answer from the bo
 way to the to-do list. The code makes the links from the tools that ran, not from the words of the question or of the
 reply, so an answer that read nothing has none.
 
+An answer also keeps **cards**: its figures as data, which the page draws and names in the language of the reader. The
+code makes them from what the tools gave back, never from the words of the reply (`cards.py`), at most four:
+
+| Card | From |
+|---|---|
+| one figure, with the page that it comes from | the balance sheet (net worth), the cash flow, the income statement of one month, a search that adds up one way in one currency |
+| chart | the income statement over several months, or several holdings |
+| transaction with its lines | a search that found one transaction whole |
+| what is missing, with one button | no records for the days, files that could not be read, what is open |
+
+A proposal is shown as a card too.
+
 A question and its answer are kept together, once the answer is complete. A question that got no answer is not kept.
 `/chat/sessions` lists the conversations, reads one and deletes one. A purge of a file removes each conversation that
 names something of it.

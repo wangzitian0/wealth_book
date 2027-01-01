@@ -8,7 +8,7 @@ from test_screens import (  # noqa: F401
     booked,
     drop,
     from_menu,
-    open_evidence,
+    open_history,
     page,
     sign_up,
     web,
@@ -54,8 +54,7 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     expect(subject).to_contain_text("To confirm")
     expect(subject.get_by_role("button", name="Undo")).to_have_count(0)
 
-    open_evidence(page)
-    rows = page.get_by_role("region", name="Rows")
+    rows = page.get_by_role("region", name="Original records")
     rows.get_by_role("button", name="Strike out").click()
     expect(subject).to_contain_text("All rows of this transaction are struck out")
     rows.get_by_role("button", name="Restore").click()
@@ -106,8 +105,7 @@ def test_a_note_that_waits_is_said_to_be_the_line_on_a_phone(page, work, model, 
     asked.get_by_role("button", name="It is this line").first.click()
     expect(asked).to_have_count(0)
     expect(page.get_by_role("region", name="Category")).to_contain_text("SGD 40.00")
-    open_evidence(page)
-    expect(page.get_by_role("region", name="Rows")).to_contain_text("QR 7F3K")
+    expect(page.get_by_role("region", name="Original records")).to_contain_text("QR 7F3K")
     assert_no_sideways_scroll(page)
 
 
@@ -122,8 +120,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     page.set_viewport_size(PHONE)
     page.goto("/transactions")
     page.get_by_role("link", name="XK 4471").click()
-    open_evidence(page)
-    rows = page.get_by_role("region", name="Rows")
+    rows = page.get_by_role("region", name="Original records")
 
     # What a receipt said is kept with the line, and counts no money.
     rows.get_by_role("button", name="Add evidence").click()
@@ -160,9 +157,8 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     page.goto(here)
     asked: list[str] = []
     page.once("dialog", lambda dialog: (asked.append(dialog.message), dialog.accept()))
-    page.get_by_role("button", name="More actions").click()
+    open_history(page)
     page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").first.click()
-    open_evidence(page)
     expect(rows.get_by_role("listitem")).to_have_count(2)
     assert asked[0].startswith("Changes made later depend on this step. Undo anyway?")
     assert_no_sideways_scroll(page)

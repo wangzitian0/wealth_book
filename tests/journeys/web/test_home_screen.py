@@ -119,12 +119,11 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(page.get_by_role("region", name="Groceries, in all")).to_contain_text(paid)
     entries = page.get_by_role("list", name="What it is made of").locator(":scope > li")
     expect(entries).to_have_count(len(spent))
-    # Each leads to its transaction, and what that rests on to the file, byte for byte.
+    # Each leads to its transaction, and its original records to the file, byte for byte.
     listing = page.url
     names = set()
     for at in range(len(spent)):
         entries.nth(at).get_by_role("link").click()
-        page.get_by_text(re.compile("^Evidence")).click()
         sources = page.get_by_role("main").locator('a[href^="/files/"]')
         expect(sources.first).to_be_visible()
         if at == 0:  # its statement stands over the page, with the line of this transaction marked
