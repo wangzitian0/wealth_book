@@ -14,10 +14,12 @@ import { useTagStatement } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
+import { useMemoWords } from "@/lib/server-words";
 
 const VIEWS = ["paid", "incurred", "owed"] as const;
 
 function OfTag({ id }: { id: string }) {
+  const words = useMemoWords();
   const t = useTranslations("statements.drill");
   const { span, view, ready, error } = useSpan(`/cash-flow/${id}`);
   const found = useTagStatement(id, span.start, span.end, view.currency, ready);
@@ -66,7 +68,7 @@ function OfTag({ id }: { id: string }) {
           <Row
             key={at}
             href={`/transactions/${item.transaction_id}`}
-            title={item.memo}
+            title={words(item.memo)}
             note={item.paid_on && item.paid_on !== item.day ? t("paidOn", { day: day(item.day), paid: day(item.paid_on) }) : day(item.day)}
             value={signed(item.amount, of.currency)}
           />

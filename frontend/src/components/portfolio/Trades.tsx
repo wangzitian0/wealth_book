@@ -7,6 +7,7 @@ import { useState } from "react";
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewTrade, TradeList } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
+import { useNames } from "@/lib/names";
 import { money, plain, signed } from "@/lib/format";
 
 interface Props {
@@ -39,6 +40,7 @@ interface FormProps {
 
 /** A purchase or a sale, as a person types it. */
 export function TradeForm({ held, accounts, disabled, onSave, of, className = "" }: FormProps) {
+  const names = useNames();
   const t = useTranslations("wealth.trades");
   // What the form says so far: a sale of what several accounts hold has to say which one sold.
   const start = { sell: of?.side === "SELL", symbol: of?.symbol ?? "", currency: of?.currency ?? "" };
@@ -124,7 +126,7 @@ export function TradeForm({ held, accounts, disabled, onSave, of, className = ""
               <option value="">{listed.length > 1 ? t("whichAccount") : t("notSaid")}</option>
               {holders.map((of) => (
                 <option key={of.id} value={of.id}>
-                  {of.name}
+                  {names.account(of.name)}
                 </option>
               ))}
             </select>
@@ -150,6 +152,7 @@ export function TradeForm({ held, accounts, disabled, onSave, of, className = ""
 }
 
 export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod, onPayment }: Props) {
+  const names = useNames();
   const t = useTranslations("wealth.trades");
   const dates = useDates();
   // The method of a holding is that of its sales; none where they differ. A holding without a sale has no use for one.
@@ -210,7 +213,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod,
                   {dates.day(of.day)} · {t(of.price_stated ? "at" : "atDayPrice", { price: plain(of.price), currency: of.currency })}
                   {Number(of.fees) !== 0 && ` · ${t("withFees", { amount: money(of.fees, of.currency) })}`}
                   {of.side === "SELL" && ` · ${t(`methodName.${of.method}`)}`}
-                  {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${account.name}`)}
+                  {trades.accounts.filter((account) => account.id === of.account_id).map((account) => ` · ${names.account(account.name)}`)}
                   {accounts
                     .filter((account) => account.id === of.cash_account_id)
                     .map(

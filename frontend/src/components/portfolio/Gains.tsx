@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Holdings, Price, TradeList } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
+import { useNames } from "@/lib/names";
 import { money, plain, signed } from "@/lib/format";
 import { dayBefore } from "@/lib/period";
 
@@ -31,6 +32,7 @@ function Gain({ gain, percent, currency }: { gain: string; percent: string | nul
 export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: Props) {
   const t = useTranslations("wealth.gains");
   const dates = useDates();
+  const names = useNames();
   const { currency, holdings } = report;
   const symbols = new Map(holdings.map((of) => [of.symbol ?? of.name ?? "", of.currency]));
   return (
@@ -44,7 +46,7 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice }: P
               <span className="min-w-0 break-words">
                 <span className="font-medium">{of.symbol ?? of.name}</span>
                 <span className="block text-xs text-content-muted">
-                  {of.account}
+                  {names.account(of.account)}
                   {of.price !== null &&
                     ` · ${t("price", { price: plain(of.price), currency: of.currency, day: dates.day(of.price_date), from: of.price_source })}`}
                 </span>

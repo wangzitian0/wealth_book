@@ -49,6 +49,7 @@ import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { useNames } from "@/lib/names";
+import { useReads, useMemoWords } from "@/lib/server-words";
 
 type Open =
   | "category"
@@ -274,6 +275,8 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
   const dates = useDates();
   const { category, how, aspect } = useNames();
   const movement = useMovement();
+  const reads = useReads();
+  const words = useMemoWords();
   const said = useSaid(accounts);
   const [open, setOpen] = useState<Open>(null);
   const [menu, setMenu] = useState(false);
@@ -434,7 +437,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
             </button>
           )}
         </div>
-        <Heading className="mt-1 break-words text-xl font-semibold">{of.memo}</Heading>
+        <Heading className="mt-1 break-words text-xl font-semibold">{words(of.memo)}</Heading>
         <p className="mt-1 text-[30px] font-bold leading-tight tabular-nums">
           {of.moved.map(({ currency, amount }) => (
             <span key={currency} className={`mr-3 ${!of.transfer && Number(amount) > 0 ? "text-status-success" : ""}`}>
@@ -448,8 +451,8 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
             {how(of.how) && <span className="badge-warning mr-1.5">{how(of.how)}</span>}
             {shown.where}
           </p>
-          {of.judged && <p>{t("detail.judged", { why: of.judged })}</p>}
-          {of.model_reason && <p className="break-words">{t("detail.modelSays", { reason: of.model_reason })}</p>}
+          {of.judged && reads(of.judged) && <p>{t("detail.judged", { why: of.judged })}</p>}
+          {of.model_reason && reads(of.model_reason) && <p className="break-words">{t("detail.modelSays", { reason: of.model_reason })}</p>}
         </div>
       </div>
       {failed && <ErrorAlert message={failed.message} />}

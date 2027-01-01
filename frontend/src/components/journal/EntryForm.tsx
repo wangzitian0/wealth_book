@@ -5,7 +5,7 @@ import { ErrorAlert } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewEntry } from "@/lib/api/queries";
 
-import { accountLabel } from "./accountLabel";
+import { useAccountLabel } from "./accountLabel";
 
 interface Line {
   key: number;
@@ -40,6 +40,7 @@ interface Props {
 
 /** The form of one entry of the journal: a day, what it was, and the lines. The server says whether it balances. */
 export function EntryForm({ accounts, base, saving, error, onType }: Props) {
+  const accountLabel = useAccountLabel();
   const t = useTranslations("transactions");
   const [day, setDay] = useState(today);
   const [memo, setMemo] = useState("");

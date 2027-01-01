@@ -1,5 +1,7 @@
 import { useTranslations } from "next-intl";
 
+import { useServerWords } from "@/lib/server-words";
+
 // The reasons that reach a page as an English sentence, from the server or from the client of it.
 const KNOWN = {
   "Invalid email or password": "credentials",
@@ -12,5 +14,6 @@ const KNOWN = {
 /** A reason that a request failed, in the language of the page where the page knows it. */
 export function useSaid() {
   const t = useTranslations("app.errors");
-  return (message: string) => (message in KNOWN ? t(KNOWN[message as keyof typeof KNOWN]) : message);
+  const { said } = useServerWords();
+  return (message: string) => (message in KNOWN ? t(KNOWN[message as keyof typeof KNOWN]) : said(message));
 }

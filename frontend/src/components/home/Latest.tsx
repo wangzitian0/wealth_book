@@ -7,6 +7,7 @@ import type { Account, TransactionSummary } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
+import { useMemoWords } from "@/lib/server-words";
 
 interface Props {
   transactions: TransactionSummary[];
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function Latest({ transactions, accounts, period }: Props) {
+  const words = useMemoWords();
   const t = useTranslations("home.latest");
   const dates = useDates();
   const movement = useMovement();
@@ -33,7 +35,7 @@ export function Latest({ transactions, accounts, period }: Props) {
             <li key={of.id}>
               <Link href={`/transactions/${of.id}`} className="block px-4 py-2.5 text-sm hover:bg-surface-muted">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 break-words font-medium">{of.memo}</span>
+                  <span className="min-w-0 break-words font-medium">{words(of.memo)}</span>
                   <span className="shrink-0 tabular-nums">
                     {of.moved.map(({ currency, amount }) => (
                       <span key={currency} className="ml-2">

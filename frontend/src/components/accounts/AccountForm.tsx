@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { accountLabel } from "@/components/journal/accountLabel";
+import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import type { Account, AccountChanges, NewAccount } from "@/lib/api/queries";
 
@@ -94,6 +94,7 @@ interface FieldsProps {
 
 /** What a person says of any account: what it is, and what it is part of. */
 function Fields({ type, kind, onKind, parent, onParent, holders }: FieldsProps) {
+  const accountLabel = useAccountLabel();
   const t = useTranslations("wealth.accountForm");
   const accounts = useTranslations("wealth.accounts");
   return (

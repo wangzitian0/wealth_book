@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import en from "@/i18n/messages/en/words";
+import { useServerWords } from "@/lib/server-words";
 
 // The server names a preset label in English until a person renames it.
 const PRESET = new Map(Object.entries(en.label).map(([key, name]) => [name, key]));
@@ -16,13 +17,7 @@ export function useNames() {
   };
   const label = (name: string) => (PRESET.has(name) ? named("label")(PRESET.get(name)!) : name);
   // The server names an account that no file names, and the accounts that the books open themselves, in English.
-  const account = (name: string) => {
-    if (name === "Money in transit") return t("account.transit");
-    if (name === "Opening balances") return t("account.opening");
-    const held = /^(.*) holdings$/.exec(name);
-    const said = held ? t("account.holdings", { name: held[1] }) : name;
-    return said.replace(/Unnamed (account|card)/g, (_, kind: "account" | "card") => t(`account.unnamed.${kind}`));
-  };
+  const { named: account } = useServerWords();
   return {
     account,
     // The names of the labels down to one, with the currency that a line is told apart by: `Living › Dining (USD)`.
