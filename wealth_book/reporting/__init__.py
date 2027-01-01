@@ -8,7 +8,7 @@ from wealth_book.reporting.cash_flow import cash_bridge, cash_flow
 from wealth_book.reporting.exchange_rates import exchange_rates
 from wealth_book.reporting.holdings import holdings, security_lines
 from wealth_book.reporting.income_statement import income_statement
-from wealth_book.reporting.net_worth import net_worth, points_of
+from wealth_book.reporting.net_worth import By, buckets, net_worth, points_of
 from wealth_book.reporting.open_points import open_points
 from wealth_book.reporting.overview import first_day, overview
 from wealth_book.reporting.package import (
@@ -24,6 +24,7 @@ from wealth_book.reporting.package import (
 )
 from wealth_book.reporting.performance import performance
 from wealth_book.reporting.quality import quality
+from wealth_book.reporting.series import series
 from wealth_book.reporting.settlement import Settled, of_transaction, repayments
 from wealth_book.reporting.tag import tag_statement
 from wealth_book.reporting.trace import behind
@@ -32,6 +33,7 @@ from wealth_book.reporting.view import books_for, view_currencies
 __all__ = [
     "Records",
     "Books",
+    "By",
     "ReportPackage",
     "Settled",
     "as_csv",
@@ -40,6 +42,7 @@ __all__ = [
     "allocation",
     "balance_sheet",
     "behind",
+    "buckets",
     "books_for",
     "cash_bridge",
     "cash_flow",
@@ -67,6 +70,7 @@ __all__ = [
     "repayments",
     "report_csv",
     "security_lines",
+    "series",
     "sums",
     "tag_statement",
     "unbalanced",

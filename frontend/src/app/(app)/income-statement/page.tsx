@@ -10,14 +10,15 @@ import { Suspense } from "react";
 import { thingPage } from "@/components/assets/asset";
 import { Chart } from "@/components/reports/Chart";
 import { useSpan, Views } from "@/components/statements/Frame";
+import { bucketOf, StatementHead, useBuckets } from "@/components/statements/Head";
 import { type Item, Part } from "@/components/statements/Tree";
 import { useItemsOf } from "@/components/statements/items";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type Overview, useOverview } from "@/lib/api/queries";
+import { type Overview, useOverview, useSeries } from "@/lib/api/queries";
 import { missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
-import { figure, money, percent, signed } from "@/lib/format";
+import { money, percent, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
 
 type Report = Overview["income_statement"];
@@ -72,63 +73,6 @@ function useExchangeItems() {
   };
 }
 
-/** Income and spending of each month of a period that has several. */
-function Months({ report }: { report: Report }) {
-  const months = report.trends;
-  const t = useTranslations("statements");
-  const { month } = useDates();
-  const { months: monthsText } = useCoverageText();
-  const month_year = (each: (typeof months)[number]) => each.period_start.slice(0, 4);
-  if (months.length < 2) return null;
-  const latest = months.slice(-12); // what the chart has room for; the table below has every month
-  const unsaid = months.some((each) => !isZero(each.unexplained ?? "0"));
-  return (
-    <section aria-label={t("monthly")} className="card space-y-3 p-4">
-      <h2 className="text-sm font-semibold">{t("monthly")}</h2>
-      <Chart
-        kind="bars"
-        currency={report.currency}
-        labels={latest.map((each) => month(each.period_start))}
-        series={[
-          { name: t("income"), values: latest.map((each) => each.total_income) },
-          { name: t("spending"), values: latest.map((each) => each.total_expenses) },
-        ]}
-        also={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
-      />
-      <table className="w-full text-right text-xs tabular-nums">
-        <thead className="text-content-muted">
-          <tr>
-            <th className="py-1 text-left font-medium">{t("month")}</th>
-            <th className="py-1 font-medium">{t("income")}</th>
-            <th className="py-1 font-medium">{t("spending")}</th>
-            {unsaid && <th className="py-1 font-medium">{t("unexplained")}</th>}
-            <th className="py-1 font-medium">{t("operatingProfit")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((each) => (
-            <tr key={each.period_start} className="border-t">
-              <th className="whitespace-nowrap py-1 text-left font-normal">{month(each.period_start)}</th>
-              <td className="py-1">{figure(each.total_income, report.currency)}</td>
-              <td className="py-1">{figure(each.total_expenses, report.currency)}</td>
-              {unsaid && (
-                <td className="py-1">
-                  {figure(each.unexplained ?? "0", report.currency)}
-                  {/* A total of several months stands in the last one: which they are. */}
-                  {(each.unexplained_months ?? []).length > 0 && (
-                    <span className="block text-content-muted">{monthsText(each.unexplained_months ?? [], month_year(each))}</span>
-                  )}
-                </td>
-              )}
-              <td className="py-1">{figure(each.net_income, report.currency)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
 /** That net worth moved by the profit, or what else moved it. */
 function Tie({ report }: { report: Overview }) {
   const { currency, net_assets } = report.balance_sheet;
@@ -175,7 +119,15 @@ function Statement() {
   const report = useOverview(span.start, span.end, view.currency, true, ready);
   const t = useTranslations("statements");
   const { months } = useCoverageText();
-  const failed = error ?? report.error;
+  const by = bucketOf(span);
+  const cut = useSeries(span.start, span.end, by, view.currency, ready);
+  const points = cut.data?.points ?? [];
+  const { labels, ends, lacking: unread } = useBuckets(by, points, held);
+  // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
+  const hollow = points.map((each, at) => unread[at]! && isZero(each.income) && isZero(each.expenses));
+  const valuesOf = (name: "income" | "expenses" | "net_income") =>
+    points.map((each, at) => (hollow[at] ? null : each[name]));
+  const failed = error ?? report.error ?? cut.error;
   const found = report.data;
   const statement = found?.income_statement;
   const itemsOf = useItemsOf(statement);
@@ -209,6 +161,29 @@ function Statement() {
               {t("missingRates")}
             </p>
           )}
+          <StatementHead
+            title={t("incomeStatement.chart")}
+            currency={statement.currency}
+            numbers={[
+              [t("income"), totals.income],
+              [t("spending"), totals.expenses],
+              [t("net"), statement.net_income],
+            ]}
+          >
+            {cut.data && (
+              <Chart
+                currency={cut.data.currency}
+                labels={labels}
+                ends={ends}
+                bars={[
+                  { name: t("income"), values: valuesOf("income") },
+                  { name: t("spending"), values: valuesOf("expenses") },
+                ]}
+                line={{ name: t("net"), values: valuesOf("net_income") }}
+                hollow={hollow}
+              />
+            )}
+          </StatementHead>
           {(["income", "expenses"] as const).map((side) => (
             <Part
               key={side}
@@ -251,7 +226,6 @@ function Statement() {
           )}
           <Tie report={found} />
           <p className="px-1 text-xs text-content-muted">{t("incomeStatement.transfers")}</p>
-          <Months report={statement} />
           <Views view={view} see={see} />
           <a
             href={`/api/reports/income-statement/export?${new URLSearchParams({

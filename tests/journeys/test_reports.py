@@ -667,3 +667,36 @@ def test_net_worth_over_a_period_is_the_balance_sheet_of_each_of_its_days_or_mon
         assert {name: point[name] for name in point if name != "as_of_date"} == {
             name: sheet[name] for name in point if name != "as_of_date"
         }
+
+
+@pytest.mark.uc("UC-40")
+def test_the_buckets_of_a_period_add_up_to_its_statements(start, sign_in, work, model, read_files):
+    model.judges = judges
+    model.says("Home account of", LAYOUT | {"currency": "SGD"})
+    app = sign_in(start())
+    work(**model.settings)
+    upload(app, "january.csv", HOME)
+    upload(app, "february.csv", CHARGED_IN_FEBRUARY)
+    read_files(app)
+    booked(app)
+    days = {"start_date": "2026-01-01", "end_date": "2026-02-28"}
+    income, flow = report(app, "income-statement", **days), report(app, "cash-flow", **days)
+
+    for by, count in (("day", 59), ("week", 9), ("month", 2)):
+        found = report(app, "series", by=by, **days)
+        points = found["points"]
+        assert len(points) == count, by
+        assert (points[0]["start_date"], points[-1]["end_date"]) == ("2026-01-01", "2026-02-28")
+        assert sum(Decimal(of["net_income"]) for of in points) == Decimal(income["net_income"]), by
+        assert sum(Decimal(of["income"]) - Decimal(of["expenses"]) for of in points) == Decimal(income["net_income"]), (
+            by
+        )
+        assert sum(Decimal(of["net_cash"]) for of in points) == Decimal(found["totals"]["net_cash"]), by
+        assert Decimal(found["totals"]["net_cash"]) == Decimal(flow["summary"]["net_cash_flow"]), by
+        worth = report(app, "net-worth", by=by, **days)["points"]
+        assert [of["as_of_date"] for of in worth] == [of["end_date"] for of in points], by
+
+    # The charge of February stands in its day, its week from Monday and its month.
+    for by, first in (("day", "2026-02-10"), ("week", "2026-02-09"), ("month", "2026-02-01")):
+        (charged,) = [of for of in report(app, "series", by=by, **days)["points"] if of["start_date"] == first]
+        assert (Decimal(charged["expenses"]), Decimal(charged["money_out"])) == (153, 153), by

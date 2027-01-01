@@ -2,6 +2,7 @@
 
 from calendar import monthrange
 from datetime import date, timedelta
+from typing import Literal
 
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import Books
@@ -11,19 +12,35 @@ _DAILY = timedelta(days=92)  # a period up to this long has a point for each day
 _OF_SHEET = ("total_assets", "total_liabilities", "net_assets", "net_assets_without_restricted")
 
 
-def points_of(start: date, end: date) -> list[date]:
-    """The days at whose end a period is looked at. The last one of a month still running is the end of the period."""
-    if end - start <= _DAILY:
-        return [start + timedelta(days=passed) for passed in range((end - start).days + 1)]
-    months = range(start.year * 12 + start.month - 1, end.year * 12 + end.month)
-    return [min(date(of // 12, of % 12 + 1, monthrange(of // 12, of % 12 + 1)[1]), end) for of in months]
+By = Literal["day", "week", "month"]
 
 
-def net_worth(books: Books, start: date, end: date, include_restricted: bool = True) -> dict:
+def buckets(start: date, end: date, by: By) -> list[tuple[date, date]]:
+    """The period cut into its days, its weeks from Monday, or its months; the first and the last one are cut to it."""
+    found, first = [], start
+    while first <= end:
+        if by == "day":
+            last = first
+        elif by == "week":
+            last = first + timedelta(days=6 - first.weekday())
+        else:
+            last = date(first.year, first.month, monthrange(first.year, first.month)[1])
+        found.append((first, min(last, end)))
+        first = min(last, end) + timedelta(days=1)
+    return found
+
+
+def points_of(start: date, end: date, by: By | None = None) -> list[date]:
+    """The days at whose end a period is looked at: the last of each bucket. Without `by`, each day of a short period and
+    each month of a longer one."""
+    return [last for _, last in buckets(start, end, by or ("day" if end - start <= _DAILY else "month"))]
+
+
+def net_worth(books: Books, start: date, end: date, include_restricted: bool = True, by: By | None = None) -> dict:
     """Without the days before the books begin."""
     first = first_day(books, end)
     points, warnings = [], {}
-    for day in points_of(start, end):
+    for day in points_of(start, end, by):
         if first is None or day < first:
             continue
         sheet = balance_sheet(books, day, include_restricted)

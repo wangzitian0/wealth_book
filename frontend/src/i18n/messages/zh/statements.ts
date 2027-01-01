@@ -35,6 +35,8 @@ const statements: typeof en = {
     private_assets: "私有资产",
     financial_liabilities: "金融负债",
   },
+  summary: "合计",
+  net: "净额",
   income: "收入",
   spending: "支出",
   assets: "资产",
@@ -99,6 +101,7 @@ const statements: typeof en = {
     gap: "缺 {from} 到 {to} 的汇率",
   },
   balanceSheet: {
+    chart: "资产、负债和净资产",
     description: "{month}底的余额",
     carried: "沿用 {month}底",
     onTheWay: "已转出，对方还没到账",
@@ -123,15 +126,9 @@ const statements: typeof en = {
     exact: "✓ 净资产从 {month}底的 {before} 到 {now}，正好多了经营利润",
     changed: "净资产从 {month}底的 {before} 到 {now}，变了 {change}",
   },
-  worth: {
-    name: "净资产走势",
-    withoutRestricted: "不含受限",
-    tooShort: "这段时间里账上不到两天，画不出线。",
-    figures: "看数字",
-    date: "日期",
-  },
-  chart: { legend: "图例" },
+  chart: { legend: "图例", noStatement: "没有账单", figures: "看数字", period: "期间" },
   incomeStatement: {
+    chart: "收入和支出",
     description: "{period}整段",
     inferred: "缺账单，推出来的：{months}",
     savingsRate: "储蓄率 {rate}（经营利润占收入）",
@@ -142,6 +139,9 @@ const statements: typeof en = {
   },
   others: "其他 {count} 项",
   cashFlow: {
+    chart: "现金进出",
+    moneyIn: "流入",
+    moneyOut: "流出",
     bridge: {
       title: "利润和现金差在哪",
       profit: "经营利润",

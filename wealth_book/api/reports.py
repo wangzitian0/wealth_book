@@ -359,6 +359,32 @@ class NetWorth(BaseModel):
     fx_warnings: list[dict[str, str]]
 
 
+class SeriesPoint(BaseModel):
+    start_date: date
+    end_date: date
+    income: Decimal  # with what no record says, where that is money got
+    expenses: Decimal
+    net_income: Decimal  # the operating profit of these days
+    money_in: Decimal
+    money_out: Decimal
+    net_cash: Decimal
+
+
+class SeriesTotals(BaseModel):
+    money_in: Decimal
+    money_out: Decimal
+    net_cash: Decimal  # the net cash flow of the statement, with what the rates did
+
+
+class Series(BaseModel):
+    start_date: date
+    end_date: date
+    currency: str
+    points: list[SeriesPoint]
+    totals: SeriesTotals
+    fx_warnings: list[dict[str, str]]
+
+
 class FigureSource(BaseModel):
     figure: Literal["value_at_start", "value", "bought_and_sold", "dividends", "dividend_income", "realized_gain"]
     label: str
@@ -565,10 +591,24 @@ async def net_worth(
     end_date: date | None = None,
     view: ViewCurrency = None,
     include_restricted: bool = True,
+    by: reporting.By | None = None,
 ):
     start, end = reporting.period_of(start_date, end_date)
-    books = await reporting.books_for(user_id, end, *reporting.points_of(start, end), view=view)
-    return reporting.net_worth(books, start, end, include_restricted)
+    books = await reporting.books_for(user_id, end, *reporting.points_of(start, end, by), view=view)
+    return reporting.net_worth(books, start, end, include_restricted, by)
+
+
+@router.get("/series", response_model=Series)
+async def series(
+    user_id: CurrentUser,
+    by: reporting.By,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    view: ViewCurrency = None,
+):
+    start, end = period(start_date, end_date)
+    ends = [last for _, last in reporting.buckets(start, end, by)]
+    return reporting.series(await reporting.books_for(user_id, end, start, *ends, view=view), start, end, by)
 
 
 @router.get("/quality", response_model=Quality)
