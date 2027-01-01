@@ -25,13 +25,14 @@ WIDE = {"width": 1440, "height": 900}
 FILED = {"PAY ACME": "SALARY", "QR 7F3K": "DINING", "XK 4471": "UTILITIES", "ZB TRADING": "SHOPPING"}
 TREND = re.compile(r"^Net worth at the end of each month: Jan 2026 SGD\s[\d,]+\.\d\d, Mar 2026 SGD\s[\d,]+\.\d\d$")
 GROUPS = {
-    "Data": ("Files", "Rows", "Other assets", "Exchange rates", "Accounts", "Journal", "Portfolio", "Reports"),
-    "Settings": ("Classification", "Preferences", "Export"),
+    "My data": ("Files", "Accounts", "Other assets", "Portfolio", "Journal"),
+    "Outside data": ("Exchange rates", "Prices"),
+    "Settings": ("Classification", "Preferences", "Export", "Reports"),
 }
 # Every page of the app: the bell is on each.
 PAGES = (
     "/ /transactions /chat /more /todo /balance-sheet /income-statement /cash-flow /coverage /files /rows /assets "
-    "/accounts /journal /portfolio /reports /classification /settings /export"
+    "/accounts /journal /portfolio /rates /prices /reports /classification /settings /export"
 ).split()
 
 
@@ -92,7 +93,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
         expect(waiting, address).to_have_text(count)
         assert_no_sideways_scroll(page)
 
-    # The bar has four tabs, and More is two groups.
+    # The bar has four tabs, and More is three groups.
     expect(nav.get_by_role("link")).to_have_text(["Home", "Audit", "Chat", "More"])
     nav.get_by_role("link", name="More", exact=True).click()
     expect(page).to_have_url("/more")
@@ -187,7 +188,9 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     expect(menu).to_be_hidden()  # its name is another now
-    expect(page.get_by_role("navigation", name="更多").get_by_role("heading")).to_have_text(["数据", "设置"])
+    expect(page.get_by_role("navigation", name="更多").get_by_role("heading")).to_have_text(
+        ["我的数据", "外部数据", "设置"]
+    )
     page.goto(f"/?{QUARTER}")
     for name in ("资产负债表", "利润表", "现金流量表", "账单记录", "支出分类", "最近几笔"):
         expect(region(page, name)).to_be_visible()

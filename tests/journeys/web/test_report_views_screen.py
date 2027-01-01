@@ -265,7 +265,7 @@ def test_a_person_reads_in_words_what_is_open_and_owed(page, work, model):  # no
 
     # On a phone the words beside the button that judges the payers again have room to be read.
     page.set_viewport_size(PHONE)
-    page.goto("/todo")
+    page.goto("/classification")
     page.get_by_text("All payers", exact=False).click()
     words = page.get_by_role("status").filter(has_text="Have the model judge again")
     expect(words).to_be_visible()

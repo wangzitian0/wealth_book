@@ -5,6 +5,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { AllPayers } from "@/components/classification/AllPayers";
 import { Judged } from "@/components/classification/Judged";
 import { PayeeRules } from "@/components/classification/PayeeRules";
 import { ToSort } from "@/components/classification/ToSort";
@@ -19,6 +20,7 @@ export default function ClassificationPage() {
       <PageHeader title={t("title")} />
       <Judged />
       <ToSort />
+      <AllPayers />
       <PayeeRules />
       <CategoryNodes />
       <LabelTrees />

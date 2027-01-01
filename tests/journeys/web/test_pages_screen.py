@@ -83,8 +83,12 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(files.filter(has_text="march.csv")).to_have_count(0)
     shown.get_by_role("button", name="All (4)").click()
     expect(files.first).to_contain_text("march.csv")  # by period: the file that reaches the latest day is first
-    page.get_by_role("group", name="Order").get_by_role("button", name="By upload time").click()
+    order = page.get_by_role("group", name="Order")
+    order.get_by_role("button", name="By upload time").click()
     expect(files).to_have_count(4)
+    order.get_by_role("button", name="By status").click()
+    expect(listed.get_by_role("heading").first).to_have_text("To act on")
+    expect(files.first).to_contain_text("march.csv")
     fits_a_phone(page)
 
     # Record one: the line of a statement that it is of is shown before it is saved, and the money is not added again.
@@ -94,6 +98,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     form.get_by_label("Date").fill("2026-01-09")
     form.get_by_label("Amount").fill("40")
     form.get_by_role("group", name="Account").get_by_role("button", name="2333 (SGD)").click()
+    form.get_by_text("More details").click()
     form.get_by_label("Payee").fill("Corner stall")
     form.get_by_role("button", name="Dining").click()
     use = form.get_by_role("group", name="Use (optional)")
@@ -106,7 +111,6 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     assert_no_sideways_scroll(page)
     page.set_viewport_size({"width": 1280, "height": 720})
     form.get_by_role("button", name="Record", exact=True).click()
-    form.get_by_role("status").get_by_role("link", name="See it").click()
     expect(page).to_have_url(re.compile("/transactions/"))
     expect(page.get_by_text("Corner stall").first).to_be_visible()
     expect(page.get_by_role("region", name="Category")).to_contain_text("Dining")
@@ -130,7 +134,10 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(everyday.get_by_role("img", name="Feb 2026: held")).to_be_visible()
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
-    go(page, "Rows")
+    # They are reached from the files, not from the menu.
+    go(page, "Files")
+    page.get_by_role("link", name="All lines of all files").click()
+    expect(page).to_have_url("/rows")
     by = page.get_by_role("group", name="Group by")
     expect(page.get_by_role("region", name="Salary")).to_contain_text("2 rows")
     by.get_by_role("button", name="Account").click()
@@ -141,6 +148,11 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(page.get_by_role("region", name="february.csv")).to_contain_text("SGD 370.00")
     by.get_by_role("button", name="State").click()
     expect(page.get_by_role("region", name="Counted")).to_contain_text("7 rows")
+    fits_a_phone(page)
+
+    # Prices: each security with its price; one leads to its asset.
+    go(page, "Prices")
+    expect(page.get_by_role("list", name="Prices").get_by_role("link")).to_have_count(3)
     fits_a_phone(page)
 
     # Other assets: a security has its value, records and prices, and a price can be typed.

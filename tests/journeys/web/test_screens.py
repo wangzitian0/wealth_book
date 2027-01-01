@@ -71,7 +71,9 @@ def money(value: Decimal) -> str:
 
 def assert_fields_stand_apart(form) -> None:
     """No field or button of a form lies over another one, and none reaches out of the form."""
-    boxes = [each.bounding_box() for each in form.locator("input, select, button").all()]
+    # What stands folded away is not shown, and lies over nothing.
+    fields = form.locator("input, select, button").all()
+    boxes = [each.bounding_box() for each in fields if each.is_visible()]
     frame = form.bounding_box()
     for at, one in enumerate(boxes):
         assert frame["x"] <= one["x"] and one["x"] + one["width"] <= frame["x"] + frame["width"], (one, frame)
@@ -658,7 +660,7 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     listed = page.get_by_role("list", name="Files", exact=True)
     expect(booked(listed)).to_have_count(1, timeout=120_000)
 
-    # On a phone the button stands in the row of tabs, and the sheet stays on its page when something is saved.
+    # On a phone the button stands in the row of tabs. A record lands on its transaction, which offers another one.
     page.set_viewport_size(PHONE)
     nav.get_by_role("link", name="Chat").click()
     assert_above_the_bar(page, page.get_by_role("button", name="Ask", exact=True))
@@ -668,11 +670,15 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     form.get_by_label("Date").fill("2026-02-03")
     form.get_by_label("Amount").fill("25")
     form.get_by_role("group", name="Account").get_by_role("button", name="2333 (SGD)").click()
+    form.get_by_text("More details").click()
     form.get_by_label("Payee").fill("Cash to a friend")
     form.get_by_role("button", name="Record", exact=True).click()
-    expect(sheet.get_by_role("status")).to_contain_text("Recorded.")
-    expect(page).to_have_url("/chat")
+    expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+\?recorded=1$"))
+    expect(sheet).to_have_count(0)
+    done = page.get_by_role("main").get_by_role("status").filter(has_text="Recorded.")
     assert_no_sideways_scroll(page)
+    done.get_by_role("button", name="Record another").click()
+    expect(sheet.get_by_role("form", name="Record one")).to_be_visible()
     page.keyboard.press("Escape")
     expect(sheet).to_have_count(0)
 
@@ -683,18 +689,18 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
         sheet.get_by_role("group", name="Kind").get_by_role("button", name=kind, exact=True).click()
         form = sheet.get_by_role("form", name="Add an asset")
         form.get_by_label("Symbol or name" if kind == "Stock" else "Name").fill(name)
-        form.get_by_label("Price of one").fill(price)
+        form.get_by_label("Price of one" if kind == "Stock" else "Value now").fill(price)
         form.get_by_label("Date").fill(day)
         if paid_from:
+            form.get_by_text("More details").click()
             form.get_by_role("group", name="Paid from").get_by_role("button", name=paid_from).click()
         assert_no_sideways_scroll(page)
         form.get_by_role("button", name="Add", exact=True).click()
 
     add_asset("Car", "Old sedan", "40,000", "2026-02-03", paid_from="2333")
-    expect(sheet.get_by_role("status")).to_contain_text("Added.")
-    page.keyboard.press("Escape")
+    # Each lands on the page of what was added.
+    expect(page.get_by_role("heading", level=1)).to_have_text("Old sedan")
     add_asset("Property", "Shore house", "500,000", "2020-03-01")
-    sheet.get_by_role("link", name="See it").click()
     expect(sheet).to_have_count(0)
     expect(page.get_by_role("heading", level=1)).to_have_text("Shore house")
     expect(page.get_by_role("region", name="Value", exact=True)).to_contain_text("SGD 500,000.00")
@@ -703,7 +709,6 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     expect(cars.get_by_role("link", name=re.compile("Old sedan"))).to_contain_text("SGD 40,000.00")
 
     add_asset("Stock", "qzx", "100", "2026-01-05")
-    sheet.get_by_role("link", name="See it").click()
     expect(page.get_by_role("region", name="Records")).to_contain_text("Bought 1 units at SGD 100")
 
     page.goto("/journal")

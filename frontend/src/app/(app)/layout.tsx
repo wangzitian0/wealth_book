@@ -11,11 +11,13 @@ import { ErrorAlert, Loading } from "@/components/ui";
 import {
   useCoverage,
   useFiles,
+  useHoldings,
   useRefreshReportsWhenFilesFinish,
   useSignOut,
   useToConfirm,
   useUser,
 } from "@/lib/api/queries";
+import { today } from "@/lib/period";
 import { todoCount } from "@/lib/todo";
 
 import { AddSheet } from "./AddSheet";
@@ -29,7 +31,8 @@ export default function SignedInLayout({ children }: { children: React.ReactNode
   const files = useFiles().data; // the same list as that call reads
   const points = useToConfirm(user.data !== undefined).data;
   const held = useCoverage(user.data !== undefined).data?.items;
-  const open = todoCount(points, held);
+  const holdings = useHoldings(today()).data?.holdings;
+  const open = todoCount(points, held, holdings);
   const [adding, setAdding] = useState(false);
 
   if (!user.data) {

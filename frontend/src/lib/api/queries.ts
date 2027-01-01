@@ -1052,7 +1052,8 @@ export function useCashFlow(start: string, end: string, currency?: string, group
 
 export function useHoldings(asOf: string, currency?: string, includeDisposed?: boolean) {
   return useQuery({
-    queryKey: ["reports", "holdings", asOf, currency, includeDisposed],
+    // "Not disposed of" is one question, however it is asked: the bell and the portfolio share its answer.
+    queryKey: ["reports", "holdings", asOf, currency, includeDisposed || undefined],
     queryFn: () =>
       get("/reports/holdings", { as_of_date: asOf, currency, include_disposed: includeDisposed ? "true" : undefined }),
     placeholderData: keepPreviousData,

@@ -1,6 +1,15 @@
 import type en from "../en/pages";
 
 const pages: typeof en = {
+  prices: {
+    title: "价格",
+    loading: "正在读取价格",
+    empty: "还没有持有证券。",
+    from: "{day} · {source}",
+    source: { list: "账单里的", typed: "手填的", fetched: "自动获取的" },
+    old: "过期",
+    none: "没有价格",
+  },
   record: {
     title: "记一笔",
     out: "支出",
@@ -29,7 +38,15 @@ const pages: typeof en = {
     counted: "没有账单覆盖它，记下就按你写的算。",
     save: "记下",
     saving: "正在记…",
-    saved: "已记下。<link>查看</link>",
+    saved: "已记下。",
+    another: "再记一笔",
+    see: "查看",
+    transfer: "转账",
+    from: "转出账户",
+    to: "转入账户",
+    noOther: "没有同币种的另一个账户。",
+    more: "更多信息",
+    memo: { out: "支出", in: "收入", transfer: "转账" },
     savedOnly: "钱已记下，但科目或标签没有全部记上：{reason}",
   },
   coverage: {

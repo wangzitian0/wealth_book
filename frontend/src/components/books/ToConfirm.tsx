@@ -459,7 +459,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
           return (
             <li
               key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason, point.balance_name].join(" ")}
-              className={folded ? "card space-y-1 px-3.5 py-3 text-sm" : "space-y-1 px-4 py-3 text-sm"}
+              className={folded ? "card card-action space-y-1 px-3.5 py-3 text-sm" : "space-y-1 px-4 py-3 text-sm"}
             >
               <div className="flex items-start justify-between gap-3">
                 <p className={`min-w-0 break-words ${folded ? "text-base font-bold" : "font-medium"}`}>

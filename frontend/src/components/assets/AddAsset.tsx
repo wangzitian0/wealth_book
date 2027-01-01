@@ -9,7 +9,13 @@ import { AssetForm } from "@/components/assets/AssetForm";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useAddAsset, useFileTargets, useSaveValuation, useSettings, useValuations } from "@/lib/api/queries";
 
-export function AddAsset({ onLeave }: { onLeave: () => void }) {
+interface Props {
+  onLeave: () => void;
+  /** Lands on what was added: else it says so below the form. */
+  onAdded?: (href: string) => void;
+}
+
+export function AddAsset({ onLeave, onAdded }: Props) {
   const t = useTranslations("wealth.asset");
   const accounts = useFileTargets(); // those that can have paid for it
   const settings = useSettings();
@@ -35,7 +41,9 @@ export function AddAsset({ onLeave }: { onLeave: () => void }) {
             onSuccess: (made) => {
               done();
               const href = made.account_id ? thingPage(asset) : securityPage(asset.name.toUpperCase());
-              setSaved(made.waits ? { href: "/todo", said: "waits" } : { href, said: "added" });
+              if (made.waits) setSaved({ href: "/todo", said: "waits" });
+              else if (onAdded) onAdded(href);
+              else setSaved({ href, said: "added" });
             },
           })
         }
@@ -43,7 +51,8 @@ export function AddAsset({ onLeave }: { onLeave: () => void }) {
           value.mutate(typed, {
             onSuccess: () => {
               done();
-              setSaved({ href: thingPage(typed), said: "added" });
+              if (onAdded) onAdded(thingPage(typed));
+              else setSaved({ href: thingPage(typed), said: "added" });
             },
           })
         }
