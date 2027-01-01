@@ -27,6 +27,7 @@ class ChatMessage(IdMixin, OwnedMixin, Base):
     content: Mapped[str] = mapped_column(Text)
     links: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)  # the pages behind an answer
     proposals: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # changes that a person can confirm
+    cards: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # the figures of an answer, as data
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -38,6 +39,7 @@ class Turn:
     created_at: datetime
     links: list[dict[str, str]]
     proposals: list[dict[str, Any]]
+    cards: list[dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,8 @@ async def turns(user_id: UUID, session_id: UUID, *, last: int | None = None) -> 
     )
     async with session() as db:
         found = [
-            Turn(of.id, of.role, of.content, of.created_at, of.links, of.proposals) for of in await db.scalars(query)
+            Turn(of.id, of.role, of.content, of.created_at, of.links, of.proposals, of.cards)
+            for of in await db.scalars(query)
         ]
     if not found:
         raise NotFound("Conversation not found")
@@ -71,7 +74,7 @@ async def forget(user_id: UUID, mentions: Callable[[str], bool]) -> None:
         said = {
             of.session_id
             for of in found
-            if mentions(json.dumps([of.content, of.links, of.proposals], ensure_ascii=False))
+            if mentions(json.dumps([of.content, of.links, of.proposals, of.cards], ensure_ascii=False))
         }
         await db.execute(remove(ChatMessage).where(ChatMessage.user_id == user_id, ChatMessage.session_id.in_(said)))
 
@@ -93,11 +96,12 @@ async def keep(
     answer: str,
     links: list[dict[str, str]],
     proposals: list[dict[str, Any]],
+    cards: list[dict[str, Any]],
 ) -> None:
     said = {"user_id": user_id, "session_id": session_id}
     async with session() as db:
         db.add(ChatMessage(**said, role="user", content=question, created_at=asked_at))
-        reply = ChatMessage(**said, role="assistant", content=answer, links=links, proposals=proposals)
+        reply = ChatMessage(**said, role="assistant", content=answer, links=links, proposals=proposals, cards=cards)
         reply.created_at = now()
         db.add(reply)
 

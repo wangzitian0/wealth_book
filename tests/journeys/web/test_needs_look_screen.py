@@ -4,7 +4,17 @@ wide screen the audit stands beside the transaction. The files are invented."""
 
 import pytest
 from playwright.sync_api import expect
-from test_screens import PHONE, assert_no_sideways_scroll, booked, drop, page, preference, sign_up, web  # noqa: F401
+from test_screens import (  # noqa: F401
+    PHONE,
+    assert_no_sideways_scroll,
+    booked,
+    drop,
+    open_history,
+    page,
+    preference,
+    sign_up,
+    web,
+)
 from test_to_confirm import a_model_of_these_files, export
 
 LAPTOP = {"width": 1440, "height": 900}
@@ -82,16 +92,15 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     twice = notices.get_by_role("link", name="Listed twice, counted once: PAY ACME SGD 1,000.00")
     twice.click()
 
-    # The model's word, not confirmed: why it wants a look, one button, and the evidence folded.
+    # The model's word, not confirmed: why it wants a look, one button, the records, and the history folded.
     expect(page.get_by_role("heading", level=1)).to_have_text("PAY ACME")
     expect(page.get_by_role("note")).to_have_text("The model judged this, and you have not confirmed it.")
     expect(page.get_by_text("The model: “printed”")).to_be_visible()
     expect(page.locator("button.btn-primary:visible")).to_have_text(["Looks right"])
-    rows = page.get_by_role("region", name="Rows")
-    expect(rows).to_be_hidden()
-    expect(page.get_by_role("region", name="Changes")).to_have_count(0)
-    page.get_by_text("Evidence: 2 items").click()
+    rows = page.get_by_role("region", name="Original records")
+    expect(rows.get_by_role("listitem")).to_have_count(2)  # in sight without a tap
     expect(rows).to_contain_text("Duplicate")
+    expect(page.get_by_role("region", name="Changes")).to_have_count(0)
     assert_no_sideways_scroll(page)
     page.get_by_role("button", name="Looks right").click()
     expect(page.get_by_text("✓ Reviewed")).to_be_visible()
@@ -101,7 +110,7 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     expect(matched).to_be_visible()
     expect(twice).to_have_count(0)
 
-    # No category: that is the one button. The history, with its way back, is under the menu.
+    # No category: that is the one button. The history, with its way back, is folded at the end.
     page.goto("/transactions")
     page.get_by_role("link", name="XK 4471").click()
     expect(page.get_by_role("note")).to_have_text("It has no category yet, so it is booked as To confirm.")
@@ -116,8 +125,9 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     page.get_by_role("button", name="More actions").click()
     menu = page.get_by_role("dialog", name="More actions")
     expect(menu.get_by_role("button", name="Split")).to_be_visible()
-    menu.get_by_role("region", name="Changes").get_by_role("button", name="Undo").click()
-    expect(menu).to_have_count(0)
+    menu.get_by_role("button", name="Close").click()
+    open_history(page)
+    page.get_by_role("region", name="Changes").get_by_role("button", name="Undo").click()
     expect(subject).to_contain_text("To confirm")
     assert_no_sideways_scroll(page)
 
@@ -190,7 +200,7 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
     expect(page.get_by_role("note")).to_have_text("这是模型的判断，还没有经过你确认。")
     # The model wrote its reason in English: a Chinese page leaves it out.
     expect(page.get_by_text("模型说")).to_have_count(0)
-    expect(page.get_by_text("凭据 2 份")).to_be_visible()
+    expect(page.get_by_text("原始记录（2）")).to_be_visible()
     expect(page.locator("button.btn-primary:visible")).to_have_text(["没问题"])
     page.get_by_role("button", name="更多操作").click()
     expect(page.get_by_role("dialog", name="更多操作")).to_be_visible()

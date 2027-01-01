@@ -184,7 +184,8 @@ async def stream(
 
     @hooks.on.event(FunctionToolResultEvent)
     def _on_tool_result(_ctx: Any, event: FunctionToolResultEvent) -> None:
-        if isinstance(event.part, ToolReturnPart):
+        # A tool gives text. Of a call whose arguments do not fit, the part holds the errors, not what a tool gave.
+        if isinstance(event.part, ToolReturnPart) and isinstance(event.part.content, str):
             on_tool(event.part.tool_name, event.part.content)
 
     agent = _agent(call_site, role, decoding, instructions=system, tools=tools, capabilities=[hooks], max_attempts=3)

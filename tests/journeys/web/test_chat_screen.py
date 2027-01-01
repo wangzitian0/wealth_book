@@ -209,3 +209,54 @@ def test_a_change_that_the_chat_proposes_waits_for_the_person(page, work, model,
     expect(cards).to_contain_text("Done.")
     cards.get_by_role("link", name="View the transaction").click()
     expect(page.get_by_role("region", name="Category")).to_contain_text("Dining")
+
+
+@pytest.mark.uc("UC-50", "UC-52")
+def test_an_answer_shows_its_figures_and_changes_as_cards(page, work, model, rates):  # noqa: F811
+    a_model_of_these_files(model)
+    rates.closes["USDSGD"] = "2"
+    work(**model.settings, **rates.settings)
+    page.set_viewport_size(PHONE)
+    sign_up(page)
+    drop(page, FILES)
+    listed = page.get_by_role("list", name="Files", exact=True)
+    expect(booked(listed)).to_have_count(len(FILES), timeout=120_000)
+    found = page.request.get("/api/transactions").json()["items"]
+    one = next(of["id"] for of in found if of["memo"] == "QR 7F3K")
+    period = {"start_date": "2026-01-01", "end_date": "2026-03-31"}
+    model.turns = [
+        [
+            ("get_balance_sheet", {"as_of_date": "2026-03-31"}),
+            ("get_income_statement", period),
+            ("search_transactions", {"text": "QR 7F3K"}),
+            ("get_open_points", {}),
+        ],
+        [("propose_change", {"transaction_id": one, "category": "DINING"})],
+        "Here it is.",
+    ]
+
+    page.goto("/chat")
+    question = page.get_by_role("textbox", name="Question")
+    question.fill("How am I doing?")
+    expect(page.get_by_role("button", name="Ask", exact=True)).to_be_enabled()
+    question.press("Enter")
+
+    answer = page.get_by_role("list", name="Messages").get_by_role("listitem", name="Assistant")
+    # A number, a chart, one transaction with its lines, what is still open, and the change that waits for a tap.
+    expect(answer.get_by_role("region", name="Net worth")).to_contain_text("SGD")
+    chart = answer.get_by_role("region", name="Income and spending by month")
+    expect(chart.get_by_role("listitem")).to_have_count(2)  # January and March: February is in no file
+    transaction = answer.get_by_role("region", name="Transaction")
+    expect(transaction).to_contain_text("QR 7F3K")
+    expect(transaction).to_contain_text("january.csv")
+    missing = answer.get_by_role("region", name="things to confirm")
+    expect(missing.get_by_role("link", name="Deal with them")).to_have_attribute("href", "/todo")
+    expect(answer.get_by_role("region", name="Proposed change")).to_contain_text("Dining")
+    assert_no_sideways_scroll(page)
+    assert page.request.get(f"/api/transactions/{one}").json()["changes"] == []
+
+    # A source line of the transaction opens its statement, with that line marked.
+    transaction.get_by_role("link", name="View the transaction").click()
+    records = page.get_by_role("region", name="Original records")
+    records.get_by_role("link", name="january.csv").click()
+    expect(page.get_by_role("dialog").locator('li[aria-current="true"]')).to_contain_text("QR 7F3K")

@@ -176,9 +176,9 @@ def total(page: Page, label: str):
     return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
 
 
-def open_evidence(page: Page) -> None:
-    """A transaction folds what it rests on: open it, as a person who wants to see it does."""
-    page.locator("summary", has_text="Evidence").click()
+def open_history(page: Page) -> None:
+    """A transaction folds how it was settled and what was done with it: open that."""
+    page.locator("summary", has_text="Settlement and history").click()
 
 
 def from_menu(page: Page, name: str) -> None:
@@ -365,8 +365,7 @@ def test_a_person_acts_on_a_file(page, work, model, rates):
     page.goto("/transactions?month=all")
     page.get_by_role("link", name="PAYNOW TO HUI LING").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("PAYNOW TO HUI LING")
-    open_evidence(page)
-    page.get_by_role("region", name="Rows").get_by_role("link", name=name).click()
+    page.get_by_role("region", name="Original records").get_by_role("link", name=name).click()
     # The statement stands over the page with the line marked, and leads on to the page of the file.
     sheet = page.get_by_role("dialog")
     expect(sheet.locator('li[aria-current="true"]')).to_contain_text("PAYNOW TO HUI LING")
