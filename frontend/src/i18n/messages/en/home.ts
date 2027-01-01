@@ -5,6 +5,7 @@ const home = {
   netWorth: "Net worth",
   change: "{change} since the start",
   added: "Assets added later: {amount}",
+  unstated: "Accounts with an unknown balance: {amount}",
   group: {
     property: "Property",
     investments: "Investments",

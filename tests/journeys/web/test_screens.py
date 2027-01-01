@@ -603,6 +603,15 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     expect(cash).to_contain_text("Balance unknown")  # nothing says what it held, so it is not below zero
     assert_no_sideways_scroll(page)
 
+    # Home says what came from there on a line of its own, not as assets added, and a fall is not shown as a gain.
+    page.goto("/?start=2026-01-01&end=2026-01-31")
+    card = page.get_by_role("region", name="Balance sheet")
+    expect(card).to_contain_text("Accounts with an unknown balance: +SGD 19.00")
+    expect(card).not_to_contain_text("Assets added later")
+    expect(card.get_by_text("since the start")).to_have_text("-SGD 61.10 since the start")
+    expect(card.get_by_text("since the start")).to_have_class("text-status-error")
+    assert_no_sideways_scroll(page)
+
 
 # What Chromium sends a page that it can install, which a browser without a window never does.
 OFFER = """() => {
