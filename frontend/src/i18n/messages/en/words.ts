@@ -203,6 +203,9 @@ const words = {
     noAnswer: "The assistant could not answer. Your question is not lost: ask it again in a moment.",
   },
   named: {
+    receipts: "Receipts",
+    brokerage: "Brokerage Cash",
+    reconcile: "Trades to reconcile",
     investments: "Investments",
     typed: "Typed trades",
     outside: "Own accounts outside these books",

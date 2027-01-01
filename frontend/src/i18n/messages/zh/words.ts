@@ -197,6 +197,9 @@ const words: typeof en = {
     noAnswer: "助手这次没答上来。你的问题没丢，过一会儿再问一次。",
   },
   named: {
+    receipts: "收据",
+    brokerage: "券商现金",
+    reconcile: "待核对的买卖",
     investments: "投资账户",
     typed: "手录买卖",
     outside: "账外的自有账户",

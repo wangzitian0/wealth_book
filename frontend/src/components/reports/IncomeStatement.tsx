@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import type { IncomeStatement as Report } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { figure, money } from "@/lib/format";
+import { useNames } from "@/lib/names";
 
 import { Chart } from "./Chart";
 import { incomeLine, type Target } from "./lines";
@@ -13,6 +14,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
   const t = useTranslations("statements");
   const { day, month } = useDates();
   const accountRow = useAccountRow(currency, fx_warnings);
+  const { account } = useNames();
   const latest = report.trends.slice(-12); // what the chart has room for; the table below has every month
   const unexplained = report.unexplained_of ?? []; // a package of an earlier version has none
   const someMonth = report.trends.some((each) => Number(each.unexplained ?? 0) !== 0);
@@ -45,7 +47,7 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
           currency={currency}
           rows={unexplained.map((of) => ({
             key: `${of.account_id} ${of.source_currency}`,
-            label: of.name,
+            label: account(of.name),
             amount: of.amount,
             native:
               of.source_currency === currency ? undefined : { amount: of.native_amount, currency: of.source_currency },

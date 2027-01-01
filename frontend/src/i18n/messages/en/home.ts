@@ -20,7 +20,6 @@ const home = {
   },
   cash: {
     net: "Net cash flow <strong>{amount}</strong>",
-    rest: "Other",
     none: "No cash moved in this period.",
     unexplained: "Unexplained",
     exchange: "Net also includes {amount} of exchange rate effect.",

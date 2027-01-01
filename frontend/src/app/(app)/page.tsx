@@ -183,19 +183,17 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   const flow = report.cash_flow;
   const { currency } = flow;
   const labels = flow.by_label.filter((of) => of.parent_id === null);
-  // The labels of the first level stand by name. What has no label shares one column where it is of several sorts.
+  // Each figure under the name that the cash flow page gives it: the labels of the first level, what has none, and what
+  // no record says.
   const whole = statement("/cash-flow", span);
-  const rows = labels
-    .filter((of) => of.tag_id !== null)
-    .map((of) => [names.label(of.name), of.total, statement(`/cash-flow/${of.tag_id}`, span)]);
-  const rest = labels
-    .filter((of) => of.tag_id === null)
-    .map((of) => [names.label(of.name), of.total, statement(`/cash-flow/none-${flow.group_id}`, span)]);
-  if (!isZero(flow.cash_bridge.unexplained)) rest.push([t("unexplained"), flow.cash_bridge.unexplained, whole]);
+  const rows = labels.map((of) => [
+    names.label(of.name),
+    of.total,
+    statement(`/cash-flow/${of.tag_id ?? `none-${flow.group_id}`}`, span),
+  ]);
+  if (!isZero(flow.cash_bridge.unexplained)) rows.push([t("unexplained"), flow.cash_bridge.unexplained, whole]);
   const difference = flow.cash_bridge.statement_difference ?? "0";
-  if (!isZero(difference)) rest.push([t("statementDifference"), difference, whole]);
-  if (rest.length > 1) rows.push([t("rest"), rest.reduce((sum, [, amount]) => add(sum, amount), "0"), whole]);
-  else rows.push(...rest);
+  if (!isZero(difference)) rows.push([t("statementDifference"), difference, whole]);
   return (
     <Card
       title={nav("cashFlow")}

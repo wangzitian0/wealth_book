@@ -16,7 +16,8 @@ type Of<K extends Card["kind"]> = Extract<Card, { kind: K }>;
 function useDays() {
   const dates = useDates();
   return ({ start, end }: { start?: string | null; end?: string | null }) =>
-    !end ? "" : start ? Object.values(dates.span(start, end)).join(" – ") : dates.day(end);
+    // A card stays in the chat, so a span says its years; one day is said once.
+    !end ? "" : start ? dates.fullSpan(start, end) : dates.day(end);
 }
 
 function Metric({ of }: { of: Of<"metric"> }) {
