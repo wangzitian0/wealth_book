@@ -46,8 +46,9 @@ withheld from a dividend (`portfolio`).
   has spoken of (`book`), says from when it is carried (`carried_from`), on the days from that statement on.
 - **Income statement** of a period: a line for each category and currency, under a node of the category tree (`node`),
   each movement at the rate of its day, and `trends` month by month. `account_type` keeps one side and `tags` the lines of some categories; totals, months and CSV
-  are then of those. What rounding leaves of an exchange, under half a cent, is in the totals and has no line. Below
-  income and expense:
+  are then of those. What rounding leaves of an exchange, under half a cent, is in the totals and has no line. In another
+  currency, money that came and went at the rates of two days is nothing in its own currency and keeps its line and its
+  place in the totals. Below income and expense:
   - `net_income` is the operating profit: income less expense, unexplained included.
   - `fair_value_change` (`fair_value_lines`): what the securities are worth above what was paid for them, the stock
     that a person typed (ESOP, restricted units, options) and a let property changed by.
