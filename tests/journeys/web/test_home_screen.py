@@ -174,6 +174,8 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     nav = page.get_by_role("navigation", name="Main")
     nav.get_by_role("link", name="Chat").click()
     brief = page.get_by_role("region", name="Advisor brief")
+    fold = brief.get_by_text("Advisor brief")
+    fold.click()
     card = brief.get_by_role("listitem")
     titles = ["Package not ready", "Needs review", "Refresh market data", "Holdings", "Cash flow"]
     expect(brief.get_by_role("heading", level=3)).to_have_text(titles)
@@ -196,6 +198,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     price.get_by_role("button", name="Save price").click()
     expect(page.get_by_role("region", name="Unrealized gain")).to_contain_text("SGD 6,000.00")
     nav.get_by_role("link", name="Chat").click()
+    fold.click()
     expect(stale).to_contain_text("Market prices are out of date for 1 of your holdings.")
 
     # The card leads to the button that asks the market for the rest.
@@ -206,6 +209,7 @@ def test_the_advisor_brief_warns_of_what_not_to_rely_on(page, work, model, rates
     fetched = page.get_by_role("status").filter(has_text="Prices fetched: 1.")
     expect(fetched).to_contain_text("The market gave none for QZW, QZX")
     nav.get_by_role("link", name="Chat").click()
+    fold.click()
     expect(brief.get_by_role("heading", level=3)).to_have_text([of for of in titles if of != "Refresh market data"])
 
 

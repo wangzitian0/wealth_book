@@ -260,9 +260,11 @@ def test_a_person_opens_a_cash_account_under_assets_and_spends_the_cash_taken_ou
     record.get_by_label("Date").fill("2026-01-22")
     record.get_by_label("Amount").fill("20")
     record.get_by_role("group", name="Account").get_by_role("button", name="Cash (SGD)").click()
+    record.get_by_label("What it was").fill("Laksa at the market")
     record.get_by_text("More details").click()
     record.get_by_label("Payee").fill("Noodles")
     record.get_by_role("button", name="Dining").click()
     record.get_by_role("button", name="Record", exact=True).click()
     expect(page).to_have_url(re.compile("/transactions/"))
+    expect(page.get_by_role("heading", name="Laksa at the market")).to_be_visible()
     assert spent() == before
