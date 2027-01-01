@@ -56,6 +56,11 @@ def _jobs() -> Jobs:
     return Jobs(queue=settings.jobs_queue, api_url=settings.prefect_api_url)
 
 
+def load_job_client() -> None:
+    """Call at server start: it imports the Prefect client, which takes seconds, in which no request is served."""
+    _jobs().client()
+
+
 async def enqueue_job(kind: str, payload: dict[str, str]) -> None:
     """Give a job to the workers of this app. Call it after the commit: the job may start at once."""
     try:
