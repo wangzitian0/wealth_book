@@ -1,9 +1,11 @@
-"""An own account of which no file and no person ever stated a balance. The books start it at zero, so what came back
-from it would make it an asset below zero. What it held is not known, so it counts as nothing there: an entry against
-equity takes up the difference, which every report adds up like any other.
+"""An own account or debt of which no file ever stated a balance. The books start it at zero, so more that leaves it
+than they saw come in would make it an asset below zero, and more that is repaid than they saw borrowed a debt below
+zero, which adds to net worth. What was there is not known, so it counts as nothing: an entry against equity takes up
+the difference, which every report adds up like any other.
 
-A balance that a person types for such an account is what it held at the start of that day, so what moved before the
-day no longer adds to it.
+A balance that a person types for such an account is what it held, or what was owed on it, at the start of that day, so
+what moved before the day no longer adds to it. More that leaves it afterwards than was typed and came in is not known
+either.
 """
 
 from collections import defaultdict
@@ -40,44 +42,55 @@ def with_unknown_balances(user_id: UUID, books: Books, stated: Collection[UUID])
     own = {
         account.id: account
         for account in books.accounts.values()
-        if account.type is AccountType.ASSET
+        if account.type in (AccountType.ASSET, AccountType.LIABILITY)
         and account.nature is not Nature.IN_TRANSIT
         and account.id not in {*stated, *listed, *books.added}
     }
     openings = {account.id for account in books.accounts.values() if account.nature is Nature.OPENING}
     # What was bought and was there already stands against the opening balances too, and says no balance.
     bought = {of.entry_id for of in books.holdings.trades} | books.units.keys()
-    typed: dict[UUID, date] = {}  # the first day that a person said the balance of
+    # By account and day, above zero where it holds or owes more: what moved, and the balances that a person typed.
     moved: defaultdict[UUID, defaultdict[date, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    typed: defaultdict[UUID, defaultdict[date, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
     for entry in books.entries:
         opening = entry.typed and entry.id not in bought and any(line.account_id in openings for line in entry.lines)
         for line in entry.lines:
-            if line.account_id not in own:
-                continue
-            if opening:
-                typed[line.account_id] = min(entry.day, typed.get(line.account_id, entry.day))
-            else:
-                moved[line.account_id][entry.day] += ledger.sign(line, AccountType.ASSET) * line.amount
+            if (account := own.get(line.account_id)) is not None:
+                of = typed if opening else moved
+                of[account.id][entry.day] += ledger.sign(line, account.type) * line.amount
+    # A typed mortgage balance is less what was repaid beyond what was borrowed (`typed_values.repaid`): from the first
+    # one of a currency on, a loan of that currency below zero is counted there.
+    mortgages: dict[str, date] = {}
+    for value in books.valuations:
+        if value.kind is pricing.Kind.MORTGAGE_BALANCE:
+            mortgages[value.currency] = min(value.day, mortgages.get(value.currency, value.day))
     accounts, added, unknown = dict(books.accounts), [], {}
     for account_id, of_days in moved.items():
-        currency, said = own[account_id].currency, typed.get(account_id)
-        balance = taken_up = ZERO
+        account = own[account_id]
+        currency, said = account.currency, typed.get(account_id, {})
+        first_said = min(said, default=date.max)
+        netted = mortgages.get(currency, date.max) if account.nature in (Nature.LOAN, Nature.MORTGAGE) else date.max
+        before = balance = taken_up = ZERO  # before: what moved before the first typed balance
         changes = []
-        for day in sorted({*of_days, *([said] if said else [])}):
-            if said is None or day < said:
-                balance += of_days[day]
-                wanted = max(ZERO, -balance)
-                changes.append((day, balance < 0))
+        for day in sorted({*of_days, *said, *([netted] if netted < date.max else [])}):
+            if day < first_said:
+                before += of_days.get(day, ZERO)
+                balance = before
+                in_books = ZERO
             else:  # from the typed balance on, only what moved since adds to it
-                wanted = -balance
-                changes.append((day, False))
-            if not (delta := wanted - taken_up):
+                balance = (ZERO if day == first_said else balance) + of_days.get(day, ZERO) + said.get(day, ZERO)
+                in_books = before
+            short = max(ZERO, -balance) if day < netted else ZERO
+            changes.append((day, short > 0))
+            if not (delta := short - in_books - taken_up):
                 continue
-            taken_up = wanted
+            taken_up += delta
             equity = _equity(user_id, currency)
             accounts[equity.id] = equity
             rate = None if currency == books.base else pricing.rate_of(books.rates.get(currency), day)
-            way, back = (Direction.DEBIT, Direction.CREDIT) if delta > 0 else (Direction.CREDIT, Direction.DEBIT)
+            way, back = Direction.DEBIT, Direction.CREDIT
+            if (delta > 0) != (account.type is AccountType.ASSET):
+                way, back = back, way
             lines = (
                 ledger.Line(account_id, way, abs(delta), currency, rate),
                 ledger.Line(equity.id, back, abs(delta), currency, rate),

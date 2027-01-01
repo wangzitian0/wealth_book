@@ -110,7 +110,7 @@ function Side({ side, title, total, sheet, held, unsaid }: SideProps) {
 function Unknown({ sheet }: { sheet: Sheet }) {
   const t = useTranslations("statements.balanceSheet");
   const lineName = useLineName();
-  const unknown = sheet.assets.filter((line) => line.balance_unknown);
+  const unknown = [...sheet.assets, ...sheet.liabilities].filter((line) => line.balance_unknown);
   const names = unknown.map(lineName);
   if (names.length === 0) return null;
   const ids = [...new Set(unknown.map((line) => line.account_id))].join(",");

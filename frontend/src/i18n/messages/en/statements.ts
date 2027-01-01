@@ -117,7 +117,7 @@ const statements = {
     off: "The balance sheet is off by {amount}.",
     difference: "the difference",
     unknown:
-      "Balance unknown: {names}. No statement or typed balance says what is there, so it counts as nothing instead of below zero.",
+      "Balance unknown: {names}. No statement says what is there or owed, and no typed balance covers all that moved, so it counts as nothing instead of below zero.",
     uploadStatement: "Upload a statement",
     typeBalance: "Type a balance",
   },

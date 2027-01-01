@@ -7,8 +7,8 @@ lost on money that is no longer held. What
 the securities that are held are worth above what was paid for them is a third (`holdings`), and what a person typed
 that things are worth, less what is typed as owed, a fourth (`typed_values`, less the repayments that a typed loan
 balance has taken off already). What statements do not add up to is a line of its own (`statement_difference`), as it is
-no income. An account that nothing stated a balance of is never below zero: it counts as nothing there, its line says
-`balance_unknown`, and equity takes the other side (`unstated`). So
+no income. An account or debt that no file states a balance of is never below zero: it counts as nothing there, its
+line says `balance_unknown`, and equity takes the other side (`unstated`). So
 assets = liabilities + equity + net income + statement differences + unrealized FX + translation adjustment +
 investment gain + typed values.
 Of a thing that a person added and then typed a value of, that last line holds the value less what was booked of it.

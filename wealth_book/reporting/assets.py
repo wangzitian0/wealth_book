@@ -15,6 +15,7 @@ from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books
 from wealth_book.reporting.holdings import holdings
+from wealth_book.reporting.unstated import UNSTATED
 
 _HOMES = (Nature.PROPERTY, Nature.INVESTMENT_PROPERTY)
 _HOME_VALUES = (pricing.Kind.PROPERTY_VALUE, pricing.Kind.LET_PROPERTY_VALUE)
@@ -205,7 +206,7 @@ def _records(books: Books, day: date, item: dict, known: Records) -> list[dict]:
     account_id = item["account_id"]
     for entry in books.entries if account_id else ():
         of_it = [line for line in entry.lines if line.account_id == account_id]
-        if entry.day > day or not of_it:
+        if entry.day > day or not of_it or entry.source_id == UNSTATED:
             continue
         amount = sum((ledger.sign(line, AccountType.ASSET) * line.amount for line in of_it), ZERO)
         sale = books.thing_sales.get(entry.id)
