@@ -191,6 +191,8 @@ function Statement() {
   const sheet = found?.balance_sheet;
   const lacking = missingIn(held, monthsBetween(span.start, span.end));
   const unsaid = found?.income_statement.unexplained_of ?? [];
+  // The statement waits for its chart, so that nothing under the top moves once it is shown.
+  const reading = [worth, cut].some((of) => !of.data && !of.error);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -198,7 +200,7 @@ function Statement() {
         description={sheet ? t("balanceSheet.description", { month: month(sheet.as_of_date) }) : undefined}
       />
       {failed && <ErrorAlert message={failed.message} />}
-      {!found || !sheet ? (
+      {!found || !sheet || reading ? (
         !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>

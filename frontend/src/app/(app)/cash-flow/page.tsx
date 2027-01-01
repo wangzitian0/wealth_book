@@ -177,11 +177,13 @@ function Statement() {
       ))}
     </div>
   );
+  // The statement waits for its chart, so that nothing under the top moves once it is shown.
+  const reading = !cut.data && !cut.error;
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.cash_flow")} />
       {failed && <ErrorAlert message={failed.message} />}
-      {!found ? (
+      {!found || reading ? (
         !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>

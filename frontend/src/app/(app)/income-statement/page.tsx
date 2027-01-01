@@ -139,11 +139,13 @@ function Statement() {
     income: add(statement.total_income, isNegative(unexplained) ? "0" : unexplained),
     expenses: add(statement.total_expenses, isNegative(unexplained) ? negate(unexplained) : "0"),
   };
+  // The statement waits for its chart, so that nothing under the top moves once it is shown.
+  const reading = !cut.data && !cut.error;
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.income_statement")} description={t("incomeStatement.description", { period: span.label })} />
       {failed && <ErrorAlert message={failed.message} />}
-      {!found || !statement || !totals ? (
+      {!found || !statement || !totals || reading ? (
         !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
