@@ -36,6 +36,13 @@ def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) ->
     ]
     reconcile = unmatched[0] - unmatched[1]
     added -= reconcile
+    # What accounts with no stated balance leave open stands against equity too, and is said apart.
+    open_ = [
+        sum((line["amount"] for line in of["equity"] if line["account_id"] in books.unstated_equity), ZERO)
+        for of in (sheet, before)
+    ]
+    unstated = open_[0] - open_[1]
+    added -= unstated
     change = sheet["net_assets"] - before["net_assets"]
     return {
         "profit": profit,
@@ -43,8 +50,9 @@ def _parts(books: Books, sheet: dict, before: dict, since: date, until: date) ->
         "valuation": valued,
         "added": added,  # owned before and recorded now
         "reconcile": reconcile,  # trades that no payment has matched
+        "unstated": unstated,  # came from or went to accounts whose balance is not known
         "statement_difference": stated,  # what statements do not add up to: no profit
-        "fx": change - profit - valued - added - reconcile - stated,
+        "fx": change - profit - valued - added - reconcile - unstated - stated,
     }
 
 

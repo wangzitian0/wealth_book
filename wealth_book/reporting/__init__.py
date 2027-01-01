@@ -29,6 +29,7 @@ from wealth_book.reporting.series import series
 from wealth_book.reporting.settlement import Settled, of_transaction, repayments
 from wealth_book.reporting.tag import tag_statement
 from wealth_book.reporting.trace import behind
+from wealth_book.reporting.unstated import is_unknown
 from wealth_book.reporting.view import books_for, view_currencies
 
 __all__ = [
@@ -54,6 +55,7 @@ __all__ = [
     "first_day",
     "holdings",
     "in_words",
+    "is_unknown",
     "income_statement",
     "keep",
     "load",

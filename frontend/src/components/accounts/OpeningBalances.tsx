@@ -6,10 +6,10 @@ import { ErrorAlert } from "@/components/ui";
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, NewOpeningBalances } from "@/lib/api/queries";
 
-/** The accounts that can have held something: what a person has or owes, in use. Money on its way and money outside
- * these books is worked out by the books, and of equity only an account that a person made has a balance to say. */
+/** The accounts that can have held something: what a person has or owes, in use, their own accounts outside these
+ * books among them. Money on its way is worked out by the books, and of equity only an account that a person made has a balance to say. */
 function canOpen(account: Account) {
-  if (!account.active || account.nature === "in_transit" || account.nature === "outside") return false;
+  if (!account.active || account.nature === "in_transit") return false;
   return account.type === "asset" || account.type === "liability" || (account.type === "equity" && account.made);
 }
 

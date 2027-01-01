@@ -14,6 +14,8 @@ export interface Row {
   unrated?: boolean;
   /** No file says what it is worth, so there is no amount. */
   unvalued?: boolean;
+  /** Nothing ever stated what the account holds, so its amount says nothing. */
+  unknown?: boolean;
   toConfirm?: boolean;
   /** It is the person's and cannot be had yet. */
   restricted?: boolean;
@@ -50,11 +52,12 @@ export function Section({ title, currency, rows, total }: Props) {
                 {row.note && <span className="block text-xs text-content-muted">{row.note}</span>}
               </span>
               <span className="shrink-0 text-right tabular-nums">
-                {row.unrated || row.unvalued ? "" : money(row.amount, currency)}
+                {row.unrated || row.unvalued || row.unknown ? "" : money(row.amount, currency)}
                 {row.native && (
                   <span className="block text-xs text-content-muted">{money(row.native.amount, row.native.currency)}</span>
                 )}
                 {row.unrated && <span className="block text-xs text-status-warning">{t("section.noRate")}</span>}
+                {row.unknown && <span className="block text-xs text-status-warning">{t("section.balanceUnknown")}</span>}
                 {row.unvalued && <span className="block text-xs text-status-warning">{t("section.noValue")}</span>}
               </span>
             </>
@@ -92,6 +95,7 @@ interface AccountLine {
   confirmed: boolean;
   liquidity?: string | null;
   unexplained?: string;
+  balance_unknown?: boolean;
 }
 
 /** A line of the balance sheet or of the income statement, as a row. */
@@ -107,6 +111,7 @@ export function useAccountRow(base: string, warnings: Record<string, string>[]) 
       native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
       unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),
       toConfirm: !line.confirmed,
+      unknown: line.balance_unknown,
       restricted: line.liquidity === "restricted",
       note: Number(line.unexplained ?? 0)
         ? t("unexplained", { amount: money(line.unexplained as string, base) })

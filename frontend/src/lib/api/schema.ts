@@ -2359,6 +2359,11 @@ export interface components {
             /** Statements */
             statements: components["schemas"]["OnStatementOut"][];
             left_out: components["schemas"]["LeftOutOut"] | null;
+            /**
+             * Balance Unknown
+             * @default false
+             */
+            balance_unknown: boolean;
         };
         /** AccountPart */
         AccountPart: {
@@ -2416,7 +2421,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "opening" | "carried" | "movement" | "unexplained" | "statement_gap" | "revaluation" | "rates";
+            kind: "opening" | "carried" | "movement" | "unexplained" | "statement_gap" | "revaluation" | "rates" | "unstated";
             /**
              * Account Id
              * Format: uuid
@@ -3480,6 +3485,11 @@ export interface components {
             /** Reconcile */
             reconcile: string;
             /**
+             * Unstated
+             * @default 0
+             */
+            unstated: string;
+            /**
              * Statement Difference
              * @default 0
              */
@@ -4462,6 +4472,11 @@ export interface components {
             rate_day?: string | null;
             /** Carried From */
             carried_from?: string | null;
+            /**
+             * Balance Unknown
+             * @default false
+             */
+            balance_unknown: boolean;
             /** Category */
             category: string | null;
             /**
@@ -4611,6 +4626,11 @@ export interface components {
             rate_day?: string | null;
             /** Carried From */
             carried_from?: string | null;
+            /**
+             * Balance Unknown
+             * @default false
+             */
+            balance_unknown: boolean;
             /** Files */
             files: string[];
         };
@@ -4899,6 +4919,11 @@ export interface components {
             rate_day?: string | null;
             /** Carried From */
             carried_from?: string | null;
+            /**
+             * Balance Unknown
+             * @default false
+             */
+            balance_unknown: boolean;
             /** Category */
             category: string | null;
             /**
@@ -6301,6 +6326,11 @@ export interface components {
             rate_day?: string | null;
             /** Carried From */
             carried_from?: string | null;
+            /**
+             * Balance Unknown
+             * @default false
+             */
+            balance_unknown: boolean;
         };
         /** ResolutionList */
         ResolutionList: {

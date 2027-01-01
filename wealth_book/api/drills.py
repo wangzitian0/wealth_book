@@ -51,7 +51,7 @@ async def position(user_id: CurrentUser, as_of_date: date, compare_to: date, vie
 class AccountStep(BaseModel):
     # opening: before the period, or what a file states first; carried: before it, where no file of the period holds the
     # account; unexplained: of days that no file covers; statement_gap: of a statement whose rows do not reach its printed balance.
-    kind: Literal["opening", "carried", "movement", "unexplained", "statement_gap", "revaluation", "rates"]
+    kind: Literal["opening", "carried", "movement", "unexplained", "statement_gap", "revaluation", "rates", "unstated"]
     account_id: UUID  # of the part
     day: date
     memo: str

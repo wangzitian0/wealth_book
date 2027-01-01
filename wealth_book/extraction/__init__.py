@@ -44,6 +44,7 @@ from wealth_book.extraction.readings import (
     row_counts,
     rows,
     sources,
+    with_balances,
 )
 from wealth_book.extraction.table import NOTE_LENGTH, Holding, HoldingList
 
@@ -69,6 +70,7 @@ __all__ = [
     "discard",
     "get_file",
     "headers",
+    "with_balances",
     "is_reading",
     "latest_readings",
     "list_files",

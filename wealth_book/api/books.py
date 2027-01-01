@@ -71,6 +71,8 @@ class AccountOut(BaseModel):
     holder_id: UUID | None  # the same for the balances of one account number; None where no file is of the account
     statements: list[OnStatementOut]  # the latest first
     left_out: LeftOutOut | None
+    # Nothing ever stated a balance of it and the books add up to less than nothing: what it holds is not known.
+    balance_unknown: bool = False
 
 
 class AccountList(BaseModel):
@@ -522,6 +524,7 @@ async def accounts(user_id: CurrentUser, as_of: date | None = None):
                 holder_id=filed.holder_id if (filed := of_number.get(account.id)) else None,
                 statements=filed.statements if filed else [],
                 left_out=filed.left_out if filed else None,
+                balance_unknown=reporting.is_unknown(books, account.id, as_of or date.max),
             )
             for account in await ledger.accounts(user_id)
         ]

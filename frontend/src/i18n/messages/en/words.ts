@@ -213,6 +213,7 @@ const words = {
     opening: "Opening balances",
     uncovered: "Unexplained, no file covers these days",
     onStatements: "Unexplained on statements",
+    unstated: "Balances not stated",
     loans: "Loans Payable",
     cardBills: "Expense - Card Bills",
     incomeConfirm: "Income - To Confirm",

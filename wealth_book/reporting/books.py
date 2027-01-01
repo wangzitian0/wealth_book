@@ -38,6 +38,10 @@ class Books:
     # By typed entry that bought or sold units of a thing: how many; and of each sale, what it gained.
     units: Mapping[UUID, Decimal] = field(default_factory=dict)
     thing_sales: Mapping[UUID, portfolio.ThingSale] = field(default_factory=dict)
+    # By account that nothing stated a balance of: from which days on what it held is not known, or is again.
+    unknown: Mapping[UUID, Sequence[tuple[date, bool]]] = field(default_factory=dict)
+    # The accounts that are the other side of what such a balance leaves open.
+    unstated_equity: frozenset[UUID] = frozenset()
 
 
 @dataclass
@@ -51,6 +55,8 @@ class Sum:
 
 
 async def load(user_id: UUID, until: date) -> Books:
+    from wealth_book.reporting.unstated import with_unknown_balances  # it reads `Books` of this module
+
     async with session() as db:
         chosen = await users.settings_of(db, user_id)
         rates = await pricing.stored_rates(db, user_id, chosen.base_currency)
@@ -88,7 +94,8 @@ async def load(user_id: UUID, until: date) -> Books:
     found = Books(base, accounts, entries, rates, labels, held, typed, standard, nodes, days, others, carried, opened)
     on_statements = {book.on_statement_account(user_id, base, each.currency).id for each in accounts.values()}
     on_statements = frozenset(on_statements & accounts.keys())
-    return replace(found, on_statements=on_statements, units=units, thing_sales=thing_sales, added=added)
+    found = replace(found, on_statements=on_statements, units=units, thing_sales=thing_sales, added=added)
+    return with_unknown_balances(user_id, found, await book.stated_by_files(user_id))
 
 
 def period_of(start_date: date | None, end_date: date | None) -> tuple[date, date]:

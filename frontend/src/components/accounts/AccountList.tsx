@@ -139,7 +139,9 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                       </span>
                       <span className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:ml-auto sm:w-auto sm:justify-end">
                         <span className="text-right tabular-nums">
-                          {account.balances.length === 0
+                          {account.balance_unknown
+                            ? t("balanceUnknown")
+                            : account.balances.length === 0
                             ? money("0", account.currency)
                             : account.balances.map((of) => money(of.amount, of.currency)).join(", ")}
                         </span>

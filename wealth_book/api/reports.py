@@ -47,6 +47,9 @@ class ReportLine(BaseModel):
     # Of the balance sheet: the last statement of the account number leaves this balance out and nobody has said yet what
     # became of it, so it is the balance of the statement that ends this day.
     carried_from: date | None = None
+    # Of the balance sheet: no file and no person ever stated a balance of the account, and what the books add up to is
+    # below zero. It counts as nothing until a statement or a typed balance says what it holds.
+    balance_unknown: bool = False
 
 
 class UnexplainedLine(BaseModel):
@@ -421,6 +424,7 @@ class ChangeParts(BaseModel):
     valuation: Decimal  # what is held is worth more or less, or a typed value moved
     added: Decimal  # owned before and recorded now: no income
     reconcile: Decimal  # the worth of trades that no payment has matched
+    unstated: Decimal = Decimal(0)  # from or to accounts whose balance is not known
     statement_difference: Decimal = Decimal(0)  # what statements do not add up to
     fx: Decimal
 

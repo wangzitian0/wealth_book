@@ -104,7 +104,8 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   });
   cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet/group-liabilities", span) });
   const change = report.change_in_net_assets;
-  const added = report.change_parts?.added ?? "0";
+  // Money from or to accounts of an unknown balance is no gain either.
+  const added = add(report.change_parts?.added ?? "0", report.change_parts?.unstated ?? "0");
   // What the change is measured from: the end of the month before the period, or the start of the year.
   const first = Number(span.start.slice(5, 7));
   return (
