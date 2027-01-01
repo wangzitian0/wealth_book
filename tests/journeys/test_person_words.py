@@ -72,12 +72,12 @@ def test_the_list_says_what_wants_a_look_until_a_person_looks(start, sign_in, wo
 
     found = listed(app)
 
-    # Nobody knows what the two purchases were for; the pay is the model's word. All three want a look.
-    assert (found["total"], found["to_look"]) == (3, 3)
+    # Nobody knows what the two purchases were for. The pay is the model's word, which asks for no decision.
+    assert (found["total"], found["to_look"]) == (3, 2)
     assert [(of["memo"], of["how"], of["needs_look"], of["rows"]) for of in found["items"]] == [
         ("XK 4471", "", True, 1),
         ("QR 7F3K", "", True, 1),
-        ("PAY ACME", "model", True, 1),
+        ("PAY ACME", "model", False, 1),
     ]
     assert listed(app, start="2026-02-01", end="2026-02-28")["total"] == 0
     assert [(of["transfer"], [Decimal(each["amount"]) for each in of["moved"]]) for of in found["items"]] == [
@@ -88,7 +88,7 @@ def test_the_list_says_what_wants_a_look_until_a_person_looks(start, sign_in, wo
 
     pay = row(app, "PAY ACME")
     assert (pay["reviewed"], pay["needs_look"], pay["changed"]) == (True, False, False)
-    assert listed(app)["to_look"] == 2
+    assert listed(app)["to_look"] == 2  # the look at the pay took nothing off the list
     assert transaction(app, pay["id"])["changes"] == []  # a look changes nothing
 
 

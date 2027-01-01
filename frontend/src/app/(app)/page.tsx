@@ -16,13 +16,13 @@ import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useLatest } from "@/lib/api/home";
 import { type Overview, useAccounts, useFiles, useNetWorth, useOverview } from "@/lib/api/queries";
-import { carriedFrom, type Held, monthsHeld } from "@/lib/coverage";
+import { carriedFrom, type Held, monthsHeld, useToUpload } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { signedSummary, summary } from "@/lib/format";
 import { useNames } from "@/lib/names";
 import { type Span, spanOf } from "@/lib/span";
-import { missingStatements } from "@/lib/todo";
+import { statementsToAdd } from "@/lib/todo";
 
 
 interface CardProps {
@@ -234,8 +234,9 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
   const year = span.end.slice(0, 4);
   const months = Array.from({ length: 12 }, (_, at) => spanOf("m", `${year}-01-01`, at));
   const states = monthsHeld(held, year);
-  // The files that the to-do list and the coverage page count as missing.
-  const missing = missingStatements(held).reduce((sum, of) => sum + of.months.length, 0);
+  // What the to-do list and the coverage page say there is to upload.
+  const statements = statementsToAdd(held);
+  const toUpload = useToUpload();
   const full = states.filter((of) => of === "full").length;
   const look = {
     full: "bg-accent",
@@ -249,7 +250,7 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
       href="/coverage"
       aside={
         <Link href="/coverage" className="tap z-[1] shrink-0 text-xs font-semibold text-accent">
-          {missing > 0 ? t("fill") : t("view")} ›
+          {statements.any ? t("fill") : t("view")} ›
         </Link>
       }
     >
@@ -264,7 +265,7 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
       </ol>
       <p className="mt-2 text-sm">
         <strong>{t("full", { full })}</strong>
-        {missing > 0 && <span className="text-content-muted"> · {t("missing", { missing })}</span>}
+        {statements.any && <span className="text-content-muted"> · {toUpload(statements)}</span>}
       </p>
     </Card>
   );

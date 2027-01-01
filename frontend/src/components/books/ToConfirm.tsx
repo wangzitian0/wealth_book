@@ -3,6 +3,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 
 import { useSaid } from "@/lib/said";
+import { CategoryPicker } from "@/components/books/CategoryPicker";
+import { choiceOf, choiceValue } from "@/components/books/NodeOptions";
 import { FilingAnswer, OmittedAnswer } from "@/components/accounts/BalanceAnswers";
 import { NoteLines } from "@/components/books/NoteLines";
 import { FileQuestions } from "@/components/files/FileQuestions";
@@ -115,7 +117,8 @@ interface ChoiceProps {
   byPerson: boolean;
   categories: Category[];
   disabled: boolean;
-  onChoose: (category: string | null) => void;
+  /** `named`: the account of one's own that was picked with it. */
+  onChoose: (category: string | null, named?: string) => void;
   onName: (account: string) => void;
   /** The name of the account is written: where each answer is given at once, it is given now. */
   onNamed?: () => void;
@@ -136,26 +139,22 @@ export function CategoryChoice(props: ChoiceProps) {
   const fitting = categories.filter((of) => of.side === side || of.side === "either" || of.code === value);
   // Money that came back from a seller lowers the spending that it came from.
   const givenBack = moneyIn ? categories.filter((of) => of.side === "out" && of.code !== value) : [];
-  const option = (of: Category) => (
-    <option key={of.code} value={of.code} title={of.meaning}>
-      {names.category(of.code)}
-    </option>
-  );
+  const text = !chosen || value === "TO_CONFIRM" ? unsaid : account || names.category(value);
   const select = (
-    <select
-      aria-label={label}
-      className="input max-w-full py-1 text-xs"
-      value={value}
+    <CategoryPicker
+      label={label}
+      text={value === TAKE_BACK ? t("takeBack") : text}
+      className="input max-w-full py-1 text-left text-xs"
+      categories={fitting}
+      givenBack={givenBack}
+      value={choiceValue(value, account)}
       disabled={disabled}
-      onChange={(event) => onChoose(event.target.value === TAKE_BACK ? null : event.target.value)}
-    >
-      <option value="TO_CONFIRM" disabled>
-        {unsaid}
-      </option>
-      {fitting.map(option)}
-      {givenBack.length > 0 && <optgroup label={t("givenBack")}>{givenBack.map(option)}</optgroup>}
-      {byPerson && <option value={TAKE_BACK}>{t("takeBack")}</option>}
-    </select>
+      onTakeBack={byPerson && value !== TAKE_BACK ? () => onChoose(null) : undefined}
+      onPick={(choice) => {
+        const picked = choiceOf(choice);
+        onChoose(picked.category, picked.account ?? undefined);
+      }}
+    />
   );
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +442,8 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
       value,
       account,
       // Another category has its own accounts: the name goes with the one that it was given under.
-      onChoose: (category: string | null) => keep(category, category === saved.category ? saved.account : ""),
+      onChoose: (category: string | null, named?: string) =>
+        keep(category, named ?? (category === saved.category ? saved.account : "")),
       onName: (name: string) => keep(value, name),
     };
   }

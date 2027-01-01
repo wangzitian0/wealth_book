@@ -94,7 +94,7 @@ function Row({ row, book, currency, onlyThis, categories, disabled, onSay, onAsk
             categories={categories}
             disabled={disabled}
             unsaid={book.transfer ? t("ownTransfer") : undefined}
-            onChoose={(category) => say(category, category === book.category ? book.account : null)}
+            onChoose={(category, picked) => say(category, picked ?? (category === book.category ? book.account : null))}
             onName={setNamed}
             onNamed={() => {
               if (named !== null && named.trim() !== (book.account ?? "")) say(book.category, named.trim() || null);

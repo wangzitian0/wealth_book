@@ -1,7 +1,8 @@
 "use client";
 
 // One file over the page that names it: where it stands and what can be done with it, and what was read from it as a
-// paper, account by account, each line leading to its transaction.
+// paper, account by account, each line leading to its transaction. Over the evidence of one line it is the paper
+// alone: a file is deleted or read again from its list and its page.
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -135,9 +136,9 @@ export function DocSheet({ fileId, row: asked, onClose }: Props) {
       <div className="space-y-3">
         {failed && <ErrorAlert message={failed.message} />}
         {!file.data && !failed && <Loading label={t("loading")} />}
-        {asks && card}
+        {asked === undefined && asks && card}
         {papers}
-        {!asks && card}
+        {asked === undefined && !asks && card}
         {asked !== undefined && (
           <Link href={`/files/${fileId}`} className="btn-secondary w-full justify-center">
             {t("page")}

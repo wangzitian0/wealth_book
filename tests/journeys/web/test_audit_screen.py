@@ -7,6 +7,7 @@ from test_screens import (  # noqa: F401
     assert_no_sideways_scroll,
     booked,
     drop,
+    from_line,
     from_menu,
     open_history,
     page,
@@ -55,7 +56,7 @@ def test_a_person_audits_a_month_on_a_phone(page, work, model, rates):  # noqa: 
     expect(subject.get_by_role("button", name="Undo")).to_have_count(0)
 
     rows = page.get_by_role("region", name="Original records")
-    rows.get_by_role("button", name="Strike out").click()
+    from_line(page, rows, "Strike out")
     expect(subject).to_contain_text("All rows of this transaction are struck out")
     rows.get_by_role("button", name="Restore").click()
     expect(subject).to_contain_text("To confirm")
@@ -123,7 +124,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     rows = page.get_by_role("region", name="Original records")
 
     # What a receipt said is kept with the line, and counts no money.
-    rows.get_by_role("button", name="Add evidence").click()
+    from_line(page, rows, "Add evidence")
     form = page.get_by_role("form", name="Add evidence")
     form.get_by_label("Kind").select_option("receipt")
     form.get_by_label("Text").fill("Two chairs")
@@ -141,7 +142,7 @@ def test_a_person_adds_evidence_and_puts_two_movements_together_on_a_phone(page,
     expect(picker).to_have_count(0)
     expect(rows.get_by_role("listitem")).to_have_count(2)
     assert_no_sideways_scroll(page)
-    rows.get_by_role("listitem").filter(has_text="QR 7F3K").get_by_role("button", name="Move out").click()
+    from_line(page, rows.get_by_role("listitem").filter(has_text="QR 7F3K"), "Move out")
     expect(rows.get_by_role("listitem")).to_have_count(1)
     here = page.url
 

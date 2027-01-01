@@ -9,6 +9,7 @@ from test_screens import (  # noqa: F401
     assert_no_sideways_scroll,
     booked,
     drop,
+    from_menu,
     open_history,
     page,
     preference,
@@ -70,18 +71,18 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     # Each thing to do has one button. It opens the answers, which are not shown before.
     page.goto("/todo")
     things = page.get_by_role("list", name="To do").locator(":scope > li")
-    payer = things.filter(has_text="XK 4471")
-    expect(payer).to_be_visible()
-    expect(things.filter(has_text="Pens")).to_be_visible()
-    one_button_each(things)
-    expect(payer.get_by_role("combobox")).to_have_count(0)
-    payer.get_by_role("button", name="Say what it was").click()
-    expect(payer.get_by_role("combobox", name="Category of XK 4471")).to_be_visible()
-    expect(payer.get_by_role("button", name="Ask about XK 4471")).to_be_visible()
     note = things.filter(has_text="Pens")
+    expect(note).to_be_visible()
+    one_button_each(things)
     note.get_by_role("button", name="Answer").click()
     # Each line that the note may be can be answered with: the one that is asked about, then the others.
     expect(note.get_by_role("button", name="It is this line")).to_have_count(3)
+    # The payers that nobody could sort are one card with one button, and are sorted out of the tree.
+    to_sort = page.get_by_role("region", name="Payers to sort")
+    expect(to_sort).to_contain_text("XK 4471")
+    expect(to_sort).to_contain_text("QR 7F3K")
+    expect(to_sort.locator("a[class*='btn-']")).to_have_count(1)
+    expect(page.get_by_role("combobox")).to_have_count(0)
     assert_no_sideways_scroll(page)
 
     # What the app did on its own stands with the files, each leading to its transaction.
@@ -93,9 +94,10 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     twice = notices.get_by_role("link", name="Listed twice, counted once: PAY ACME SGD 1,000.00")
     twice.click()
 
-    # The model's word, not confirmed: why it wants a look, one button, the records, and the history folded.
+    # The model's word, listed twice: one button, the records, and the history folded.
     expect(page.get_by_role("heading", level=1)).to_have_text("PAY ACME")
-    expect(page.get_by_role("note")).to_have_text("The model judged this, and you have not confirmed it.")
+    # The model's word alone is quiet: the note here is of the second record.
+    expect(page.get_by_role("note")).to_have_text("The same money is recorded twice here. It is counted once.")
     expect(page.get_by_text("The model: “printed”")).to_be_visible()
     expect(page.locator("button.btn-primary:visible")).to_have_text(["Looks right"])
     rows = page.get_by_role("region", name="Original records")
@@ -166,10 +168,11 @@ def test_the_audit_stands_beside_the_transaction_on_a_laptop(page, work, model, 
     page.get_by_role("button", name="Status").click()
     page.get_by_role("dialog", name="Status").get_by_role("button", name="Needs a look").click()
     expect(page).to_have_url("/transactions?show=look")
-    page.get_by_role("link", name="PAY ACME").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("PAY ACME")
+    expect(page.get_by_role("link", name="PAY ACME")).to_have_count(0)  # the model's word asks for nothing
+    page.get_by_role("link", name="QR 7F3K").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("QR 7F3K")
     expect(page.get_by_role("button", name="Needs a look ▾")).to_be_visible()
-    page.get_by_role("button", name="Looks right").click()
+    from_menu(page, "Leave it, and mark as looked at")
     expect(page.get_by_text("✓ Reviewed", exact=True).first).to_be_visible()
 
     # Narrow again, it is one page at a time.
@@ -190,7 +193,7 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
 
     page.goto("/todo")
     things = page.get_by_role("list", name="要你处理").locator(":scope > li")
-    expect(things.filter(has_text="XK 4471").get_by_role("button", name="去标")).to_be_visible()
+    expect(page.get_by_role("region", name="要归类的收付款方").get_by_role("link", name="去标")).to_be_visible()
     expect(things.filter(has_text="Pens").get_by_role("button", name="回答")).to_be_visible()
     one_button_each(things)
     page.goto("/files")
@@ -199,7 +202,7 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
     assert_no_sideways_scroll(page)
 
     notices.get_by_role("link", name="重复没有计：PAY ACME").click()
-    expect(page.get_by_role("note")).to_have_text("这是模型的判断，还没有经过你确认。")
+    expect(page.get_by_role("note")).to_have_text("同一笔钱在这里记了两次，只算一次。")
     # The model wrote its reason in English: a Chinese page leaves it out.
     expect(page.get_by_text("模型说")).to_have_count(0)
     expect(page.get_by_text("原始记录（2）")).to_be_visible()

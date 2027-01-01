@@ -55,7 +55,7 @@ const pages: typeof en = {
     loading: "正在读取账单覆盖情况",
     empty: "账本里还没有账单。",
     held: "{name}，{month}：已有",
-    uploadTitle: "上传 {name} {month}的账单",
+    uploadTitle: "上传 {name} 的账单",
     accounts: "账户",
     see: "查看缺哪些月份",
   },

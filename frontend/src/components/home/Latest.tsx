@@ -39,7 +39,7 @@ export function Latest({ transactions, accounts, period }: Props) {
                   <span className="shrink-0 tabular-nums">
                     {of.moved.map(({ currency, amount }) => (
                       <span key={currency} className="ml-2">
-                        {of.transfer ? money(amount, currency) : signed(amount, currency)}
+                        {of.transfer || movement(of, names).stated ? money(amount, currency) : signed(amount, currency)}
                       </span>
                     ))}
                   </span>

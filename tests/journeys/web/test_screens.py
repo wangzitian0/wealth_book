@@ -179,6 +179,22 @@ def total(page: Page, label: str):
     return line.locator("..").locator(":scope > :last-child")
 
 
+def pick(page: Page, within, label: str, category: str) -> None:
+    """Choose a category out of the tree that the button of this name opens."""
+    within.get_by_role("button", name=label, exact=True).click()
+    sheet = page.get_by_role("dialog", name=label)
+    sheet.get_by_role("button", name=category, exact=True).click()
+    expect(sheet).to_have_count(0)
+
+
+def from_line(page: Page, line, name: str) -> None:
+    """Press what the menu of one line of a transaction holds."""
+    line.get_by_role("button", name=re.compile("^Actions on the line ")).click()
+    page.get_by_role("dialog", name=re.compile("^Actions on the line ")).get_by_role(
+        "button", name=name, exact=True
+    ).click()
+
+
 def open_history(page: Page) -> None:
     """A transaction folds how it was settled and what was done with it: open that."""
     page.locator("summary", has_text="Settlement and history").click()
