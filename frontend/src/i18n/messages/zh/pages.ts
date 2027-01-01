@@ -23,6 +23,8 @@ const pages: typeof en = {
     chooseAccount: "选择账户",
     loading: "正在读取账户",
     noAccount: "还没有账户。先传一份账单，或在“账户”页新建一个。",
+    description: "说明（选填）",
+    descriptionHint: "和朋友吃午饭",
     payer: "打款方",
     payee: "收款方",
     category: "科目（可以不选，不选记作「待确认」）",

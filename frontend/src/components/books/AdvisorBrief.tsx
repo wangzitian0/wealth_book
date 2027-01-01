@@ -111,36 +111,37 @@ export function AdvisorBrief({ books, onAsk }: Props) {
   const cards = useCards(books);
 
   return (
-    <section aria-label={t("title")} className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">{t("title")}</h2>
+    <section aria-label={t("title")}>
+      {/* Folded: the bell says what needs doing, and the chat opens on its question box. */}
+      <details className="space-y-3">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-accent">{t("title")}</summary>
         <button type="button" className="btn-secondary text-sm" onClick={() => onAsk(t("summary"))}>
           {t("askAi")}
         </button>
-      </div>
-      <ul className="grid gap-3 md:grid-cols-2">
-        {cards.map((card) => (
-          <li key={card.title} className="card min-w-0 space-y-2 p-4">
-            <h3 className="text-sm font-semibold">{card.title}</h3>
-            <p className="break-words text-sm">{card.says}</p>
-            <p className="text-xs text-content-muted">{card.limit}</p>
-            {card.href && (
-              <div className="flex flex-wrap gap-2">
-                <Link href={card.href} className="btn-primary text-sm">
-                  {t("open")}
-                </Link>
-                <button
-                  type="button"
-                  className="btn-secondary text-sm"
-                  onClick={() => onAsk(t("explain", { says: card.says }))}
-                >
-                  {t("askThis")}
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+        <ul className="grid gap-3 md:grid-cols-2">
+          {cards.map((card) => (
+            <li key={card.title} className="card min-w-0 space-y-2 p-4">
+              <h3 className="text-sm font-semibold">{card.title}</h3>
+              <p className="break-words text-sm">{card.says}</p>
+              <p className="text-xs text-content-muted">{card.limit}</p>
+              {card.href && (
+                <div className="flex flex-wrap gap-2">
+                  <Link href={card.href} className="btn-primary text-sm">
+                    {t("open")}
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn-secondary text-sm"
+                    onClick={() => onAsk(t("explain", { says: card.says }))}
+                  >
+                    {t("askThis")}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

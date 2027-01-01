@@ -86,6 +86,7 @@ export function RecordForm({ onRecorded, onLeave }: { onRecorded: (id: string) =
   const [amount, setAmount] = useState("");
   const [account, setAccount] = useState("");
   const [to, setTo] = useState("");
+  const [description, setDescription] = useState("");
   const [payer, setPayer] = useState("");
   const [payee, setPayee] = useState("");
   const [category, setCategory] = useState("");
@@ -135,7 +136,8 @@ export function RecordForm({ onRecorded, onLeave }: { onRecorded: (id: string) =
   function save(event: React.FormEvent) {
     event.preventDefault();
     const names = transfer ? [] : [payer, payee].map((each) => each.trim()).filter(Boolean);
-    const memo = names.join(" → ") || t(`memo.${way}`);
+    // The title of the transaction: what the person says it was, else who, else the way the money went.
+    const memo = description.trim() || names.join(" → ") || t(`memo.${way}`);
     const counterparty = transfer ? "" : (way === "out" ? payee : payer).trim();
     record.mutate(
       {
@@ -151,6 +153,7 @@ export function RecordForm({ onRecorded, onLeave }: { onRecorded: (id: string) =
           // What was not taken is said here, with the way to the record; else the record is where this leads.
           if (!unsaid) return onRecorded(id);
           setAmount("");
+          setDescription("");
           setPayer("");
           setPayee("");
           setCategory("");
@@ -228,6 +231,16 @@ export function RecordForm({ onRecorded, onLeave }: { onRecorded: (id: string) =
               <Chips label={t("to")} options={others.map((of) => [of.id, accountLabel(of)] as const)} value={other} onChange={setTo} />
             </div>
           ))}
+        <label className={field}>
+          {t("description")}
+          <input
+            maxLength={200}
+            className="input py-1 text-sm"
+            placeholder={t("descriptionHint")}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
         {!transfer && (
           <details>
             <summary className="flex min-h-11 cursor-pointer items-center text-sm text-accent">{t("more")}</summary>

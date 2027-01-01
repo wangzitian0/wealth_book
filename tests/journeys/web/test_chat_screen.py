@@ -39,20 +39,19 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
     expect(ask).to_be_disabled()  # there is nothing to ask yet
     brief = page.get_by_role("region", name="Advisor brief")
     expect(brief).to_contain_text("Nothing needs your attention right now.")
-    brief.get_by_role("button", name="Ask AI").click()
+    ask_ai = brief.get_by_role("button", name="Ask AI")
+    expect(ask_ai).to_be_hidden()  # the brief is folded
+    brief.get_by_text("Advisor brief").click()
+    ask_ai.click()
     expect(question).to_have_value("What needs my attention now, and what is the safest next step?")
     question.fill("")
-    page.get_by_role("button", name="Any unusual spending trends?").click()
-    expect(question).to_have_value("Any unusual spending trends?")  # to send or to change
 
-    question.fill("What did I spend?")
-    expect(ask).to_be_enabled()  # the conversations are loaded
-    question.press("Enter")
+    page.get_by_role("button", name="Any unusual spending trends?").click()  # a suggested question is sent
     answer = messages.get_by_role("listitem", name="Assistant")
     expect(answer.locator("p")).to_contain_text(
         ["Nothing is in your books yet.", "The above analysis is for reference only."]
     )
-    expect(messages.get_by_role("listitem", name="You")).to_have_text("What did I spend?")
+    expect(messages.get_by_role("listitem", name="You")).to_have_text("Any unusual spending trends?")
     expect(question).to_have_value("")
 
     # Under the answer: the pages that show what it was made from.
@@ -65,7 +64,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
 
     # The conversation is there after a reload, and goes on.
     page.reload()
-    expect(page.get_by_label("Conversation")).to_contain_text("What did I spend?")
+    expect(page.get_by_label("Conversation")).to_contain_text("Any unusual spending trends?")
     expect(notice).to_have_count(0)
     expect(answer).to_have_count(1)
     question.fill("What now?")
@@ -88,7 +87,7 @@ def test_a_person_asks_about_their_money(page, model):  # noqa: F811
 
     page.get_by_label("Conversation").select_option(label="New conversation")
     expect(messages).to_have_count(0)
-    page.get_by_label("Conversation").select_option(label="What did I spend?")
+    page.get_by_label("Conversation").select_option(label="Any unusual spending trends?")
     expect(answer).to_have_count(2)
     # A conversation is deleted only when the person confirms it.
     asked: list[str] = []
@@ -163,6 +162,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     page.goto("/chat")
     page.get_by_label("Conversation", exact=True).select_option(label="New conversation")
     brief = page.get_by_role("region", name="Advisor brief")
+    brief.get_by_text("Advisor brief").click()
     card = brief.get_by_role("listitem").filter(has_text="Needs review")
     expect(card).to_contain_text("to do. First: ")
     expect(card.get_by_role("link", name="Open")).to_have_attribute("href", "/todo")
@@ -246,6 +246,9 @@ def test_an_answer_shows_its_figures_and_changes_as_cards(page, work, model, rat
     expect(answer.get_by_role("region", name="Net worth")).to_contain_text("SGD")
     chart = answer.get_by_role("region", name="Income and spending by month")
     expect(chart.get_by_role("listitem")).to_have_count(2)  # January and March: February is in no file
+    # Each month is named, with its two amounts in sight.
+    expect(chart.get_by_role("listitem").first).to_contain_text("Jan 2026")
+    expect(chart.get_by_role("listitem").first).to_contain_text("SGD")
     transaction = answer.get_by_role("region", name="Transaction")
     expect(transaction).to_contain_text("QR 7F3K")
     expect(transaction).to_contain_text("january.csv")

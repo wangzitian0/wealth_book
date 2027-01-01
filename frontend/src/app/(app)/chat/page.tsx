@@ -58,8 +58,10 @@ export default function ChatPage() {
     setChosen(session);
   }
 
-  function send() {
-    const message = draft.trim();
+  const busy = asking.isPending || !conversations.data;
+
+  function send(question: string) {
+    const message = question.trim();
     // A question that got no answer comes back to where it was written, unless the next one is being written there.
     asking.mutate({ message, session: open }, { onError: () => setDraft((written) => written || message) });
     setDraft("");
@@ -135,7 +137,7 @@ export default function ChatPage() {
             if (asked.has(question)) return null;
             return (
               <li key={suggestion} className="shrink-0">
-                <button type="button" className="chip text-left" onClick={() => setDraft(question)}>
+                <button type="button" className="chip text-left" disabled={busy} onClick={() => send(question)}>
                   {question}
                 </button>
               </li>
@@ -143,7 +145,7 @@ export default function ChatPage() {
           })}
         </ul>
         )}
-        <Composer value={draft} onChange={setDraft} onAsk={send} disabled={asking.isPending || !conversations.data} />
+        <Composer value={draft} onChange={setDraft} onAsk={() => send(draft)} disabled={busy} />
       </div>
     </div>
   );

@@ -23,6 +23,8 @@ const pages = {
     chooseAccount: "Choose an account",
     loading: "Loading your accounts",
     noAccount: "There is no account yet. Upload a statement, or make one on the Accounts page.",
+    description: "What it was (optional)",
+    descriptionHint: "Lunch with a friend",
     payer: "Payer",
     payee: "Payee",
     category: "Category (optional; left out, it is to confirm)",

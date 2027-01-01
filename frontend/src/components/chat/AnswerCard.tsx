@@ -35,10 +35,10 @@ function Metric({ of }: { of: Of<"metric"> }) {
   );
 }
 
-// Of the two bars of a month, in the order of its values.
+// Of the two bars of a month, in the order of its values. The colours are those of the charts of the statements.
 const SERIES = [
-  { key: "income", color: "bg-status-success" },
-  { key: "spending", color: "bg-status-warning" },
+  { key: "income", color: "var(--series-1)" },
+  { key: "spending", color: "var(--series-2)" },
 ] as const;
 
 function Chart({ of }: { of: Of<"chart"> }) {
@@ -58,30 +58,34 @@ function Chart({ of }: { of: Of<"chart"> }) {
       </p>
       {over ? (
         <>
-          <ul className="flex h-28 items-stretch gap-1">
-            {of.points.map((point) => {
-              const [income, spending] = point.values.map((value) => money(value, of.currency));
-              const said = t("month", { month: dates.month(point.label), income, spending });
-              return (
-                <li key={point.label} aria-label={said} title={said} className="flex min-w-0 flex-1 flex-col items-center">
-                  <span className="flex w-full flex-1 items-end justify-center gap-px">
-                    {SERIES.map(({ key, color }, at) => (
-                      <span key={key} className={`w-full max-w-4 rounded-t ${color}`} style={{ height: part(point.values[at]) }} />
-                    ))}
-                  </span>
-                  <span className="text-[10px] text-content-muted">{Number(point.label.slice(5))}</span>
-                </li>
-              );
-            })}
-          </ul>
           <p className="flex gap-3 text-xs text-content-muted">
             {SERIES.map(({ key, color }) => (
               <span key={key} className="flex items-center gap-1">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-sm ${color}`} />
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />
                 {t(key)}
               </span>
             ))}
           </p>
+          {/* A month under a month: a phone has no width for twelve pairs of amounts side by side. */}
+          <ul className="space-y-2">
+            {of.points.map((point) => {
+              const [income, spending] = point.values.map((value) => money(value, of.currency));
+              const month = dates.month(point.label);
+              return (
+                <li key={point.label} aria-label={t("month", { month, income, spending })}>
+                  <p className="text-xs text-content-muted">{month}</p>
+                  {SERIES.map(({ key, color }, at) => (
+                    <p key={key} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block h-2 rounded-r" style={{ width: part(point.values[at]), background: color }} />
+                      </span>
+                      <span className="shrink-0 text-right text-xs tabular-nums">{[income, spending][at]}</span>
+                    </p>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
         </>
       ) : (
         <ul className="space-y-1.5">
@@ -91,7 +95,10 @@ function Chart({ of }: { of: Of<"chart"> }) {
                 <span className="min-w-0 break-words">{names.account(point.label)}</span>
                 <span className="shrink-0 tabular-nums">{money(point.values[0], of.currency)}</span>
               </span>
-              <span className="mt-0.5 block h-1.5 rounded-full bg-accent" style={{ width: part(point.values[0]) }} />
+              <span
+                className="mt-0.5 block h-1.5 rounded-full"
+                style={{ width: part(point.values[0]), background: SERIES[0].color }}
+              />
             </li>
           ))}
         </ul>
