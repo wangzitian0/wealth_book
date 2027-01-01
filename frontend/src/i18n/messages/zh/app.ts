@@ -6,6 +6,8 @@ const app: typeof en = {
   add: "添加",
   close: "关闭",
   signOut: "退出登录",
+  notFound: "这个地址没有页面。",
+  toHome: "回首页",
   back: "返回上一页",
   trail: "路径",
   language: "语言",

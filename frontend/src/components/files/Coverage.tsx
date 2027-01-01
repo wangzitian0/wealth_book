@@ -43,9 +43,9 @@ function Grid({ items, headers, onUpload, onOpen }: GridProps) {
   // What is missing is what the to-do list and Home say is missing: up to the month before this one.
   const lacking = new Map(missingStatements(items).map((of) => [of.account_id, of.months]));
   const spoken = [...items.flatMap((of) => of.months), ...[...lacking.values()].flat()].sort();
-  const year = today().slice(0, 4);
-  // One year stands whole; a longer span is scrolled.
-  const oneYear = spoken.every((of) => of.startsWith(year));
+  // The months of one year stand whole, each by its number; a longer span is scrolled.
+  const year = spoken.at(-1)?.slice(0, 4);
+  const oneYear = spoken.every((of) => of.startsWith(year ?? ""));
   const months = !spoken.length
     ? []
     : monthsBetween(oneYear ? `${year}-01-01` : `${spoken[0]}-01`, oneYear ? `${year}-12-01` : `${spoken.at(-1)}-01`);
@@ -71,8 +71,8 @@ function Grid({ items, headers, onUpload, onOpen }: GridProps) {
             const name = `${names.account(of.name)} ${of.currency}`;
             return (
               <tr key={of.account_id}>
-                <th scope="row" className="sticky left-0 max-w-20 bg-surface-card pr-1 text-left font-normal text-content-muted">
-                  <span className="line-clamp-2">{names.account(of.name)}</span> {of.currency}
+                <th scope="row" className="sticky left-0 w-24 max-w-24 bg-surface-card pr-1 text-left font-normal text-content-muted">
+                  <span className="break-words">{names.account(of.name)}</span> {of.currency}
                 </th>
                 {months.map((month) => {
                   const held = of.months.includes(month);
@@ -124,7 +124,9 @@ function GapCard({ of, currency, onUpload, onUploadAll }: { of: Gaps["items"][nu
   const names = useNames();
   const shortly = useShortMonth();
   const text = useCoverageText();
-  const name = [of.institution, names.account(of.name)].filter(Boolean).join(" · ");
+  const account = names.account(of.name);
+  // A name that already says its bank is not given the bank again.
+  const name = of.institution && !account.startsWith(of.institution) ? `${of.institution} · ${account}` : account;
   const middle = of.months[Math.floor((of.months.length - 1) / 2)];
   const span = text.months(of.months, today().slice(0, 4));
   const unchanged = of.parts.length > 0 && of.parts.every((part) => part.native_amount !== null && Number(part.native_amount) === 0);

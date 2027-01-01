@@ -56,7 +56,7 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
 
     subject.get_by_role("button", name="Change category").click()
     form = page.get_by_role("form", name="Change category")
-    form.get_by_label("Category").select_option(label="Entertainment")
+    form.get_by_role("button", name="Entertainment", exact=True).click()
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("Entertainment")
 

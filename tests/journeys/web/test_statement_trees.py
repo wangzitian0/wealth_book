@@ -61,7 +61,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     subject = page.get_by_role("region", name="Category")
     subject.get_by_role("button", name="Change category").click()
     form = page.get_by_role("form", name="Change category")
-    form.get_by_label("Category").select_option(label="Groceries › Vegetables")
+    form.get_by_role("button", name="Vegetables", exact=True).click()
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("Groceries")
 

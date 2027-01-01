@@ -3,7 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { choiceOf, NodeOptions } from "@/components/books/NodeOptions";
+import { PickTree } from "@/components/PickTree";
+import { choiceOf, NodeOptions, useCategoryPicks } from "@/components/books/NodeOptions";
 import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
 import { type Account, type Category, type ChangeSaid, useCreateAccount } from "@/lib/api/queries";
@@ -60,6 +61,7 @@ export function CategoryForm({
   const t = useTranslations("transactions");
   const [choice, setChoice] = useState("");
   const [forPayer, setForPayer] = useState(false);
+  const picks = useCategoryPicks(offered(categories, moneyIn));
   return (
     <form
       aria-label={t("forms.changeCategory")}
@@ -70,7 +72,9 @@ export function CategoryForm({
       }}
     >
       {split && <p className="alert-warning">{t("forms.endsSplit")}</p>}
-      <CategorySelect label={t("forms.category")} categories={offered(categories, moneyIn)} value={choice} onChange={setChoice} />
+      <div role="group" aria-label={t("forms.category")}>
+        <PickTree nodes={picks} value={choice} onPick={setChoice} />
+      </div>
       {payer && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={forPayer} onChange={(event) => setForPayer(event.target.checked)} />
