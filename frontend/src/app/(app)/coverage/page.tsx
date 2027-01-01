@@ -15,7 +15,6 @@ import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useGaps } from "@/lib/api/pages";
 import { useCoverage, useFileHeaders, useFiles } from "@/lib/api/queries";
 import { today } from "@/lib/period";
-import { lastMonth, statementsToAdd } from "@/lib/todo";
 
 function CoveragePage() {
   const t = useTranslations("pages.coverage");
@@ -34,12 +33,11 @@ function CoveragePage() {
   const shut = useCallback(() => setOpen(undefined), []);
   const failed = coverage.error ?? gaps.error;
 
-  // The years from the first statement to this one; without a choice, the latest that has a month to speak of.
-  const behind = statementsToAdd(held).behind.length ? [lastMonth()] : [];
-  const spoken = [...held.flatMap((of) => of.months), ...behind].sort();
+  // The years from the first statement to this one; without a choice, the latest that a file holds a month of.
+  const latest = held.flatMap((of) => of.months).sort().at(-1);
   const now = Number(today().slice(0, 4));
   const from = Number(first?.slice(0, 4) ?? now);
-  const chosen = Number(params.get("year") ?? spoken.at(-1)?.slice(0, 4) ?? now);
+  const chosen = Number(params.get("year") ?? latest?.slice(0, 4) ?? now);
   const year = Math.min(Math.max(chosen || now, from), now);
   const account = params.get("account");
   const address = (id: string | null, of: number) => `/coverage?${id ? `account=${id}&` : ""}year=${of}`;

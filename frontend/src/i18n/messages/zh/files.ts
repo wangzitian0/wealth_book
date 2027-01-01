@@ -181,7 +181,9 @@ const files: typeof en = {
   },
   coverage: {
     headline: "缺 {count} 份账单",
-    inYear: "其中 {count} 份在 {year} 年",
+    inYear: "{year} 年缺 {count} 份",
+    byYear: "各年缺的账单",
+    legend: { held: "已有", missing: "缺", behind: "还没上传" },
     upload: "上传账单",
     complete: "齐了",
     year: "{year}年",
@@ -205,7 +207,6 @@ const files: typeof en = {
     upToDate: "最新",
     latest: "最新的账单记到 {day}{days, plural, =0 {} other {（# 天前）}}。",
     latestBalance: "期末余额 {amount}。",
-    gap: "没有账单覆盖 {span}。",
     overlap: "有两份账单都列了 {span}。两份都列出的部分只算一次。",
   },
   records: {

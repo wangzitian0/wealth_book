@@ -65,6 +65,9 @@ const home = {
     statements: "Statements to upload",
     missingLine: "{name}: {months} missing",
     behindLine: "{name}: not uploaded since {month}",
+    bothLine: "{name}: {months} missing; not uploaded since {month}",
+    moreAccounts: "{count, plural, one {# more account} other {# more accounts}}",
+    morePayers: "{count, plural, one {# more payer} other {# more payers}}",
     statementsHelp: "Until they are added, balances are carried forward from the last statement.",
     seeMonths: "See which months",
     addStatements: "Add statements",
@@ -100,6 +103,7 @@ const home = {
     receipt:
       "{dated, select, yes {A receipt of {day}} other {A receipt}}: no statement has this payment. Say which account paid it.",
     gap: "No statement covers {from} to {to}.",
+    gapMonths: "No statement for {months}.",
     difference: "The lines of the statements do not add up to the balance printed on {day}.",
     transfer:
       "{way, select, in {Received} other {Paid}} {count, plural, one {once} other {# times}}, between your own accounts.",

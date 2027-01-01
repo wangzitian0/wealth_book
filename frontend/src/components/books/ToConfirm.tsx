@@ -19,6 +19,7 @@ import {
   useSayOfTransaction,
   type Word,
 } from "@/lib/api/queries";
+import { monthsBetween, useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -32,6 +33,7 @@ export function useSays() {
   const t = useTranslations("home.point");
   const { day } = useDates();
   const said = useSaid();
+  const covered = useCoverageText();
   return (point: Point) => {
     const dated = point.day ? "yes" : "no";
     const on = point.day ? day(point.day) : "";
@@ -50,7 +52,12 @@ export function useSays() {
     if (point.kind === "which_account") return t("whichAccount");
     if (point.kind === "receipt") return t("receipt", { dated, day: on });
     if (point.kind === "difference") {
-      if (point.gap_from && point.gap_to) return t("gap", { from: day(point.gap_from), to: day(point.gap_to) });
+      if (point.gap_from && point.gap_to) {
+        // The two days are held by a file, and so are their months: the missing ones are those between, as on coverage.
+        const months = monthsBetween(point.gap_from, point.gap_to).slice(1, -1);
+        if (months.length) return t("gapMonths", { months: covered.months(months) });
+        return t("gap", { from: day(point.gap_from), to: day(point.gap_to) });
+      }
       return point.day ? t("difference", { day: on }) : null;
     }
     const moved = { way: point.money_in ? "in" : "out", count: point.movements.length };

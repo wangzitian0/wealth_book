@@ -184,7 +184,9 @@ const files = {
   },
   coverage: {
     headline: "{count, plural, one {# statement missing} other {# statements missing}}",
-    inYear: "{count} of them in {year}",
+    inYear: "{year}: {count} missing",
+    byYear: "Missing by year",
+    legend: { held: "Held", missing: "Missing", behind: "Not uploaded yet" },
     upload: "Upload statements",
     complete: "Complete",
     year: "{year}",
@@ -208,7 +210,6 @@ const files = {
     upToDate: "Up to date",
     latest: "The latest file reaches {day}{days, plural, =0 {} one {, # day ago} other {, # days ago}}.",
     latestBalance: " Balance {amount}.",
-    gap: "No file covers {span}.",
     overlap: "Two files both show {span}. What both list is counted once.",
   },
   records: {

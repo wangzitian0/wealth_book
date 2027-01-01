@@ -215,6 +215,7 @@ const transactions: typeof en = {
     toSort: "要你标的",
     payees: "{count} 个收付款方",
     sorted: "没有要标的：每个收付款方都有科目了。",
+    showMore: "再看一些（还有 {count} 个）",
     byModel: "模型归好类的",
     byModelHelp: "已经记账了，不用处理。确认或改一下，就记成你的规则。",
     payments: "{way, select, in {收款} other {付款}} {count} 笔",
