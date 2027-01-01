@@ -111,8 +111,12 @@ jobs:
         include: # the files of tests/journeys/web by area, as in the job `journeys`
           - area: file-screens
             files: >-
-              test_screens.py test_file_screen.py test_to_confirm_screen.py test_accounts_screen.py
-              test_journal_screen.py test_audit_screen.py test_tags_screen.py test_portfolio_screen.py
+              test_screens.py test_to_confirm_screen.py test_file_screen.py test_accounts_screen.py
+              test_journal_screen.py test_values_screen.py
+          - area: holdings-and-audit-screens
+            files: >-
+              test_portfolio_screen.py test_needs_look_screen.py test_actions_screen.py test_audit_screen.py
+              test_chat_screen.py test_assets_screen.py test_tags_screen.py test_rates_screen.py test_period_screen.py
           - area: report-screens-and-the-rest
     steps:
       - uses: actions/checkout@v7

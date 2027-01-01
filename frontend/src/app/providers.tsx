@@ -15,7 +15,8 @@ import "@/lib/install"; // listens from the first page on
  *
  * With `cancelRefetch: false` every read under way is let finish and then asked once more. That is for a change that
  * comes by itself, as a file that gets into the books: dropping a read does not stop the server, which would then work
- * out the same answer twice at once. */
+ * out the same answer twice at once. It is asked once more even if its page has been left meanwhile: else the page
+ * would open next on what was there before the change. */
 class Client extends QueryClient {
   override async invalidateQueries(filters?: InvalidateQueryFilters, options?: InvalidateOptions) {
     if (options?.cancelRefetch !== false) {
@@ -28,7 +29,8 @@ class Client extends QueryClient {
     const underWay = new Set(this.getQueryCache().findAll({ ...filters, fetchStatus: "fetching" }));
     await super.invalidateQueries(filters, options);
     if (underWay.size === 0) return;
-    await super.invalidateQueries({ ...filters, predicate: (query) => underWay.has(query) }, options);
+    await Promise.all([...underWay].map((query) => query.promise?.catch(() => undefined))); // also of a page that was left
+    await super.invalidateQueries({ ...filters, refetchType: "all", predicate: (query) => underWay.has(query) }, options);
   }
 }
 
