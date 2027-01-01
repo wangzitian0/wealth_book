@@ -33,7 +33,7 @@ export function Trend({ report, held }: { report: NetWorth; held: Held[] }) {
       role="img"
       aria-label={t("trend", { from: from.month, first: from.amount, to: to.month, last: to.amount })}
       // Beside the figure while some room is left there, under it when the figure takes all.
-      className="h-auto min-w-12 max-w-28 flex-1 basis-12 text-accent"
+      className="relative z-[1] h-auto min-w-12 max-w-28 flex-1 basis-12 text-accent"
     >
       {points.slice(1).map((each, at) => (
         <line

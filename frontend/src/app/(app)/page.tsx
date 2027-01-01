@@ -132,7 +132,10 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
       <p className="sr-only">
         {t("netWorth")} · {monthEnd(sheet.as_of_date)}
       </p>
-      <ToReconcile count={sheet.trades_to_reconcile} />
+      {/* Above the stretched link of the title: it leads elsewhere. */}
+      <div className="relative z-[1] w-fit">
+        <ToReconcile count={sheet.trades_to_reconcile} />
+      </div>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         {cells.map(({ label, amount, href }) => (
           <div key={label} className="rounded-[10px] border bg-white/[0.07] px-2.5 py-1">
