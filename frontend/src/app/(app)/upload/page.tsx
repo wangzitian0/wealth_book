@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 
 import { DocSheet } from "@/components/files/DocSheet";
+import { FileQuestions } from "@/components/files/FileQuestions";
 import { FileUploader } from "@/components/files/FileUploader";
 import { RecordRow } from "@/components/files/RecordRow";
 import { ErrorAlert, PageHeader } from "@/components/ui";
@@ -25,6 +26,10 @@ export default function UploadPage() {
   const recent = (records.data ?? []).filter((of) => of.kind === "file").slice(0, RECENT);
   const deletion = useDeleteFile();
   const doc = useTranslations("files.doc");
+  function asked(id: string) {
+    const asks = files.data?.find((of) => of.id === id)?.asks;
+    return asks?.length ? asks : undefined;
+  }
   const failed = files.error ?? records.error ?? deletion.error;
   function discard(id: string, name: string) {
     const file = files.data?.find((of) => of.id === id);
@@ -46,6 +51,7 @@ export default function UploadPage() {
         {recent.map((of) => (
           <div key={of.id}>
             <RecordRow of={of} onOpen={setOpen} />
+            {asked(of.id) && <FileQuestions fileId={of.id} name={of.title} asks={asked(of.id)!} quick />}
             {of.status === "fail" && (
               <div className="flex justify-end px-3 pb-2">
                 <button

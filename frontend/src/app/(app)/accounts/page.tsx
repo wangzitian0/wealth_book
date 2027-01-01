@@ -1,7 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { AccountList } from "@/components/accounts/AccountList";
 import { NewAccountSheet } from "@/components/accounts/NewAccountSheet";
@@ -20,8 +21,9 @@ import {
   useUnmergeAccount,
 } from "@/lib/api/queries";
 
-export default function AccountsPage() {
+function Accounts() {
   const t = useTranslations("wealth.accounts");
+  const open = useSearchParams().get("account") ?? undefined;
   const accounts = useAccounts();
   const settings = useSettings();
   const change = useChangeAccount();
@@ -59,6 +61,7 @@ export default function AccountsPage() {
             onAsk={() => suggestion.mutate()}
           />
           <AccountList
+            open={open}
             accounts={accounts.data}
             saving={change.isPending || merge.isPending || unmerge.isPending}
             onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
@@ -89,5 +92,13 @@ export default function AccountsPage() {
         !failed && <Loading label={t("loading")} />
       )}
     </div>
+  );
+}
+
+export default function AccountsPage() {
+  return (
+    <Suspense>
+      <Accounts />
+    </Suspense>
   );
 }

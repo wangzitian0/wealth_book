@@ -287,6 +287,7 @@ function Security({ of }: { of: Asset }) {
   const t = useTranslations("pages.assets");
   const portfolio = useTranslations("wealth.portfolio");
   const dates = useDates();
+  const names = useNames();
   const trades = useTrades(today());
   const accounts = useAccounts();
   const files = useFiles();
@@ -340,7 +341,7 @@ function Security({ of }: { of: Asset }) {
         <ul aria-label={t("accounts")} className="card divide-y">
           {of.accounts.map((held) => (
             <li key={held.account_id} className="flex justify-between gap-3 px-4 py-2 text-sm">
-              <span className="min-w-0 break-words">{held.name}</span>
+              <span className="min-w-0 break-words">{names.account(held.name)}</span>
               <span className="shrink-0 tabular-nums">
                 {held.units ? t("units", { units: plain(held.units) }) : "—"}
               </span>
@@ -349,16 +350,13 @@ function Security({ of }: { of: Asset }) {
         </ul>
       )}
       <History of={of} />
-      <Chips
-        label={t("shown")}
-        unlabelled
-        options={[
-          ["records", t("records")],
-          ["prices", t("prices")],
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      <div role="group" aria-label={t("shown")} className="seg grid grid-cols-2">
+        {(["records", "prices"] as const).map((each) => (
+          <button key={each} type="button" aria-pressed={tab === each} onClick={() => setTab(each)}>
+            {t(each)}
+          </button>
+        ))}
+      </div>
       {tab === "records" ? (
         <>
           <button type="button" className="btn-secondary w-full py-1.5 text-sm" onClick={() => setTrading("new")}>

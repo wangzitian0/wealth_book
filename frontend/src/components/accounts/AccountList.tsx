@@ -22,6 +22,8 @@ interface Props {
   onUnmerge: (mergedId: string) => void;
   /** Open an account on this side. */
   onAdd: (type: Account["type"]) => void;
+  /** The account whose sheet is open when the page is reached: a link from elsewhere names it. */
+  open?: string;
 }
 
 /** The sides that a person opens accounts on: each has its own way to do so, also while it holds none. */
@@ -34,12 +36,12 @@ const ofStatements = (of: Account) =>
   (of.nature === null || of.nature === "bank" || of.nature === "card");
 
 /** The accounts by their type, each under the one that it is part of. */
-export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd }: Props) {
+export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd, open }: Props) {
   const names = useNames();
   const t = useTranslations("wealth.accountList");
   const titles = useTranslations("wealth.accounts.group");
   const [editing, setEditing] = useState<string>();
-  const [opened, setOpened] = useState<string>();
+  const [opened, setOpened] = useState(open);
   const [merging, setMerging] = useState<string>();
   const shown = accounts.find((of) => of.id === opened);
   const merged = accounts.find((of) => of.id === merging);
