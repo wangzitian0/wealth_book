@@ -103,6 +103,8 @@ class Point:
     transaction_id: UUID | None = None  # that waits: of a note, or of a receipt
     receipt: bool = False  # what waits is a receipt, not something that a person typed
     balance_name: str | None = None  # of a "filing": the name that the statement writes
+    # Of a payer: who it is, however its latest row prints it. `name` and `row_id` change with each newer row.
+    payer: str | None = None
 
 
 async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
@@ -173,6 +175,7 @@ async def _payers(user_id: UUID, base: str, rates: dict) -> list[Point]:
                 transfer=transfer,
                 judged=word is not None,
                 movements=movements,
+                payer=name,
             )
         )
     return points

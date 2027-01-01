@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { CategoryPicker } from "@/components/books/CategoryPicker";
 import { choiceOf } from "@/components/books/NodeOptions";
+import { keyOf } from "@/components/books/ToConfirm";
 import { offered } from "@/components/transactions/ChangeForms";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { type Category, type Point, useCategories, usePayers, useSay, type Word } from "@/lib/api/queries";
@@ -81,7 +82,7 @@ function Payees({ points, categories, busy, onSay }: {
       <ul className="divide-y">
         {points.slice(0, shown).map((point) => (
           <Payee
-            key={[point.name, point.money_in, point.currency, point.category, point.account, point.row_id].join(" ")}
+            key={keyOf(point)}
             point={point}
             categories={categories}
             busy={busy}

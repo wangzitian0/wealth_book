@@ -416,6 +416,22 @@ function Answers({ point, folded, unsaved, ask, children }: AnswersProps) {
   );
 }
 
+/** Which row of a list a point is. A list that is read again keeps a row, and what is open on it, by this: a payer's
+ * printed name and latest row change when a newer payment gets into the books, who it is does not. */
+export const keyOf = (point: Point) =>
+  JSON.stringify([
+    point.kind,
+    ...(point.payer === null ? [point.row_id, point.name] : [point.payer, point.money_in, point.transfer]),
+    point.file_id,
+    point.account_id,
+    point.currency,
+    point.day,
+    point.category,
+    point.account,
+    point.reason,
+    point.balance_name,
+  ]);
+
 /** The list, and the answers that are chosen and not yet saved: they are given at once. */
 export function PointList({ id, label, points, categories, disabled, onSay, onAsk, paidFrom, folded }: ListProps) {
   const t = useTranslations("home.point");
@@ -465,7 +481,7 @@ export function PointList({ id, label, points, categories, disabled, onSay, onAs
           );
           return (
             <li
-              key={[point.kind, point.file_id, point.account_id, point.row_id, point.name, point.currency, point.day, point.category, point.account, point.reason, point.balance_name].join(" ")}
+              key={keyOf(point)}
               className={folded ? "card card-action space-y-1 px-3.5 py-3 text-sm" : "space-y-1 px-4 py-3 text-sm"}
             >
               <div className="flex items-start justify-between gap-3">
