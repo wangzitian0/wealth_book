@@ -104,8 +104,16 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   });
   cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet/group-liabilities", span) });
   const change = report.change_in_net_assets;
-  // Money from or to accounts of an unknown balance is no gain either.
-  const added = add(report.change_parts?.added ?? "0", report.change_parts?.unstated ?? "0");
+  // Neither what was added later nor money from or to accounts of an unknown balance is a gain: each is said apart.
+  const added = report.change_parts?.added ?? "0";
+  const unstated = report.change_parts?.unstated ?? "0";
+  const apart = (
+    [
+      ["added", added],
+      ["unstated", unstated],
+    ] as const
+  ).filter(([, amount]) => !isZero(amount));
+  const headline = change === null || change === undefined ? null : add(change, negate(add(added, unstated)));
   // What the change is measured from: the end of the month before the period, or the start of the year.
   const first = Number(span.start.slice(5, 7));
   return (
@@ -114,16 +122,16 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
       href={statement("/balance-sheet", span)}
       hero
       aside={
-        change !== null &&
-        change !== undefined && (
-          <Link href={statement("/income-statement", span)} className="tap z-[1] text-right text-[13px] font-semibold text-status-success">
-            {t("change", { change: signedSummary(add(change, negate(added)), currency), base: first === 1 ? "year" : String(first - 1) })}
-            {/* What was owned before and is recorded now is no gain: it is said apart. */}
-            {!isZero(added) && (
-              <span className="block text-xs font-normal text-content-muted">
-                {t("added", { amount: signedSummary(added, currency) })}
+        headline !== null && (
+          <Link href={statement("/income-statement", span)} className="tap z-[1] text-right text-[13px] font-semibold">
+            <span className={toneOf(headline)}>
+              {t("change", { change: signedSummary(headline, currency), base: first === 1 ? "year" : String(first - 1) })}
+            </span>
+            {apart.map(([name, amount]) => (
+              <span key={name} className="block text-xs font-normal text-content-muted">
+                {t(name, { amount: signedSummary(amount, currency) })}
               </span>
-            )}
+            ))}
           </Link>
         )
       }

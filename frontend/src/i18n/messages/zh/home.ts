@@ -4,6 +4,7 @@ const home: typeof en = {
   netWorth: "净资产",
   change: "比{base, select, year {年初} other { {base} 月底}} {change}",
   added: "补记资产（不算收入）{amount}",
+  unstated: "余额不明的账户 {amount}",
   group: {
     property: "房产",
     investments: "投资",
