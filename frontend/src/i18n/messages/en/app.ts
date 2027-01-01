@@ -6,6 +6,8 @@ const app = {
   add: "Add",
   close: "Close",
   signOut: "Sign out",
+  notFound: "There is no page at this address.",
+  toHome: "To Home",
   back: "Previous page",
   trail: "Way here",
   language: "Language",

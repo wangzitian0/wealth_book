@@ -111,6 +111,10 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                         >
                           {names.account(account.name)}
                         </button>
+                        {/* Two of one name, of one investment account in two currencies, are told by the currency. */}
+                        {accounts.some((of) => of.id !== account.id && of.name === account.name) && (
+                          <span className="ml-2 text-xs text-content-muted">{account.currency}</span>
+                        )}
                         {account.code && <span className="ml-2 font-mono text-xs text-content-muted">{account.code}</span>}
                         {!account.active && <span className="badge-muted ml-2">{t("inactive")}</span>}
                         {!account.confirmed && <span className="badge-warning ml-2">{t("toConfirm")}</span>}

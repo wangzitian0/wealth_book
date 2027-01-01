@@ -49,9 +49,9 @@ export function MoreMenu({ current }: { current: string }) {
                   }`}
                 >
                   <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-accent" />
-                  <span className="min-w-0 grow break-words">{t(`nav.${label}`)}</span>
+                  <span className="grow whitespace-nowrap">{t(`nav.${label}`)}</span>
                   {href === "/classification" && (
-                    <span aria-hidden="true" className="shrink-0 text-xs text-content-muted">
+                    <span aria-hidden="true" className="min-w-0 truncate text-xs text-content-muted">
                       {t("classificationAbout")}
                     </span>
                   )}

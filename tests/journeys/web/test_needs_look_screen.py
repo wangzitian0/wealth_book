@@ -108,7 +108,7 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     expect(page.locator("button.btn-primary:visible")).to_have_text(["Choose a category"])
     page.get_by_role("button", name="Choose a category").click()
     form = page.get_by_role("form", name="Change category")
-    form.get_by_label("Category").select_option(label="Dining")
+    form.get_by_role("button", name="Dining", exact=True).click()
     form.get_by_role("button", name="Save").click()
     subject = page.get_by_role("region", name="Category")
     expect(subject).to_contain_text("Dining")

@@ -3,6 +3,7 @@
 
 import { useTranslations } from "next-intl";
 
+import type { PickNode } from "@/components/PickTree";
 import { useNodeName } from "@/components/statements/Frame";
 import { type Category, type CategoryNode, useCategoryTree } from "@/lib/api/queries";
 
@@ -12,6 +13,26 @@ export const choiceOf = (value: string) => {
   const [category, account] = value.split("\n");
   return { category: category as Category["code"], account: account ?? null };
 };
+
+/** The tree as things to tap: the categories offered and one's own nodes, each under its upper level. A key is what
+ * `choiceOf` reads. */
+export function useCategoryPicks(offered: Category[]): PickNode[] {
+  const nodes = useCategoryTree().data ?? [];
+  const nodeName = useNodeName();
+  const codes = new Set(offered.map((of) => of.code));
+  const branch = (parent: string): PickNode[] =>
+    nodes
+      .filter((node) => node.parent === parent)
+      .flatMap((node) => {
+        const kids = branch(node.ref);
+        const can = node.category !== null && codes.has(node.category);
+        if (!can && kids.length === 0) return [];
+        const key = can ? choiceValue(node.category!, node.account) : node.ref;
+        return [{ key, name: nodeName(node), heading: !can, kids }];
+      });
+  // The sides say nothing that the direction of the money has not said: the tree starts below them.
+  return nodes.filter((node) => node.parent === null).flatMap((side) => branch(side.ref));
+}
 
 /** Only the nodes that are booked as one of the categories offered. */
 export function NodeOptions({ offered }: { offered: Category[] }) {
