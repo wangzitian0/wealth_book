@@ -21,7 +21,7 @@ function Item() {
       : undefined;
   return (
     <div className="space-y-4">
-      <Link href="/assets" className="back">
+      <Link href="/assets" className="back max-lg:hidden">
         {t("all")}
       </Link>
       {asked ? <AssetView asked={asked} /> : <p className="card p-8 text-center text-sm">{t("unknown")}</p>}

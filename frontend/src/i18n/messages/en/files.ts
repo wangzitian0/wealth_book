@@ -92,6 +92,8 @@ const files = {
     noteHint: "A note that helps to read it",
   },
   questions: {
+    which: "Which account?",
+    otherAccount: "Another…",
     form: "Questions on {name}",
     noCurrency: "It names no currency. Its amounts were taken as {taken}:",
     noAccount: "It names no account. Which one is it?",

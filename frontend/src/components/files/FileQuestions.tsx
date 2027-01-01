@@ -15,9 +15,11 @@ interface Props {
   fileId: string;
   name: string;
   asks: string[];
+  /** Where only the account is asked, offer the accounts to tap first: one tap answers. */
+  quick?: boolean;
 }
 
-export function FileQuestions({ fileId, name, asks }: Props) {
+export function FileQuestions({ fileId, name, asks, quick }: Props) {
   const names = useNames();
   const t = useTranslations("files.questions");
   const base = useSettings().data?.base_currency;
@@ -27,6 +29,7 @@ export function FileQuestions({ fileId, name, asks }: Props) {
   const create = useCreateAccount();
   const [picked, setPicked] = useState<string | null>(null); // null: the person has chosen no account
   const known = useId();
+  const [full, setFull] = useState(false);
   const now = accounts.data?.find((of) => of.file_ids.includes(fileId));
   if (!base || !accounts.data) return null;
   // What its amounts are booked in: the base currency at its upload, which the person may have changed since.
@@ -34,6 +37,35 @@ export function FileQuestions({ fileId, name, asks }: Props) {
 
   // With another currency it can be another account, so nothing is chosen while that is asked too.
   const chosen = picked ?? (asks.includes("currency") ? "" : (now?.id ?? ""));
+
+  if (quick && !full && asks.length === 1 && asks[0] === "which_account") {
+    const offered = accounts.data.filter(
+      (of) =>
+        of.id !== now?.id &&
+        (of.nature === null || of.nature === "bank" || of.nature === "card") &&
+        (!now || of.currency === now.currency),
+    );
+    return (
+      <div role="group" aria-label={t("form", { name })} className="flex flex-wrap items-center gap-2 px-3.5 pb-3 text-sm">
+        <span>{t("which")}</span>
+        {offered.map((of) => (
+          <button
+            key={of.id}
+            type="button"
+            className="chip"
+            disabled={answer.isPending}
+            onClick={() => answer.mutate({ fileId, said: { account_id: of.id } })}
+          >
+            {names.account(of.name)}
+          </button>
+        ))}
+        <button type="button" className="chip" onClick={() => setFull(true)}>
+          {t("otherAccount")}
+        </button>
+        {answer.error && <p role="alert">{answer.error.message}</p>}
+      </div>
+    );
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -698,7 +698,7 @@ def test_a_person_adds_things_from_any_page(page, work, model, rates):
     expect(sheet).to_have_count(0)
     expect(page.get_by_role("heading", level=1)).to_have_text("Shore house")
     expect(page.get_by_role("region", name="Value", exact=True)).to_contain_text("SGD 500,000.00")
-    page.get_by_role("link", name="All assets").click()
+    page.goto("/assets")
     cars = page.get_by_role("region", name="Car")
     expect(cars.get_by_role("link", name=re.compile("Old sedan"))).to_contain_text("SGD 40,000.00")
 

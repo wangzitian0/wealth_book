@@ -92,6 +92,8 @@ const files: typeof en = {
     noteHint: "有助于识别的备注",
   },
   questions: {
+    which: "哪个账户？",
+    otherAccount: "其他…",
     form: "关于 {name} 的问题",
     noCurrency: "文件里没写币种，金额先按 {taken} 算：",
     noAccount: "文件里没写账户。是哪一个？",

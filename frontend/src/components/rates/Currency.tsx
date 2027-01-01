@@ -6,9 +6,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { Closes } from "@/components/assets/Closes";
 import { StepChart } from "@/components/assets/StepChart";
 import { Heading, Item } from "@/components/more/Item";
-import { type ExchangeRates, type NewRate, useAccounts } from "@/lib/api/queries";
+import { type ExchangeRates, type NewRate, useAccounts, useAssets } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money, plain } from "@/lib/format";
+import { pageOf } from "@/components/assets/asset";
 import { useNames } from "@/lib/names";
 
 type Currency = ExchangeRates["items"][number];
@@ -66,6 +67,7 @@ export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
   const current = useCurrent(of);
   const accounts = useAccounts();
   const label = useNames();
+  const assets = useAssets();
   const oneUnit = t("oneUnit", { currency: of.currency, base });
   const history = [...of.closes].sort((a, b) => a.day.localeCompare(b.day));
   return (
@@ -91,10 +93,14 @@ export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
           <Heading>{t("using")}</Heading>
           <ul className="card divide-y">
             {of.used_by.map((name) => {
-              const held = accounts.data?.find((one) => one.name === name)?.balances.find((one) => one.currency === of.currency);
+              const account = accounts.data?.find((one) => one.name === name);
+              const held = account?.balances.find((one) => one.currency === of.currency);
+              // A thing that was added has its own page; any other name opens its account.
+              const thing = assets.data?.items.find((one) => one.name === name);
+              const href = thing ? pageOf(thing) : account && `/accounts?account=${account.id}`;
               return (
                 <li key={name}>
-                  <Item title={label.account(name)} value={held && money(held.amount, held.currency)} />
+                  <Item title={label.account(name)} value={held && money(held.amount, held.currency)} href={href} />
                 </li>
               );
             })}

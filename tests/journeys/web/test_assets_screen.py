@@ -86,7 +86,7 @@ def test_a_person_adds_things_and_opens_each_from_the_list(page, work, model, ra
         expect(page.get_by_role("region", name="Value", exact=True)).to_contain_text(worth)
         expect(page.get_by_role("region", name="Records")).to_contain_text(how)
         assert_no_sideways_scroll(page)
-        page.get_by_role("link", name="All assets").click()
+        page.get_by_role("button", name="Previous page").click()
 
     # The use of a property is said on its page too.
     listed.get_by_role("link", name=re.compile("Harbour flat")).click()
@@ -94,7 +94,7 @@ def test_a_person_adds_things_and_opens_each_from_the_list(page, work, model, ra
     expect(use.get_by_role("button", name="Let out")).to_have_attribute("aria-pressed", "true")
     use.get_by_role("button", name="Own home").click()
     expect(use.get_by_role("button", name="Own home")).to_have_attribute("aria-pressed", "true")
-    page.get_by_role("link", name="All assets").click()
+    page.get_by_role("button", name="Previous page").click()
     expect(listed.get_by_role("link", name=re.compile("Harbour flat"))).to_contain_text("Own home")
 
     # More is lent, and some of it is paid back into the account.
