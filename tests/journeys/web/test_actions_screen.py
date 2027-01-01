@@ -8,6 +8,7 @@ from test_screens import (  # noqa: F401
     assert_no_sideways_scroll,
     booked,
     drop,
+    from_line,
     from_menu,
     open_history,
     open_sheet,
@@ -119,7 +120,7 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     page.goto("/transactions")
     page.get_by_role("link", name="ATM 0001").click()
     rows = page.get_by_role("region", name="Original records")
-    rows.get_by_role("button", name="To a cash account").click()
+    from_line(page, rows, "To a cash account")
     form = page.get_by_role("form", name="To a cash account")
     form.get_by_label("Cash account").select_option(label="Wallet (SGD)")
     form.get_by_role("button", name="Save").click()
