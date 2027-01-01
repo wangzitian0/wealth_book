@@ -171,8 +171,6 @@ const statements = {
     unconverted: "{currency} cash has no exchange rate and is not in the totals: {start} at the start, {end} at the end.",
     gaps: "No statement covers: {months}.",
     off: "The cash flow statement is off by {amount}.",
-    repaid: "Repayment for {memo} (spent on {day})",
-    earlierDebt: "{memo}: repayment of earlier debt",
     cash: "Cash",
     opening: "Cash at the start",
     change: "Change in cash",

@@ -2,7 +2,6 @@
 
 // The cash flow statement: what money was paid for and received for, by the labels of one group, on the day that it moved.
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
@@ -10,7 +9,7 @@ import { Suspense } from "react";
 import { useSpan } from "@/components/statements/Frame";
 import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useCashFlowEntries, useTags } from "@/lib/api/queries";
+import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useTags } from "@/lib/api/queries";
 import { useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money, signed } from "@/lib/format";
@@ -41,43 +40,6 @@ function useWarnings() {
       ...(reconciles ? [] : [t("cashFlow.off", { amount: money(discrepancy, report.currency) })]),
     ];
   };
-}
-
-/** The transactions behind the lines of one label. */
-function Movements({ report, lineIds }: { report: CashFlow; lineIds: string[] }) {
-  const { data, error, isPending } = useCashFlowEntries(report, lineIds);
-  const t = useTranslations("statements");
-  const { day } = useDates();
-  if (error) return <ErrorAlert message={error.message} />;
-  if (isPending) return <Loading label={t("loading")} />;
-  // A payment of a card stands as what it paid: each purchase, on the day that the money moved.
-  const rows = data.flatMap((of) =>
-    of.paid_for.length === 0
-      ? [{ id: of.entry_id, day: of.day, what: of.memo, amount: of.amount, currency: of.currency }]
-      : of.paid_for.map((each) => ({
-          id: each.transaction_id ?? of.entry_id,
-          day: of.day,
-          what: each.transaction_id
-            ? t("cashFlow.repaid", { memo: each.memo, day: day(each.day as string) })
-            : t("cashFlow.earlierDebt", { memo: of.memo }),
-          amount: each.amount,
-          currency: of.currency,
-        })),
-  );
-  return (
-    <ul className="divide-y border-t bg-surface-muted/50">
-      {rows.map((of, at) => (
-        <li key={`${of.id} ${at}`}>
-          <Link href={`/transactions/${of.id}`} className="flex items-baseline justify-between gap-3 px-8 py-2 text-xs">
-            <span className="min-w-0 break-words">
-              {day(of.day)} {of.what}
-            </span>
-            <span className="shrink-0 tabular-nums">{signed(of.amount, of.currency)}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function Figures({ report }: { report: CashFlow }) {
@@ -121,11 +83,7 @@ type Label = CashFlow["by_label"][number];
 
 const idOf = (of: Label) => of.tag_id ?? "none";
 
-const linesOf = (report: CashFlow, of: Label) =>
-  report.lines.filter((line) => line.tag_id === of.tag_id).map((line) => line.line_id);
-
-/** The labels as a tree: a label with none under it opens to the transactions that make it up, under its row or, with
- * `onChoose`, beside the tree. */
+/** The labels as a tree, each leading to its page: so does what has no label of the group. */
 function ByLabel({ report, tabs }: { report: CashFlow; tabs?: React.ReactNode }) {
   const period = useSearchParams().toString();
   const { label } = useNames();
@@ -138,10 +96,7 @@ function ByLabel({ report, tabs }: { report: CashFlow; tabs?: React.ReactNode })
       name: label(of.name),
       // What is filed under a label that has labels under it, but under none of those, stands as its own part.
       amount: branch ? of.own : of.total,
-      // A label has a page; what has no label opens in place.
-      ...(of.tag_id === null
-        ? { under: () => <Movements report={report} lineIds={linesOf(report, of)} /> }
-        : { href: `/cash-flow/${of.tag_id}?${period}` }),
+      href: `/cash-flow/${of.tag_id ?? `none-${report.group_id}`}?${period}`,
     };
   });
   return (
