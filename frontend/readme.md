@@ -97,3 +97,4 @@ The browser speaks to one origin. The web server hands `/api/*` on to the API at
 behind the server.
 
 `no-sharp` stands in for the image library of Next.js, whose binaries are LGPL. No page optimises a picture.
+It carries the version that Next.js asks for, so that an advisory on an older `sharp` does not name it.
