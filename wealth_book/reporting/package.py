@@ -22,7 +22,7 @@ from wealth_book.reporting.annualized_income import annualized_income
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import Books
 from wealth_book.reporting.cash_flow import cash_flow
-from wealth_book.reporting.disclosures import disclosures
+from wealth_book.reporting.disclosures import disclosures, status
 from wealth_book.reporting.holdings import holdings
 from wealth_book.reporting.income_statement import income_statement
 from wealth_book.reporting.performance import performance_section
@@ -72,20 +72,28 @@ class ReportPackage(IdMixin, OwnedMixin, Base):
     document: Mapped[dict] = mapped_column(JSONB)  # written once
 
 
+def _statements(books: Books, start: date, end: date, include_restricted: bool) -> dict:
+    """The four statements of a period: what readiness is judged by."""
+    return {
+        "balance_sheet": balance_sheet(books, end, include_restricted),
+        "income_statement": income_statement(books, start, end),
+        "cash_flow": cash_flow(books, start, end),
+        "holdings": holdings(books, end),
+    }
+
+
+async def current_status(user_id: UUID, books: Books, start: date, end: date, include_restricted: bool = False) -> dict:
+    """Whether a package made now would be ready, and what is open: none of what only the package itself holds."""
+    return await status(user_id, _statements(books, start, end, include_restricted), end)
+
+
 async def current_reports(
     user_id: UUID, books: Books, start: date, end: date, include_restricted: bool = False
 ) -> dict:
     """What a package of a period holds if it is made now."""
-    sheet = balance_sheet(books, end, include_restricted)
-    income = income_statement(books, start, end)
-    flow = cash_flow(books, start, end)
-    held = holdings(books, end)
-    reports = {
-        "balance_sheet": sheet,
-        "income_statement": income,
-        "cash_flow": flow,
-        "holdings": held,
-        "investment_performance": await performance_section(user_id, books, held, start, end),
+    statements = _statements(books, start, end, include_restricted)
+    reports = statements | {
+        "investment_performance": await performance_section(user_id, books, statements["holdings"], start, end),
         "annualized_income": annualized_income(books, end, include_restricted),
         "quality": await quality(user_id, books, end),
     }
