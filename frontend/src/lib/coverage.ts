@@ -36,6 +36,11 @@ export function stateOf(held: Held[], months: string[]): State {
   return missing === 0 ? "full" : missing === expected.length ? "none" : "partial";
 }
 
+/** What the files cover of each of the twelve months of a year. */
+export function monthsHeld(held: Held[], year: string): State[] {
+  return Array.from({ length: 12 }, (_, at) => stateOf(held, [`${year}-${String(at + 1).padStart(2, "0")}`]));
+}
+
 /** The month that the balance of an account is carried from at the end of `end`; null where a file holds that month. */
 export function carriedFrom(held: Held[], accountId: string, currency: string, end: string): string | null {
   const of = held.find((each) => each.account_id === accountId && each.currency === currency);

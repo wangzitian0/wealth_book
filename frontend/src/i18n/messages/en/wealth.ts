@@ -459,6 +459,8 @@ const wealth = {
       done: "Done.",
       see: "View the transaction",
     },
+    aside: "Ask anything beyond the three statements",
+    first: "{full}/12 months of {year} have all their statements. The pages under an answer show what it rests on.",
     // Ways in for an empty conversation.
     suggestion: {
       spending: "What are my expenses this month?",

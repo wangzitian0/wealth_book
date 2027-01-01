@@ -27,7 +27,7 @@ function Back({ path }: { path: string }) {
   );
 }
 
-export function PageHeader({ title, description }: { title: string; description?: string }) {
+export function PageHeader({ title, description, aside }: { title: string; description?: string; aside?: string }) {
   const path = usePagePath();
   useCalled(title === "…" ? undefined : title);
   if (isReport(path)) {
@@ -49,6 +49,7 @@ export function PageHeader({ title, description }: { title: string; description?
       <div className={unsaid || "flex min-h-11 items-center gap-1 max-md:-mx-3.5 max-md:-mt-4 max-md:min-h-[58px] max-md:border-b max-md:px-2 max-md:pr-14"}>
         {!root && <Back path={path} />}
         <h1 className={`min-w-0 truncate text-xl font-bold ${root ? "max-md:pl-1.5" : ""}`}>{title}</h1>
+        {aside && <p className="ml-1.5 min-w-0 truncate text-xs text-content-muted">{aside}</p>}
       </div>
       {description && <p className="mt-1 text-xs text-content-muted max-md:hidden">{description}</p>}
     </div>
