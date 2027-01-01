@@ -155,8 +155,8 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     xk.get_by_role("button", name="Ask about Mar 12, 2026 XK 4471").click()
     expect(question).to_have_value('What is the SGD\xa025.00 "XK 4471" paid on Mar 12, 2026? Which category fits it?')
     page.goto("/income-statement?start=2026-01-01&end=2026-03-31")
-    page.get_by_role("region", name="Total income").get_by_role("button", name="Salary").click()
-    page.get_by_role("dialog").get_by_role("button", name="Ask about this figure").click()
+    page.get_by_role("region", name="Total income").get_by_role("link", name="Salary").click()
+    page.get_by_role("button", name="Ask about this figure").click()
     expect(question).to_have_value('What makes up "Salary", SGD\xa02,000.00 from Jan 1, 2026 to Mar 31, 2026?')
 
     # The chat says what needs attention, and each card leads to its page and to a question.

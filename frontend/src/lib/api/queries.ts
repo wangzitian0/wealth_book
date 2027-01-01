@@ -1194,3 +1194,41 @@ export function useDeleteConversation(onDeleted: () => void) {
     },
   });
 }
+
+// --- the pages under a report
+
+export function useAccountStatement(accountId: string, start: string, end: string, currency?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "account", accountId, start, end, currency],
+    queryFn: () => get("/reports/account", { account_id: accountId, start_date: start, end_date: end, currency }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useCategoryStatement(category: string, start: string, end: string, currency?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "category", category, start, end, currency],
+    queryFn: () => get("/reports/income-statement/category", { category, start_date: start, end_date: end, currency }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useExchangeSources(start: string, end: string, currency?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "exchange", start, end, currency],
+    queryFn: () => get("/reports/income-statement/exchange", { start_date: start, end_date: end, currency }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useTagStatement(tagId: string, start: string, end: string, currency?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["reports", "tag", tagId, start, end, currency],
+    queryFn: () => get("/reports/tag", { tag_id: tagId, start_date: start, end_date: end, currency }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}

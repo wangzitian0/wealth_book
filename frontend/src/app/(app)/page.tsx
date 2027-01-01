@@ -63,12 +63,12 @@ function Card({ title, href, aside, hero, children }: CardProps) {
   );
 }
 
-function Figure({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+function Figure({ label, value, tone = "", href }: { label: string; value: string; tone?: string; href: string }) {
   return (
-    <div>
+    <Link href={href} className="block rounded-md">
       <p className="text-xs text-content-muted">{label}</p>
       <p className={`whitespace-nowrap text-[15px] font-bold tabular-nums ${tone}`}>{value}</p>
-    </div>
+    </Link>
   );
 }
 
@@ -95,11 +95,12 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   const monthEnd = useMonthEnd();
   const sheet = report.balance_sheet;
   const { currency } = sheet;
-  const groups = new Map<string, { total: string; carried: boolean }>();
+  const groups = new Map<string, { total: string; carried: boolean; accounts: string[] }>();
   for (const line of sheet.assets) {
     const name = groupOf(line);
-    const group = groups.get(name) ?? { total: "0", carried: false };
+    const group = groups.get(name) ?? { total: "0", carried: false, accounts: [] };
     group.total = add(group.total, line.amount);
+    group.accounts.push(line.account_id ?? "");
     group.carried ||= carriedFrom(held, line.account_id, line.source_currency, sheet.as_of_date) !== null;
     groups.set(name, group);
   }
@@ -108,9 +109,12 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
     const group = groups.get(of);
     if ((of === "other" || of === "transit") && (!group || isZero(group.total))) return [];
     const name = t(`group.${of}`);
-    return [{ label: group?.carried ? t("carried", { name }) : name, amount: group?.total ?? "0" }];
+    // A group of one account leads to that account, any other to the sheet.
+    const [only, ...more] = group?.accounts ?? [];
+    const href = statement(only && more.length === 0 ? `/balance-sheet/${only}` : "/balance-sheet", span);
+    return [{ label: group?.carried ? t("carried", { name }) : name, amount: group?.total ?? "0", href }];
   });
-  cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities) });
+  cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet", span) });
   const change = report.change_in_net_assets;
   // What the change is measured from: the end of the month before the period, or the start of the year.
   const first = Number(span.start.slice(5, 7));
@@ -142,9 +146,9 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
       </p>
       <ToReconcile count={sheet.trades_to_reconcile} />
       <div className="mt-2 grid grid-cols-2 gap-1.5">
-        {cells.map(({ label, amount }) => (
+        {cells.map(({ label, amount, href }) => (
           <div key={label} className="rounded-[10px] border bg-white/[0.07] px-2.5 py-1">
-            <Figure label={label} value={summary(amount, currency)} tone={isNegative(amount) ? "text-status-error" : ""} />
+            <Figure href={href} label={label} value={summary(amount, currency)} tone={isNegative(amount) ? "text-status-error" : ""} />
           </div>
         ))}
       </div>
@@ -165,10 +169,10 @@ function Income({ report, span }: { report: Overview; span: Span }) {
   return (
     <Card title={nav("incomeStatement")} href={statement("/income-statement", span)}>
       <Row>
-        <Figure label={t("income")} value={summary(add(total_income, came), currency)} />
-        <Figure label={t("expenses")} value={summary(add(total_expenses, went), currency)} />
-        <Figure label={statements("fairValueChange")} value={signedSummary(found.fair_value_change ?? "0", currency)} />
-        <Figure label={statements("netProfit")} value={signedSummary(net_profit, currency)} tone={toneOf(net_profit)} />
+        <Figure href={statement("/income-statement", span)} label={t("income")} value={summary(add(total_income, came), currency)} />
+        <Figure href={statement("/income-statement", span)} label={t("expenses")} value={summary(add(total_expenses, went), currency)} />
+        <Figure href={statement("/income-statement", span)} label={statements("fairValueChange")} value={signedSummary(found.fair_value_change ?? "0", currency)} />
+        <Figure href={statement("/income-statement", span)} label={statements("netProfit")} value={signedSummary(net_profit, currency)} tone={toneOf(net_profit)} />
       </Row>
       {!isZero(exchange) && (
         <p className="mt-2 text-xs text-content-muted">{home("exchange", { amount: signedSummary(exchange, currency) })}</p>
@@ -185,12 +189,15 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   const { currency } = flow;
   const labels = flow.by_label.filter((of) => of.parent_id === null);
   // The labels of the first level stand by name. What has no label shares one column where it is of several sorts.
-  const rows = labels.filter((of) => of.tag_id !== null).map((of) => [names.label(of.name), of.total]);
-  const rest = labels.filter((of) => of.tag_id === null).map((of) => [names.label(of.name), of.total]);
-  if (!isZero(flow.cash_bridge.unexplained)) rest.push([t("unexplained"), flow.cash_bridge.unexplained]);
+  const whole = statement("/cash-flow", span);
+  const rows = labels
+    .filter((of) => of.tag_id !== null)
+    .map((of) => [names.label(of.name), of.total, statement(`/cash-flow/${of.tag_id}`, span)]);
+  const rest = labels.filter((of) => of.tag_id === null).map((of) => [names.label(of.name), of.total, whole]);
+  if (!isZero(flow.cash_bridge.unexplained)) rest.push([t("unexplained"), flow.cash_bridge.unexplained, whole]);
   const difference = flow.cash_bridge.statement_difference ?? "0";
-  if (!isZero(difference)) rest.push([t("statementDifference"), difference]);
-  if (rest.length > 1) rows.push([t("rest"), rest.reduce((sum, [, amount]) => add(sum, amount), "0")]);
+  if (!isZero(difference)) rest.push([t("statementDifference"), difference, whole]);
+  if (rest.length > 1) rows.push([t("rest"), rest.reduce((sum, [, amount]) => add(sum, amount), "0"), whole]);
   else rows.push(...rest);
   return (
     <Card
@@ -209,8 +216,8 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
         <p className="mt-2 text-sm text-content-muted">{t("none")}</p>
       ) : (
         <Row>
-          {rows.map(([label, value]) => (
-            <Figure key={label} label={label} value={signedSummary(value, currency)} />
+          {rows.map(([label, value, href]) => (
+            <Figure key={label} href={href} label={label} value={signedSummary(value, currency)} />
           ))}
         </Row>
       )}

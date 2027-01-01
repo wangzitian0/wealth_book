@@ -76,12 +76,12 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(groceries).to_contain_text("SGD 20.00")
     if groceries.get_attribute("aria-expanded") == "false":
         groceries.click()
-    expect(spent.get_by_role("button", name="Vegetables")).to_contain_text("SGD 20.00")
+    expect(spent.get_by_role("link", name="Vegetables")).to_contain_text("SGD 20.00")
     assert_no_sideways_scroll(page)
 
     # What a person opened stays, and only a leaf leads on.
     page.reload()
-    vegetables = spent.get_by_role("button", name="Vegetables")
+    vegetables = spent.get_by_role("link", name="Vegetables")
     expect(vegetables).to_be_visible()
     operating.click()
     expect(vegetables).to_have_count(0)
@@ -90,8 +90,11 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(page.get_by_role("dialog")).to_have_count(0)
     operating.click()
     vegetables.click()
-    expect(page.get_by_role("dialog", name="Behind Vegetables")).to_contain_text("GREEN GROCER")
-    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    # One transaction alone is all there is to it: its page is where the line leads.
+    expect(page).to_have_url(re.compile(r"/transactions/[0-9a-f-]+$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("GREEN GROCER")
+    page.get_by_role("button", name="Previous page").click()
+    expect(vegetables).to_be_visible()
 
     for name, amount in (
         ("Operating profit", "SGD 1,955.00"),
@@ -110,7 +113,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     expect(total(page, "Other comprehensive income")).to_contain_text("+SGD 50.00")
     expect(page.get_by_role("region", name="Net profit", exact=True)).to_contain_text("SGD 2,055.00")
     expect(total(page, "Exchange gain")).to_contain_text("SGD 0.00")
-    page.get_by_role("region", name="Fair value change").get_by_role("button", name="Quay unit").click()
+    page.get_by_role("region", name="Fair value change").get_by_role("link", name="Quay unit").click()
     expect(page).to_have_url(re.compile(r"/assets/item\?"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Quay unit")
 

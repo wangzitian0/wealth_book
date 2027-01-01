@@ -7,7 +7,8 @@ import { InstallPrompt } from "@/components/InstallPrompt";
 import { MoreMenu } from "@/components/MoreMenu";
 import { type NavItem, screenOf } from "@/components/navigation";
 import { OpenTabs } from "@/components/OpenTabs";
-import { Levels } from "@/components/statements/Levels";
+import { TrailView } from "@/components/trail/TrailView";
+import { isReport, useTrail } from "@/lib/trail";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 
 // The way to the screens that the sidebar and the bar of a phone leave to the menu.
@@ -30,7 +31,9 @@ interface Props {
 }
 
 /** How a page is named on its tab. A page under Files is that of one file, and takes its name. */
-function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], files: Props["files"], href: string) {
+function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], files: Props["files"], href: string, called: Record<string, string>) {
+  // A page of a statement says its own name; a transaction stays "Transaction".
+  if (called[href] && isReport(href)) return called[href];
   const screen = [...nav, MORE].find((of) => of.href === href);
   if (screen) return t(`nav.${screen.label}`);
   if (href.startsWith("/transactions/")) return t("tabs.transaction");
@@ -54,12 +57,12 @@ function Bell({ count, className = "" }: { count: number; className?: string }) 
 }
 
 /** The statements: each has a second column, for the level under a line. */
-const STATEMENTS = ["/balance-sheet", "/income-statement", "/cash-flow"];
+
 
 /** How wide a page may be: those that stand in several columns take more room than a column of text. */
 function widthOf(current: string, menu: boolean) {
   if (menu || current === "/" || current.startsWith("/files/")) return "max-w-7xl";
-  return STATEMENTS.includes(current) ? "max-w-6xl" : "max-w-4xl";
+  return isReport(current) || current.startsWith("/transactions/") ? "max-w-7xl" : "max-w-4xl";
 }
 
 /** The frame of every screen: on a wide screen a sidebar that folds to its icons, tabs of the opened pages above the
@@ -67,6 +70,7 @@ function widthOf(current: string, menu: boolean) {
  * header with the period, where the page has one, and on a phone the bell. The theme and the way out are in the sidebar;
  * a phone has them under More. */
 export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, files, period, children }: Props) {
+  const called = useTrail().names;
   const t = useTranslations("app");
   const tabs = nav.filter((item) => item.tab);
   const beforeAdd = tabs[1]?.href;
@@ -156,7 +160,7 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
         <div className="hidden items-center gap-2 pr-4 md:flex">
           <div className="min-w-0 flex-1">
             {/* The page of one asset is of the tab of the assets: its address without the thing would show nothing. */}
-            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href)} />
+            <OpenTabs current={current === "/assets/item" ? "/assets" : current} name={(href) => tabName(t, nav, files, href, called)} />
           </div>
           <Bell count={toDo} />
         </div>
@@ -181,10 +185,8 @@ export function AppShell({ nav, current, email, onSignOut, onAdd, toDo, error, f
             </div>
             <div className="min-w-0 max-w-4xl">{children}</div>
           </div>
-        ) : STATEMENTS.includes(current) ? (
-          <Levels key={current}>{children}</Levels>
         ) : (
-          children
+          <TrailView path={current}>{children}</TrailView>
         )}
       </main>
     </div>

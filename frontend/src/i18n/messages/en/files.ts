@@ -249,6 +249,7 @@ const files = {
     noneShown: "No record matches.",
   },
   doc: {
+    page: "The file's page",
     list: "File",
     title: "Source document · {name}",
     loading: "Loading the file",

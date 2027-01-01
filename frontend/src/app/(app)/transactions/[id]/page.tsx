@@ -3,7 +3,10 @@
 // One transaction: what it was for, why the books say so and why it wants a look, with one button for that. What it
 // rests on is folded, and what else can be done with its history is in a menu.
 
+import { DocSheet } from "@/components/files/DocSheet";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { useCalled, usePagePath } from "@/components/trail/column";
+import { isStep, useTrail } from "@/lib/trail";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -140,6 +143,7 @@ function RowCard({
   const remarking = typeof open === "object" && open !== null && "remark" in open && open.remark === rowId;
   const splitting = typeof open === "object" && open !== null && "split" in open && open.split === rowId;
   const cashing = typeof open === "object" && open !== null && "cash" in open && open.cash === rowId;
+  const [showing, setShowing] = useState(false);
   return (
     <li className="card space-y-2 p-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
@@ -149,7 +153,16 @@ function RowCard({
       <p className="flex flex-wrap items-center gap-1.5 text-xs text-content-muted">
         <span>{dates.day(of.day)}</span>
         {of.file_name && (
-          <Link href={`/files/${of.file_id}`} className="break-all text-accent hover:underline">
+          // The statement over the page, with this line marked; the file's own page is where a new tab leads.
+          <Link
+            href={`/files/${of.file_id}`}
+            className="break-all text-accent hover:underline"
+            onClick={(event) => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              setShowing(true);
+            }}
+          >
             {of.row_number ? t("row.fileRow", { file: of.file_name, row: of.row_number }) : of.file_name}
           </Link>
         )}
@@ -240,6 +253,7 @@ function RowCard({
           )}
         </div>
       )}
+      {showing && <DocSheet fileId={of.file_id} row={rowId} onClose={() => setShowing(false)} />}
     </li>
   );
 }
@@ -760,7 +774,10 @@ export default function TransactionPage() {
   const params = useParams<{ id: string }>();
   const id = chosen ?? params.id;
   const router = useRouter();
+  const path = usePagePath();
+  const stepped = isStep(path, useTrail().paths); // the bar of the way down is its bar
   const transaction = useTransaction(id);
+  useCalled(transaction.data?.memo);
   const accounts = useAccounts();
   const categories = useCategories();
   const tags = useTags();
@@ -768,7 +785,7 @@ export default function TransactionPage() {
 
   return (
     <div className="space-y-4">
-      {!chosen && (
+      {!chosen && !stepped && (
         // On a phone it is the bar of the page, with the bell at its end; its words are the way back.
         <div className="flex min-h-11 items-center gap-1 text-sm max-md:-mx-3.5 max-md:-mt-4 max-md:min-h-[58px] max-md:border-b max-md:px-2 max-md:pr-14">
           <button type="button" aria-label={t("detail.back")} className="back shrink-0 gap-0.5 !no-underline" onClick={() => router.back()}>

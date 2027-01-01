@@ -5,12 +5,13 @@
 // or closed stays so, in this browser.
 
 import { ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 
 import { add, bySize, isZero, share } from "@/lib/decimal";
 
-import { useChosenRow } from "./Levels";
+import { useNextPath } from "../trail/column";
 
 export interface Item {
   id: string;
@@ -29,8 +30,8 @@ export interface Item {
   alone?: boolean;
   /** An upper level of the accounting standard: it keeps its place in the order given. */
   ranked?: boolean;
-  /** Where a leaf leads. */
-  onOpen?: () => void;
+  /** The page that a leaf leads to. */
+  href?: string;
   /** What a leaf is made of, shown in place. */
   under?: () => ReactNode;
 }
@@ -60,7 +61,7 @@ function grow(items: Item[], notBrokenDown: string): Branch[] {
       const own = { ...of, id: `${of.id} own`, name: notBrokenDown, marks: undefined, after: undefined, ranked: false };
       children.push({ ...own, total: of.amount, children: [] });
     }
-    return { ...of, total, children, native: undefined, onOpen: undefined, under: undefined };
+    return { ...of, total, children, native: undefined, href: undefined, under: undefined };
   };
   return items.filter((of) => above(of) === null).map(branch);
 }
@@ -131,7 +132,7 @@ interface Props {
 export function Tree({ statement, items, format }: Props) {
   const t = useTranslations("statements");
   const [turned, turn] = useTurned(statement);
-  const chosen = useChosenRow();
+  const next = useNextPath();
   const roots = grow(items, t("notBrokenDown"));
   const whole = add(...roots.map((of) => (of.total.startsWith("-") ? of.total.slice(1) : of.total)));
   const byDefault = opened(roots, whole);
@@ -140,38 +141,45 @@ export function Tree({ statement, items, format }: Props) {
     const branch = of.children.length > 0;
     const expands = branch || of.under !== undefined;
     const open = expands && (turned[of.id] ?? byDefault.has(of.id));
-    const shownBeside = !expands && chosen.row === of.id;
-    function choose() {
-      if (expands) return turn(of.id, !open);
-      of.onOpen?.();
-      chosen.choose(of.id);
-    }
-    return (
-      <li key={of.id}>
-        <button
-          type="button"
-          aria-expanded={expands ? open : undefined}
-          aria-current={shownBeside ? "true" : undefined}
-          className={`flex min-h-[46px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left ${
-            shownBeside ? "bg-accent-muted shadow-[inset_3px_0_0_var(--accent)]" : `${depth > 0 ? "bg-surface-sunk" : "font-semibold"} hover:bg-surface-muted`
-          }`}
-          style={{ paddingLeft: `${1 + depth}rem` }}
-          onClick={choose}
-        >
+    const leads = !expands && of.href !== undefined;
+    const shownBeside = leads && next !== undefined && of.href!.split("?")[0] === next;
+    const look = `flex min-h-[46px] w-full items-center justify-between gap-3 py-2 pr-3.5 text-left ${
+      shownBeside ? "bg-accent-muted shadow-[inset_3px_0_0_var(--accent)]" : `${depth > 0 ? "bg-surface-sunk" : "font-semibold"} hover:bg-surface-muted`
+    }`;
+    const inside = (
+      <>
           <span className="min-w-0 break-words">
             {expands && <Fold open={open} />}
             {of.name}
             {of.marks}
             {of.note && <span className="block text-xs text-content-muted">{of.note}</span>}
           </span>
-          <span className={`shrink-0 text-right font-semibold tabular-nums ${expands ? "" : "relative pr-6"}`}>
-            {!expands && (
+          <span className={`shrink-0 text-right font-semibold tabular-nums ${leads ? "relative pr-6" : ""}`}>
+            {leads && (
               <ChevronRight aria-hidden="true" className="absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-content-faint" />
             )}
             {format(of.total)}
             {of.native && <span className="block whitespace-pre-line text-xs text-content-muted">{of.native}</span>}
           </span>
-        </button>
+      </>
+    );
+    return (
+      <li key={of.id}>
+        {leads ? (
+          <Link href={of.href!} aria-current={shownBeside ? "true" : undefined} className={look} style={{ paddingLeft: `${1 + depth}rem` }}>
+            {inside}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={expands ? open : undefined}
+            className={look}
+            style={{ paddingLeft: `${1 + depth}rem` }}
+            onClick={() => expands && turn(of.id, !open)}
+          >
+            {inside}
+          </button>
+        )}
         {of.after}
         {open && (branch ? <ul>{level(of.children, depth + 1, of.id)}</ul> : of.under?.())}
       </li>

@@ -105,7 +105,7 @@ def test_the_small_parts_of_a_side_stand_together_and_open(page, work, model):  
     expect(spent).not_to_contain_text("Groceries")
     other.click()
     for name, amount in (("Groceries", "20.00"), ("Dining", "15.00"), ("Fees", "10.00")):
-        expect(spent.get_by_role("button", name=name)).to_contain_text(f"SGD {amount}")
+        expect(spent.get_by_role("link", name=name)).to_contain_text(f"SGD {amount}")
     expect(page.get_by_text("Savings rate 65%")).to_be_visible()
     download = page.get_by_role("link", name="Download CSV")
     expect(download).to_have_attribute("href", re.compile("start_date=2026-03-01&end_date=2026-03-31"))
@@ -201,7 +201,7 @@ def test_a_person_sees_the_money_that_is_on_its_way_at_the_end_of_a_month(page, 
 
     assets = page.get_by_role("region", name="Total assets")
     page.goto("/balance-sheet?start=2026-01-01&end=2026-01-31")
-    expect(assets.get_by_role("button", name=re.compile("In transit"))).to_contain_text("SGD 500.00")
+    expect(assets.get_by_role("link", name=re.compile("In transit"))).to_contain_text("SGD 500.00")
     expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")
     page.goto("/balance-sheet?start=2026-02-01&end=2026-02-28")
     expect(total(page, "Total assets")).to_have_text("SGD 1,200.00")

@@ -106,10 +106,10 @@ def test_a_person_adds_accounts_and_sorts_one_under_another(page, work, model, r
     held = page.get_by_role("region", name="Total assets")
     # The sheet is a tree: what is under an account counts into it, so the one that holds nothing itself shows all of it.
     expect(held.get_by_role("button", name=re.compile("^Savings"))).to_contain_text("SGD 1,870.00")
-    expect(held.get_by_role("button", name=re.compile("^Everyday"))).to_contain_text("SGD 1,870.00")
+    expect(held.get_by_role("link", name=re.compile("^Everyday"))).to_contain_text("SGD 1,870.00")
     # Before its first statement, what the person typed is what there was.
     page.goto("/balance-sheet?start=2025-12-01&end=2025-12-31")
-    expect(held.get_by_role("button", name=re.compile("^Everyday"))).to_contain_text("SGD 400.00")
+    expect(held.get_by_role("link", name=re.compile("^Everyday"))).to_contain_text("SGD 400.00")
 
     # Money on an account of which nobody said what kind it is, is open: counted, listed, and said on Accounts.
     go(page, "Accounts")

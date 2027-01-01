@@ -246,6 +246,7 @@ const files: typeof en = {
     noneShown: "没有符合的记录。",
   },
   doc: {
+    page: "看文件页",
     list: "这个文件",
     title: "原始记录 · {name}",
     loading: "正在读取文件",
