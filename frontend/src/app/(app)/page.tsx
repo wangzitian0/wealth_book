@@ -104,6 +104,7 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   });
   cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet/group-liabilities", span) });
   const change = report.change_in_net_assets;
+  const added = report.change_parts?.added ?? "0";
   // What the change is measured from: the end of the month before the period, or the start of the year.
   const first = Number(span.start.slice(5, 7));
   return (
@@ -115,10 +116,13 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
         change !== null &&
         change !== undefined && (
           <Link href={statement("/income-statement", span)} className="tap z-[1] text-right text-[13px] font-semibold text-status-success">
-            {t(report.change_parts && !isZero(report.change_parts.added) ? "changeWithAdded" : "change", {
-              change: signedSummary(change, currency),
-              base: first === 1 ? "year" : String(first - 1),
-            })}
+            {t("change", { change: signedSummary(add(change, negate(added)), currency), base: first === 1 ? "year" : String(first - 1) })}
+            {/* What was owned before and is recorded now is no gain: it is said apart. */}
+            {!isZero(added) && (
+              <span className="block text-xs font-normal text-content-muted">
+                {t("added", { amount: signedSummary(added, currency) })}
+              </span>
+            )}
           </Link>
         )
       }

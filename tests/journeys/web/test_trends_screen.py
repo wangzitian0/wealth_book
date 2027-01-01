@@ -33,7 +33,7 @@ STATEMENTS = {
     ),
     "/income-statement": (
         "Income and spending",
-        ("Income", "Spending", "Net"),
+        ("Income", "Spending", "Operating profit"),
         {
             MONTH: (("0.00", "153.00", "-153.00"), 28, "Feb 10, 2026: Income SGD 0.00, Spending SGD 153.00"),
             QUARTER: (
@@ -46,7 +46,7 @@ STATEMENTS = {
     ),
     "/cash-flow": (
         "Money in and out",
-        ("Money in", "Money out", "Net"),
+        ("Money in", "Money out", "Net cash flow"),
         {
             MONTH: (("0.00", "153.00", "-153.00"), 28, "Feb 10, 2026: Money in SGD 0.00, Money out SGD 153.00"),
             QUARTER: (
@@ -86,9 +86,6 @@ def test_each_statement_shows_three_numbers_and_buckets_finer_than_its_period(pa
             expect(buckets).to_have_count(count)
             chart.get_by_role("button", name=bucket).focus()
             expect(chart.get_by_role("status")).to_be_visible()
-            page.screenshot(
-                path=f"/tmp/claude-1000/s/326454141440/scratchpad/{address[1:]}-{count}.png", full_page=True
-            )
             expect(chart.get_by_role("list", name="Legend")).to_contain_text(
                 names[1] if address != "/balance-sheet" else "Liabilities"
             )

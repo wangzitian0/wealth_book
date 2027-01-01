@@ -79,7 +79,7 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     expect(trend.locator("line")).to_have_count(2)
     expect(trend.locator("line[stroke-dasharray]")).to_have_count(2)
     # The income statement says what a change of value adds, and the profit with it.
-    for words in ("Income", "Expenses", "Fair value change", "Net profit"):
+    for words in ("Income", "Spending", "Fair value change", "Net profit"):
         expect(region(page, "Income statement").get_by_text(words, exact=True)).to_be_visible()
     assert_no_sideways_scroll(page)
     waiting = bell(page)

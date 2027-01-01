@@ -36,7 +36,6 @@ const statements: typeof en = {
     financial_liabilities: "金融负债",
   },
   summary: "合计",
-  net: "净额",
   income: "收入",
   spending: "支出",
   assets: "资产",
@@ -103,6 +102,7 @@ const statements: typeof en = {
     gap: "缺 {from} 到 {to} 的汇率",
   },
   balanceSheet: {
+    notBegun: "到这一天账本里还没有任何记录。",
     chart: "资产、负债和净资产",
     description: "{month}底的余额",
     carried: "沿用 {month}底",
@@ -125,8 +125,6 @@ const statements: typeof en = {
     statementDifference: "账单对不平的差额",
     toReconcile: "{count} 笔买卖待对账",
     formula: "净资产变动 = 经营利润 + 估值变动 + 汇兑 + 补记资产 + 待对账的买卖 + 账单对不平的差额。未解释已含在经营利润里。",
-    exact: "✓ 净资产从 {month}底的 {before} 到 {now}，正好多了经营利润",
-    changed: "净资产从 {month}底的 {before} 到 {now}，变了 {change}",
   },
   chart: { legend: "图例", noStatement: "没有账单", figures: "看数字", period: "期间" },
   incomeStatement: {
@@ -178,7 +176,7 @@ const statements: typeof en = {
     by: "按",
     groups: "标签组",
     byLabel: "按标签",
-    net: "现金净额",
+    net: "现金流净额",
     unexplainedOf: "未解释 · {name}",
     empty: "这段时间没有现金进出。",
     basis: "按钱真正进出的那天算。刷卡那天不算；还信用卡那天，按还清的消费分到各自的标签。",

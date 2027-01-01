@@ -52,6 +52,16 @@ export function signedSummary(amount: string, currency: string): string {
   return written(amount, currency, "exceptZero", chinese());
 }
 
+/** An amount on the axis of a chart: short, with its currency. */
+export function tick(value: number, currency: string): string {
+  if (value === 0) return "0";
+  const locale = chinese() ? "zh-CN" : "en-US";
+  const said = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 2 }).format(Math.abs(value));
+  const symbol = SYMBOLS[currency];
+  if (chinese() && symbol !== undefined) return `${value < 0 ? "−" : ""}${symbol}${said}`;
+  return `${currency} ${value < 0 ? "-" : ""}${said}`;
+}
+
 /** A share that the server gives in percent. */
 export function percent(value: string): string {
   const options = { maximumFractionDigits: 0 } as const;

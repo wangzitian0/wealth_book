@@ -4,7 +4,7 @@
 const home = {
   netWorth: "Net worth",
   change: "{change} since the start",
-  changeWithAdded: "{change} since the start (includes items recorded late)",
+  added: "Assets added later: {amount}",
   group: {
     property: "Property",
     investments: "Investments",
@@ -16,10 +16,10 @@ const home = {
   carried: "{name} · carried forward",
   income: {
     income: "Income",
-    expenses: "Expenses",
+    expenses: "Spending",
   },
   cash: {
-    net: "Net <strong>{amount}</strong>",
+    net: "Net cash flow <strong>{amount}</strong>",
     rest: "Other",
     none: "No cash moved in this period.",
     unexplained: "Unexplained",

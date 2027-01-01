@@ -16,7 +16,6 @@ import { useItemsOf } from "@/components/statements/items";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { type Overview, useOverview, useSeries } from "@/lib/api/queries";
 import { missingIn, monthsBetween, useCoverageText } from "@/lib/coverage";
-import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { money, percent, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
@@ -73,46 +72,6 @@ function useExchangeItems() {
   };
 }
 
-/** That net worth moved by the profit, or what else moved it. */
-function Tie({ report }: { report: Overview }) {
-  const { currency, net_assets } = report.balance_sheet;
-  const { change_parts: parts, change_in_net_assets: change, change_since: since } = report;
-  const t = useTranslations("statements");
-  const { month } = useDates();
-  if (!parts || change === null || change === undefined || !since) return null;
-  const said = {
-    before: money(add(net_assets, negate(change)), currency),
-    month: month(since),
-    now: money(net_assets, currency),
-  };
-  const others = [
-    [t("check.valuation"), parts.valuation],
-    [t("check.fx"), parts.fx],
-    [t("check.added"), parts.added],
-    [t("check.reconcile"), parts.reconcile],
-    [t("check.statementDifference"), parts.statement_difference ?? "0"],
-  ].filter(([, value]) => !isZero(value));
-  return (
-    <section aria-label={t("check.name")} className="card p-4 text-sm">
-      <p>
-        {others.length === 0
-          ? t("check.exact", said)
-          : t("check.changed", { ...said, change: signed(change, currency) })}
-      </p>
-      {others.length > 0 && (
-        <dl className="mt-2 space-y-1">
-          {[[t("operatingProfit"), parts.profit], ...others].map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-3">
-              <dt>{label}</dt>
-              <dd className="tabular-nums">{signed(value, currency)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </section>
-  );
-}
-
 function Statement() {
   const names = useNames();
   const { span, view, see, held, ready, error } = useSpan("/income-statement");
@@ -122,7 +81,7 @@ function Statement() {
   const by = bucketOf(span);
   const cut = useSeries(span.start, span.end, by, view.currency, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends } = useBuckets(by, points);
+  const { labels, short } = useBuckets(by, points);
   // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
   const hollow = points.map((each) => each.no_statement && isZero(each.income) && isZero(each.expenses));
   const valuesOf = (name: "income" | "expenses" | "net_income") =>
@@ -169,19 +128,20 @@ function Statement() {
             numbers={[
               [t("income"), totals.income],
               [t("spending"), totals.expenses],
-              [t("net"), statement.net_income],
+              [t("operatingProfit"), statement.net_income],
             ]}
           >
             {cut.data && (
               <Chart
                 currency={cut.data.currency}
                 labels={labels}
-                ends={ends}
+                short={short}
                 bars={[
                   { name: t("income"), values: valuesOf("income") },
                   { name: t("spending"), values: valuesOf("expenses") },
                 ]}
-                line={{ name: t("net"), values: valuesOf("net_income") }}
+                line={{ name: t("operatingProfit"), values: valuesOf("net_income") }}
+                apart
                 hollow={hollow}
               />
             )}
@@ -226,7 +186,6 @@ function Statement() {
               {t("incomeStatement.savingsRate", { rate: percent(found.savings_rate) })}
             </p>
           )}
-          <Tie report={found} />
           <p className="px-1 text-xs text-content-muted">{t("incomeStatement.transfers")}</p>
           <Views view={view} see={see} />
           <a

@@ -3,7 +3,7 @@ import type en from "../en/home";
 const home: typeof en = {
   netWorth: "净资产",
   change: "比{base, select, year {年初} other { {base} 月底}} {change}",
-  changeWithAdded: "比{base, select, year {年初} other { {base} 月底}} {change}（含补记）",
+  added: "补记资产（不算收入）{amount}",
   group: {
     property: "房产",
     investments: "投资",
@@ -18,7 +18,7 @@ const home: typeof en = {
     expenses: "支出",
   },
   cash: {
-    net: "净额 <strong>{amount}</strong>",
+    net: "现金流净额 <strong>{amount}</strong>",
     rest: "未归类",
     none: "这段时间没有现金进出。",
     unexplained: "未解释",

@@ -77,12 +77,13 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
           <Chart
             currency={currency}
             labels={latest.map((each) => month(each.period_start))}
-            ends={[month(latest[0]!.period_start), month(latest.at(-1)!.period_start)]}
+            short={latest.map((each) => month(each.period_start))}
             bars={[
               { name: t("income"), values: latest.map((each) => each.total_income) },
               { name: t("spending"), values: latest.map((each) => each.total_expenses) },
             ]}
             line={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
+            apart
           />
         </section>
       )}

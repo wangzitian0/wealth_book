@@ -32,19 +32,22 @@ function Bar({ paths, names }: { paths: string[]; names: Record<string, string> 
       >
         <ChevronLeft aria-hidden="true" className="h-[22px] w-[22px]" />
       </button>
+      {/* The page names itself in its heading: the bar says the way to it, and names it for a screen reader only. */}
       <nav aria-label={t("trail")} className="flex min-w-0 items-center gap-1.5">
         {paths.length > 3 && <span className="text-content-faint">… ›</span>}
         {shown.map((path, at) => (
           <Fragment key={path}>
-            {at > 0 && <span className="text-content-faint">›</span>}
             {at === shown.length - 1 ? (
-              <span aria-current="page" className="min-w-0 truncate font-bold">
+              <span aria-current="page" className="sr-only">
                 {names[path]}
               </span>
             ) : (
-              <Link href={to(path)} className="min-w-0 truncate text-accent">
-                {names[path]}
-              </Link>
+              <>
+                <Link href={to(path)} className="min-w-0 truncate text-accent">
+                  {names[path]}
+                </Link>
+                <span className="text-content-faint">›</span>
+              </>
             )}
           </Fragment>
         ))}

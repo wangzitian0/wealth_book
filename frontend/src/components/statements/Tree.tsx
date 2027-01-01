@@ -64,17 +64,27 @@ function grow(items: Item[], notBrokenDown: string): Branch[] {
   return items.filter((of) => above(of) === null).map(branch);
 }
 
-/** Those beside one another in the order that they stand in, and those among them that are too small to stand alone. */
-function beside(branches: Branch[], whole: string): { shown: Branch[]; small: Branch[] } {
+const size = (amount: string) => (amount.startsWith("-") ? amount.slice(1) : amount);
+
+/** Those beside one another in the order that they stand in, and those among them that are too small to stand alone.
+ * Small is small beside its own neighbours, not beside the whole statement; and what stands by itself because it asks
+ * for something keeps no larger line out of sight. */
+function beside(branches: Branch[]): { shown: Branch[]; small: Branch[] } {
   const rank = (of: Branch) => (of.ranked ? 0 : of.alone ? 2 : 1);
   const sorted = [...branches].sort((a, b) => rank(a) - rank(b) || (a.ranked ? 0 : bySize(a.total, b.total)));
-  const found = sorted.filter((of) => !of.ranked && !of.alone && share(of.total, whole) < 0.05);
+  const plain = sorted.filter((of) => !of.ranked && !of.alone);
+  const among = add("0", ...plain.map((of) => size(of.total)));
+  const asking = sorted.filter((of) => of.alone).map((of) => size(of.total));
+  const least = asking.sort(bySize).at(-1);
+  const found = plain.filter(
+    (of) => share(of.total, among) < 0.05 && (least === undefined || bySize(size(of.total), least) > 0),
+  );
   const small = found.length > 1 ? found : [];
   return { shown: sorted.filter((of) => !small.includes(of)), small };
 }
 
-const rowsOf = (branches: Branch[], whole: string) => {
-  const { shown, small } = beside(branches, whole);
+const rowsOf = (branches: Branch[]) => {
+  const { shown, small } = beside(branches);
   return shown.length + (small.length > 0 ? 1 : 0);
 };
 
@@ -83,16 +93,16 @@ const rowsOf = (branches: Branch[], whole: string) => {
 function opened(roots: Branch[], whole: string): Set<string> {
   const open = new Set<string>();
   const waiting = roots.filter((of) => of.children.length > 0);
-  let rows = rowsOf(roots, whole);
+  let rows = rowsOf(roots);
   while (waiting.length > 0) {
     waiting.sort((a, b) => bySize(a.total, b.total));
     const next = waiting.shift() as Branch;
     if (!next.ranked && !next.children.some((of) => share(of.total, whole) >= 0.1)) continue;
-    const more = rowsOf(next.children, whole);
+    const more = rowsOf(next.children);
     if (share(next.total, whole) < 0.5 && rows + more > ROWS) continue;
     open.add(next.id);
     rows += more;
-    waiting.push(...beside(next.children, whole).shown.filter((of) => of.children.length > 0));
+    waiting.push(...beside(next.children).shown.filter((of) => of.children.length > 0));
   }
   return open;
 }
@@ -132,7 +142,7 @@ export function Tree({ statement, items, format }: Props) {
   const [turned, turn] = useTurned(statement);
   const next = useNextPath();
   const roots = grow(items, t("notBrokenDown"));
-  const whole = add(...roots.map((of) => (of.total.startsWith("-") ? of.total.slice(1) : of.total)));
+  const whole = add(...roots.map((of) => size(of.total)));
   const byDefault = opened(roots, whole);
 
   function row(of: Branch, depth: number): ReactNode {
@@ -185,7 +195,7 @@ export function Tree({ statement, items, format }: Props) {
   }
 
   function level(branches: Branch[], depth: number, id: string): ReactNode {
-    const { shown, small } = beside(branches, whole);
+    const { shown, small } = beside(branches);
     const key = `${id} other`;
     const open = turned[key] ?? false;
     const alone = shown.filter((of) => of.alone);

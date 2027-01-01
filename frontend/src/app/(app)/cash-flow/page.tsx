@@ -152,7 +152,7 @@ function Statement() {
   const by = bucketOf(span);
   const cut = useSeries(span.start, span.end, by, undefined, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends } = useBuckets(by, points);
+  const { labels, short } = useBuckets(by, points);
   // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
   const hollow = points.map((each) => each.no_statement && isZero(each.money_in) && isZero(each.money_out));
   const valuesOf = (name: "money_in" | "money_out" | "net_cash") =>
@@ -199,18 +199,19 @@ function Statement() {
               numbers={[
                 [t("cashFlow.moneyIn"), cut.data.totals.money_in],
                 [t("cashFlow.moneyOut"), cut.data.totals.money_out],
-                [t("net"), cut.data.totals.net_cash],
+                [t("cashFlow.net"), cut.data.totals.net_cash],
               ]}
             >
               <Chart
                 currency={cut.data.currency}
                 labels={labels}
-                ends={ends}
+                short={short}
                 bars={[
                   { name: t("cashFlow.moneyIn"), values: valuesOf("money_in") },
                   { name: t("cashFlow.moneyOut"), values: valuesOf("money_out") },
                 ]}
-                line={{ name: t("net"), values: valuesOf("net_cash") }}
+                line={{ name: t("cashFlow.net"), values: valuesOf("net_cash") }}
+                apart
                 hollow={hollow}
               />
             </StatementHead>
