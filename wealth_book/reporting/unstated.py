@@ -16,6 +16,7 @@ from uuid import UUID, uuid5
 from wealth_book import ledger, pricing
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.reporting.books import ZERO, Books
+from wealth_book.reporting.holdings import valuation
 
 # The source of the entries made here: they are no transaction of the person's, and of no file.
 UNSTATED = uuid5(UUID(int=0), "balance not stated")
@@ -33,7 +34,9 @@ def is_unknown(books: Books, account_id: UUID, day: date) -> bool:
 
 def with_unknown_balances(user_id: UUID, books: Books, stated: Collection[UUID]) -> Books:
     """`stated`: the accounts that a file prints a balance of."""
+    # A list of holdings says what the account holds, and takes the place of what the books carry as paid for it.
     listed = {key for of in books.holdings.lists for key in of.holder.account_ids.values()}
+    listed |= {key for key, _ in valuation(books, date.max).replaced}
     own = {
         account.id: account
         for account in books.accounts.values()
@@ -42,10 +45,12 @@ def with_unknown_balances(user_id: UUID, books: Books, stated: Collection[UUID])
         and account.id not in {*stated, *listed, *books.added}
     }
     openings = {account.id for account in books.accounts.values() if account.nature is Nature.OPENING}
+    # What was bought and was there already stands against the opening balances too, and says no balance.
+    bought = {of.entry_id for of in books.holdings.trades} | books.units.keys()
     typed: dict[UUID, date] = {}  # the first day that a person said the balance of
     moved: defaultdict[UUID, defaultdict[date, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
     for entry in books.entries:
-        opening = entry.typed and any(line.account_id in openings for line in entry.lines)
+        opening = entry.typed and entry.id not in bought and any(line.account_id in openings for line in entry.lines)
         for line in entry.lines:
             if line.account_id not in own:
                 continue
