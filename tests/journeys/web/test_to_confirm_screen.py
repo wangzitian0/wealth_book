@@ -39,22 +39,27 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(listed.get_by_text("Does not add up", exact=True).first).to_be_visible()
     # Which months of each account the files hold, on a page of its own. February of the one is in no file.
     page.get_by_role("link", name="See which months are missing").click()
-    covered = page.get_by_role("region", name="Statement coverage")
-    months = covered.get_by_role("row").filter(has_text="2333").get_by_role("cell")
-    expect(months).to_have_count(12)  # the year, month by month
-    for cell, month in zip((months.nth(0), months.nth(2)), ("Jan 2026", "Mar 2026"), strict=True):
-        expect(cell.get_by_role("button", name=f"2333 SGD, {month}: held")).to_be_visible()
-    # A month that no file holds opens where files are dropped.
-    months.nth(1).get_by_role("button", name="Upload Feb 2026 of 2333").click()
+    expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("3 statements missing")
+    accounts = page.get_by_role("list", name="Accounts")
+    everyday = accounts.get_by_role("listitem", name="2333 SGD", exact=True)
+    expect(everyday.get_by_role("img")).to_have_count(12)  # the year, month by month
+    for name in ("Jan 2026: held", "Feb 2026: missing", "Mar 2026: held"):
+        expect(everyday.get_by_role("img", name=name)).to_be_visible()
+    # A row opens its account, month by month. A month that no file holds opens where files are dropped.
+    everyday.get_by_role("link").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("2333 SGD")
+    for month in ("Jan 2026", "Mar 2026"):
+        expect(page.get_by_role("button", name=f"2333 SGD, {month}: held")).to_be_visible()
+    page.get_by_role("button", name="Upload Feb 2026 of 2333").click()
     sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
     expect(sheet.get_by_text(AREA)).to_be_in_viewport()
     sheet.get_by_role("button", name="Close").click()
-    accounts = page.get_by_role("list", name="Accounts")
-    everyday = accounts.get_by_role("listitem", name="2333", exact=True)
-    expect(everyday).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
-    expect(everyday).to_contain_text("The latest file reaches Mar 31, 2026")
-    expect(everyday).to_contain_text("Balance SGD 2,485.00.")
-    expect(accounts.get_by_role("listitem", name="5666", exact=True)).to_contain_text("Old")
+    expect(page.get_by_role("main")).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
+    expect(page.get_by_role("main")).to_contain_text("The latest file reaches Mar 31, 2026")
+    expect(page.get_by_role("main")).to_contain_text("Balance SGD 2,485.00.")
+    page.get_by_role("link", name="‹ Statement coverage").click()
+    accounts.get_by_role("listitem", name="5666 USD", exact=True).get_by_role("link").click()
+    expect(page.get_by_role("main")).to_contain_text("Old")
 
     # What is to do is counted on the bell, which every page has: the six points, and the statements that are missing.
     nav = page.get_by_role("navigation", name="Main")
