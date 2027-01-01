@@ -126,9 +126,6 @@ export default function FilesPage() {
         <Link href="/coverage" className="flex min-h-11 items-center text-sm text-accent hover:underline">
           {coverage("see")} ›
         </Link>
-        <Link href="/rows" className="flex min-h-11 items-center text-sm text-accent hover:underline">
-          {t("lines")} ›
-        </Link>
       </div>
       {open && <DocSheet fileId={open} onClose={close} />}
     </div>

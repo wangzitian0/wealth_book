@@ -56,7 +56,7 @@ export const NAV: NavItem[] = [
   { href: "/assets", label: "assets", icon: Gem, more: "data" },
   { href: "/portfolio", label: "portfolio", icon: Wallet, more: "data" },
   { href: "/journal", label: "journal", icon: BookOpen, more: "data" },
-  // Every line of every file: reached from the files, not from the menu.
+  // Every line of every file: no page leads here, since a line is seen in its transaction.
   { href: "/rows", label: "rows", icon: Rows3, more: "data", unlisted: true },
   // Outside data: what the app reads from elsewhere.
   { href: "/rates", label: "rates", icon: ArrowLeftRight, more: "outside" },

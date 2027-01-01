@@ -242,7 +242,7 @@ export function AccountCoverage({ id, items, gaps, headers, years, back, ...acti
   const name = names.account(of?.name ?? cards[0]?.name ?? "");
   const months = of ? monthsOf(of, lackingBy(items).get(id) ?? [], years.year).filter((each) => each.state !== "none") : [];
   const span = ({ start, end }: { start: string; end: string }) =>
-    start === end ? dates.day(start) : `${dates.day(start)} – ${dates.day(end)}`;
+    start === end ? dates.day(start) : Object.values(dates.span(start, end)).join(" – ");
   const heading = "mx-1 text-[13px] font-semibold text-content-muted";
   return (
     <div className="space-y-3">

@@ -127,7 +127,7 @@ export default function ChatPage() {
         </section>
       )}
       {/* The suggestions and the box stay at the bottom, above the bar of a phone. */}
-      <div className="sticky bottom-[var(--bar-clear)] z-[1] -mx-1 mt-auto space-y-2 bg-surface px-1 pb-2 pt-1.5 md:bottom-0">
+      <div className="sticky bottom-[calc(var(--bar-clear)-10px)] z-[1] -mx-1 mt-auto space-y-2 bg-surface px-1 pb-3 pt-1.5 md:bottom-0 md:pb-2">
         {!draft && (
         <ul aria-label={t("suggestions")} className="flex gap-1.5 overflow-x-auto md:flex-wrap">
           {SUGGESTIONS.map((suggestion) => {

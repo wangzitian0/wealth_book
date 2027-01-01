@@ -16,7 +16,7 @@ type Of<K extends Card["kind"]> = Extract<Card, { kind: K }>;
 function useDays() {
   const dates = useDates();
   return ({ start, end }: { start?: string | null; end?: string | null }) =>
-    !end ? "" : start ? `${dates.day(start)} – ${dates.day(end)}` : dates.day(end);
+    !end ? "" : start ? Object.values(dates.span(start, end)).join(" – ") : dates.day(end);
 }
 
 function Metric({ of }: { of: Of<"metric"> }) {

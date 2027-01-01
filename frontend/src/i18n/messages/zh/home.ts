@@ -153,6 +153,7 @@ const home: typeof en = {
     review: {
       title: "需要处理",
       says: "有 {count} 项要你处理。第一项：{name}：{says}",
+      saysAlone: "有 {count} 项要你处理。第一项：{name}",
       limit: "不处理也能看报表。文件没说明的部分照常记账，并标为待确认。",
     },
     prices: {

@@ -30,12 +30,19 @@ export function momentText(value: string, locale: Locale, now = new Date()): str
   return `${year(at.getFullYear(), now)}${at.getMonth() + 1}月${at.getDate()}日 ${time}`;
 }
 
-/** The three, in the language of the page. */
+/** Both ends of a span. Where they are of two years, each says its year, also this one. */
+export function spanText(start: string, end: string, locale: Locale, now = new Date()): { start: string; end: string } {
+  const at = start.slice(0, 4) === end.slice(0, 4) ? now : new Date(0);
+  return { start: dayText(start, locale, at), end: dayText(end, locale, at) };
+}
+
+/** The four, in the language of the page. */
 export function useDates() {
   const locale = useLocale();
   return {
     day: (value: string) => dayText(value, locale),
     month: (value: string) => monthText(value, locale),
     moment: (value: string) => momentText(value, locale),
+    span: (start: string, end: string) => spanText(start, end, locale),
   };
 }

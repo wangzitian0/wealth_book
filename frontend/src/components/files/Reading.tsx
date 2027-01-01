@@ -80,7 +80,7 @@ export function Reading({ headers, rows, books, base, stage, ...actions }: Props
   }
   function period({ start, end }: FileHeader) {
     if (!start || !end) return t("noDay");
-    return start === end ? dates.day(start) : `${dates.day(start)} – ${dates.day(end)}`;
+    return start === end ? dates.day(start) : Object.values(dates.span(start, end)).join(" – ");
   }
   return headers.map((header) => {
     const name = [header.institution ?? t("noInstitution"), header.account].filter(Boolean).join(" · ");

@@ -162,6 +162,7 @@ const home = {
     review: {
       title: "Needs review",
       says: "{count, plural, one {# item} other {# items}} to do. First: {name}: {says}",
+      saysAlone: "{count, plural, one {# item} other {# items}} to do. First: {name}",
       limit: "What is to do does not stop a report. What no file says is booked and marked to confirm.",
     },
     prices: {

@@ -25,8 +25,8 @@ const EXPORTS = [
 
 function usePeriod() {
   const t = useTranslations("statements.packages");
-  const { day } = useDates();
-  return (of: PackageSummary) => t("period", { start: day(of.start_date), end: day(of.end_date) });
+  const { span } = useDates();
+  return (of: PackageSummary) => t("period", span(of.start_date, of.end_date));
 }
 
 /** The reports of a package, frozen or looked at before that. */
@@ -111,12 +111,12 @@ function Frozen({ of }: { of: Package }) {
 function Preview({ start, end, document }: { start: string; end: string; document: PackageDocument }) {
   const { quality, balance_sheet } = document;
   const t = useTranslations("statements.packages");
-  const { day } = useDates();
+  const { span } = useDates();
   return (
     <article aria-label={t("previewName")} className="space-y-4">
       <div className="card space-y-2 p-4">
         <h2 className="font-semibold">
-          {t("notFrozen", { start: day(start), end: day(end) })}
+          {t("notFrozen", span(start, end))}
         </h2>
         <p className="text-sm text-content-muted">
           {t("asNow", { currency: balance_sheet.currency, score: String(quality.score), grade: quality.grade })}
@@ -148,7 +148,7 @@ export function Packages(props: Props) {
   const { start, end, packages, chosen, freezing, status, address, onFreeze } = props;
   const { previewing, preview, previewAddress } = props;
   const t = useTranslations("statements.packages");
-  const { day, moment } = useDates();
+  const { span, moment } = useDates();
   const period = usePeriod();
   return (
     <div className="space-y-4">
@@ -159,7 +159,7 @@ export function Packages(props: Props) {
             {t("preview")}
           </Link>
           <button type="button" onClick={onFreeze} disabled={freezing} className="btn-secondary">
-            {freezing ? t("freezing") : t("freeze", { start: day(start), end: day(end) })}
+            {freezing ? t("freezing") : t("freeze", span(start, end))}
           </button>
         </div>
       </div>

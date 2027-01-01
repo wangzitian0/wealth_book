@@ -7,12 +7,14 @@ import { useTranslations } from "next-intl";
 import type { Performance as Report } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
+import { useServerWords } from "@/lib/server-words";
 
 /** The figures whose sources the server lists, in the order that they are shown. */
 const FIGURES = ["value_at_start", "value", "bought_and_sold", "dividends", "realized_gain", "dividend_income"] as const;
 
 export function Performance({ report }: { report: Report }) {
   const t = useTranslations("wealth.performance");
+  const { said } = useServerWords();
   const dates = useDates();
   const { currency, start_date, end_date } = report;
   const returns = [
@@ -82,7 +84,7 @@ export function Performance({ report }: { report: Report }) {
       {report.notes.length > 0 && (
         <ul aria-label={t("notes")} className="space-y-1 border-t px-4 py-3 text-sm text-content-muted">
           {report.notes.map((note) => (
-            <li key={note}>{note}</li>
+            <li key={note}>{said(note)}</li>
           ))}
         </ul>
       )}

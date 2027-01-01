@@ -69,13 +69,13 @@ export const useChosen = () => useSyncExternalStore(heard, () => sessionStorage.
 /** Gives days their name in the language of the page. */
 export function useNamedSpan() {
   const t = useTranslations("statements.period");
-  const { day, month } = useDates();
+  const { month, span } = useDates();
   const label = ({ by, start, end }: Days) => {
     const year = start.slice(0, 4);
     if (by === "m") return month(start);
     if (by === "q") return t("quarterOfYear", { year, quarter: quarterOf(start) });
     if (by === "y") return t("year", { year });
-    return t("days", { start: day(start), end: day(end) });
+    return t("days", span(start, end));
   };
   return (days: Days): Span => ({ ...days, label: label(days) });
 }

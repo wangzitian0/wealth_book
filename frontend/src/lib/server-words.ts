@@ -3,7 +3,10 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
+import type { Locale } from "@/i18n/locale";
 import en from "@/i18n/messages/en/words";
+import { dayText } from "@/lib/dates";
+import { iso } from "@/lib/period";
 
 type Key = keyof typeof en.server;
 
@@ -20,8 +23,12 @@ PATTERNS.sort((a, b) => b.fixed - a.fixed);
 
 const NAMED = new Map(Object.entries(en.named).map(([key, name]) => [name, key as keyof typeof en.named]));
 
+// A day as the server writes it in a sentence: `Mar 31, 2026`.
+const DAY = /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/;
+
 export function useServerWords() {
   const t = useTranslations("words");
+  const locale = useLocale() as Locale;
   // A name that the books give an account or a source themselves.
   const named = (name: string): string => {
     const key = NAMED.get(name);
@@ -31,6 +38,7 @@ export function useServerWords() {
     return name.replace(/Unnamed (account|card)/g, (_, kind: "account" | "card") => t(`account.unnamed.${kind}`));
   };
   const said = (text: string): string => {
+    if (DAY.test(text)) return dayText(iso(new Date(text)), locale);
     for (const { key, names, pattern } of PATTERNS) {
       const found = pattern.exec(text);
       if (!found) continue;

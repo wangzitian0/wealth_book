@@ -18,9 +18,11 @@ export function Messages({ messages }: { messages: Message[] }) {
   const end = useRef<HTMLDivElement>(null);
   const said = messages.at(-1)?.content;
   const proposed = messages.at(-1)?.proposals.length; // they come after the words, with the conversation read again
+  const shown = messages.at(-1)?.cards.length; // and so do the cards and the pages behind
+  const behind = messages.at(-1)?.links.length;
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" }); // a browser can give a promise back: an effect must not
-  }, [said, proposed]);
+  }, [said, proposed, shown, behind]);
   return (
     <>
       <ol aria-label={t("messages")} className="space-y-3">
@@ -59,7 +61,8 @@ export function Messages({ messages }: { messages: Message[] }) {
           ),
         )}
       </ol>
-      <div ref={end} />
+      {/* The box of the question stands over the foot of the page. */}
+      <div ref={end} className="scroll-mb-56 md:scroll-mb-36" />
     </>
   );
 }

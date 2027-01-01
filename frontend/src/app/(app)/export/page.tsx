@@ -34,7 +34,7 @@ export default function ExportPage() {
         <li>
           <Item
             title={t("statements")}
-            sub={start && end && `${dates.day(start)} – ${dates.day(end)}`}
+            sub={start && end && Object.values(dates.span(start, end)).join(" – ")}
             onClick={() => setChoosing(true)}
           />
         </li>

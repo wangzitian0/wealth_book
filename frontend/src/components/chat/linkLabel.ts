@@ -39,6 +39,6 @@ export function useLinkLabel() {
     if (!start || !end) return label;
     const report = t(name);
     if (OF_A_DAY.includes(name)) return t("onDay", { report, day: dates.day(end) });
-    return t("period", { report, start: dates.day(start), end: dates.day(end) });
+    return t("period", { report, ...dates.span(start, end) });
   };
 }

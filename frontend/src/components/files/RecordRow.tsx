@@ -23,7 +23,7 @@ const TONES = {
 
 export function StatusTag({ status, rows }: { status: FileRecord["status"]; rows: number }) {
   const t = useTranslations("files.records");
-  return <span className={`shrink-0 ${TONES[status]}`}>{t(`status.${status}`, { count: rows })}</span>;
+  return <span className={`shrink-0 ${TONES[status]}`}>{status === "done" && rows === 0 ? t("status.read") : t(`status.${status}`, { count: rows })}</span>;
 }
 
 /** `3月` for a month of this year on a Chinese page, else the month with its year. */
