@@ -9,7 +9,7 @@ from test_screens import (  # noqa: F401
     booked,
     drop,
     from_menu,
-    open_evidence,
+    open_history,
     open_sheet,
     page,
     sign_up,
@@ -75,7 +75,6 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     form = page.get_by_role("form", name="Add evidence")
     form.get_by_label("Text").fill("Paid at the desk")
     form.get_by_role("button", name="Save").click()
-    open_evidence(page)
     added = page.get_by_role("region", name="Added evidence")
     expect(added).to_contain_text("Paid at the desk")
 
@@ -119,14 +118,13 @@ def test_a_person_does_every_action_on_a_phone(page, work, model, rates):  # noq
     # The money of a withdrawal is in hand: it goes to a cash account, which can be made there.
     page.goto("/transactions")
     page.get_by_role("link", name="ATM 0001").click()
-    open_evidence(page)
-    rows = page.get_by_role("region", name="Rows")
+    rows = page.get_by_role("region", name="Original records")
     rows.get_by_role("button", name="To a cash account").click()
     form = page.get_by_role("form", name="To a cash account")
     form.get_by_label("Cash account").select_option(label="Wallet (SGD)")
     form.get_by_role("button", name="Save").click()
     expect(subject).to_contain_text("A transfer between own accounts")
-    page.get_by_role("button", name="More actions").click()
+    open_history(page)
     expect(page.get_by_role("region", name="Changes")).to_contain_text("Put into cash Wallet")
     assert_no_sideways_scroll(page)
 

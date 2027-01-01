@@ -100,6 +100,19 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
     sheet = report(owner, "balance-sheet", **AS_OF)
     income = report(owner, "income-statement", **PERIOD)
     flow = report(owner, "cash-flow", **PERIOD)
+    # The cards carry the same figures, as data: no word of the reply is read for them.
+    cards = owner.get(f"/chat/sessions/{session}").json()["items"][-1]["cards"]
+    assert [(of["kind"], of["figure"]) for of in cards] == [
+        ("metric", "net_worth"),
+        ("chart", "income_spending"),
+        ("metric", "net_cash_flow"),
+        ("metric", "total_out"),
+    ]
+    worth, months, moved, out = cards
+    assert (worth["amount"], moved["amount"]) == (sheet["net_assets"], flow["summary"]["net_cash_flow"])
+    assert sum(Decimal(of["values"][1]) for of in months["points"]) == Decimal(income["total_expenses"])
+    assert Decimal(out["amount"]) == money(row for row in LISTED if row.category != "TRANSFER")
+    assert worth["href"] == BEHIND[0][1]
     for name in ("total_assets", "total_liabilities", "net_assets"):
         assert got["get_balance_sheet"][name] == sheet[name], name
     assert Decimal(sheet["total_assets"]) > 0

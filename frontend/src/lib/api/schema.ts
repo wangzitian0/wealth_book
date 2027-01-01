@@ -3189,6 +3189,24 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** CardLine */
+        CardLine: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Text */
+            text: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Money In */
+            money_in: boolean;
+            /** File */
+            file?: string | null;
+        };
         /**
          * CashBucket
          * @description Money that no label of the group takes.
@@ -3451,6 +3469,39 @@ export interface components {
             statement_difference: string;
             /** Fx */
             fx: string;
+        };
+        /** ChartCard */
+        ChartCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chart";
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "income_spending" | "holdings";
+            /** Currency */
+            currency: string;
+            /** Points */
+            points: components["schemas"]["ChartPoint"][];
+            /** Start */
+            start?: string | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Href */
+            href: string;
+        };
+        /** ChartPoint */
+        ChartPoint: {
+            /** Label */
+            label: string;
+            /** Values */
+            values: string[];
         };
         /**
          * CheckDetail
@@ -5197,6 +5248,8 @@ export interface components {
             links: components["schemas"]["AnswerLink"][];
             /** Proposals */
             proposals: components["schemas"]["Proposal"][];
+            /** Cards */
+            cards: (components["schemas"]["MetricCard"] | components["schemas"]["ChartCard"] | components["schemas"]["TransactionCard"] | components["schemas"]["MissingCard"])[];
         };
         /** Messages */
         Messages: {
@@ -5209,6 +5262,63 @@ export interface components {
          * @enum {string}
          */
         Method: "FIFO" | "LIFO" | "AvgCost";
+        /**
+         * MetricCard
+         * @description One figure of a report or of a search, and the page that it comes from.
+         */
+        MetricCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "metric";
+            /**
+             * Figure
+             * @enum {string}
+             */
+            figure: "net_worth" | "net_income" | "net_cash_flow" | "holdings" | "total_in" | "total_out";
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /** Count */
+            count?: number | null;
+            /** Href */
+            href: string;
+        };
+        /**
+         * MissingCard
+         * @description What is missing, and the page where it is dealt with.
+         */
+        MissingCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "missing";
+            /**
+             * What
+             * @enum {string}
+             */
+            what: "no_records" | "failed_files" | "open_points";
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Name */
+            name?: string | null;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /** Href */
+            href: string;
+        };
         /** MoneyOf */
         MoneyOf: {
             /** Currency */
@@ -6862,6 +6972,31 @@ export interface components {
             memo: string;
             /** Amount */
             amount: string;
+        };
+        /**
+         * TransactionCard
+         * @description One transaction and its lines.
+         */
+        TransactionCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "transaction";
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Memo */
+            memo: string;
+            /** Lines */
+            lines: components["schemas"]["CardLine"][];
         };
         /** TransactionLineOut */
         TransactionLineOut: {

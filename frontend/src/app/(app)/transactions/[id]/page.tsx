@@ -1,7 +1,7 @@
 "use client";
 
-// One transaction: what it was for, why the books say so and why it wants a look, with one button for that. What it
-// rests on is folded, and what else can be done with its history is in a menu.
+// One transaction: what it was, what it was for and the original records that say so, all in sight, with one button for
+// what it wants. How it was settled and what was done with it are folded under them.
 
 import { DocSheet } from "@/components/files/DocSheet";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
@@ -347,7 +347,8 @@ type Main =
 function One({ of, accounts, categories, tags, heading: Heading }: { of: Transaction; heading: "h1" | "h2" } & Books) {
   const t = useTranslations("transactions");
   const dates = useDates();
-  const { category, how, aspect } = useNames();
+  const { category, account, how, aspect } = useNames();
+  const format = useFormatter();
   const movement = useMovement();
   const reads = useReads();
   const words = useMemoWords();
@@ -421,6 +422,17 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
     if (await onSay({ aspect: "split", shares: said })) setOpen(null);
   };
 
+  // Where the money went, as one sentence.
+  const names = (ids: string[]) =>
+    format.list([...new Set(ids)].map((id) => account(accounts.get(id)?.name ?? "")), { type: "conjunction", style: "narrow" });
+  const sentence = of.transfer
+    ? t("detail.sentence.transfer", { from: names(of.paid_from), to: names(of.paid_to) })
+    : of.paid_to.length > 0 && of.paid_from.length === 0
+      ? t("detail.sentence.in", { account: names(of.paid_to) })
+      : of.paid_from.length > 0 && of.paid_to.length === 0
+        ? t("detail.sentence.out", { account: names(of.paid_from) })
+        : shown.where;
+
   // Why it wants a look, where the card does not say it already.
   const why =
     of.waiting || struck
@@ -483,7 +495,6 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
     amount: money(only.amount, only.currency),
   };
 
-  const folded = rows.length + cash.length + of.remarks.length;
   const settled = of.lines.length > 0;
 
   return (
@@ -500,7 +511,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
               of.needs_look && <span className="badge-warning">{t("common.needsLook")}</span>
             )}
           </p>
-          {(more.length > 0 || of.changes.length > 0) && (
+          {more.length > 0 && (
             <button
               type="button"
               aria-label={t("detail.actions")}
@@ -523,7 +534,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
         <div className="mt-2 space-y-1 border-l-[3px] border-accent pl-2.5 text-[13px] text-content-muted">
           <p className="break-words">
             {how(of.how) && <span className="badge-warning mr-1.5">{how(of.how)}</span>}
-            {shown.where}
+            {sentence}
           </p>
           {of.judged && reads(of.judged) && <p>{t("detail.judged", { why: of.judged })}</p>}
           {of.model_reason && reads(of.model_reason) && <p className="break-words">{t("detail.modelSays", { reason: of.model_reason })}</p>}
@@ -687,95 +698,6 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
       )}
       {open === "merge" && <MergePicker into={of} busy={busy} onSay={onSay} onClose={() => setOpen(null)} />}
 
-      {(folded > 0 || settled) && (
-        <details>
-          <summary className="card cursor-pointer p-3 text-sm font-medium">
-            {t(settled ? "detail.evidenceSettled" : "detail.evidence", { count: folded })}
-          </summary>
-          <div className="mt-3 space-y-4">
-            {rows.length > 0 && (
-              <section aria-label={t("detail.rows")} className="space-y-2">
-                <h2 className="text-sm font-medium text-content-muted">{t("detail.rowsCount", { count: rows.length })}</h2>
-                <ul className="space-y-2">
-                  {rows.map((each) => (
-                    <RowCard
-                      key={each.row_id}
-                      of={each}
-                      // Also the one line of a note can be taken off it.
-                      apart={rows.length > 1 || of.how === "typed"}
-                      splits={of.several && canSay ? categories : null}
-                      cash={mayBeCash ? [...accounts.values()] : null}
-                      open={open}
-                      setOpen={setOpen}
-                      busy={busy}
-                      onSay={onSay}
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {cash.length > 0 && (
-              <section aria-label={t("detail.cashFrom")} className="card space-y-2 p-3 text-sm">
-                <p className="text-content-muted">{t("detail.cashNote")}</p>
-                {cash.map((each, at) => (
-                  <p key={at} className="break-words">
-                    {dates.day(each.day)} {each.text} {money(each.amount, each.currency)}
-                  </p>
-                ))}
-                <button type="button" disabled={busy} className="btn-secondary py-1" onClick={() => void onSay({ aspect: "alone" })}>
-                  {t("detail.notThatCash")}
-                </button>
-              </section>
-            )}
-
-            {of.lines.length > 0 && <Settlement of={of} accounts={accounts} />}
-
-            {of.remarks.length > 0 && (
-              <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">
-                <h2 className="font-medium text-content-muted">{t("detail.remarks")}</h2>
-                <p className="text-xs text-content-muted">{t("detail.remarksNote")}</p>
-                <ul className="space-y-1">
-                  {of.remarks.map((each, at) => (
-                    <li key={at} className="flex justify-between gap-3">
-                      <span className="min-w-0 break-words">
-                        <span className="badge-muted mr-2">{t(`remark.${each.kind as "receipt" | "remark" | "photo"}`)}</span>
-                        {each.text}
-                        {each.photo_id && (
-                          <a
-                            href={`/api/transactions/${of.id}/photos/${each.photo_id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 block"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={`/api/transactions/${of.id}/photos/${each.photo_id}`}
-                              alt={each.text || t("remark.photo")}
-                              className="h-24 max-w-full rounded-md border object-contain"
-                            />
-                          </a>
-                        )}
-                      </span>
-                      {each.amount && (
-                        <span className="shrink-0 text-right tabular-nums">
-                          {money(each.amount, currencyOf(each.row_id))}
-                          {Number(each.amount) !== Number(bookedOf(each.row_id)) && (
-                            <span className="block text-xs text-status-warning">
-                              {t("remark.booked", { amount: money(bookedOf(each.row_id), currencyOf(each.row_id)) })}
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-        </details>
-      )}
-
       {main && open === null &&
         ("href" in main ? (
           <Link href={main.href} className="btn-primary block w-full text-center">
@@ -786,6 +708,118 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
             {main.label}
           </button>
         ))}
+
+      {rows.length > 0 && (
+        <section aria-label={t("detail.rows")} className="space-y-2">
+          <h2 className="text-sm font-medium text-content-muted">{t("detail.rowsCount", { count: rows.length })}</h2>
+          <ul className="space-y-2">
+            {rows.map((each) => (
+              <RowCard
+                key={each.row_id}
+                of={each}
+                // Also the one line of a note can be taken off it.
+                apart={rows.length > 1 || of.how === "typed"}
+                splits={of.several && canSay ? categories : null}
+                cash={mayBeCash ? [...accounts.values()] : null}
+                open={open}
+                setOpen={setOpen}
+                busy={busy}
+                onSay={onSay}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {cash.length > 0 && (
+        <section aria-label={t("detail.cashFrom")} className="card space-y-2 p-3 text-sm">
+          <p className="text-content-muted">{t("detail.cashNote")}</p>
+          {cash.map((each, at) => (
+            <p key={at} className="break-words">
+              {dates.day(each.day)} {each.text} {money(each.amount, each.currency)}
+            </p>
+          ))}
+          <button type="button" disabled={busy} className="btn-secondary py-1" onClick={() => void onSay({ aspect: "alone" })}>
+            {t("detail.notThatCash")}
+          </button>
+        </section>
+      )}
+
+      {of.remarks.length > 0 && (
+        <section aria-label={t("detail.remarks")} className="card space-y-2 p-3 text-sm">
+          <h2 className="font-medium text-content-muted">{t("detail.remarks")}</h2>
+          <p className="text-xs text-content-muted">{t("detail.remarksNote")}</p>
+          <ul className="space-y-1">
+            {of.remarks.map((each, at) => (
+              <li key={at} className="flex justify-between gap-3">
+                <span className="min-w-0 break-words">
+                  <span className="badge-muted mr-2">{t(`remark.${each.kind as "receipt" | "remark" | "photo"}`)}</span>
+                  {each.text}
+                  {each.photo_id && (
+                    <a
+                      href={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 block"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/transactions/${of.id}/photos/${each.photo_id}`}
+                        alt={each.text || t("remark.photo")}
+                        className="h-24 max-w-full rounded-md border object-contain"
+                      />
+                    </a>
+                  )}
+                </span>
+                {each.amount && (
+                  <span className="shrink-0 text-right tabular-nums">
+                    {money(each.amount, currencyOf(each.row_id))}
+                    {Number(each.amount) !== Number(bookedOf(each.row_id)) && (
+                      <span className="block text-xs text-status-warning">
+                        {t("remark.booked", { amount: money(bookedOf(each.row_id), currencyOf(each.row_id)) })}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(settled || of.changes.length > 0) && (
+        <details>
+          <summary className="card cursor-pointer p-3 text-sm font-medium">{t("detail.below")}</summary>
+          <div className="mt-3 space-y-4">
+            {settled && <Settlement of={of} accounts={accounts} />}
+
+            {of.changes.length > 0 && (
+              <section aria-label={t("detail.changes")} className="space-y-2">
+                <h3 className="text-sm font-medium text-content-muted">{t("detail.changes")}</h3>
+                <ul className="card divide-y">
+                  {[...of.changes].reverse().map((change) => (
+                    <li key={change.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                      <span className={`min-w-0 break-words ${change.undone ? "text-content-muted line-through" : ""}`}>
+                        {aspect(change.aspect)} {said(change.aspect, change.value)}
+                        <span className="ml-2 text-xs text-content-muted">{dates.moment(change.at)}</span>
+                      </span>
+                      {!change.undone && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="btn-secondary shrink-0 py-1 text-xs"
+                          onClick={() => takeBack(change.id)}
+                        >
+                          {t("detail.undo")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </details>
+      )}
 
       {menu && (
         <Sheet title={t("detail.actions")} onClose={() => setMenu(false)}>
@@ -808,34 +842,6 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
                   </li>
                 ))}
               </ul>
-            )}
-            {of.changes.length > 0 && (
-              <section aria-label={t("detail.changes")} className="space-y-2">
-                <h3 className="text-sm font-medium text-content-muted">{t("detail.changes")}</h3>
-                <ul className="card divide-y">
-                  {[...of.changes].reverse().map((change) => (
-                    <li key={change.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                      <span className={`min-w-0 break-words ${change.undone ? "text-content-muted line-through" : ""}`}>
-                        {aspect(change.aspect)} {said(change.aspect, change.value)}
-                        <span className="ml-2 text-xs text-content-muted">{dates.moment(change.at)}</span>
-                      </span>
-                      {!change.undone && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className="btn-secondary shrink-0 py-1 text-xs"
-                          onClick={() => {
-                            setMenu(false);
-                            takeBack(change.id);
-                          }}
-                        >
-                          {t("detail.undo")}
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
             )}
           </div>
         </Sheet>

@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from wealth_book import llm
-from wealth_book.assistant import conversations, links, redaction
+from wealth_book.assistant import cards, conversations, links, redaction
 from wealth_book.assistant.tools import SKILLS, TOOLS
 from wealth_book.platform import users
 from wealth_book.platform.database import now, session
@@ -85,7 +85,9 @@ async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[
         pieces.append(f"\n\n{disclaimer}")
         yield pieces[-1]
     behind = await links.behind(user_id, read)
-    await conversations.keep(user_id, session_id, question, asked_at, "".join(pieces), behind, _proposed(read))
+    await conversations.keep(
+        user_id, session_id, question, asked_at, "".join(pieces), behind, _proposed(read), cards.of(read)
+    )
 
 
 def _proposed(read: list[tuple[str, Any]]) -> list[dict[str, Any]]:
