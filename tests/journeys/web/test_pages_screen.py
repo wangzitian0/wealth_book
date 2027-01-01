@@ -95,8 +95,10 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     form.get_by_label("Amount").fill("40")
     form.get_by_role("group", name="Account").get_by_role("button", name="2333 (SGD)").click()
     form.get_by_label("Payee").fill("Corner stall")
-    form.get_by_label("Category (optional)").select_option(label="Dining")
-    form.get_by_label("Use (optional)").select_option(label="Groceries")  # a label of one's own choosing
+    form.get_by_role("button", name="Dining").click()
+    use = form.get_by_role("group", name="Use (optional)")
+    use.get_by_role("button", name="Use:").click()
+    use.get_by_role("button", name="Groceries").click()  # a label of one's own choosing
     foreseen = form.get_by_role("region", name="What will happen")
     expect(foreseen).to_contain_text("A statement lists it: Jan 9, 2026, QR 7F3K, SGD 40.00, in january.csv.")
     page.set_viewport_size(PHONE)
