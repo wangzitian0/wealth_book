@@ -138,7 +138,7 @@ function Bridge({ of }: { of: CashBridge }) {
 
 function Statement() {
   const params = useSearchParams();
-  const { span, show, held, ready, error } = useSpan("/cash-flow");
+  const { span, show, ready, error } = useSpan("/cash-flow");
   const tags = useTags();
   const t = useTranslations("statements");
   const { label } = useNames();
@@ -152,11 +152,11 @@ function Statement() {
   const by = bucketOf(span);
   const cut = useSeries(span.start, span.end, by, undefined, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends, lacking } = useBuckets(by, points, held);
+  const { labels, ends } = useBuckets(by, points);
   // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
-  const hollow = points.map((each, at) => lacking[at]! && isZero(each.money_in) && isZero(each.money_out));
+  const hollow = points.map((each) => each.no_statement && isZero(each.money_in) && isZero(each.money_out));
   const valuesOf = (name: "money_in" | "money_out" | "net_cash") =>
-    points.map((each, at) => (hollow[at] ? null : each[name]));
+    points.map((each, at) => (hollow[at] || !each.begun ? null : each[name]));
   const failed = error ?? tags.error ?? report.error ?? bridge.error ?? cut.error;
 
   const found = report.data;

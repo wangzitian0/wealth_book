@@ -178,7 +178,9 @@ function Statement() {
   // The buckets of the period: net worth has no point for the ones before the books begin.
   const cut = useSeries(span.start, span.end, by, undefined, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends, lacking: hollow } = useBuckets(by, points, held);
+  const { labels, ends } = useBuckets(by, points);
+  // A value that a person typed on one of its days makes a balance of a bucket more than one carried over.
+  const hollow = points.map((each) => each.no_statement && !each.typed_value);
   const at = new Map(worth.data?.points.map((each) => [each.as_of_date, each]));
   const valuesOf = (name: "total_assets" | "total_liabilities" | "net_assets") =>
     points.map((each) => at.get(each.end_date)?.[name] ?? null);

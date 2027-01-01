@@ -189,7 +189,9 @@ day, week from Monday or month of the period.
 `series` is what was earned and spent and what money came and went in each such day, week or month: `income` and
 `expenses` with what no record says on the side that it falls on, and `money_in` and `money_out` as the movements of the
 cash flow with what is unexplained. What the rates did to held cash is in `totals.net_cash`, the net cash flow of the
-statement, and in no bucket.
+statement, and in no bucket. A bucket has `no_statement` where a statement is expected of it, of an account from its
+first month until it ended, none is in and nothing was typed of its days; `typed_value` where a person typed what a
+thing is worth on one of them; `begun` where the books have something by its end.
 
 Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
 the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement

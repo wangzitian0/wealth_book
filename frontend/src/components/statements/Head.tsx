@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { useDates } from "@/lib/dates";
-import { type Held, monthsBetween, stateOf } from "@/lib/coverage";
 import { isNegative } from "@/lib/decimal";
 import { money } from "@/lib/format";
 import type { Days } from "@/lib/span";
@@ -24,8 +23,8 @@ interface Of {
   end_date: string;
 }
 
-/** What the chart says of its buckets, and which of them no statement covers. */
-export function useBuckets(by: Bucket, points: Of[], held: Held[]) {
+/** What the chart calls its buckets. */
+export function useBuckets(by: Bucket, points: Of[]) {
   const t = useTranslations("statements.period");
   const { day, month } = useDates();
   const name = (of: Of) => {
@@ -42,7 +41,6 @@ export function useBuckets(by: Bucket, points: Of[], held: Held[]) {
   return {
     labels: points.map(name),
     ends,
-    lacking: points.map((of) => stateOf(held, monthsBetween(of.start_date, of.end_date)) === "none"),
   };
 }
 
