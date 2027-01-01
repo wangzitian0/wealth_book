@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
         log_level=logging.INFO,
     )
     llm.load_model_client()  # here, so that no request waits for the import of the provider client
+    deps.load_job_client()  # and none for that of the job queue's
     errors.install(app)
     app.include_router(deps.auth.router, prefix="/auth", tags=["auth"])
     for router in routers:
