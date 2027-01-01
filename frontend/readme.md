@@ -63,7 +63,8 @@ in Chinese.
 
 A panel that opens over a page is at its foot on a phone and in its middle on a wide screen.
 
-Every figure of a statement leads to a page: an account (`/balance-sheet/[account]`), a category or the exchange gain
+Every figure of a statement leads to a page: a side of the income statement and a group of the card on Home
+(`/income-statement/side-income`, `/balance-sheet/group-cash`), an account (`/balance-sheet/[account]`), a category or the exchange gain
 (`/income-statement/[category]`, `/income-statement/exchange`), a label (`/cash-flow/[tag]`) and from each of those a
 transaction. A figure that is one transaction alone leads straight to it. Above such a page stand a way back and the
 names of the last three pages of the way down. A wide screen shows those three side by side, with the row that leads on
