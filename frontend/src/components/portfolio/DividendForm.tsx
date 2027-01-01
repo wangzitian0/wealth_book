@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { grouped, ungrouped } from "@/lib/amount";
 import type { Account, RecordedDividend } from "@/lib/api/queries";
+import { useNames } from "@/lib/names";
 
 interface Props {
   securities: string[];
@@ -15,6 +16,7 @@ interface Props {
 
 export function DividendForm({ securities, accounts, disabled, onRecord }: Props) {
   const t = useTranslations("wealth.dividendForm");
+  const names = useNames();
   const [currency, setCurrency] = useState("");
   const received = accounts.filter(
     (of) => of.type === "asset" && of.nature === "bank" && of.currency === currency.toUpperCase() && of.active,
@@ -84,7 +86,7 @@ export function DividendForm({ securities, accounts, disabled, onRecord }: Props
             <option value="">{t("brokerageCash")}</option>
             {received.map((of) => (
               <option key={of.id} value={of.id}>
-                {of.name}
+                {names.account(of.name)}
               </option>
             ))}
           </select>

@@ -28,9 +28,10 @@ const decimal = (places: number) => new RegExp(`^(${grouped(places)})$`);
 function Payment({ asset, account }: { asset: NewAsset | undefined; account: Account }) {
   const t = useTranslations("wealth.asset");
   const dates = useDates();
+  const names = useNames();
   const { data, error } = useForeseenPayment(useStill(asset));
   if (asset && error) return <ErrorAlert message={error.message} />;
-  const said = t(asset?.kind === "stock" || asset?.kind === "fund" ? "paidTrade" : "paid", { account: account.name });
+  const said = t(asset?.kind === "stock" || asset?.kind === "fund" ? "paidTrade" : "paid", { account: names.account(account.name) });
   if (!asset || !data || data.outcome === "no_payment") return said;
   const line = data.line && {
     day: dates.day(data.line.day),

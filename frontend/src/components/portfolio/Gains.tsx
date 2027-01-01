@@ -102,7 +102,7 @@ export function Gains({ report, lots, sold, showDisposed, disabled, onPrice, onO
                   <span className="min-w-0 break-words">
                     <span className="font-medium">{of.symbol}</span>
                     <span className="block text-xs text-content-muted">
-                      {of.account ? `${of.account} · ` : ""}
+                      {of.account ? `${names.account(of.account)} · ` : ""}
                       {t("held", { from: dates.day(of.acquired), to: dates.day(of.disposed) })}
                     </span>
                   </span>

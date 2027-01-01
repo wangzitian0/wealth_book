@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 
 import { money } from "@/lib/format";
+import { useNames } from "@/lib/names";
 import { useSaid } from "@/lib/said";
 
 export interface Row {
@@ -96,11 +97,12 @@ interface AccountLine {
 /** A line of the balance sheet or of the income statement, as a row. */
 export function useAccountRow(base: string, warnings: Record<string, string>[]) {
   const t = useTranslations("statements.section");
+  const { account } = useNames();
   return (line: AccountLine): Row => {
     const foreign = line.source_currency !== base;
     return {
       key: `${line.account_id} ${line.name} ${line.source_currency}`,
-      label: line.name,
+      label: account(line.name),
       amount: line.amount,
       native: foreign ? { amount: line.native_amount, currency: line.source_currency } : undefined,
       unrated: warnings.some((of) => of.type === "missing_fx_rate" && of.base_currency === line.source_currency),

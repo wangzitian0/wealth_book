@@ -34,8 +34,10 @@ export function useServerWords() {
   const locale = useLocale() as Locale;
   // A name that the books give an account or a source themselves.
   const named = (name: string): string => {
-    const key = NAMED.get(name);
-    if (key) return t(`named.${key}`);
+    // Where an account keeps several currencies, its name says which one: `Money in transit (SGD)`.
+    const [, plain, currency = ""] = /^(.*?)( \([A-Z]{3}\))?$/.exec(name) ?? [name, name];
+    const key = NAMED.get(plain);
+    if (key) return t(`named.${key}`) + currency;
     const held = /^(.*) holdings( \([A-Z]{3}\))?$/.exec(name);
     if (held) return t("account.holdings", { name: named(held[1]) }) + (held[2] ?? "");
     const typed = /^(.*) \(([a-z ]+)\)( \([A-Z]{3}\))?$/.exec(name);

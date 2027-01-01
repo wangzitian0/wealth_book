@@ -7,7 +7,7 @@ import { useLineName, useNodeName } from "@/components/statements/Frame";
 import type { Item } from "@/components/statements/Tree";
 import type { Overview } from "@/lib/api/queries";
 import { useCoverageText } from "@/lib/coverage";
-import { isNegative, isZero, negate } from "@/lib/decimal";
+import { add, isNegative, isZero, negate } from "@/lib/decimal";
 
 type Report = Overview["income_statement"];
 type Line = Report["income"][number];
@@ -40,7 +40,19 @@ export function useItemsOf(report: Report | undefined) {
           },
         ]),
     );
-    const lines: Line[] = report[side];
+    // What is to confirm is one line, whatever accounts and currencies it is of, and no line where it comes to nothing.
+    const lines: Line[] = report[side].filter((line) => line.category !== "TO_CONFIRM");
+    const open = report[side].filter((line) => line.category === "TO_CONFIRM");
+    const toConfirm = add("0", ...open.map((line) => line.amount));
+    if (!isZero(toConfirm))
+      items.set("TO_CONFIRM", {
+        id: "TO_CONFIRM",
+        parent: null,
+        name: lineName(open[0]),
+        amount: toConfirm,
+        alone: true,
+        href: `/income-statement/TO_CONFIRM?${period}`,
+      });
     const keyOf = (line: Line) => `${line.account_id} ${line.source_currency}`;
     for (const line of lines) {
       const above = lines.find((each) => each.account_id === line.parent_id && each.source_currency === line.source_currency);

@@ -49,14 +49,15 @@ function Figures({ report }: { report: CashFlow }) {
   const { currency, summary, cash_bridge: bridge } = report;
   const t = useTranslations("statements.cashFlow");
   const { months } = useCoverageText();
+  const { account } = useNames();
   // A part of the change that is nothing has no row.
   const parts = [
     ...report.unexplained_of.map((of) => {
-      const name = t("ofWhichUnexplained", { name: of.name });
+      const name = t("ofWhichUnexplained", { name: account(of.name) });
       // A total of several months says which they are.
       return [of.months.length > 1 ? `${name} (${months(of.months)})` : name, of.amount];
     }),
-    ...(report.statement_difference_of ?? []).map((of) => [t("ofWhichStatement", { name: of.name }), of.amount]),
+    ...(report.statement_difference_of ?? []).map((of) => [t("ofWhichStatement", { name: account(of.name) }), of.amount]),
     [t("ofWhichFx"), bridge.fx_effect],
   ].filter(([, value]) => Number(value) !== 0);
   // The first balances of accounts that start inside the period are no part of the change: they are added beside it.

@@ -12,7 +12,7 @@ export function CashFlow({ report }: { report: Report }) {
   const { currency, summary } = report;
   const t = useTranslations("statements");
   const { day } = useDates();
-  const { path } = useNames();
+  const { path, account } = useNames();
   const inOwn = (of: { native_amount: string; source_currency: string }) =>
     of.source_currency === currency ? undefined : { amount: of.native_amount, currency: of.source_currency };
   const rows: Row[] = [
@@ -25,13 +25,13 @@ export function CashFlow({ report }: { report: Report }) {
     })),
     ...(report.unexplained_of ?? []).map((of) => ({
       key: `unexplained ${of.account_id} ${of.source_currency}`,
-      label: t("cashFlow.unexplainedOf", { name: of.name }),
+      label: t("cashFlow.unexplainedOf", { name: account(of.name) }),
       amount: of.amount,
       native: inOwn(of),
     })),
     ...(report.statement_difference_of ?? []).map((of) => ({
       key: `statement ${of.account_id} ${of.source_currency}`,
-      label: t("cashFlow.statementOf", { name: of.name }),
+      label: t("cashFlow.statementOf", { name: account(of.name) }),
       amount: of.amount,
       native: inOwn(of),
     })),

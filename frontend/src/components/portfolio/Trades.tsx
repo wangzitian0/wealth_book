@@ -138,7 +138,7 @@ export function TradeForm({ held, accounts, disabled, onSave, of, className = ""
             <option value="">{t("asStatement")}</option>
             {paying.map((of) => (
               <option key={of.id} value={of.id}>
-                {of.name}
+                {names.account(of.name)}
               </option>
             ))}
           </select>
@@ -218,7 +218,7 @@ export function Trades({ trades, accounts, disabled, onSave, onDelete, onMethod,
                     .filter((account) => account.id === of.cash_account_id)
                     .map(
                       (account) =>
-                        ` · ${t(of.side === "BUY" ? "paidFromAccount" : "receivedInAccount", { account: account.name })}`,
+                        ` · ${t(of.side === "BUY" ? "paidFromAccount" : "receivedInAccount", { account: names.account(account.name) })}`,
                     )}
                 </span>
               </span>

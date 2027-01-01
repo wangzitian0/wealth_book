@@ -19,7 +19,6 @@ const home: typeof en = {
   },
   cash: {
     net: "现金流净额 <strong>{amount}</strong>",
-    rest: "未归类",
     none: "这段时间没有现金进出。",
     unexplained: "未解释",
     exchange: "净额另含汇率变动影响 {amount}",
