@@ -14,30 +14,29 @@ import { Sheet } from "@/components/Sheet";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import { useGaps } from "@/lib/api/pages";
 import { useCoverage, useFileHeaders, useFiles } from "@/lib/api/queries";
-import { useDates } from "@/lib/dates";
 import { today } from "@/lib/period";
-import { missingStatements } from "@/lib/todo";
+import { lastMonth, statementsToAdd } from "@/lib/todo";
 
 function CoveragePage() {
   const t = useTranslations("pages.coverage");
   const title = useTranslations("files.coverage");
   const router = useRouter();
   const params = useSearchParams();
-  const dates = useDates();
   const coverage = useCoverage();
   const files = useFiles();
   const headers = useFileHeaders(files.data);
   const held = coverage.data?.items ?? [];
   const first = held.flatMap((of) => of.months).sort()[0];
   const gaps = useGaps(first && `${first}-01`, today());
-  const [wanted, setWanted] = useState<{ name: string; month: string }>();
+  const [wanted, setWanted] = useState<string>();
   const [open, setOpen] = useState<string>();
   const close = useCallback(() => setWanted(undefined), []);
   const shut = useCallback(() => setOpen(undefined), []);
   const failed = coverage.error ?? gaps.error;
 
   // The years from the first statement to this one; without a choice, the latest that has a month to speak of.
-  const spoken = [...held.flatMap((of) => of.months), ...missingStatements(held).flatMap((of) => of.months)].sort();
+  const behind = statementsToAdd(held).behind.length ? [lastMonth()] : [];
+  const spoken = [...held.flatMap((of) => of.months), ...behind].sort();
   const now = Number(today().slice(0, 4));
   const from = Number(first?.slice(0, 4) ?? now);
   const chosen = Number(params.get("year") ?? spoken.at(-1)?.slice(0, 4) ?? now);
@@ -60,15 +59,14 @@ function CoveragePage() {
           headers={headers.data ?? []}
           years={years}
           back={address(null, year)}
-          onUpload={(name, month) => setWanted({ name, month })}
-          onUploadAll={() => router.push("/upload")}
+          onUpload={setWanted}
           onOpen={setOpen}
         />
       ) : (
         <Overview items={held} gaps={gaps.data} years={years} hrefOf={(id) => address(id, year)} />
       )}
       {wanted && (
-        <Sheet title={t("uploadTitle", { name: wanted.name, month: dates.month(wanted.month) })} onClose={close}>
+        <Sheet title={t("uploadTitle", { name: wanted })} onClose={close}>
           <SendFiles onClose={close} />
         </Sheet>
       )}

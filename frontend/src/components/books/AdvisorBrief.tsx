@@ -11,7 +11,8 @@ import { useSaid } from "@/lib/said";
 import type { Brief } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 import { iso } from "@/lib/period";
-import { missingStatements, stalePrices, todoCount } from "@/lib/todo";
+import { useToUpload } from "@/lib/coverage";
+import { stalePrices, statementsToAdd, todoCount } from "@/lib/todo";
 
 import { useSays } from "./ToConfirm";
 
@@ -28,7 +29,7 @@ interface Card {
 
 function useCards(of: Brief): Card[] {
   const t = useTranslations("home.brief");
-  const todo = useTranslations("home.todo");
+  const toUpload = useToUpload();
   const says = useSays();
   const said = useSaid();
   const { points, covered, held, readiness, quality } = of;
@@ -44,18 +45,17 @@ function useCards(of: Brief): Card[] {
   }
   // As many as the bell of the page says, and first the one that stands first on the list.
   const open = todoCount(points, covered, held.holdings);
-  const missing = missingStatements(covered);
+  const statements = statementsToAdd(covered);
   if (open) {
     const [point] = points;
-    const months = missing.reduce((sum, each) => sum + each.months.length, 0);
-    const first = months
+    const first = statements.any
       ? undefined // the line of the missing statements says what they are
       : point
         ? { name: point.name, says: says(point) ?? "" }
         : { name: t("prices.title"), says: t("prices.says", { count: stalePrices(held.holdings).length }) };
     cards.push({
       title: t("review.title"),
-      says: first ? t("review.says", { count: open, ...first }) : t("review.saysAlone", { count: open, name: todo("missingCount", { count: months }) }),
+      says: first ? t("review.says", { count: open, ...first }) : t("review.saysAlone", { count: open, name: toUpload(statements) }),
       limit: t("review.limit"),
       href: "/todo",
     });

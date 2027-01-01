@@ -11,6 +11,8 @@ export interface Movement {
   what: string;
   /** Which own accounts it was on. */
   where: string;
+  /** A balance that a person stated, as of something they had already: no money moved, so it is no income. */
+  stated: boolean;
 }
 
 /** The words of a movement, in the language of the page. */
@@ -27,8 +29,12 @@ export function useMovement() {
     const own = new Set([...of.paid_from, ...of.paid_to]);
     const names = (ids: Iterable<string>) => listed([...new Set(ids)].map((id) => account(accounts.get(id)?.name ?? "")));
     const categories = [...new Set(of.lines.flatMap((line) => (line.category ? [category(line.category)] : [])))];
+    const stated = !of.transfer && of.lines.some((line) => accounts.get(line.account_id)?.nature === "opening");
     return {
-      what:
+      stated,
+      what: stated
+        ? t(of.paid_to.length > 0 ? "movement.addedAsset" : "movement.statedBalance")
+        :
         categories.length > 2
           ? t("movement.split", { count: categories.length })
           : listed(categories) ||

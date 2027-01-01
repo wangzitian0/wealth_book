@@ -1,22 +1,20 @@
-// The statements that are missing. The overview says how many, with one button to add them, and has a row of twelve
-// months for each account. The detail of an account has its months one by one (a missing one opens the upload, a held
-// one its file), each run of missing months with what the balance did across it, how old its latest file is and the
-// days that no file or two files show.
+// The statements to upload. The overview says how many are missing and which accounts are behind, with one button to
+// add them, and has a row of twelve months for each account. The detail of an account has its twelve months as a grid (a
+// held one opens its file), one button to add statements, what is lacking in plain words, how old its latest file is and
+// the days that no file or two files show.
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import { useShortMonth } from "@/components/files/RecordRow";
 import { PageHeader } from "@/components/ui";
 import type { Gaps } from "@/lib/api/pages";
 import type { Coverage as Report, FileHeader } from "@/lib/api/queries";
-import { monthsBetween, useCoverageText } from "@/lib/coverage";
+import { monthsBetween, useCoverageText, useToUpload } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
-import { money, signed } from "@/lib/format";
+import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
-import { today } from "@/lib/period";
-import { missingStatements } from "@/lib/todo";
+import { lastMonth, statementsToAdd } from "@/lib/todo";
 
 type Held = Report["items"][number];
 type Gap = Gaps["items"][number];
@@ -28,16 +26,22 @@ interface Years {
   onYear: (year: number) => void;
 }
 
-/** Of one year, what each month of an account is: held by a file, missing, or not expected. */
-function monthsOf(of: Held, lacking: string[], year: number) {
+/** Of one year, what each month of an account is: held by a file, missing between two that are, after the latest one
+ * and so not uploaded yet, or not expected. What there is to upload is what the to-do list and Home say. */
+function monthsOf(of: Held, year: number) {
+  const due = lastMonth();
+  const latest = of.months.at(-1);
   return monthsBetween(`${year}-01-01`, `${year}-12-01`).map((month) => ({
     month,
-    state: of.months.includes(month) ? ("held" as const) : lacking.includes(month) ? ("missing" as const) : ("none" as const),
+    state: of.months.includes(month)
+      ? ("held" as const)
+      : of.missing.includes(month)
+        ? ("missing" as const)
+        : latest && month > latest && month <= due
+          ? ("behind" as const)
+          : ("none" as const),
   }));
 }
-
-/** What is missing is what the to-do list and Home say is missing: up to the month before this one. */
-const lackingBy = (items: Held[]) => new Map(missingStatements(items).map((of) => [of.account_id, of.months]));
 
 function YearStepper({ year, from, to, onYear }: Years) {
   const t = useTranslations("files.coverage");
@@ -64,6 +68,7 @@ function YearStepper({ year, from, to, onYear }: Years) {
 const CELL = {
   held: "bg-accent font-bold text-content-inverse",
   missing: "border border-dashed border-status-warning bg-status-warning-muted font-bold text-status-warning",
+  behind: "border border-dashed border-content-muted text-content-muted",
   none: "text-content-faint",
 };
 
@@ -79,6 +84,8 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
   const t = useTranslations("files.coverage");
   const page = useTranslations("pages.coverage");
   const dates = useDates();
+  const text = useCoverageText();
+  const toUpload = useToUpload();
   const upload = (
     <Link href="/upload" className="btn-primary w-full">
       {t("upload")}
@@ -91,9 +98,9 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
         {upload}
       </div>
     );
-  const lacking = lackingBy(items);
-  const all = [...lacking.values()].flat();
-  const ofYear = all.filter((month) => month.startsWith(`${years.year}-`)).length;
+  const statements = statementsToAdd(items);
+  const ofYear = statements.gaps.flatMap((of) => of.months).filter((month) => month.startsWith(`${years.year}-`)).length;
+  const since = new Map(statements.behind.map((of) => [of.account_id, of.since]));
   // An account that the books find a gap in, and that no file is of: it has no months, and its detail has the gap.
   const known = new Set(items.map((of) => of.account_id));
   const others = new Map(
@@ -106,11 +113,14 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
   const whole = "flex items-center justify-between gap-3 text-sm after:absolute after:inset-0";
   return (
     <div className="space-y-3">
-      <section aria-label={t("title")} className={all.length ? "card card-action space-y-3 p-4" : "card-note rounded-2xl bg-surface-muted p-3.5"}>
-        {all.length ? (
+      <section aria-label={t("title")} className={statements.any ? "card card-action space-y-3 p-4" : "card-note rounded-2xl bg-surface-muted p-3.5"}>
+        {statements.any ? (
           <>
-            <p className="text-2xl font-bold tabular-nums">{t("headline", { count: all.length })}</p>
-            {ofYear !== all.length && <p className="text-xs text-content-muted">{t("inYear", { count: ofYear, year: String(years.year) })}</p>}
+            <p className="text-2xl font-bold tabular-nums">{toUpload(statements)}</p>
+            {statements.missing > 0 && ofYear !== statements.missing && (
+              <p className="text-xs text-content-muted">{t("inYear", { count: ofYear, year: String(years.year) })}</p>
+            )}
+            {statements.behind.length > 0 && <p className="text-xs text-content-muted">{t("carried")}</p>}
             {upload}
           </>
         ) : (
@@ -120,7 +130,8 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
       <YearStepper {...years} />
       <ul aria-label={page("accounts")} className="card card-list divide-y overflow-hidden">
         {items.map((of) => {
-          const months = monthsOf(of, lacking.get(of.account_id) ?? [], years.year);
+          const months = monthsOf(of, years.year);
+          const last = since.get(of.account_id);
           const count = months.filter((each) => each.state === "missing").length;
           const name = names.account(of.name);
           return (
@@ -130,9 +141,10 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
                   {name} <span className="text-xs font-normal text-content-muted">{of.currency}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
-                  {count > 0 ? (
-                    <span className="badge-warning">{t("count", { count })}</span>
-                  ) : months.some((each) => each.state === "held") ? (
+                  {count > 0 && <span className="badge-warning">{t("count", { count })}</span>}
+                  {last ? (
+                    <span className="badge-muted">{t("since", { month: text.months([last]) })}</span>
+                  ) : count === 0 && months.some((each) => each.state === "held") ? (
                     <span className="badge-success">{t("complete")}</span>
                   ) : null}
                   <ChevronRight aria-hidden="true" className="h-4 w-4 text-content-faint" />
@@ -177,73 +189,47 @@ interface DetailProps {
   headers: FileHeader[];
   years: Years;
   back: string;
-  onUpload: (name: string, month: string) => void;
-  onUploadAll: () => void;
+  onUpload: (name: string) => void;
   onOpen: (fileId: string) => void;
 }
 
-function GapCard({ of, currency, onUpload, onUploadAll }: { of: Gaps["items"][number]; currency: string } & Pick<DetailProps, "onUpload" | "onUploadAll">) {
+/** What the books find lacking of one balance, in plain words: which months, and what the balance did meanwhile. */
+function Lack({ months, part }: { months: string[]; part: Gap["parts"][number] }) {
   const t = useTranslations("files.coverage");
-  const names = useNames();
-  const shortly = useShortMonth();
   const text = useCoverageText();
-  const account = names.account(of.name);
-  // A name that already says its bank is not given the bank again.
-  const name = of.institution && !account.startsWith(of.institution) ? `${of.institution} · ${account}` : account;
-  const middle = of.months[Math.floor((of.months.length - 1) / 2)];
-  const span = text.months(of.months, today().slice(0, 4));
-  const unchanged = of.parts.length > 0 && of.parts.every((part) => part.native_amount !== null && Number(part.native_amount) === 0);
+  const span = text.months(months);
+  const { balance_before: before, balance_after: after, source_currency: currency } = part;
+  if (before === null || after === null) return <p>{t("lacking", { span })}</p>;
+  const said = { span, before: money(before, currency), after: money(after, currency) };
+  const amount = part.native_amount;
   return (
-    <section aria-label={`${name} ${span}`} className="card space-y-1 px-3.5 py-3">
-      <p className="flex items-baseline justify-between gap-3">
-        <b className="min-w-0 break-words">
-          {name} · {span}
-        </b>
-        <span className="shrink-0 text-xs text-content-muted">{t("lacks", { count: of.months.length })}</span>
-      </p>
-      {of.parts.map((part) => (
-        <p key={`${part.account_id} ${part.source_currency}`} className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 text-xs text-content-muted">
-            {of.parts.length > 1 && `${names.account(part.name)} `}
-            {t("balance")} {part.balance_before === null ? t("noStatement") : money(part.balance_before, part.source_currency)}
-            {" → "}
-            {part.balance_after === null ? t("noStatement") : money(part.balance_after, part.source_currency)}
-          </span>
-          <span className="shrink-0 text-xl font-bold tabular-nums">
-            {part.native_amount === null ? "—" : t("difference", { amount: signed(part.native_amount, part.source_currency) })}
-          </span>
-        </p>
-      ))}
-      {of.parts.length > 1 && of.amount !== null && (
-        <p className="text-right text-xs text-content-muted">{t("together", { amount: signed(of.amount, currency) })}</p>
-      )}
-      {unchanged && <p className="rounded-lg bg-status-warning-muted px-2.5 py-1.5 text-xs">{t("unchanged")}</p>}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <button type="button" className="btn-secondary grow text-sm" onClick={() => onUpload(of.name, middle)}>
-          {t(of.months.length > 1 ? "middle" : "one", { month: shortly(middle) })}
-        </button>
-        {of.months.length > 1 && (
-          <button type="button" className="btn-secondary grow text-sm" onClick={onUploadAll}>
-            {t("together_upload", { count: of.months.length })}
-          </button>
-        )}
-      </div>
-    </section>
+    <p>
+      {amount === null || Number(amount) === 0
+        ? t("lackingSame", said)
+        : t("lackingMoved", { ...said, amount: money(amount.replace("-", ""), currency) })}
+    </p>
   );
 }
 
-export function AccountCoverage({ id, items, gaps, headers, years, back, ...actions }: DetailProps) {
+export function AccountCoverage({ id, items, gaps, headers, years, back, onUpload, onOpen }: DetailProps) {
   const names = useNames();
   const t = useTranslations("files.coverage");
   const page = useTranslations("pages.coverage");
   const dates = useDates();
+  const text = useCoverageText();
   const of = items.find((each) => each.account_id === id);
-  const cards: Gap[] = (gaps?.items ?? []).filter((gap) => gap.parts.some((part) => part.account_id === id));
-  const name = names.account(of?.name ?? cards[0]?.name ?? "");
-  const months = of ? monthsOf(of, lackingBy(items).get(id) ?? [], years.year).filter((each) => each.state !== "none") : [];
+  const latest = of?.months.at(-1);
+  const behind = statementsToAdd(items).behind.find((each) => each.account_id === id);
+  // The stretches between two statements: what is after the last one is said once, above.
+  const lacking = (gaps?.items ?? []).flatMap((gap) => {
+    const months = latest ? gap.months.filter((month) => month <= latest) : gap.months;
+    const parts = months.length ? gap.parts.filter((part) => part.account_id === id) : [];
+    return parts.map((part) => ({ months, part, name: gap.name }));
+  });
+  const name = names.account(of?.name ?? lacking[0]?.name ?? "");
+  const months = of ? monthsOf(of, years.year) : [];
   const span = ({ start, end }: { start: string; end: string }) =>
     start === end ? dates.day(start) : Object.values(dates.span(start, end)).join(" – ");
-  const heading = "mx-1 text-[13px] font-semibold text-content-muted";
   return (
     <div className="space-y-3">
       <Link href={back} className="back max-lg:hidden">
@@ -270,45 +256,47 @@ export function AccountCoverage({ id, items, gaps, headers, years, back, ...acti
             ))}
           </div>
           <YearStepper {...years} />
-          {months.length === 0 ? (
+          {months.every((each) => each.state === "none") ? (
             <p className="card p-4 text-center text-sm text-content-muted">{t("noMonths")}</p>
           ) : (
-            <ul aria-label={t("months")} className="card card-list divide-y">
+            <ol aria-label={t("months")} className="card grid grid-cols-4 gap-1.5 p-2.5 text-center text-xs sm:grid-cols-6">
               {months.map(({ month, state }) => {
                 const file = state === "held" ? fileOf(headers, of.name, month) : undefined;
+                const look = `block min-h-11 w-full rounded-md py-1 leading-9 ${CELL[state]}`;
                 return (
-                  <li key={month} aria-label={dates.month(month)} className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2 text-sm">
-                    <span className="font-medium">{dates.month(month)}</span>
-                    <span className="flex items-center gap-2">
-                      <span className={state === "held" ? "badge-success" : "badge-warning"}>{t(state === "held" ? "state.held" : "state.missing")}</span>
-                      {file && (
-                        <button type="button" className="chip" aria-label={page("held", { name: `${name} ${of.currency}`, month: dates.month(month) })} onClick={() => actions.onOpen(file)}>
-                          {t("openFile")}
-                        </button>
-                      )}
-                      {state === "missing" && (
-                        <button type="button" className="chip" aria-label={t("uploadOf", { month: dates.month(month), name })} onClick={() => actions.onUpload(of.name, month)}>
-                          {t("add")}
-                        </button>
-                      )}
-                    </span>
+                  <li key={month}>
+                    {file ? (
+                      <button type="button" className={look} aria-label={page("held", { name: `${name} ${of.currency}`, month: dates.month(month) })} onClick={() => onOpen(file)}>
+                        {text.months([month], String(years.year))}
+                      </button>
+                    ) : (
+                      <span role="img" aria-label={t(`cell.${state}`, { month: dates.month(month) })} className={look}>
+                        {text.months([month], String(years.year))}
+                      </span>
+                    )}
                   </li>
                 );
               })}
-            </ul>
+            </ol>
           )}
-          <p className="px-1 text-xs text-content-muted">{t("carried")}</p>
         </>
       )}
-      {cards.length > 0 && (
-        <>
-          <h2 className={heading}>{t("gapsTitle", { count: cards.length })}</h2>
-          {cards.map((card) => (
-            <GapCard key={`${card.name} ${card.months[0]}`} of={card} currency={gaps!.currency} {...actions} />
+      {(behind || lacking.length > 0) && (
+        <div className="card space-y-1.5 p-3.5 text-sm">
+          {behind && (
+            <p>
+              {t("behindSince", { month: text.months([behind.since]) })}
+              {of?.balance != null && ` ${t("carriedBalance", { amount: money(of.balance, of.currency) })}`}
+            </p>
+          )}
+          {lacking.map(({ months, part }) => (
+            <Lack key={`${months[0]} ${part.source_currency}`} months={months} part={part} />
           ))}
-          <p className="text-xs text-content-muted">{t("gapsHelp")}</p>
-        </>
+        </div>
       )}
+      <button type="button" className="btn-primary w-full" onClick={() => onUpload(of?.name ?? name)}>
+        {t("upload")}
+      </button>
     </div>
   );
 }

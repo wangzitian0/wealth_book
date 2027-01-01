@@ -3,16 +3,8 @@
 
 import { securityOf } from "@/components/assets/asset";
 import type { Point } from "@/lib/api/queries";
-import { type Held, monthsBetween, missingIn } from "@/lib/coverage";
+import type { Held } from "@/lib/coverage";
 import { today } from "@/lib/period";
-
-/** The months that no file holds, from each account's first one to the month before this one. */
-export function missingStatements(held: Held[]) {
-  const thisMonth = today().slice(0, 7);
-  const first = held.flatMap((of) => of.months.slice(0, 1)).sort()[0];
-  const months = first ? monthsBetween(`${first}-01`, today()).filter((of) => of < thisMonth) : [];
-  return missingIn(held, months);
-}
 
 /** The month that ended last, as `2026-03`. */
 export function lastMonth(): string {
@@ -20,19 +12,24 @@ export function lastMonth(): string {
   return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
 }
 
-/** What is missing, in two: the accounts whose statement of the month that just ended is due, and the months before it
- * that no file holds. Each month of an account is in one of the two. */
+/** What there is to upload, the same wherever it is counted. A gap is a month that no file holds between two that files
+ * hold. The months after the last statement of an account are no gaps: the account is behind, once. */
 export function statementsToAdd(held: Held[]) {
   const due = lastMonth();
-  const missing = missingStatements(held);
-  return {
-    month: due,
-    due: missing.filter((of) => of.months.includes(due)),
-    gaps: missing
-      .map((of) => ({ ...of, months: of.months.filter((month) => month !== due) }))
-      .filter((of) => of.months.length > 0),
-  };
+  const gaps = held
+    .filter((of) => of.missing.length > 0)
+    .map(({ account_id, name, currency, missing }) => ({ account_id, name, currency, months: missing }));
+  const behind = held.flatMap(({ account_id, name, currency, months }) => {
+    const since = months.at(-1);
+    return since && since < due ? [{ account_id, name, currency, since }] : [];
+  });
+  const missing = gaps.reduce((sum, of) => sum + of.months.length, 0);
+  return { gaps, behind, missing, any: missing > 0 || behind.length > 0 };
 }
+
+/** A payer that nobody could sort: all of them are one thing to do, done on the classification page. */
+export const isUnsorted = (point: Point) =>
+  point.kind === "payer" && point.category === "TO_CONFIRM" && !point.transfer && Boolean(point.row_id);
 
 type Holding = { symbol: string | null; name: string | null; value: string | null; stale: boolean; price_date: string };
 
@@ -43,6 +40,8 @@ export function stalePrices<T extends Holding>(holdings: T[]): T[] {
 }
 
 export function todoCount(points: Point[] | undefined, held: Held[] | undefined, holdings: Holding[] | undefined): number {
-  const { due, gaps } = statementsToAdd(held ?? []);
-  return (points?.length ?? 0) + Number(due.length > 0) + Number(gaps.length > 0) + stalePrices(holdings ?? []).length;
+  const all = points ?? [];
+  const unsorted = all.filter(isUnsorted).length;
+  const statements = Number(statementsToAdd(held ?? []).any);
+  return all.length - unsorted + Number(unsorted > 0) + statements + stalePrices(holdings ?? []).length;
 }

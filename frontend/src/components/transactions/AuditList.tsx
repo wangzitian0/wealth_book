@@ -65,7 +65,12 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
   const { how } = useNames();
   const movement = useMovement();
   const shown = movement(of, accounts);
-  const labels = [...new Set(of.tags.flatMap((filed) => filed.tag_ids))].flatMap((id) => tags.get(id) ?? []);
+  const { category } = useNames();
+  // A word is said once: a label of use is often named as the category is.
+  const said = new Set(of.lines.flatMap((line) => (line.category ? [category(line.category)] : [])));
+  const labels = [...new Set(of.tags.flatMap((filed) => filed.tag_ids))]
+    .flatMap((id) => tags.get(id) ?? [])
+    .filter((name) => !said.has(name));
   return (
     <li>
       <Link
@@ -81,8 +86,8 @@ function Row({ of, accounts, tags, href, here }: { of: TransactionSummary; accou
           <span className="shrink-0 font-semibold tabular-nums">
             {of.noted && <span className="text-content-muted">{signed(of.noted.amount, of.noted.currency)}</span>}
             {of.moved.map(({ currency, amount }) => (
-              <span key={currency} className={`ml-2 ${!of.transfer && Number(amount) > 0 ? "text-status-success" : ""}`}>
-                {of.transfer ? money(amount, currency) : signed(amount, currency)}
+              <span key={currency} className={`ml-2 ${!of.transfer && !shown.stated && Number(amount) > 0 ? "text-status-success" : ""}`}>
+                {of.transfer || shown.stated ? money(amount, currency) : signed(amount, currency)}
               </span>
             ))}
           </span>

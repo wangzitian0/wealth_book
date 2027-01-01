@@ -57,7 +57,7 @@ const pages = {
     loading: "Loading the coverage",
     empty: "No statement is in the books yet.",
     held: "{name}, {month}: held",
-    uploadTitle: "Upload {month} of {name}",
+    uploadTitle: "Upload statements of {name}",
     accounts: "Accounts",
     see: "See which months are missing",
   },

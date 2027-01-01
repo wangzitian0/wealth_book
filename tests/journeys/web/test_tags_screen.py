@@ -44,7 +44,7 @@ def test_a_person_makes_a_label_and_files_a_transaction_on_a_phone(page, work, m
     waiting.get_by_role("button", name="Book PAY ACME as Salary").click()
     expect(waiting.get_by_role("listitem")).to_have_count(2)
     waiting.get_by_role("button", name="Choose a category for QR 7F3K").click()
-    waiting.get_by_label("Category of QR 7F3K").select_option(label="Dining")
+    page.get_by_role("dialog", name="Category of QR 7F3K").get_by_role("button", name="Dining", exact=True).click()
     expect(waiting.get_by_role("listitem")).to_have_count(1)
     rules = page.get_by_role("region", name="Rules for payers")
     rules.get_by_text("2 rules remembered").click()

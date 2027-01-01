@@ -3,10 +3,10 @@
 // another category is chosen beside it.
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
+import { CategoryPicker } from "@/components/books/CategoryPicker";
 import { choiceOf } from "@/components/books/NodeOptions";
-import { CategorySelect, offered } from "@/components/transactions/ChangeForms";
+import { offered } from "@/components/transactions/ChangeForms";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { type Category, type Point, useCategories, usePayers, useSay, type Word } from "@/lib/api/queries";
 import { money } from "@/lib/format";
@@ -25,7 +25,6 @@ function Payee({ point, categories, busy, onSay }: {
 }) {
   const t = useTranslations("transactions.classification");
   const { category } = useNames();
-  const [changing, setChanging] = useState(false);
   const suggested = point.category !== "TO_CONFIRM";
   const name = point.account ?? category(point.category!);
   return (
@@ -48,27 +47,16 @@ function Payee({ point, categories, busy, onSay }: {
             {t("accept", { category: name })}
           </button>
         )}
-        {!changing && (
-          <button
-            type="button"
-            className={`chip ${suggested ? "" : "flex-1"}`}
-            aria-label={t(suggested ? "changeFor" : "chooseFor", { name: point.name })}
-            onClick={() => setChanging(true)}
-          >
-            {t(suggested ? "change" : "choose")}
-          </button>
-        )}
+        <CategoryPicker
+          label={t(suggested ? "changeFor" : "chooseFor", { name: point.name })}
+          title={t("categoryOf", { name: point.name })}
+          text={t(suggested ? "change" : "choose")}
+          className={`chip ${suggested ? "" : "flex-1"}`}
+          categories={offered(categories, Boolean(point.money_in))}
+          disabled={busy}
+          onPick={(choice) => onSay(choiceOf(choice))}
+        />
       </div>
-      {changing && (
-        <div className="flex">
-          <CategorySelect
-            label={t("categoryOf", { name: point.name })}
-            categories={offered(categories, Boolean(point.money_in))}
-            value=""
-            onChange={(choice) => onSay(choiceOf(choice))}
-          />
-        </div>
-      )}
     </li>
   );
 }

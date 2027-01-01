@@ -119,7 +119,7 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     # Coverage: which statements are missing. The missing month is found, and added on the page of upload.
     open_coverage(page)
     covered = page.get_by_role("region", name="Statement coverage")
-    expect(covered).to_contain_text("5 statements missing")
+    expect(covered).to_contain_text("1 statement missing · 2 accounts not uploaded lately")
     everyday = page.get_by_role("list", name="Accounts").get_by_role("listitem", name="2333 SGD", exact=True)
     expect(everyday.get_by_role("img", name="Feb 2026: missing")).to_be_visible()
     fits_a_phone(page)
@@ -130,7 +130,8 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     go(page, "Files")
     expect(booked(listed)).to_have_count(5, timeout=120_000)
     open_coverage(page)
-    expect(covered).to_contain_text("4 statements missing")
+    expect(covered).to_contain_text("2 accounts not uploaded lately")
+    expect(covered).not_to_contain_text("statement missing ·")
     expect(everyday.get_by_role("img", name="Feb 2026: held")).to_be_visible()
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.

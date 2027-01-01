@@ -220,11 +220,27 @@ function RowCard({
   const splitting = typeof open === "object" && open !== null && "split" in open && open.split === rowId;
   const cashing = typeof open === "object" && open !== null && "cash" in open && open.cash === rowId;
   const [showing, setShowing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const actions: [string, () => unknown][] = [
+    [t("row.correct"), () => setOpen({ correct: rowId })],
+    ...(splits ? [[t("detail.split"), () => setOpen({ split: rowId })] as [string, () => unknown]] : []),
+    [t("remark.add"), () => setOpen({ remark: rowId })],
+    ...(cash && !of.money_in ? [[t("cash.open"), () => setOpen({ cash: rowId })] as [string, () => unknown]] : []),
+    ...(apart ? [[t("row.takeOut"), () => onSay({ aspect: "alone", row_id: rowId })] as [string, () => unknown]] : []),
+    [t("row.strike"), () => onSay({ aspect: "void", row_id: rowId, restore: false })],
+  ];
   return (
     <li className="card space-y-2 p-3 text-sm">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-words font-medium">{of.text}</span>
-        <span className="shrink-0 tabular-nums">{signed(of.money_in ? of.amount : `-${of.amount}`, of.currency)}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="tabular-nums">{signed(of.money_in ? of.amount : `-${of.amount}`, of.currency)}</span>
+          {!of.struck && !editing && !splitting && !cashing && !remarking && (
+            <button type="button" aria-label={t("row.actions", { text: of.text })} className="btn-secondary px-2 py-1" onClick={() => setMenu(true)}>
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+          )}
+        </span>
       </div>
       <p className="flex flex-wrap items-center gap-1.5 text-xs text-content-muted">
         <span>{dates.day(of.day)}</span>
@@ -291,46 +307,37 @@ function RowCard({
         >
           {t("row.restore")}
         </button>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ correct: rowId })}>
-            {t("row.correct")}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            className="btn-danger py-1 text-xs"
-            onClick={() => void onSay({ aspect: "void", row_id: rowId, restore: false })}
-          >
-            {t("row.strike")}
-          </button>
-          {splits && (
-            <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ split: rowId })}>
-              {t("detail.split")}
-            </button>
-          )}
-          <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ remark: rowId })}>
-            {t("remark.add")}
-          </button>
-          {cash && !of.money_in && (
-            <button type="button" className="btn-secondary py-1 text-xs" onClick={() => setOpen({ cash: rowId })}>
-              {t("cash.open")}
-            </button>
-          )}
-          {apart && (
-            <button
-              type="button"
-              disabled={busy}
-              className="btn-secondary py-1 text-xs"
-              onClick={() => void onSay({ aspect: "alone", row_id: rowId })}
-            >
-              {t("row.takeOut")}
-            </button>
-          )}
-        </div>
+      ) : null}
+      {menu && (
+        <ActionsMenu title={t("row.actions", { text: of.text })} actions={actions} busy={busy} onClose={() => setMenu(false)} />
       )}
       {showing && <DocSheet fileId={of.file_id} row={rowId} onClose={() => setShowing(false)} />}
     </li>
+  );
+}
+
+/** What else can be done with a thing, one under the other. */
+function ActionsMenu({ title, actions, busy, onClose }: { title: string; actions: [string, () => unknown][]; busy: boolean; onClose: () => void }) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <ul className="card divide-y">
+        {actions.map(([label, run]) => (
+          <li key={label}>
+            <button
+              type="button"
+              disabled={busy}
+              className="w-full px-3 py-3 text-left text-sm hover:bg-surface-muted"
+              onClick={() => {
+                onClose();
+                void run();
+              }}
+            >
+              {label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
   );
 }
 
@@ -443,11 +450,9 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
         : pending
           ? "pending"
           : of.needs_look
-            ? of.how === "model"
-              ? "model"
-              : of.judged
-                ? "judged"
-                : "moved"
+            ? of.judged
+              ? "judged"
+              : "moved"
             : of.listed_twice && !of.reviewed
               ? "twice"
               : null;
@@ -526,15 +531,15 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
         <Heading className="mt-1 break-words text-xl font-semibold">{words(of.memo)}</Heading>
         <p className="mt-1 text-[30px] font-bold leading-tight tabular-nums">
           {of.moved.map(({ currency, amount }) => (
-            <span key={currency} className={`mr-3 ${!of.transfer && Number(amount) > 0 ? "text-status-success" : ""}`}>
-              {of.transfer ? money(amount, currency) : signed(amount, currency)}
+            <span key={currency} className={`mr-3 ${!of.transfer && !shown.stated && Number(amount) > 0 ? "text-status-success" : ""}`}>
+              {of.transfer || shown.stated ? money(amount, currency) : signed(amount, currency)}
             </span>
           ))}
         </p>
         {/* Why it is booked so: how it was decided, and what was said for it. */}
         <div className="mt-2 space-y-1 border-l-[3px] border-accent pl-2.5 text-[13px] text-content-muted">
           <p className="break-words">
-            {how(of.how) && <span className="badge-warning mr-1.5">{how(of.how)}</span>}
+            {how(of.how) && <span className="badge-muted mr-1.5">{how(of.how)}</span>}
             {sentence}
           </p>
           {of.judged && reads(of.judged) && <p>{t("detail.judged", { why: of.judged })}</p>}
@@ -822,31 +827,7 @@ function One({ of, accounts, categories, tags, heading: Heading }: { of: Transac
         </details>
       )}
 
-      {menu && (
-        <Sheet title={t("detail.actions")} onClose={() => setMenu(false)}>
-          <div className="space-y-4">
-            {more.length > 0 && (
-              <ul className="card divide-y">
-                {more.map(([label, run]) => (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="w-full px-3 py-3 text-left text-sm hover:bg-surface-muted"
-                      onClick={() => {
-                        setMenu(false);
-                        void run();
-                      }}
-                    >
-                      {label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </Sheet>
-      )}
+      {menu && <ActionsMenu title={t("detail.actions")} actions={more} busy={busy} onClose={() => setMenu(false)} />}
     </div>
   );
 }

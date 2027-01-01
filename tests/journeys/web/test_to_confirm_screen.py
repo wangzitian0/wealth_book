@@ -17,6 +17,7 @@ from test_screens import (  # noqa: F401 (the fixtures of the browser journeys)
     go,
     open_sheet,
     page,
+    pick,
     sign_up,
     web,
 )
@@ -39,7 +40,9 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(listed.get_by_text("Does not add up", exact=True).first).to_be_visible()
     # Which months of each account the files hold, on a page of its own. February of the one is in no file.
     page.get_by_role("link", name="See which months are missing").click()
-    expect(page.get_by_role("region", name="Statement coverage")).to_contain_text("3 statements missing")
+    expect(page.get_by_role("region", name="Statement coverage")).to_contain_text(
+        "1 statement missing · 1 account not uploaded lately"
+    )
     accounts = page.get_by_role("list", name="Accounts")
     everyday = accounts.get_by_role("listitem", name="2333 SGD", exact=True)
     expect(everyday.get_by_role("img")).to_have_count(12)  # the year, month by month
@@ -50,8 +53,10 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(page.get_by_role("heading", level=1)).to_have_text("2333 SGD")
     for month in ("Jan 2026", "Mar 2026"):
         expect(page.get_by_role("button", name=f"2333 SGD, {month}: held")).to_be_visible()
-    page.get_by_role("button", name="Upload Feb 2026 of 2333").click()
-    sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
+    expect(page.get_by_role("img", name="Feb 2026: missing")).to_be_visible()
+    expect(page.get_by_role("main")).to_contain_text("No statement for Feb 2026.")
+    page.get_by_role("button", name="Upload statements").click()
+    sheet = page.get_by_role("dialog", name="Upload statements of 2333")
     expect(sheet.get_by_text(AREA)).to_be_in_viewport()
     sheet.get_by_role("button", name="Close").click()
     expect(page.get_by_role("main")).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
@@ -61,76 +66,74 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     accounts.get_by_role("listitem", name="5666 USD", exact=True).get_by_role("link").click()
     expect(page.get_by_role("main")).to_contain_text("Old")
 
-    # What is to do is counted on the bell, which every page has: the six points, the statements of March that are due
-    # and the older month that is missing.
+    # What is to do is counted on the bell, which every page has: three points, the payers that nobody could sort as
+    # one thing, and the statements as another.
     nav = page.get_by_role("navigation", name="Main")
     waiting = bell(page)
-    expect(waiting).to_have_text("8")
+    expect(waiting).to_have_text("5")
     nav.get_by_role("link", name="Home").click()
-    page.get_by_role("link", name="8 items to do").click()
+    page.get_by_role("link", name="5 items to do").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("To do")
-    expect(page.get_by_role("region", name="Missing statements")).to_contain_text("2333: Feb 2026")
-    expect(page.get_by_role("region", name="Statements due")).to_contain_text("Upload the statements of Mar")
+    statements = page.get_by_role("region", name="Statements to upload")
+    expect(statements).to_contain_text("2333: Feb 2026 missing")
+    expect(statements).to_contain_text("not uploaded since")
     open_points = page.get_by_role("list", name="To do", exact=True).locator(":scope > li")
-    # The file that could not be read, then by the money: 370, 60 dollars, 115, 40 and 10.
-    expect(open_points).to_have_count(6)
-    for place, words in enumerate(
-        ["broken.pdf", "No statement covers", "USD 60.00", "SGD 115.00", "SGD 40.00", "do not add up"]
-    ):
+    expect(open_points).to_have_count(3)
+    for place, words in enumerate(["broken.pdf", "No statement covers", "do not add up"]):
         expect(open_points.nth(place)).to_contain_text(words)
-    # Each has one button, which opens what can be said of it.
-    for name in ("XK 4471", "QR 7F3K", "ZB TRADING"):
-        open_points.filter(has_text=name).get_by_role("button", name="Say what it was").click()
-    payer = open_points.filter(has_text="XK 4471")
+    # The payers are listed on one card, which leads to where they are sorted.
+    to_sort = page.get_by_role("region", name="Payers to sort")
+    for words in ("3 payers have no category", "XK 4471", "SGD 115.00", "QR 7F3K", "ZB TRADING", "USD 60.00"):
+        expect(to_sort).to_contain_text(words)
+    to_sort.get_by_role("link", name="Say what they were").click()
+    expect(page).to_have_url("/classification")
+    page.get_by_text("All payers", exact=False).click()
+    payers = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li")
+    payer = payers.filter(has_text="XK 4471")
     payer.get_by_text("See each one").click()
     expect(payer.get_by_role("list", name="Each payment of XK 4471").get_by_role("listitem")).to_have_count(2)
 
     # Several answers are chosen and saved together. A word on a payer files all of its payments.
-    for name, category in {"XK 4471": "UTILITIES", "QR 7F3K": "DINING", "ZB TRADING": "SHOPPING"}.items():
-        open_points.filter(has_text=name).get_by_label(f"Category of {name}", exact=True).select_option(category)
-    expect(open_points).to_have_count(6)  # nothing is said until it is saved
+    for name, category in {"XK 4471": "Utilities", "QR 7F3K": "Dining", "ZB TRADING": "Shopping"}.items():
+        pick(page, payers.filter(has_text=name), f"Category of {name}", category)
+    expect(waiting).to_have_text("5")  # nothing is said until it is saved
     # An account that is not there yet is named with the answer.
-    rent = open_points.filter(has_text="XK 4471")
+    rent = payers.filter(has_text="XK 4471")
     rent.get_by_role("button", name="Book to my own account").first.click()
     rent.get_by_label("Account for XK 4471", exact=True).fill("Storage unit")
     # On a phone, one row of tabs stands at the bottom. It covers neither what saves the answers nor the end of a page,
     # and the pages that it has no room for are under More.
     wide = page.viewport_size
     page.set_viewport_size(PHONE)
-    page.evaluate("window.scrollTo(0, 0)")
+    rent.scroll_into_view_if_needed()
     assert_above_the_bar(page, page.get_by_role("button", name="Save 3 answers"))
     assert_above_the_bar(page, page.get_by_role("button", name="Discard"))
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    assert_above_the_bar(page, open_points.last)
     bar = page.get_by_role("navigation", name="Main")
     expect(bar.get_by_role("link")).to_have_text(["Home", "Audit", "Chat", "More"])
-    expect(waiting).to_have_text("8")  # the bell stands at the head of the phone's page
+    expect(waiting).to_have_text("5")  # the bell stands at the head of the phone's page
     page.set_viewport_size(wide)
     # What is chosen and not saved is still there after a look at another page, and after a reload.
-    waiting.click()
     go(page, "Journal")
     expect(page.get_by_role("heading", level=1)).to_have_text("Journal")
-    waiting.click()
-    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
-    page.reload()
-    expect(open_points.filter(has_text="QR 7F3K").get_by_label("Category of QR 7F3K", exact=True)).to_have_value(
-        "DINING"
-    )
-    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
-    page.get_by_role("button", name="Save 3 answers").click()
-    expect(open_points).to_have_count(3)
-    expect(waiting).to_have_text("5")
-    # Every payer is listed under Classification, with its answer to change or to take back.
     go(page, "Classification")
     page.get_by_text("All payers", exact=False).click()
-    payers = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li")
+    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
+    page.reload()
+    page.get_by_text("All payers", exact=False).click()
+    qr = payers.filter(has_text="QR 7F3K").get_by_role("button", name="Category of QR 7F3K", exact=True)
+    expect(qr).to_have_text("Dining")
+    expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
+    page.get_by_role("button", name="Save 3 answers").click()
+    expect(waiting).to_have_text("4")  # the card of the payers has gone
+    # Every payer is listed with its answer to change or to take back.
     xk = payers.filter(has_text="XK 4471")
     expect(xk).to_contain_text("You said what it is. Booked to your account Storage unit.")
     xk.get_by_text("See each one").click()
-    xk.get_by_label("Category of Mar 12, 2026 XK 4471").select_option("DINING")
+    pick(page, xk, "Category of Mar 12, 2026 XK 4471", "Dining")
     page.get_by_role("button", name="Save 1 answer").click()
     expect(xk).to_have_count(2)
-    xk.filter(has_text="SGD 90.00").get_by_label("Category of XK 4471", exact=True).select_option("take back")
+    pick(page, xk.filter(has_text="SGD 90.00"), "Category of XK 4471", "Take back my answer")
     page.get_by_role("button", name="Save 1 answer").click()
     expect(xk.filter(has_text="SGD 90.00")).to_contain_text("No file says what it was for")
 
@@ -152,8 +155,8 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     model.judges = lambda listed: [{**said, "category": "OFFICE", "why": "learnt"} for said in judge(listed)]
     page.get_by_role("button", name="Judge the payers again").click()
     expect(page.get_by_text("Judged", exact=False)).to_be_visible(timeout=120_000)
-    expect(payers.filter(has_text="City League").get_by_label("Category of City League", exact=True)).to_have_value(
-        "OFFICE"
+    expect(payers.filter(has_text="City League").get_by_role("button", name="Category of City League")).to_have_text(
+        "Office and services"
     )
 
     # Nothing of this is left to the next person at the browser.

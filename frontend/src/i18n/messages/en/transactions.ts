@@ -41,6 +41,8 @@ const transactions = {
     rows: "{count, plural, one {# row} other {# rows}}",
   },
   movement: {
+    addedAsset: "Added asset",
+    statedBalance: "Stated balance",
     split: "{count, plural, one {Split into # category} other {Split into # categories}}",
   },
   detail: {
@@ -95,7 +97,6 @@ const transactions = {
     settlement: "Settlement",
     why: {
       pending: "It has no category yet, so it is booked as To confirm.",
-      model: "The model judged this, and you have not confirmed it.",
       moved: "It changed since you looked at it.",
       judged: "The model matched two records here, and you have not confirmed it.",
       balance: "No statement line explains this money: it is what is left between two printed balances.",
@@ -140,6 +141,7 @@ const transactions = {
     readAmountDay: "The file says {amount}, {day}",
     restore: "Restore",
     correct: "Correct amount/date",
+    actions: "Actions on the line {text}",
     strike: "Strike out",
     takeOut: "Move out",
   },

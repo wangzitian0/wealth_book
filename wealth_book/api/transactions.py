@@ -331,7 +331,7 @@ def _standing(
         "how": how,
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
-        "needs_look": bool(waiting) or not reviewed and (pending or how == "model" or bool(judged) or moved_since),
+        "needs_look": bool(waiting) or not reviewed and (pending or bool(judged) or moved_since),
         "judged": judged,
         "month_only": month_only,
         "counterparty": counterparty if typed or not moved.transfer else None,

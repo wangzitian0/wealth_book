@@ -79,6 +79,15 @@ export function monthsText(months: string[], locale: Locale, year?: string): str
   return ends.map(([first, last], at) => chinese(first, last, at ? ends[at - 1][1].slice(0, 4) : year)).join("、");
 }
 
+/** How much there is to upload, in words: the months that are missing, and the accounts that are behind. */
+export function useToUpload() {
+  const t = useTranslations("files.coverage");
+  return ({ missing, behind }: { missing: number; behind: unknown[] }) =>
+    [missing > 0 && t("headline", { count: missing }), behind.length > 0 && t("behind", { count: behind.length })]
+      .filter(Boolean)
+      .join(" · ");
+}
+
 /** The months and the marks of their states, in the language of the page. */
 export function useCoverageText() {
   const locale = useLocale();

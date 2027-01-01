@@ -116,10 +116,11 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     assert_no_sideways_scroll(page)
 
     # The question about an item waits in the chat: the person sends it, or changes it first.
-    point = page.get_by_role("list", name="To do", exact=True).locator(":scope > li").filter(has_text="XK 4471")
+    page.get_by_role("region", name="Payers to sort").get_by_role("link", name="Say what they were").click()
+    page.get_by_text("All payers", exact=False).click()
+    point = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     # The list from before the last file was booked is shown while the new one is asked: wait for both payments.
     expect(point).to_contain_text("115.00")
-    point.get_by_role("button", name="Say what it was").click()
     point.get_by_role("button", name="Ask about XK 4471", exact=True).click()
     expect(page).to_have_url("/chat")
     question, ask = page.get_by_role("textbox", name="Question"), page.get_by_role("button", name="Ask", exact=True)

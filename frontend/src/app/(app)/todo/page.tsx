@@ -7,7 +7,6 @@ import { useTranslations } from "next-intl";
 
 import { securityOf, securityPage } from "@/components/assets/asset";
 import { PointList } from "@/components/books/ToConfirm";
-import { useShortMonth } from "@/components/files/RecordRow";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useAnswerFile,
@@ -20,11 +19,12 @@ import {
   useToConfirm,
 } from "@/lib/api/queries";
 import { useAskAbout } from "@/lib/ask";
-import { useCoverageText } from "@/lib/coverage";
+import { useCoverageText, useToUpload } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
-import { stalePrices, statementsToAdd } from "@/lib/todo";
+import { money } from "@/lib/format";
+import { isUnsorted, stalePrices, statementsToAdd } from "@/lib/todo";
 
 export default function TodoPage() {
   const names = useNames();
@@ -32,7 +32,7 @@ export default function TodoPage() {
   const t = useTranslations("home.todo");
   const covered = useCoverageText();
   const dates = useDates();
-  const month = useShortMonth();
+  const toUpload = useToUpload();
   const files = useFiles();
   const points = useToConfirm();
   const categories = useCategories();
@@ -56,9 +56,10 @@ export default function TodoPage() {
     points.data?.length === 0 &&
     coverage.data !== undefined &&
     holdings.data !== undefined &&
-    statements.due.length === 0 &&
-    statements.gaps.length === 0 &&
+    !statements.any &&
     old.length === 0;
+  const unsorted = (points.data ?? []).filter(isUnsorted);
+  const others = (points.data ?? []).filter((point) => !isUnsorted(point));
   return (
     <div className="space-y-4">
       <PageHeader title={app("nav.todo")} description={t("description")} />
@@ -70,40 +71,37 @@ export default function TodoPage() {
       {error && <ErrorAlert message={error.message} />}
       {(!points.data || !categories.data) && !error && <Loading label={app("loading")} />}
       {nothing && <p className="card p-8 text-center text-sm text-content-muted">{t("nothing")}</p>}
-      {statements.due.length > 0 && (
-        <section aria-label={t("due")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
-          <h2 className="text-base font-bold">{t("dueTitle", { month: month(`${statements.month}-01`) })}</h2>
-          <p className="break-words text-xs text-content-muted">
-            {statements.due.map((of) => names.account(of.name)).join(t("separator"))}
-          </p>
-          <Link href="/upload" className="btn-primary inline-flex text-sm">
-            {t("upload")}
-          </Link>
-        </section>
-      )}
-      {statements.gaps.length > 0 && (
-        <section aria-label={t("missing")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
-          <h2 className="text-base font-bold">
-            {t("missingCount", { count: statements.gaps.reduce((sum, of) => sum + of.months.length, 0) })}
-          </h2>
+      {statements.any && (
+        <section aria-label={t("statements")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
+          <h2 className="text-base font-bold">{toUpload(statements)}</h2>
           <ul className="space-y-0.5 text-xs text-content-muted">
             {statements.gaps.map((of) => (
               <li key={of.account_id} className="break-words">
                 {t("missingLine", { name: names.account(of.name), months: covered.months(of.months) })}
               </li>
             ))}
+            {statements.behind.map((of) => (
+              <li key={of.account_id} className="break-words">
+                {t("behindLine", { name: names.account(of.name), month: covered.months([of.since]) })}
+              </li>
+            ))}
           </ul>
-          <p className="text-xs text-content-muted">{t("missingHelp")}</p>
-          <Link href="/coverage" className="btn-primary inline-flex text-sm">
-            {t("addStatements")}
-          </Link>
+          <p className="text-xs text-content-muted">{t("statementsHelp")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/upload" className="btn-primary inline-flex text-sm">
+              {t("upload")}
+            </Link>
+            <Link href="/coverage" className="text-xs text-accent">
+              {t("seeMonths")}
+            </Link>
+          </div>
         </section>
       )}
-      {!!points.data?.length && categories.data && (
+      {!!others.length && categories.data && (
         <PointList
           id="to-do"
           label={app("nav.todo")}
-          points={points.data}
+          points={others}
           categories={categories.data}
           disabled={say.isPending}
           onSay={onSay}
@@ -111,6 +109,22 @@ export default function TodoPage() {
           paidFrom={paidFrom}
           folded
         />
+      )}
+      {unsorted.length > 0 && (
+        <section aria-label={t("toSort")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
+          <h2 className="text-base font-bold">{t("toSortTitle", { count: unsorted.length })}</h2>
+          <ul className="divide-y">
+            {unsorted.map((point) => (
+              <li key={`${point.row_id} ${point.money_in} ${point.currency} ${point.account}`} className="flex justify-between gap-3 py-1">
+                <span className="min-w-0 break-words">{point.name}</span>
+                <span className="shrink-0 tabular-nums">{money(point.amount!, point.currency!)}</span>
+              </li>
+            ))}
+          </ul>
+          <Link href="/classification" className="btn-primary inline-flex text-sm">
+            {t("sort")}
+          </Link>
+        </section>
       )}
       {old.length > 0 && (
         <section aria-label={t("oldPrices")}>

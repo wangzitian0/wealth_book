@@ -41,6 +41,8 @@ const transactions: typeof en = {
     rows: "{count} 条明细",
   },
   movement: {
+    addedAsset: "新增资产",
+    statedBalance: "填报余额",
     split: "拆了 {count} 个科目",
   },
   detail: {
@@ -95,7 +97,6 @@ const transactions: typeof en = {
     settlement: "结算",
     why: {
       pending: "还没定科目，先记在「待确认」。",
-      model: "这是模型的判断，还没有经过你确认。",
       moved: "你看过之后，它又变了。",
       judged: "这里有两条记录是模型对上的，还没有经过你确认。",
       balance: "账单里没有一行能说明这笔钱：它是两次印出的余额之间对不上的部分。",
@@ -140,6 +141,7 @@ const transactions: typeof en = {
     readAmountDay: "账单上写的是 {amount}，{day}",
     restore: "恢复",
     correct: "改金额/日期",
+    actions: "{text} 这一行的操作",
     strike: "废弃",
     takeOut: "移出",
   },
