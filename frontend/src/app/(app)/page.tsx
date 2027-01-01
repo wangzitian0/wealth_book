@@ -4,6 +4,7 @@
 // screen has beside them what was spent by category and the latest transactions.
 
 import Link from "next/link";
+import { GROUPS, groupOf } from "@/lib/groups";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
@@ -23,19 +24,6 @@ import { useNames } from "@/lib/names";
 import { type Span, spanOf } from "@/lib/span";
 import { missingStatements } from "@/lib/todo";
 
-type Line = Overview["balance_sheet"]["assets"][number];
-
-/** The groups of the card of the balance sheet, in this order. */
-const GROUPS = ["property", "investments", "cash", "other", "transit"] as const;
-
-function groupOf(line: Line): (typeof GROUPS)[number] {
-  if (line.nature === "property" || line.nature === "investment_property" || line.kind === "property_value") return "property";
-  if (line.holdings || ["investment", "fund", "restricted_compensation"].includes(line.nature ?? "")) return "investments";
-  if (["esop", "rsu", "stock_options"].includes(line.kind ?? "")) return "investments";
-  if (line.nature === "bank") return "cash";
-  if (line.nature === "in_transit") return "transit";
-  return "other";
-}
 
 interface CardProps {
   title: string;
@@ -95,12 +83,11 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
   const monthEnd = useMonthEnd();
   const sheet = report.balance_sheet;
   const { currency } = sheet;
-  const groups = new Map<string, { total: string; carried: boolean; accounts: string[] }>();
+  const groups = new Map<string, { total: string; carried: boolean }>();
   for (const line of sheet.assets) {
     const name = groupOf(line);
-    const group = groups.get(name) ?? { total: "0", carried: false, accounts: [] };
+    const group = groups.get(name) ?? { total: "0", carried: false };
     group.total = add(group.total, line.amount);
-    group.accounts.push(line.account_id ?? "");
     group.carried ||= carriedFrom(held, line.account_id, line.source_currency, sheet.as_of_date) !== null;
     groups.set(name, group);
   }
@@ -109,12 +96,10 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
     const group = groups.get(of);
     if ((of === "other" || of === "transit") && (!group || isZero(group.total))) return [];
     const name = t(`group.${of}`);
-    // A group of one account leads to that account, any other to the sheet.
-    const [only, ...more] = group?.accounts ?? [];
-    const href = statement(only && more.length === 0 ? `/balance-sheet/${only}` : "/balance-sheet", span);
+    const href = statement(`/balance-sheet/group-${of}`, span);
     return [{ label: group?.carried ? t("carried", { name }) : name, amount: group?.total ?? "0", href }];
   });
-  cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet", span) });
+  cells.push({ label: t("group.liabilities"), amount: negate(sheet.total_liabilities), href: statement("/balance-sheet/group-liabilities", span) });
   const change = report.change_in_net_assets;
   // What the change is measured from: the end of the month before the period, or the start of the year.
   const first = Number(span.start.slice(5, 7));
@@ -169,8 +154,8 @@ function Income({ report, span }: { report: Overview; span: Span }) {
   return (
     <Card title={nav("incomeStatement")} href={statement("/income-statement", span)}>
       <Row>
-        <Figure href={statement("/income-statement", span)} label={t("income")} value={summary(add(total_income, came), currency)} />
-        <Figure href={statement("/income-statement", span)} label={t("expenses")} value={summary(add(total_expenses, went), currency)} />
+        <Figure href={statement("/income-statement/side-income", span)} label={t("income")} value={summary(add(total_income, came), currency)} />
+        <Figure href={statement("/income-statement/side-expenses", span)} label={t("expenses")} value={summary(add(total_expenses, went), currency)} />
         <Figure href={statement("/income-statement", span)} label={statements("fairValueChange")} value={signedSummary(found.fair_value_change ?? "0", currency)} />
         <Figure href={statement("/income-statement", span)} label={statements("netProfit")} value={signedSummary(net_profit, currency)} tone={toneOf(net_profit)} />
       </Row>

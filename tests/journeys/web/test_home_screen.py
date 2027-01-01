@@ -100,6 +100,17 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
         expect(page.get_by_role("region", name=side).get_by_role("button", name=level)).to_have_attribute(
             "aria-expanded", "true"
         )
+    # A figure of a card on Home leads to what makes it up: a side of the income statement, a group of the sheet.
+    page.goto(f"/?{quarter}")
+    page.get_by_role("region", name="Income statement").get_by_role("link", name=re.compile("^Expenses")).click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Total spending")
+    expect(
+        page.get_by_role("list", name="What it is made of").get_by_role("link", name=re.compile("Groceries"))
+    ).to_be_visible()
+    page.goto(f"/?{quarter}")
+    page.get_by_role("region", name="Balance sheet").get_by_role("link", name=re.compile("^Cash and deposits")).click()
+    expect(page.get_by_role("list", name="What it is made of").get_by_role("link").first).to_be_visible()
+    page.goto(f"/income-statement?{quarter}")
     line = page.get_by_role("region", name="Total spending").get_by_role("link", name="Groceries")
     expect(line).to_contain_text(paid)
     line.click()
