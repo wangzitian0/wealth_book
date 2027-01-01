@@ -112,7 +112,7 @@ const statements: typeof en = {
     balanced: "✓ 资产 {assets} − 负债 {liabilities} = 净资产 {net}",
     off: "资产负债表对不上 {amount}。",
     difference: "差额",
-    unknown: "余额不明：{names}。没有账单或手录余额说明里面有多少，所以按零计，不算成负数。",
+    unknown: "余额不明：{names}。没有账单说明里面有多少或欠多少，手录余额也覆盖不了之后的变动，所以按零计，不算成负数。",
     uploadStatement: "上传账单",
     typeBalance: "手录余额",
   },

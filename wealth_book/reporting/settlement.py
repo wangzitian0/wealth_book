@@ -15,6 +15,7 @@ from wealth_book import book, ledger
 from wealth_book.book import payer
 from wealth_book.ledger import AccountType, Direction, Nature
 from wealth_book.money import to_money
+from wealth_book.reporting.unstated import UNSTATED
 
 
 @dataclass(frozen=True)
@@ -137,7 +138,8 @@ def _walk(
     accounts: Mapping[UUID, ledger.Account], entries: Sequence[ledger.Entry]
 ) -> tuple[dict[Key, list[Owed]], dict[tuple[UUID, str], _Card]]:
     cards = {account.id for account in accounts.values() if account.nature is Nature.CARD}
-    moves = [(entry, _moves(entry, cards)) for entry in entries]
+    # What stands in for a balance that is not known is no purchase and no payment.
+    moves = [(entry, _moves(entry, cards)) for entry in entries if entry.source_id != UNSTATED]
     # Of one day, what is bought is owed before what is paid.
     moves.sort(key=lambda each: (each[0].day, sum(each[1].values()) < 0))
     of_cards: dict[tuple[UUID, str], _Card] = defaultdict(lambda: _Card([], []))
