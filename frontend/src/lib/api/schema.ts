@@ -6443,6 +6443,12 @@ export interface components {
              * Format: date
              */
             end_date: string;
+            /** Begun */
+            begun: boolean;
+            /** No Statement */
+            no_statement: boolean;
+            /** Typed Value */
+            typed_value: boolean;
             /** Income */
             income: string;
             /** Expenses */

@@ -122,11 +122,11 @@ function Statement() {
   const by = bucketOf(span);
   const cut = useSeries(span.start, span.end, by, view.currency, ready);
   const points = cut.data?.points ?? [];
-  const { labels, ends, lacking: unread } = useBuckets(by, points, held);
+  const { labels, ends } = useBuckets(by, points);
   // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
-  const hollow = points.map((each, at) => unread[at]! && isZero(each.income) && isZero(each.expenses));
+  const hollow = points.map((each) => each.no_statement && isZero(each.income) && isZero(each.expenses));
   const valuesOf = (name: "income" | "expenses" | "net_income") =>
-    points.map((each, at) => (hollow[at] ? null : each[name]));
+    points.map((each, at) => (hollow[at] || !each.begun ? null : each[name]));
   const failed = error ?? report.error ?? cut.error;
   const found = report.data;
   const statement = found?.income_statement;

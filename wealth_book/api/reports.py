@@ -362,6 +362,9 @@ class NetWorth(BaseModel):
 class SeriesPoint(BaseModel):
     start_date: date
     end_date: date
+    begun: bool  # False: the books have nothing by the last of these days
+    no_statement: bool  # True: a statement is expected of these days, none is in, and nothing was typed of them
+    typed_value: bool  # True: a person typed what a thing is worth on one of these days
     income: Decimal  # with what no record says, where that is money got
     expenses: Decimal
     net_income: Decimal  # the operating profit of these days
@@ -608,7 +611,8 @@ async def series(
 ):
     start, end = period(start_date, end_date)
     ends = [last for _, last in reporting.buckets(start, end, by)]
-    return reporting.series(await reporting.books_for(user_id, end, start, *ends, view=view), start, end, by)
+    books = await reporting.books_for(user_id, end, start, *ends, view=view)
+    return reporting.series(books, await book.coverage(user_id, date.today()), start, end, by)
 
 
 @router.get("/quality", response_model=Quality)

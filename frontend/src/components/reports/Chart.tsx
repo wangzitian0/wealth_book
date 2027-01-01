@@ -42,13 +42,16 @@ export function Chart({ currency, labels, ends, bars, line, hollow = [] }: Props
   const range = Number(top) - Number(bottom) || 1;
   const up = (amount: string | number) => ((Number(amount) - Number(bottom)) / range) * 100;
   const along = (place: number) => ((place + 0.5) / labels.length) * 100;
-  const said = (place: number) => [
-    ...(hollow[place] ? [t("noStatement")] : []),
-    ...series.flatMap((each) => {
-      const value = each.values[place];
-      return value === null || value === undefined ? [] : [`${each.name} ${money(value, currency)}`];
-    }),
-  ];
+  const said = (place: number) => {
+    const words = [
+      ...(hollow[place] ? [t("noStatement")] : []),
+      ...series.flatMap((each) => {
+        const value = each.values[place];
+        return value === null || value === undefined ? [] : [`${each.name} ${money(value, currency)}`];
+      }),
+    ];
+    return words.length > 0 ? words : ["—"]; // before the books begin
+  };
   // The line breaks where a bucket has no figure.
   const runs: string[][] = [[]];
   line.values.forEach((value, place) => {

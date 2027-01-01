@@ -182,3 +182,43 @@ def test_the_principal_of_a_loan_reaches_the_loan_account_that_a_person_made_onc
     # A rename keeps what was said.
     assert app.patch(f"/accounts/{loan}", json={"name": "Flat loan"}).status_code == 204
     assert holds(app)["Flat loan"] == 197000
+
+
+@pytest.mark.uc("UC-40")
+def test_a_bucket_lacks_a_statement_only_where_one_is_expected_and_missing(books):
+    app = books({})
+    cash, food = made(app, "Wallet", nature="CASH"), made(app, "Meals", "expense")
+    note(app, "2026-02-03", "Lunch", "12.00", cash, food)
+    days = {"start_date": "2026-01-01", "end_date": "2026-04-30"}
+
+    def months() -> list[tuple]:
+        points = report(app, "series", by="month", **days)["points"]
+        return [(of["begun"], of["no_statement"], of["typed_value"]) for of in points]
+
+    # Typed records alone: no statement was ever expected, so none is missing.
+    assert months() == [(False, False, False), (True, False, False), (True, False, False), (True, False, False)]
+
+
+@pytest.mark.uc("UC-40")
+def test_beside_files_a_typed_record_fills_the_month_that_has_no_statement(books):
+    app = books({"bank.csv": BANK}, **SAID)
+    bank, food = account(app, "0111"), made(app, "Meals", "expense")
+    note(app, "2026-03-05", "Lunch", "12.00", bank, food)
+    body = {"kind": "property", "name": "Quay unit", "currency": "SGD", "quantity": "1", "price": "500"}
+    added = app.post("/assets", json=body | {"day": "2026-04-10"})
+    assert added.status_code == 201, added.text
+    said = {"kind": "property_value", "name": "Quay unit", "currency": "SGD", "day": "2026-05-20", "value": "600"}
+    sent = app.put("/valuations", json=said)
+    assert sent.status_code == 204, sent.text
+    points = report(app, "series", by="month", start_date="2025-12-01", end_date="2026-05-31")["points"]
+    # Nothing is expected before the first file. February has no file and nothing typed, March has a note and April an
+    # added thing. May has a typed value alone, which makes a balance of it solid and says nothing of what moved.
+    assert [(of["begun"], of["no_statement"], of["typed_value"]) for of in points] == [
+        (False, False, False),
+        (True, False, False),
+        (True, True, False),
+        (True, False, False),
+        (True, False, False),
+        (True, True, True),
+    ]
+    assert [Decimal(of["expenses"]) for of in points] == [0, 0, 0, 12, 0, 0]  # the repayment of a loan is no spending

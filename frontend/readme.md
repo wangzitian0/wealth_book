@@ -37,7 +37,7 @@ the server writes itself, as an error, a note of a report or the name of an acco
 
 The top of a statement is its three numbers and, beside them on a wide screen and above it on a phone, one chart with
 two bars and a line for each bucket of the period: each day of a month, each week from Monday of a quarter, each month
-of a year. A bucket that no statement covers is drawn hollow, and a tap on a bucket says its figures, which a table
+of a year. A bucket whose statement is expected and missing, with nothing typed of it, is drawn hollow, and a tap on a bucket says its figures, which a table
 under the chart has too (`src/components/statements/Head.tsx`, `src/components/reports/Chart.tsx`).
 
 A payer, a payment, something that is open and the entries behind a figure of a report each have an `Ask`: it opens
