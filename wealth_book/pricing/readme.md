@@ -41,6 +41,9 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
 
 - A day of a row or of a report that has no close in the week before it is asked of Yahoo Finance's daily chart
   (`FX_URL`), before the books or the report are worked out. So nobody has to state a rate.
+- Of some pairs the provider has no history, or only a recent day. Where its answer leaves a day without a close, the
+  pair is asked the other way round, and that close is stored turned (1 divided by it, six places). The pair's own
+  close of a day wins.
 - A person can set the close of a day (`PUT /exchange-rates`, the page `/rates`). It takes the place of the fetched
   close of that day alone, and a later fetch does not replace it.
 - A close stored the other way round, as before a change of the base currency, serves turned round (1 divided by it,
