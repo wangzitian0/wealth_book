@@ -7,44 +7,67 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 
+import { Notices } from "@/components/books/Notices";
 import { DeletedFiles } from "@/components/files/DeletedFiles";
 import { DocSheet } from "@/components/files/DocSheet";
 import { FileUploader } from "@/components/files/FileUploader";
 import { RecordRow, useShortMonth } from "@/components/files/RecordRow";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useFiles, useUploads } from "@/lib/api/queries";
-import { type FileRecord, type RecordOrder, useRecords } from "@/lib/api/records";
+import { useFileHeaders, useFiles, useUploads } from "@/lib/api/queries";
+import { type FileRecord, useRecords } from "@/lib/api/records";
 import { dayText } from "@/lib/dates";
+import { useNames } from "@/lib/names";
 
-const ORDERS = ["period", "added"] as const;
+const ORDERS = ["period", "added", "account", "institution", "status"] as const;
 const STATES = ["all", "working", "to_do", "done"] as const;
 
 type Shown = (typeof STATES)[number];
+type Order = (typeof ORDERS)[number];
 
-function useGroups(records: FileRecord[], order: RecordOrder) {
+// What needs the person stands first.
+const BY_STATE = ["to_do", "working", "done"] as const;
+
+/** The records under the period, the day of upload, the account, the institution or the state of each. The last three
+ * are sorted here: a group of names by its name, one that nobody named last. */
+function useGroups(records: FileRecord[], order: Order, institutions: Map<string, string>) {
   const t = useTranslations("files.records");
   const locale = useLocale() as "en" | "zh";
   const month = useShortMonth();
-  const name = (of: FileRecord) => {
+  const names = useNames();
+  const account = (name: string) => (name === "Investments" ? t("investments") : names.account(name));
+  function name(of: FileRecord): string {
     if (order === "added") {
       return of.added_at ? t("uploadedOn", { day: dayText(of.added_at.slice(0, 10), locale) }) : t("noTime");
     }
+    if (order === "account") return of.accounts.map(account).join(t("separator")) || t("noAccount");
+    if (order === "institution") return institutions.get(of.id) || t("noInstitution");
+    if (order === "status") return t(`groupOfState.${of.state}`);
     return of.last_day ? t("periodGroup", { month: month(of.last_day) }) : t("noPeriod");
-  };
+  }
   const groups = new Map<string, FileRecord[]>();
   for (const of of records) groups.set(name(of), [...(groups.get(name(of)) ?? []), of]);
-  return [...groups];
+  const listed = [...groups];
+  if (order === "account" || order === "institution") {
+    const none = order === "account" ? t("noAccount") : t("noInstitution");
+    listed.sort(([a], [b]) => Number(a === none) - Number(b === none) || a.localeCompare(b));
+  }
+  if (order === "status") listed.sort(([, [a]], [, [b]]) => BY_STATE.indexOf(a.state) - BY_STATE.indexOf(b.state));
+  return listed;
 }
 
 export default function FilesPage() {
   const t = useTranslations("files.records");
   const coverage = useTranslations("pages.coverage");
   const files = useFiles();
-  const [order, setOrder] = useState<RecordOrder>("period");
+  const [order, setOrder] = useState<Order>("period");
   const [shown, setShown] = useState<Shown>("all");
-  const records = useRecords(order, files.data);
+  const records = useRecords(order === "added" ? "added" : "period", files.data);
+  const headers = useFileHeaders(files.data).data;
+  const institutions = new Map(
+    (headers ?? []).flatMap((of) => (of.institution ? [[of.file_id, of.institution] as const] : [])),
+  );
   const all = records.data ?? [];
-  const groups = useGroups(shown === "all" ? all : all.filter((of) => of.state === shown), order);
+  const groups = useGroups(shown === "all" ? all : all.filter((of) => of.state === shown), order, institutions);
   const { uploads, add, resend, remove } = useUploads();
   const [open, setOpen] = useState<string>();
   const close = useCallback(() => setOpen(undefined), []);
@@ -60,9 +83,9 @@ export default function FilesPage() {
       {failed && <ErrorAlert message={failed.message} />}
       {all.length > 0 && (
         <>
-          <div role="group" aria-label={t("order")} className="seg grid w-full grid-cols-2">
+          <div role="group" aria-label={t("order")} className="flex flex-wrap gap-2">
             {ORDERS.map((of) => (
-              <button key={of} type="button" aria-pressed={order === of} onClick={() => setOrder(of)}>
+              <button key={of} type="button" aria-pressed={order === of} className="chip" onClick={() => setOrder(of)}>
                 {t(`orders.${of}`)}
               </button>
             ))}
@@ -98,9 +121,15 @@ export default function FilesPage() {
         </>
       )}
       <DeletedFiles />
-      <Link href="/coverage" className="flex min-h-11 items-center text-sm text-accent hover:underline">
-        {coverage("see")} ›
-      </Link>
+      <Notices />
+      <div className="flex flex-wrap gap-x-4">
+        <Link href="/coverage" className="flex min-h-11 items-center text-sm text-accent hover:underline">
+          {coverage("see")} ›
+        </Link>
+        <Link href="/rows" className="flex min-h-11 items-center text-sm text-accent hover:underline">
+          {t("lines")} ›
+        </Link>
+      </div>
       {open && <DocSheet fileId={open} onClose={close} />}
     </div>
   );

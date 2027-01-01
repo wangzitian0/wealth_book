@@ -148,7 +148,7 @@ def test_a_person_asks_about_an_item_and_keeps_the_question_when_no_answer_comes
     expect(question).to_have_value("")  # it waited once
 
     # One payment, and a figure of a report, can be asked about as well.
-    bell(page).click()
+    page.goto("/classification")
     page.get_by_text("All payers", exact=False).click()
     xk = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li").filter(has_text="XK 4471")
     xk.get_by_text("See each one").click()

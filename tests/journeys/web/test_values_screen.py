@@ -34,9 +34,11 @@ def add_asset(screen: Page, kind: str, name: str, price: str, day: str, *, let: 
     sheet.get_by_role("group", name="Kind").get_by_role("button", name=kind, exact=True).click()
     form = sheet.get_by_role("form", name="Add an asset")
     form.get_by_label("Name").fill(name)
-    form.get_by_label("Price of one").fill(price)
+    # A home or a thing is asked what it is worth now; what has a market, the price of one.
+    form.get_by_label("Value now" if kind in ("Property", "Car", "Something else") else "Price of one").fill(price)
     form.get_by_label("Date").fill(day)
     if let:
+        form.get_by_text("More details").click()
         form.get_by_role("button", name="Let out").click()
     form.get_by_role("button", name="Add", exact=True).click()
     close_added(screen)

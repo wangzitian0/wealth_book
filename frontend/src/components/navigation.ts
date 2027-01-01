@@ -4,6 +4,7 @@ import {
   Banknote,
   BookOpen,
   CalendarCheck,
+  CandlestickChart,
   Download,
   FileText,
   Gem,
@@ -30,8 +31,10 @@ export interface NavItem {
   label: keyof typeof en.nav;
   icon: LucideIcon;
   tab?: boolean;
-  more?: "data" | "settings";
+  more?: "data" | "outside" | "settings";
   fromHome?: boolean;
+  /** A page of More that the menu does not list: another page of it leads there. */
+  unlisted?: boolean;
 }
 
 // The screens. A new screen is a folder of `app/(app)` and a line here. A tab stands in the sidebar of a wide screen
@@ -47,17 +50,22 @@ export const NAV: NavItem[] = [
   { href: "/coverage", label: "coverage", icon: CalendarCheck, fromHome: true },
   { href: "/upload", label: "upload", icon: Upload },
   { href: "/todo", label: "todo", icon: ListChecks },
+  // My data: what the person put in, and what they hold.
   { href: "/files", label: "files", icon: FileText, more: "data" },
-  { href: "/rows", label: "rows", icon: Rows3, more: "data" },
-  { href: "/assets", label: "assets", icon: Gem, more: "data" },
   { href: "/accounts", label: "accounts", icon: Landmark, more: "data" },
-  { href: "/journal", label: "journal", icon: BookOpen, more: "data" },
+  { href: "/assets", label: "assets", icon: Gem, more: "data" },
   { href: "/portfolio", label: "portfolio", icon: Wallet, more: "data" },
-  { href: "/rates", label: "rates", icon: ArrowLeftRight, more: "data" },
-  { href: "/reports", label: "reports", icon: Archive, more: "data" },
+  { href: "/journal", label: "journal", icon: BookOpen, more: "data" },
+  // Every line of every file: reached from the files, not from the menu.
+  { href: "/rows", label: "rows", icon: Rows3, more: "data", unlisted: true },
+  // Outside data: what the app reads from elsewhere.
+  { href: "/rates", label: "rates", icon: ArrowLeftRight, more: "outside" },
+  { href: "/prices", label: "prices", icon: CandlestickChart, more: "outside" },
+  // Settings.
   { href: "/classification", label: "classification", icon: Tags, more: "settings" },
   { href: "/settings", label: "settings", icon: SlidersHorizontal, more: "settings" },
   { href: "/export", label: "export", icon: Download, more: "settings" },
+  { href: "/reports", label: "reports", icon: Archive, more: "settings" },
 ];
 
 /** The screen that a page is of: a page under a screen, as that of one file, is of that screen. */

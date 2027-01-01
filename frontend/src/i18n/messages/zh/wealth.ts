@@ -24,6 +24,8 @@ const wealth: typeof en = {
     amount: "金额",
     quantity: "数量",
     price: "单价",
+    value: "现在值多少",
+    more: "更多信息",
     dayPrice: "不填就按前一天的价",
     use: "用途",
     own: "自住",

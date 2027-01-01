@@ -43,6 +43,7 @@ const app = {
     rates: "Exchange rates",
     reports: "Reports",
     settings: "Preferences",
+    prices: "Prices",
     more: "More",
   },
   tabs: {
@@ -103,16 +104,15 @@ const app = {
     standards: { HK: "Hong Kong", US: "United States" },
     standardHelp: "The upper levels of the statements, their names and their order. Your own categories stay where they are.",
   },
-  // The two groups of the menu under More.
+  // The three groups of the menu under More.
   count: {
     files: "{count, plural, one {# file} other {# files}}",
-    rows: "{count, plural, one {# row} other {# rows}}",
     assets: "{count, plural, one {# item} other {# items}}",
     rates: "{count, plural, one {# currency} other {# currencies}}",
     payers: "{count}",
   },
   classificationAbout: "Trees",
-  moreGroups: { data: "Data", settings: "Settings" },
+  moreGroups: { data: "My data", outside: "Outside data", settings: "Settings" },
 };
 
 export default app;

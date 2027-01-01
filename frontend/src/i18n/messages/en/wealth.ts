@@ -22,6 +22,8 @@ const wealth = {
     amount: "Amount",
     quantity: "Quantity",
     price: "Price of one",
+    value: "Value now",
+    more: "More details",
     dayPrice: "The day's price",
     use: "Used as",
     own: "Own home",

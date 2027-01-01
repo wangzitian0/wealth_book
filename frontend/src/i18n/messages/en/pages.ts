@@ -1,6 +1,15 @@
 // Record one, statement coverage, the rows of all files, other assets, the export and the price switch.
 
 const pages = {
+  prices: {
+    title: "Prices",
+    loading: "Loading prices",
+    empty: "No security is held.",
+    from: "{day} · {source}",
+    source: { list: "From a statement", typed: "Typed", fetched: "Fetched" },
+    old: "Old",
+    none: "No price",
+  },
   record: {
     title: "Record one",
     out: "Money out",
@@ -31,7 +40,15 @@ const pages = {
     counted: "No statement says it. It counts as you type it.",
     save: "Record",
     saving: "Recording…",
-    saved: "Recorded. <link>See it</link>",
+    saved: "Recorded.",
+    another: "Record another",
+    see: "See it",
+    transfer: "Transfer",
+    from: "From",
+    to: "To",
+    noOther: "No other account of this currency.",
+    more: "More details",
+    memo: { out: "Money out", in: "Money in", transfer: "Transfer" },
     savedOnly: "The money is recorded, but not all of its category and labels: {reason}",
   },
   coverage: {

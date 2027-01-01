@@ -21,7 +21,9 @@ import { useNames } from "@/lib/names";
 import { today } from "@/lib/period";
 import { useStill } from "@/lib/still";
 
-type Way = "out" | "in";
+const WAYS = ["out", "in", "transfer"] as const;
+
+type Way = (typeof WAYS)[number];
 
 const AMOUNT = new RegExp(`^(${grouped(2)})$`);
 
@@ -65,7 +67,9 @@ export function Preview({ tried }: { tried: Tried }) {
   );
 }
 
-export function RecordForm({ onLeave }: { onLeave?: () => void }) {
+/** Money paid, got or moved between own accounts. The amount, the way and the account are all that it asks: today is
+ * filled in, and the rest is behind "More details". */
+export function RecordForm({ onRecorded, onLeave }: { onRecorded: (id: string) => void; onLeave?: () => void }) {
   const accountLabel = useAccountLabel();
   const t = useTranslations("pages.record");
   const names = useNames();
@@ -81,6 +85,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   const [monthOnly, setMonthOnly] = useState(false);
   const [amount, setAmount] = useState("");
   const [account, setAccount] = useState("");
+  const [to, setTo] = useState("");
   const [payer, setPayer] = useState("");
   const [payee, setPayee] = useState("");
   const [category, setCategory] = useState("");
@@ -88,10 +93,15 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   const [labels, setLabels] = useState<Record<string, string>>({});
 
   const value = ungrouped(amount);
-  const whole = day && account && AMOUNT.test(amount) && /[1-9]/.test(value);
+  const transfer = way === "transfer";
+  // A transfer is between two accounts of one currency.
+  const from = accounts.data?.find((of) => of.id === account);
+  const others = accounts.data?.filter((of) => of.id !== account && of.currency === from?.currency) ?? [];
+  const other = others.find((of) => of.id === to)?.id ?? "";
+  const whole = day && account && (!transfer || other) && AMOUNT.test(amount) && /[1-9]/.test(value);
   const lines: Tried["lines"] = [
-    { account_id: account, direction: way === "out" ? "credit" : "debit", amount: value },
-    { account_id: null, direction: way === "out" ? "debit" : "credit", amount: value },
+    { account_id: account, direction: way === "in" ? "debit" : "credit", amount: value },
+    { account_id: transfer ? other : null, direction: way === "in" ? "credit" : "debit", amount: value },
   ];
   const tried = useStill<Tried | undefined>(whole ? { day, month_only: monthOnly, lines } : undefined);
 
@@ -100,7 +110,7 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
   if (!accounts.data) return <Loading label={t("loading")} />;
   if (accounts.data.length === 0) return <p className="card p-4 text-sm text-content-muted">{t("noAccount")}</p>;
 
-  const offered = (categories.data ?? []).filter((of) => of.side === way || of.side === "either");
+  const offered = transfer ? [] : (categories.data ?? []).filter((of) => of.side === way || of.side === "either");
   // The categories under the names of the upper levels that the chosen standard puts them in.
   const nodes = tree.data ?? [];
   const byRef = new Map(nodes.map((node) => [node.ref, node]));
@@ -124,18 +134,22 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
 
   function save(event: React.FormEvent) {
     event.preventDefault();
-    const memo = [payer, payee].map((each) => each.trim()).filter(Boolean).join(" → ");
+    const names = transfer ? [] : [payer, payee].map((each) => each.trim()).filter(Boolean);
+    const memo = names.join(" → ") || t(`memo.${way}`);
+    const counterparty = transfer ? "" : (way === "out" ? payee : payer).trim();
     record.mutate(
       {
         // The other side of the money: who was paid, or who paid.
-        entry: { day, month_only: monthOnly, memo, lines, draft: false, counterparty: (way === "out" ? payee : payer).trim() || null },
-        category: (category || null) as Parameters<typeof record.mutate>[0]["category"],
-        labels: Object.entries(labels)
+        entry: { day, month_only: monthOnly, memo, lines, draft: false, counterparty: counterparty || null },
+        category: ((!transfer && category) || null) as Parameters<typeof record.mutate>[0]["category"],
+        labels: Object.entries(transfer ? {} : labels)
           .filter(([, tag_id]) => tag_id)
           .map(([group_id, tag_id]) => ({ group_id, tag_id })),
       },
       {
-        onSuccess: () => {
+        onSuccess: ({ id, unsaid }) => {
+          // What was not taken is said here, with the way to the record; else the record is where this leads.
+          if (!unsaid) return onRecorded(id);
           setAmount("");
           setPayer("");
           setPayee("");
@@ -151,8 +165,8 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
     <form onSubmit={save} aria-label={t("title")} className="card p-4 text-sm">
       {/* What is typed while a record is on its way would be cleared with it: nothing is typed then. */}
       <fieldset disabled={record.isPending} className="grid min-w-0 grid-cols-2 items-start gap-3 [&>*:not([data-pair])]:col-span-2">
-        <div role="group" aria-label={t("way")} className="seg grid grid-cols-2">
-          {(["out", "in"] as const).map((of) => (
+        <div role="group" aria-label={t("way")} className="seg grid grid-cols-3">
+          {WAYS.map((of) => (
             <button
               key={of}
               type="button"
@@ -200,74 +214,83 @@ export function RecordForm({ onLeave }: { onLeave?: () => void }) {
         </label>
         <div>
           <Chips
-            label={t("account")}
+            label={transfer ? t("from") : t("account")}
             options={accounts.data.map((of) => [of.id, accountLabel(of)] as const)}
             value={account}
             onChange={setAccount}
           />
         </div>
-        {/* The other side is who the record is about; one's own side is the account unless another name is typed. */}
-        <label data-pair className={field}>
-          {t("payer")}
-          <input
-            required={way === "in"}
-            maxLength={200}
-            className="input py-1 text-sm"
-            placeholder={way === "out" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
-            value={payer}
-            onChange={(e) => setPayer(e.target.value)}
-          />
-        </label>
-        <label data-pair className={field}>
-          {t("payee")}
-          <input
-            required={way === "out"}
-            maxLength={200}
-            className="input py-1 text-sm"
-            placeholder={way === "in" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
-            value={payee}
-            onChange={(e) => setPayee(e.target.value)}
-          />
-        </label>
-        <div role="group" aria-label={t("category")} className="space-y-1.5">
-          <p className="text-xs text-content-muted">{t("category")}</p>
-          <PickTree nodes={[...branches.values()]} value={category} onPick={setCategory} />
-        </div>
-        {groups.map(({ group, kids }) => {
-          const name = names.label(group.name);
-          const picked = tags.data?.find((of) => of.id === labels[group.id]);
-          return (
-            <div key={group.id} role="group" aria-label={t("labelOf", { group: name })} className="space-y-1.5">
-              <button
-                type="button"
-                aria-expanded={open === group.id}
-                onClick={() => setOpen(open === group.id ? "" : group.id)}
-                className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-content-secondary"
-              >
-                <span aria-hidden="true">{open === group.id ? "▾" : "▸"}</span>
-                {t("labelled", { group: name, name: picked ? names.label(picked.name) : t("noLabel") })}
-              </button>
-              {open === group.id && (
-                <PickTree nodes={kids} value={labels[group.id] ?? ""} onPick={(id) => setLabels({ ...labels, [group.id]: id })} />
-              )}
+        {transfer &&
+          (account && others.length === 0 ? (
+            <p className="text-xs text-content-muted">{t("noOther")}</p>
+          ) : (
+            <div>
+              <Chips label={t("to")} options={others.map((of) => [of.id, accountLabel(of)] as const)} value={other} onChange={setTo} />
             </div>
-          );
-        })}
+          ))}
+        {!transfer && (
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-accent">{t("more")}</summary>
+            <div className="grid min-w-0 grid-cols-2 items-start gap-3 [&>*:not([data-pair])]:col-span-2">
+          {/* The other side is who the record is about; one's own side is the account unless another name is typed. */}
+          <label data-pair className={field}>
+            {t("payer")}
+            <input
+                          maxLength={200}
+              className="input py-1 text-sm"
+              placeholder={way === "out" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
+              value={payer}
+              onChange={(e) => setPayer(e.target.value)}
+            />
+          </label>
+          <label data-pair className={field}>
+            {t("payee")}
+            <input
+                          maxLength={200}
+              className="input py-1 text-sm"
+              placeholder={way === "in" ? (accounts.data.find((of) => of.id === account)?.name ?? "") : ""}
+              value={payee}
+              onChange={(e) => setPayee(e.target.value)}
+            />
+          </label>
+          <div role="group" aria-label={t("category")} className="space-y-1.5">
+            <p className="text-xs text-content-muted">{t("category")}</p>
+            <PickTree nodes={[...branches.values()]} value={category} onPick={setCategory} />
+          </div>
+          {groups.map(({ group, kids }) => {
+            const name = names.label(group.name);
+            const picked = tags.data?.find((of) => of.id === labels[group.id]);
+            return (
+              <div key={group.id} role="group" aria-label={t("labelOf", { group: name })} className="space-y-1.5">
+                <button
+                  type="button"
+                  aria-expanded={open === group.id}
+                  onClick={() => setOpen(open === group.id ? "" : group.id)}
+                  className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-content-secondary"
+                >
+                  <span aria-hidden="true">{open === group.id ? "▾" : "▸"}</span>
+                  {t("labelled", { group: name, name: picked ? names.label(picked.name) : t("noLabel") })}
+                </button>
+                {open === group.id && (
+                  <PickTree nodes={kids} value={labels[group.id] ?? ""} onPick={(id) => setLabels({ ...labels, [group.id]: id })} />
+                )}
+              </div>
+            );
+          })}
+            </div>
+          </details>
+        )}
         <div className="space-y-3">
           {tried && whole && <Preview tried={tried} />}
           {record.error && <ErrorAlert message={record.error.message} />}
-          <button type="submit" disabled={record.isPending || !account} className="btn-primary w-full py-2.5 text-sm">
+          <button type="submit" disabled={record.isPending || !account || (transfer && !other)} className="btn-primary w-full py-2.5 text-sm">
             {record.isPending ? t("saving") : t("save")}
           </button>
-          {record.data && (
+          {record.data?.unsaid && (
             <p role="status">
-              {t.rich("saved", {
-                link: (words) => (
-                  <Link href={`/transactions/${record.data.id}`} className="text-accent underline" onClick={onLeave}>
-                    {words}
-                  </Link>
-                ),
-              })}
+              <Link href={`/transactions/${record.data.id}`} className="text-accent underline" onClick={onLeave}>
+                {t("see")}
+              </Link>
             </p>
           )}
           {record.data?.unsaid && <ErrorAlert message={t("savedOnly", { reason: record.data.unsaid })} />}

@@ -84,7 +84,8 @@ def test_what_wants_a_look_says_why_and_has_one_button_on_a_phone(page, work, mo
     expect(note.get_by_role("button", name="It is this line")).to_have_count(3)
     assert_no_sideways_scroll(page)
 
-    # What the app did on its own, each leading to its transaction.
+    # What the app did on its own stands with the files, each leading to its transaction.
+    page.goto("/files")
     notices = page.get_by_role("region", name="Notices: done by the app, for a look")
     matched = notices.get_by_role("link", name="Matched as a transfer")
     expect(matched).to_contain_text("SGD 300.00")
@@ -192,6 +193,7 @@ def test_the_same_in_chinese(page, work, model, rates, screen):  # noqa: F811
     expect(things.filter(has_text="XK 4471").get_by_role("button", name="去标")).to_be_visible()
     expect(things.filter(has_text="Pens").get_by_role("button", name="回答")).to_be_visible()
     one_button_each(things)
+    page.goto("/files")
     notices = page.get_by_role("region", name="通知 · 系统自己做的，看一眼就好")
     expect(notices.get_by_role("link", name="自动配对")).to_contain_text("不算收支")
     assert_no_sideways_scroll(page)

@@ -14,6 +14,7 @@ import { useDates } from "@/lib/dates";
 import { money as inMoney } from "@/lib/format";
 import { useNames } from "@/lib/names";
 import { useStill } from "@/lib/still";
+import { today } from "@/lib/period";
 
 const KINDS = ["stock", "fund", "property", "car", "gold", "wealth_product", "money_lent", "other"] as const;
 // The typed values of these kinds are of things that are added above and then valued on their own page.
@@ -71,6 +72,8 @@ export function AssetForm({ base, accounts, typed, disabled, onSave, onValue }: 
   // Only a stock or a fund has a price of the market, which stands in where none is typed.
   const market = kind === "stock" || kind === "fund";
   const money = MONEY_KINDS.includes(kind);
+  // A home, a car or another thing is one thing: what it is worth is asked, and how many only under the details.
+  const one = added === "property" || added === "car" || added === "other";
   const currencies = [...new Set([base, ...accounts.map((of) => of.currency)])];
   const paying = accounts.filter(
     (of) => (of.nature === null || of.nature === "bank" || of.nature === "card") && of.currency === currency,
@@ -167,42 +170,23 @@ export function AssetForm({ base, accounts, typed, disabled, onSave, onValue }: 
               <input required maxLength={200} className="input" value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             {filed && <p className="col-span-2 text-xs text-content-muted">{t("filed", { name: filed.name })}</p>}
-            <div className="col-span-2 space-y-2">
-              <Chips
-                label={t("currency")}
-                options={[...currencies.map((of) => [of, of] as const), ["", t("anotherCurrency")] as const]}
-                value={another ? "" : currency}
-                onChange={(of) => {
-                  setAnother(of === "");
-                  setCurrency(of);
-                  setFrom("");
-                }}
-              />
-              {another && (
-                <input
-                  required
-                  maxLength={3}
-                  aria-label={t("currencyCode")}
-                  placeholder={t("currencyCode")}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                  className="input w-32 uppercase"
-                />
-              )}
-            </div>
             {money ? (
-              <label className="grid grid-cols-1 gap-1">
+              <label className="col-span-2 grid grid-cols-1 gap-1">
                 <span className="text-xs text-content-muted">{t("amount")}</span>
                 <input key="amount" name="amount" required inputMode="decimal" pattern={grouped(4)} className="input" />
               </label>
             ) : (
               <>
-                <label className="grid grid-cols-1 gap-1">
-                  <span className="text-xs text-content-muted">{t("quantity")}</span>
-                  <input key="quantity" name="quantity" required defaultValue="1" inputMode="decimal" pattern={grouped(6)} className="input" />
-                </label>
-                <label className="grid grid-cols-1 gap-1">
-                  <span className="text-xs text-content-muted">{t("price")}</span>
+                {!one && (
+                  <label className="grid grid-cols-1 gap-1">
+                    <span className="text-xs text-content-muted">{t("quantity")}</span>
+                    <input key="quantity" name="quantity" required defaultValue="1" inputMode="decimal" pattern={grouped(6)} className="input" />
+                  </label>
+                )}
+                <label className={`grid grid-cols-1 gap-1 ${one ? "col-span-2" : ""}`}>
+                  <span className="text-xs text-content-muted">
+                    {one && (fields.quantity ?? "1") === "1" ? t("value") : t("price")}
+                  </span>
                   <input
                     key="price"
                     name="price"
@@ -215,35 +199,69 @@ export function AssetForm({ base, accounts, typed, disabled, onSave, onValue }: 
                 </label>
               </>
             )}
-            {added === "property" && (
-              <div className="col-span-2 space-y-1">
-                <Chips
-                  label={t("use")}
-                  options={[
-                    ["own", t("own")],
-                    ["let", t("let")],
-                  ]}
-                  value={use}
-                  onChange={setUse}
-                />
-                <p className="text-xs text-content-muted">{t(use === "let" ? "letAbout" : "ownAbout")}</p>
-              </div>
-            )}
             <label className="col-span-2 grid grid-cols-1 gap-1">
               <span className="text-xs text-content-muted">{t(money ? (added === "money_lent" ? "lentOn" : "depositedOn") : "day")}</span>
-              <input type="date" name="day" required className="input" />
+              <input type="date" name="day" required defaultValue={today()} className="input" />
             </label>
-            <div className="col-span-2 space-y-1">
-              <Chips
-                label={t(added === "money_lent" ? "lentFrom" : "paidFrom")}
-                options={[["", t("noPayment")] as const, ...paying.map((of) => [of.id, names.account(of.name)] as const)]}
-                value={paidBy?.id ?? ""}
-                onChange={setFrom}
-              />
-              <div className="rounded-md bg-surface-muted p-2 text-xs text-content-muted">
-                {paidBy ? <Payment asset={complete ? tried : undefined} account={paidBy} /> : t("had")}
+            <details className="col-span-2">
+              <summary className="flex min-h-11 cursor-pointer items-center text-accent">{t("more")}</summary>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2 space-y-2">
+                  <Chips
+                    label={t("currency")}
+                    options={[...currencies.map((of) => [of, of] as const), ["", t("anotherCurrency")] as const]}
+                    value={another ? "" : currency}
+                    onChange={(of) => {
+                      setAnother(of === "");
+                      setCurrency(of);
+                      setFrom("");
+                    }}
+                  />
+                  {another && (
+                    <input
+                      required
+                      maxLength={3}
+                      aria-label={t("currencyCode")}
+                      placeholder={t("currencyCode")}
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                      className="input w-32 uppercase"
+                    />
+                  )}
+                </div>
+                {one && (
+                  <label className="grid grid-cols-1 gap-1">
+                    <span className="text-xs text-content-muted">{t("quantity")}</span>
+                    <input key="quantity" name="quantity" required defaultValue="1" inputMode="decimal" pattern={grouped(6)} className="input" />
+                  </label>
+                )}
+                {added === "property" && (
+                  <div className="col-span-2 space-y-1">
+                    <Chips
+                      label={t("use")}
+                      options={[
+                        ["own", t("own")],
+                        ["let", t("let")],
+                      ]}
+                      value={use}
+                      onChange={setUse}
+                    />
+                    <p className="text-xs text-content-muted">{t(use === "let" ? "letAbout" : "ownAbout")}</p>
+                  </div>
+                )}
+                <div className="col-span-2 space-y-1">
+                  <Chips
+                    label={t(added === "money_lent" ? "lentFrom" : "paidFrom")}
+                    options={[["", t("noPayment")] as const, ...paying.map((of) => [of.id, names.account(of.name)] as const)]}
+                    value={paidBy?.id ?? ""}
+                    onChange={setFrom}
+                  />
+                  <div className="rounded-md bg-surface-muted p-2 text-xs text-content-muted">
+                    {paidBy ? <Payment asset={complete ? tried : undefined} account={paidBy} /> : t("had")}
+                  </div>
+                </div>
               </div>
-            </div>
+            </details>
             <button type="submit" className="btn-primary col-span-full">
               {t("save")}
             </button>

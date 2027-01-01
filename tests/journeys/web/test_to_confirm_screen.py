@@ -118,7 +118,8 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
     expect(waiting).to_have_text("4")
-    # Every payer is listed below, with its answer to change or to take back.
+    # Every payer is listed under Classification, with its answer to change or to take back.
+    go(page, "Classification")
     page.get_by_text("All payers", exact=False).click()
     payers = page.get_by_role("list", name="All payers", exact=True).locator(":scope > li")
     xk = payers.filter(has_text="XK 4471")
@@ -136,7 +137,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     go(page, "Files")
     drop(page, {"march.pdf": pdf("March")})
     expect(booked(listed)).to_have_count(len(FILES) + 1, timeout=120_000)
-    waiting.click()
+    go(page, "Classification")
     page.get_by_text("All payers", exact=False).click()
     league = payers.filter(has_text="City League")
     league.get_by_text("See each one").click()

@@ -11,7 +11,7 @@ import { useSaid } from "@/lib/said";
 import type { Brief } from "@/lib/api/queries";
 import { money } from "@/lib/format";
 import { iso } from "@/lib/period";
-import { missingStatements, todoCount } from "@/lib/todo";
+import { missingStatements, stalePrices, todoCount } from "@/lib/todo";
 
 import { useSays } from "./ToConfirm";
 
@@ -43,14 +43,16 @@ function useCards(of: Brief): Card[] {
     });
   }
   // As many as the bell of the page says, and first the one that stands first on the list.
-  const open = todoCount(points, covered);
+  const open = todoCount(points, covered, held.holdings);
   const missing = missingStatements(covered);
   if (open) {
     const [point] = points;
     const months = missing.reduce((sum, each) => sum + each.months.length, 0);
     const first = months
       ? { name: todo("missing"), says: todo("missingCount", { count: months }) }
-      : { name: point.name, says: says(point) ?? "" };
+      : point
+        ? { name: point.name, says: says(point) ?? "" }
+        : { name: t("prices.title"), says: t("prices.says", { count: stalePrices(held.holdings).length }) };
     cards.push({
       title: t("review.title"),
       says: t("review.says", { count: open, ...first }),

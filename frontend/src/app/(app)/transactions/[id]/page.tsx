@@ -3,6 +3,7 @@
 // One transaction: what it was, what it was for and the original records that say so, all in sight, with one button for
 // what it wants. How it was settled and what was done with it are folded under them.
 
+import { Recorded } from "@/app/(app)/Recorded";
 import { DocSheet } from "@/components/files/DocSheet";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import { useCalled, usePagePath } from "@/components/trail/column";
@@ -896,6 +897,7 @@ export default function TransactionPage() {
               })}
             </p>
           )}
+          <Recorded />
           <One
             key={transaction.data.id}
             heading={chosen ? "h2" : "h1"}

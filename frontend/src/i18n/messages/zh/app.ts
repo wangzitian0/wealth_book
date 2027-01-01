@@ -42,6 +42,7 @@ const app: typeof en = {
     rates: "汇率",
     reports: "报告",
     settings: "偏好",
+    prices: "价格",
     more: "更多",
   },
   tabs: {
@@ -101,16 +102,15 @@ const app: typeof en = {
     standards: { HK: "香港", US: "美国" },
     standardHelp: "报表上层的层级、名称和顺序。你自己加的科目保持原位。",
   },
-  // The two groups of the menu under More.
+  // The three groups of the menu under More.
   count: {
     files: "{count} 份",
-    rows: "{count} 条",
     assets: "{count} 项",
     rates: "{count} 个币种",
     payers: "{count}",
   },
   classificationAbout: "科目 · 用途 · 专项",
-  moreGroups: { data: "数据", settings: "设置" },
+  moreGroups: { data: "我的数据", outside: "外部数据", settings: "设置" },
 };
 
 export default app;
