@@ -37,8 +37,6 @@ const pages = {
   coverage: {
     loading: "Loading the coverage",
     empty: "No statement is in the books yet.",
-    grid: "Months of each account",
-    account: "Account",
     held: "{name}, {month}: held",
     uploadTitle: "Upload {month} of {name}",
     accounts: "Accounts",

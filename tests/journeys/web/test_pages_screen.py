@@ -112,22 +112,22 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     expect(page.get_by_role("region", name="Category")).to_contain_text("Dining")
     expect(page.get_by_role("region", name="Labels")).to_contain_text("Groceries")
 
-    # Coverage: an account by month grid, up to last month. A month that is missing opens the upload.
+    # Coverage: which statements are missing. The missing month is found, and added on the page of upload.
     open_coverage(page)
     covered = page.get_by_role("region", name="Statement coverage")
-    for words in ("5 missing", "4 of 9 held"):
-        expect(covered).to_contain_text(words)
-    expect(covered.get_by_role("button", name="2333 SGD, Jan 2026: held")).to_be_visible()
+    expect(covered).to_contain_text("5 statements missing")
+    everyday = page.get_by_role("list", name="Accounts").get_by_role("listitem", name="2333 SGD", exact=True)
+    expect(everyday.get_by_role("img", name="Feb 2026: missing")).to_be_visible()
     fits_a_phone(page)
-    covered.get_by_role("button", name="Upload Feb 2026 of 2333").click()
-    sheet = page.get_by_role("dialog", name="Upload Feb 2026 of 2333")
-    expect(sheet.get_by_text(AREA)).to_be_visible()
+    covered.get_by_role("link", name="Upload statements").click()
+    expect(page).to_have_url("/upload")
     drop(page, {"february.csv": FEBRUARY})
-    expect(page).to_have_url("/files")
+    expect(page.get_by_role("list", name="Latest uploads")).to_contain_text("february.csv")
+    go(page, "Files")
     expect(booked(listed)).to_have_count(5, timeout=120_000)
     open_coverage(page)
-    for words in ("4 missing", "5 of 9 held"):
-        expect(covered).to_contain_text(words)
+    expect(covered).to_contain_text("4 statements missing")
+    expect(everyday.get_by_role("img", name="Feb 2026: held")).to_be_visible()
 
     # Rows: the lines of all files, under whose account, who is on the other side, which file or whether they count.
     go(page, "Rows")
