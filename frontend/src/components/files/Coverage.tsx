@@ -99,7 +99,10 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
       </div>
     );
   const statements = statementsToAdd(items);
-  const ofYear = statements.gaps.flatMap((of) => of.months).filter((month) => month.startsWith(`${years.year}-`)).length;
+  const inYear = new Map<number, number>(); // the missing months of all accounts, by year
+  for (const month of statements.gaps.flatMap((of) => of.months).sort()) {
+    inYear.set(Number(month.slice(0, 4)), (inYear.get(Number(month.slice(0, 4))) ?? 0) + 1);
+  }
   const since = new Map(statements.behind.map((of) => [of.account_id, of.since]));
   // An account that the books find a gap in, and that no file is of: it has no months, and its detail has the gap.
   const known = new Set(items.map((of) => of.account_id));
@@ -117,8 +120,14 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
         {statements.any ? (
           <>
             <p className="text-2xl font-bold tabular-nums">{toUpload(statements)}</p>
-            {statements.missing > 0 && ofYear !== statements.missing && (
-              <p className="text-xs text-content-muted">{t("inYear", { count: ofYear, year: String(years.year) })}</p>
+            {statements.missing > 0 && (inYear.size > 1 || !inYear.has(years.year)) && (
+              <div role="group" aria-label={t("byYear")} className="flex flex-wrap gap-2">
+                {[...inYear].map(([year, count]) => (
+                  <button key={year} type="button" className="chip" aria-pressed={year === years.year} onClick={() => years.onYear(year)}>
+                    {t("inYear", { count, year: String(year) })}
+                  </button>
+                ))}
+              </div>
             )}
             {statements.behind.length > 0 && <p className="text-xs text-content-muted">{t("carried")}</p>}
             {upload}
@@ -128,6 +137,14 @@ export function Overview({ items, gaps, years, hrefOf }: OverviewProps) {
         )}
       </section>
       <YearStepper {...years} />
+      <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-content-muted">
+        {(["held", "missing", "behind"] as const).map((state) => (
+          <span key={state} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={`h-3 w-3 rounded ${CELL[state]}`} />
+            {t(`legend.${state}`)}
+          </span>
+        ))}
+      </p>
       <ul aria-label={page("accounts")} className="card card-list divide-y overflow-hidden">
         {items.map((of) => {
           const months = monthsOf(of, years.year);
@@ -218,11 +235,11 @@ export function AccountCoverage({ id, items, gaps, headers, years, back, onUploa
   const dates = useDates();
   const text = useCoverageText();
   const of = items.find((each) => each.account_id === id);
-  const latest = of?.months.at(-1);
   const behind = statementsToAdd(items).behind.find((each) => each.account_id === id);
-  // The stretches between two statements: what is after the last one is said once, above.
+  // Which months are missing is what the coverage says, as the to-do list says it. A card of the books adds what the
+  // balance did across them.
   const lacking = (gaps?.items ?? []).flatMap((gap) => {
-    const months = latest ? gap.months.filter((month) => month <= latest) : gap.months;
+    const months = of ? gap.months.filter((month) => of.missing.includes(month)) : gap.months;
     const parts = months.length ? gap.parts.filter((part) => part.account_id === id) : [];
     return parts.map((part) => ({ months, part, name: gap.name }));
   });
@@ -244,11 +261,6 @@ export function AccountCoverage({ id, items, gaps, headers, years, back, onUploa
               {t("latest", { day: dates.day(of.latest), days: Math.max(of.days_old, 0) })}
               {of.balance !== null && t("latestBalance", { amount: money(of.balance, of.currency) })}
             </p>
-            {of.gaps.map((gap) => (
-              <p key={gap.start} className="text-xs text-status-warning">
-                {t("gap", { span: span(gap) })}
-              </p>
-            ))}
             {of.overlaps.map((overlap) => (
               <p key={overlap.start} className="text-xs text-content-muted">
                 {t("overlap", { span: span(overlap) })}

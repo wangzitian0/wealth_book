@@ -3,6 +3,7 @@
 // another category is chosen beside it.
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 import { CategoryPicker } from "@/components/books/CategoryPicker";
 import { choiceOf } from "@/components/books/NodeOptions";
@@ -28,19 +29,22 @@ function Payee({ point, categories, busy, onSay }: {
   const suggested = point.category !== "TO_CONFIRM";
   const name = point.account ?? category(point.category!);
   return (
-    <li className="space-y-1.5 py-2 text-sm">
+    <li className="py-1.5 text-sm">
       <div className="flex items-baseline justify-between gap-3">
-        <b className="min-w-0 break-words">{point.name}</b>
-        <span className="shrink-0 text-xs tabular-nums text-content-muted">
-          {t("payments", { way: point.money_in ? "in" : "out", count: point.movements.length })} · {money(point.amount!, point.currency!)}
-        </span>
+        <b className="min-w-0 truncate" title={point.name}>
+          {point.name}
+        </b>
+        <span className="shrink-0 tabular-nums">{money(point.amount!, point.currency!)}</span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <span className="mr-auto text-xs text-content-muted">
+          {t("payments", { way: point.money_in ? "in" : "out", count: point.movements.length })}
+        </span>
         {suggested && (
           <button
             type="button"
             disabled={busy}
-            className="chip flex-1 border-accent font-semibold text-accent"
+            className="chip px-3 py-1 text-xs font-semibold text-accent border-accent"
             aria-label={t("acceptFor", { category: name, name: point.name })}
             onClick={() => onSay({ category: point.category as Word["category"], account: point.account })}
           >
@@ -51,13 +55,46 @@ function Payee({ point, categories, busy, onSay }: {
           label={t(suggested ? "changeFor" : "chooseFor", { name: point.name })}
           title={t("categoryOf", { name: point.name })}
           text={t(suggested ? "change" : "choose")}
-          className={`chip ${suggested ? "" : "flex-1"}`}
+          className="chip px-3 py-1 text-xs"
           categories={offered(categories, Boolean(point.money_in))}
           disabled={busy}
           onPick={(choice) => onSay(choiceOf(choice))}
         />
       </div>
     </li>
+  );
+}
+
+/** How many payees a list shows at once. They come with the most money first. */
+const PAGE = 10;
+
+function Payees({ points, categories, busy, onSay }: {
+  points: Point[];
+  categories: Category[];
+  busy: boolean;
+  onSay: (point: Point, said: Said) => void;
+}) {
+  const t = useTranslations("transactions.classification");
+  const [shown, setShown] = useState(PAGE);
+  return (
+    <div>
+      <ul className="divide-y">
+        {points.slice(0, shown).map((point) => (
+          <Payee
+            key={[point.name, point.money_in, point.currency, point.category, point.account, point.row_id].join(" ")}
+            point={point}
+            categories={categories}
+            busy={busy}
+            onSay={(said) => onSay(point, said)}
+          />
+        ))}
+      </ul>
+      {points.length > shown && (
+        <button type="button" className="min-h-11 w-full text-sm text-accent" onClick={() => setShown(shown + PAGE)}>
+          {t("showMore", { count: points.length - shown })}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -78,17 +115,12 @@ export function ToSort() {
   const waiting = unsaid.filter((point) => point.category === "TO_CONFIRM");
   const guessed = unsaid.filter((point) => point.category !== "TO_CONFIRM");
   const list = (points: Point[], choices: Category[]) => (
-    <ul className="divide-y">
-      {points.map((point) => (
-        <Payee
-          key={[point.name, point.money_in, point.currency, point.category, point.account, point.row_id].join(" ")}
-          point={point}
-          categories={choices}
-          busy={say.isPending}
-          onSay={(said) => say.mutate([{ row_id: point.row_id!, for_payer: true, ...said }])}
-        />
-      ))}
-    </ul>
+    <Payees
+      points={points}
+      categories={choices}
+      busy={say.isPending}
+      onSay={(point, said) => say.mutate([{ row_id: point.row_id!, for_payer: true, ...said }])}
+    />
   );
   return (
     <section aria-label={t("toSort")} className="card divide-y px-3.5">

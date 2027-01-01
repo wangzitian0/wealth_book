@@ -59,7 +59,6 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     sheet = page.get_by_role("dialog", name="Upload statements of 2333")
     expect(sheet.get_by_text(AREA)).to_be_in_viewport()
     sheet.get_by_role("button", name="Close").click()
-    expect(page.get_by_role("main")).to_contain_text("No file covers Feb 1, 2026 – Feb 28, 2026.")
     expect(page.get_by_role("main")).to_contain_text("The latest file reaches Mar 31, 2026")
     expect(page.get_by_role("main")).to_contain_text("Balance SGD 2,485.00.")
     page.get_by_role("link", name="‹ Statement coverage").click()
@@ -75,11 +74,11 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     page.get_by_role("link", name="5 items to do").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("To do")
     statements = page.get_by_role("region", name="Statements to upload")
-    expect(statements).to_contain_text("2333: Feb 2026 missing")
-    expect(statements).to_contain_text("not uploaded since")
+    expect(statements).to_contain_text("2333 SGD: Feb 2026 missing")
+    expect(statements).to_contain_text("5666 USD: not uploaded since Jan 2026")
     open_points = page.get_by_role("list", name="To do", exact=True).locator(":scope > li")
     expect(open_points).to_have_count(3)
-    for place, words in enumerate(["broken.pdf", "No statement covers", "do not add up"]):
+    for place, words in enumerate(["broken.pdf", "No statement for Feb 2026.", "do not add up"]):
         expect(open_points.nth(place)).to_contain_text(words)
     # The payers are listed on one card, which leads to where they are sorted.
     to_sort = page.get_by_role("region", name="Payers to sort")

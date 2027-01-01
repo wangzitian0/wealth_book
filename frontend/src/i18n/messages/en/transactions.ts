@@ -215,6 +215,7 @@ const transactions = {
     toSort: "To sort",
     payees: "{count, plural, one {# payer} other {# payers}}",
     sorted: "Nothing waits: every payer has a category.",
+    showMore: "Show more ({count} left)",
     byModel: "Sorted by the model",
     byModelHelp: "Booked already, nothing waits. Confirm or change one, and it is kept as your rule.",
     payments: "{way, select, in {Received} other {Paid}} {count, plural, one {once} other {# times}}",

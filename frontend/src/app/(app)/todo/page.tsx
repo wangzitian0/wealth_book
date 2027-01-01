@@ -26,6 +26,10 @@ import { today } from "@/lib/period";
 import { money } from "@/lib/format";
 import { isUnsorted, stalePrices, statementsToAdd } from "@/lib/todo";
 
+/** How many accounts and how many payers a card names. The rest are on the page that the card leads to. */
+const ACCOUNTS_SHOWN = 3;
+const PAYERS_SHOWN = 5;
+
 export default function TodoPage() {
   const names = useNames();
   const app = useTranslations("app");
@@ -51,6 +55,12 @@ export default function TodoPage() {
     onPaid: (fileId: string, account_id: string) => answer.mutate({ fileId, said: { account_id } }),
   };
   const statements = statementsToAdd(coverage.data?.items ?? []);
+  // Each account once, with what it lacks: the months that are missing, and since when nothing was uploaded.
+  const lacking = new Map<string, { name: string; months?: string[]; since?: string }>();
+  for (const of of [...statements.gaps, ...statements.behind]) {
+    const key = `${of.account_id} ${of.currency}`;
+    lacking.set(key, { ...lacking.get(key), ...of, name: `${names.account(of.name)} ${of.currency}` });
+  }
   const old = stalePrices(holdings.data?.holdings ?? []);
   const nothing =
     points.data?.length === 0 &&
@@ -75,16 +85,25 @@ export default function TodoPage() {
         <section aria-label={t("statements")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
           <h2 className="text-base font-bold">{toUpload(statements)}</h2>
           <ul className="space-y-0.5 text-xs text-content-muted">
-            {statements.gaps.map((of) => (
-              <li key={of.account_id} className="break-words">
-                {t("missingLine", { name: names.account(of.name), months: covered.months(of.months) })}
+            {[...lacking].slice(0, ACCOUNTS_SHOWN).map(([key, { name, months, since }]) => {
+              const month = since && covered.months([since]);
+              return (
+                <li key={key} className="break-words">
+                  {!months
+                    ? t("behindLine", { name, month: month! })
+                    : month
+                      ? t("bothLine", { name, months: covered.months(months), month })
+                      : t("missingLine", { name, months: covered.months(months) })}
+                </li>
+              );
+            })}
+            {lacking.size > ACCOUNTS_SHOWN && (
+              <li>
+                <Link href="/coverage" className="inline-flex min-h-8 items-center text-accent">
+                  {t("moreAccounts", { count: lacking.size - ACCOUNTS_SHOWN })} ›
+                </Link>
               </li>
-            ))}
-            {statements.behind.map((of) => (
-              <li key={of.account_id} className="break-words">
-                {t("behindLine", { name: names.account(of.name), month: covered.months([of.since]) })}
-              </li>
-            ))}
+            )}
           </ul>
           <p className="text-xs text-content-muted">{t("statementsHelp")}</p>
           <div className="flex flex-wrap items-center gap-3">
@@ -114,13 +133,18 @@ export default function TodoPage() {
         <section aria-label={t("toSort")} className="card card-action space-y-1.5 px-3.5 py-3 text-sm">
           <h2 className="text-base font-bold">{t("toSortTitle", { count: unsorted.length })}</h2>
           <ul className="divide-y">
-            {unsorted.map((point) => (
+            {unsorted.slice(0, PAYERS_SHOWN).map((point) => (
               <li key={`${point.row_id} ${point.money_in} ${point.currency} ${point.account}`} className="flex justify-between gap-3 py-1">
                 <span className="min-w-0 break-words">{point.name}</span>
                 <span className="shrink-0 tabular-nums">{money(point.amount!, point.currency!)}</span>
               </li>
             ))}
           </ul>
+          {unsorted.length > PAYERS_SHOWN && (
+            <Link href="/classification" className="flex min-h-8 items-center text-xs text-accent">
+              {t("morePayers", { count: unsorted.length - PAYERS_SHOWN })} ›
+            </Link>
+          )}
           <Link href="/classification" className="btn-primary inline-flex text-sm">
             {t("sort")}
           </Link>
