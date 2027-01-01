@@ -32,7 +32,8 @@ interface Props {
 
 /** How a page is named on its tab. A page under Files is that of one file, and takes its name. */
 function tabName(t: ReturnType<typeof useTranslations<"app">>, nav: NavItem[], files: Props["files"], href: string, called: Record<string, string>) {
-  if (called[href]) return called[href];
+  // A page of a statement says its own name; a transaction stays "Transaction".
+  if (called[href] && isReport(href)) return called[href];
   const screen = [...nav, MORE].find((of) => of.href === href);
   if (screen) return t(`nav.${screen.label}`);
   if (href.startsWith("/transactions/")) return t("tabs.transaction");
