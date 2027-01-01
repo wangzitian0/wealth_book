@@ -110,8 +110,10 @@ function Side({ side, title, total, sheet, held, unsaid }: SideProps) {
 function Unknown({ sheet }: { sheet: Sheet }) {
   const t = useTranslations("statements.balanceSheet");
   const lineName = useLineName();
-  const names = sheet.assets.filter((line) => line.balance_unknown).map(lineName);
+  const unknown = sheet.assets.filter((line) => line.balance_unknown);
+  const names = unknown.map(lineName);
   if (names.length === 0) return null;
+  const ids = [...new Set(unknown.map((line) => line.account_id))].join(",");
   return (
     <div role="note" className="card space-y-1 px-4 py-2 text-sm">
       <p>{t("unknown", { names: names.join(", ") })}</p>
@@ -119,7 +121,7 @@ function Unknown({ sheet }: { sheet: Sheet }) {
         <Link href="/upload" className="hover:underline">
           {t("uploadStatement")}
         </Link>
-        <Link href="/accounts?opening=1" className="hover:underline">
+        <Link href={`/accounts?opening=${ids}`} className="hover:underline">
           {t("typeBalance")}
         </Link>
       </p>
