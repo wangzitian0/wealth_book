@@ -183,7 +183,13 @@ the books, which `first_day` says, is that of the first entry or list of holding
 profit in percent of income.
 
 `net_worth` is the balance sheet at the end of each day of a period, or of each of its months where it is longer than
-92 days, from the day the books begin: the same figures as the sheet of that day.
+92 days, from the day the books begin: the same figures as the sheet of that day. With `by` it is of the end of each
+day, week from Monday or month of the period.
+
+`series` is what was earned and spent and what money came and went in each such day, week or month: `income` and
+`expenses` with what no record says on the side that it falls on, and `money_in` and `money_out` as the movements of the
+cash flow with what is unexplained. What the rates did to held cash is in `totals.net_cash`, the net cash flow of the
+statement, and in no bucket.
 
 Every line keeps the entries that it adds up, so `behind` cannot show another figure than the report. Its amounts are in
 the currency of the line, where they add up exactly. Each entry names the rows and files that it is from: a movement
@@ -198,6 +204,6 @@ with `amount` 0 and its own `native_amount`; it is in no total, and `fx_warnings
 Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rates of its days are fetched),
 `view_currencies`, `exchange_rates` (what the page of the rates shows),
 `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
-`income_statement`, `cash_flow`, `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
+`income_statement`, `cash_flow`, `series` (its buckets by `buckets`), `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
 `quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
 `as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.

@@ -1336,6 +1336,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Series */
+        get: operations["series_reports_series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/quality": {
         parameters: {
             query?: never;
@@ -6392,6 +6409,62 @@ export interface components {
             /** Dividends */
             dividends: string | null;
         };
+        /** Series */
+        Series: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Currency */
+            currency: string;
+            /** Points */
+            points: components["schemas"]["SeriesPoint"][];
+            totals: components["schemas"]["SeriesTotals"];
+            /** Fx Warnings */
+            fx_warnings: {
+                [key: string]: string;
+            }[];
+        };
+        /** SeriesPoint */
+        SeriesPoint: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Income */
+            income: string;
+            /** Expenses */
+            expenses: string;
+            /** Net Income */
+            net_income: string;
+            /** Money In */
+            money_in: string;
+            /** Money Out */
+            money_out: string;
+            /** Net Cash */
+            net_cash: string;
+        };
+        /** SeriesTotals */
+        SeriesTotals: {
+            /** Money In */
+            money_in: string;
+            /** Money Out */
+            money_out: string;
+            /** Net Cash */
+            net_cash: string;
+        };
         /** Settings */
         Settings: {
             /** Base Currency */
@@ -10204,6 +10277,7 @@ export interface operations {
                 end_date?: string | null;
                 currency?: string | null;
                 include_restricted?: boolean;
+                by?: ("day" | "week" | "month") | null;
             };
             header?: never;
             path?: never;
@@ -10218,6 +10292,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetWorth"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    series_reports_series_get: {
+        parameters: {
+            query: {
+                by: "day" | "week" | "month";
+                start_date?: string | null;
+                end_date?: string | null;
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"];
                 };
             };
             /** @description Validation Error */

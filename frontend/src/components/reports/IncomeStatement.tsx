@@ -75,14 +75,14 @@ export function IncomeStatement({ report, onOpen }: { report: Report; onOpen?: (
         <section aria-label={t("monthly")} className="card p-4">
           <h2 className="mb-3 text-sm font-semibold">{t("monthly")}</h2>
           <Chart
-            kind="bars"
             currency={currency}
             labels={latest.map((each) => month(each.period_start))}
-            series={[
+            ends={[month(latest[0]!.period_start), month(latest.at(-1)!.period_start)]}
+            bars={[
               { name: t("income"), values: latest.map((each) => each.total_income) },
               { name: t("spending"), values: latest.map((each) => each.total_expenses) },
             ]}
-            also={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
+            line={{ name: t("operatingProfit"), values: latest.map((each) => each.net_income) }}
           />
         </section>
       )}

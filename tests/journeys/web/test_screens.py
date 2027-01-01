@@ -173,7 +173,8 @@ def show(page: Page, **days: str) -> None:
 
 def total(page: Page, label: str):
     """The amount of the line of a report that starts with these words: all of it, so that no sign goes unseen."""
-    return page.get_by_text(label, exact=True).locator("..").locator(":scope > :last-child")
+    line = page.get_by_text(label, exact=True).and_(page.locator(":not(dt)"))  # the numbers at the top say it too
+    return line.locator("..").locator(":scope > :last-child")
 
 
 def open_history(page: Page) -> None:

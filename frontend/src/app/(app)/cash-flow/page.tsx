@@ -6,12 +6,15 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 
+import { Chart } from "@/components/reports/Chart";
 import { useSpan } from "@/components/statements/Frame";
+import { bucketOf, StatementHead, useBuckets } from "@/components/statements/Head";
 import { type Item, Tree } from "@/components/statements/Tree";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useTags } from "@/lib/api/queries";
+import { type CashBridge, type CashFlow, useCashBridge, useCashFlow, useSeries, useTags } from "@/lib/api/queries";
 import { useCoverageText } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
+import { isZero } from "@/lib/decimal";
 import { money, signed } from "@/lib/format";
 import { useNames } from "@/lib/names";
 
@@ -135,7 +138,7 @@ function Bridge({ of }: { of: CashBridge }) {
 
 function Statement() {
   const params = useSearchParams();
-  const { span, show, ready, error } = useSpan("/cash-flow");
+  const { span, show, held, ready, error } = useSpan("/cash-flow");
   const tags = useTags();
   const t = useTranslations("statements");
   const { label } = useNames();
@@ -146,7 +149,15 @@ function Statement() {
   const group = groups.find((of) => of.id === asked)?.id;
   const report = useCashFlow(span.start, span.end, undefined, group, ready);
   const bridge = useCashBridge(span.start, span.end, undefined, group, ready);
-  const failed = error ?? tags.error ?? report.error ?? bridge.error;
+  const by = bucketOf(span);
+  const cut = useSeries(span.start, span.end, by, undefined, ready);
+  const points = cut.data?.points ?? [];
+  const { labels, ends, lacking } = useBuckets(by, points, held);
+  // A bucket with no statement and nothing recorded has no figure: it is not a month of nothing.
+  const hollow = points.map((each, at) => lacking[at]! && isZero(each.money_in) && isZero(each.money_out));
+  const valuesOf = (name: "money_in" | "money_out" | "net_cash") =>
+    points.map((each, at) => (hollow[at] ? null : each[name]));
+  const failed = error ?? tags.error ?? report.error ?? bridge.error ?? cut.error;
 
   const found = report.data;
   // The group of labels that heads the statement: tabs at the head of its card, or above what says there is nothing.
@@ -166,11 +177,13 @@ function Statement() {
       ))}
     </div>
   );
+  // The statement waits for its chart, so that nothing under the top moves once it is shown.
+  const reading = !cut.data && !cut.error;
   return (
     <div className="space-y-4">
       <PageHeader title={t("report.cash_flow")} />
       {failed && <ErrorAlert message={failed.message} />}
-      {!found ? (
+      {!found || reading ? (
         !failed && <Loading label={t("loading")} />
       ) : (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-40" : ""}`}>
@@ -179,6 +192,29 @@ function Statement() {
               {of}
             </p>
           ))}
+          {cut.data && (
+            <StatementHead
+              title={t("cashFlow.chart")}
+              currency={cut.data.currency}
+              numbers={[
+                [t("cashFlow.moneyIn"), cut.data.totals.money_in],
+                [t("cashFlow.moneyOut"), cut.data.totals.money_out],
+                [t("net"), cut.data.totals.net_cash],
+              ]}
+            >
+              <Chart
+                currency={cut.data.currency}
+                labels={labels}
+                ends={ends}
+                bars={[
+                  { name: t("cashFlow.moneyIn"), values: valuesOf("money_in") },
+                  { name: t("cashFlow.moneyOut"), values: valuesOf("money_out") },
+                ]}
+                line={{ name: t("net"), values: valuesOf("net_cash") }}
+                hollow={hollow}
+              />
+            </StatementHead>
+          )}
           {found.by_label.length === 0 ? (
             <div className="card overflow-hidden">
               {tabs}

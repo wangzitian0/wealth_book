@@ -4,9 +4,10 @@ of the end. Of one side or of some categories where the person asks: every figur
 add up to is in no income, spending or profit; it is said apart, as net worth moves by it."""
 
 from calendar import monthrange
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import date, timedelta
 from decimal import Decimal
+from uuid import UUID
 
 from wealth_book.ledger import AccountType, Nature
 from wealth_book.reporting import tree
@@ -45,13 +46,57 @@ def _unexplained(books: Books, found: list[Found], end: date) -> list[dict]:
     ]
 
 
+def _trends(
+    books: Books,
+    spans: list[tuple[date, date]],
+    held: list,
+    found: list[Found],
+    missing: set[str],
+    asked: Callable[[UUID, str | None], bool],
+) -> list[dict]:
+    """What was earned and spent in each span of days."""
+    trends = []
+    for first, last in spans:
+        total = dict.fromkeys(_SIDES, ZERO)
+        for (account_id, currency), of in sums(books, [each for each in held if first <= each.day <= last]).items():
+            explained = books.accounts[account_id].nature not in (Nature.UNEXPLAINED, *_EXCHANGE)
+            if explained and asked(account_id, of.category) and currency not in missing:
+                total[books.accounts[account_id].type] += of.booked
+        in_span = [of for of in found if first <= of.day <= last]
+        of_it = sum((each["amount"] for each in _unexplained(books, in_span, last)), ZERO)
+        # A total that is of several months is shown in the last one: the span says which it is of.
+        several = sorted({month for each in in_span if len(each.months) > 1 for month in each.months})
+        of_these = {**_totals(*total.values(), of_it), "unexplained_months": several}
+        trends.append({"period_start": first, "period_end": last, **of_these})
+    return trends
+
+
+def _found(books: Books, held: list, start: date, end: date) -> tuple[list[Found], set[str]]:
+    """What no record says of a period, and the currencies that have no rate."""
+    found = [*of_balances(books, held), *(of for of in of_securities(books, end) if of.day >= start)]
+    stated = of_statements(books, held)
+    missing = unrated(books, held) | {of.currency for of in [*found, *stated] if not rated(books, of.currency, end)}
+    return found, missing
+
+
+def earned_in(books: Books, spans: list[tuple[date, date]]) -> list[dict]:
+    """The `trends` of any spans of days, in order, that together make one period."""
+    start, end = spans[0][0], spans[-1][1]
+    held = [entry for entry in books.entries if start <= entry.day <= end]
+    found, missing = _found(books, held, start, end)
+
+    def a_side(account_id: UUID, _category: str | None) -> bool:
+        return books.accounts[account_id].type in _SIDES
+
+    return _trends(books, spans, held, found, missing, a_side)
+
+
 def earned(books: Books, start: date, end: date, account_type: str | None = None, tags: Collection[str] = ()) -> dict:
     """What was earned and spent, to the operating profit (`net_income`). `account_type` keeps one side, and `tags` the lines of these categories: a category is what a line is tagged
     with. `categories` names all that the period has, whatever is asked for, to choose from."""
     held = [entry for entry in books.entries if start <= entry.day <= end]
-    found = [*of_balances(books, held), *(of for of in of_securities(books, end) if of.day >= start)]
+    found, missing = _found(books, held, start, end)
     stated = list(of_statements(books, held))
-    missing = unrated(books, held) | {of.currency for of in [*found, *stated] if not rated(books, of.currency, end)}
     lines: dict[AccountType, list[dict]] = {side: [] for side in _SIDES}
     exchanged: list[dict] = []
     categories = set[str]()
@@ -76,21 +121,10 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
         amount = ZERO if currency in missing else of.booked
         lines[account.type].append({**line(account, currency, amount, of), "category": of.category})
 
-    trends = []
-    for year, month in sorted({(entry.day.year, entry.day.month) for entry in held}):
-        first, last = date(year, month, 1), date(year, month, monthrange(year, month)[1])
-        total = dict.fromkeys(_SIDES, ZERO)
-        of_month = [entry for entry in held if first <= entry.day <= last]
-        for (account_id, currency), of in sums(books, of_month).items():
-            explained = books.accounts[account_id].nature not in (Nature.UNEXPLAINED, *_EXCHANGE)
-            if explained and asked(account_id, of.category) and currency not in missing:
-                total[books.accounts[account_id].type] += of.booked
-        in_month = [] if account_type or wanted else [of for of in found if first <= of.day <= last]
-        of_it = sum((each["amount"] for each in _unexplained(books, in_month, min(last, end))), ZERO)
-        # A total that is of several months is shown in the last one: the month says which it is of.
-        spans = sorted({month for each in in_month if len(each.months) > 1 for month in each.months})
-        of_these = {**_totals(*total.values(), of_it), "unexplained_months": spans}
-        trends.append({"period_start": first, "period_end": min(last, end), **of_these})
+    months = sorted({(entry.day.year, entry.day.month) for entry in held})
+    spans = [(date(year, month, 1), date(year, month, monthrange(year, month)[1])) for year, month in months]
+    unsaid = [] if account_type or wanted else found
+    trends = _trends(books, [(first, min(last, end)) for first, last in spans], held, unsaid, missing, asked)
 
     income, expenses = (sum((each["amount"] for each in of), ZERO) for of in lines.values())
     # It is of no side and has no category, so a statement of one of either leaves it out.
