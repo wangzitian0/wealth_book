@@ -71,7 +71,9 @@ def money(value: Decimal) -> str:
 
 def assert_fields_stand_apart(form) -> None:
     """No field or button of a form lies over another one, and none reaches out of the form."""
-    boxes = [each.bounding_box() for each in form.locator("input, select, button").all()]
+    # What stands folded away is not shown, and lies over nothing.
+    fields = form.locator("input, select, button").all()
+    boxes = [each.bounding_box() for each in fields if each.is_visible()]
     frame = form.bounding_box()
     for at, one in enumerate(boxes):
         assert frame["x"] <= one["x"] and one["x"] + one["width"] <= frame["x"] + frame["width"], (one, frame)

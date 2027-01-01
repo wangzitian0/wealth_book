@@ -188,7 +188,9 @@ def test_the_pages_are_laid_out_for_a_phone_and_for_a_wide_screen(page, work, mo
     page.get_by_role("button", name="中文").click()
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
     expect(menu).to_be_hidden()  # its name is another now
-    expect(page.get_by_role("navigation", name="更多").get_by_role("heading")).to_have_text(["数据", "设置"])
+    expect(page.get_by_role("navigation", name="更多").get_by_role("heading")).to_have_text(
+        ["我的数据", "外部数据", "设置"]
+    )
     page.goto(f"/?{QUARTER}")
     for name in ("资产负债表", "利润表", "现金流量表", "账单记录", "支出分类", "最近几笔"):
         expect(region(page, name)).to_be_visible()

@@ -61,14 +61,16 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     accounts.get_by_role("listitem", name="5666 USD", exact=True).get_by_role("link").click()
     expect(page.get_by_role("main")).to_contain_text("Old")
 
-    # What is to do is counted on the bell, which every page has: the six points, and the statements that are missing.
+    # What is to do is counted on the bell, which every page has: the six points, the statements of March that are due
+    # and the older month that is missing.
     nav = page.get_by_role("navigation", name="Main")
     waiting = bell(page)
-    expect(waiting).to_have_text("7")
+    expect(waiting).to_have_text("8")
     nav.get_by_role("link", name="Home").click()
-    page.get_by_role("link", name="7 items to do").click()
+    page.get_by_role("link", name="8 items to do").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("To do")
     expect(page.get_by_role("region", name="Missing statements")).to_contain_text("2333: Feb 2026")
+    expect(page.get_by_role("region", name="Statements due")).to_contain_text("Upload the statements of Mar")
     open_points = page.get_by_role("list", name="To do", exact=True).locator(":scope > li")
     # The file that could not be read, then by the money: 370, 60 dollars, 115, 40 and 10.
     expect(open_points).to_have_count(6)
@@ -102,7 +104,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     assert_above_the_bar(page, open_points.last)
     bar = page.get_by_role("navigation", name="Main")
     expect(bar.get_by_role("link")).to_have_text(["Home", "Audit", "Chat", "More"])
-    expect(waiting).to_have_text("7")  # the bell stands at the head of the phone's page
+    expect(waiting).to_have_text("8")  # the bell stands at the head of the phone's page
     page.set_viewport_size(wide)
     # What is chosen and not saved is still there after a look at another page, and after a reload.
     waiting.click()
@@ -117,7 +119,7 @@ def test_a_person_sees_what_is_open_and_says_what_it_was(page, work, model, rate
     expect(rent.get_by_label("Account for XK 4471", exact=True)).to_have_value("Storage unit")
     page.get_by_role("button", name="Save 3 answers").click()
     expect(open_points).to_have_count(3)
-    expect(waiting).to_have_text("4")
+    expect(waiting).to_have_text("5")
     # Every payer is listed under Classification, with its answer to change or to take back.
     go(page, "Classification")
     page.get_by_text("All payers", exact=False).click()
