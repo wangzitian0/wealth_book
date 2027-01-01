@@ -79,7 +79,7 @@ const transactions = {
     openStatement: "Open the statement",
     leave: "Leave it, and mark as looked at",
     evidence: "{count, plural, one {Evidence: # item} other {Evidence: # items}}",
-    evidenceSettled: "Evidence {count} · settlement",
+    evidenceSettled: "{count, plural, one {Evidence: # item · settlement} other {Evidence: # items · settlement}}",
     tieCard: "Purchase {amount} = paid {paid} + owed {rest}",
     tieRepaidPart: "Repayment {amount} = matched {known} + without detail {rest}",
     tieRepaid: "All {amount} of the repayment is matched to purchases",
