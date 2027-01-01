@@ -201,9 +201,10 @@ def _notes(books: Books, reports: Mapping, start: date, end: date) -> dict:
     }
 
 
+async def status(user_id: UUID, reports: Mapping, end: date) -> dict:
+    """Whether the statements of a period make a ready package, and what is open up to its last day."""
+    return {"readiness": _readiness(reports), "open_points": await _open_points(user_id, end)}
+
+
 async def disclosures(user_id: UUID, books: Books, reports: Mapping, start: date, end: date) -> dict:
-    return {
-        "readiness": _readiness(reports),
-        "open_points": await _open_points(user_id, end),
-        "notes": _notes(books, reports, start, end),
-    }
+    return await status(user_id, reports, end) | {"notes": _notes(books, reports, start, end)}

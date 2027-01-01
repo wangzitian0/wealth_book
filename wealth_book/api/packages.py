@@ -261,10 +261,15 @@ class Period(BaseModel):
     include_restricted: bool | None = None
 
 
+async def _books(user_id: CurrentUser, body: Period) -> tuple[date, date, reporting.Books]:
+    """The period and the books that a package of it is made from."""
+    start, end = period(body.start_date, body.end_date)
+    return start, end, await reporting.books_for(user_id, end, start, view=body.currency)
+
+
 async def _reports(user_id: CurrentUser, body: Period) -> tuple[date, date, str, dict]:
     """The period, the currency and what a package of them holds if it is made now."""
-    start, end = period(body.start_date, body.end_date)
-    books = await reporting.books_for(user_id, end, start, view=body.currency)
+    start, end, books = await _books(user_id, body)
     reports = await reporting.current_reports(user_id, books, start, end, bool(body.include_restricted))
     return start, end, books.base, reports
 
@@ -279,7 +284,8 @@ async def freeze(body: Period, user_id: CurrentUser):
 @router.get("/status", response_model=Status)
 async def status(user_id: CurrentUser, period: Annotated[Period, Query()]):
     """Whether a package of a period would be ready, and what is open, before it is frozen."""
-    return (await _reports(user_id, period))[3]
+    start, end, books = await _books(user_id, period)
+    return await reporting.current_status(user_id, books, start, end, bool(period.include_restricted))
 
 
 @router.get("/preview", response_model=Document)

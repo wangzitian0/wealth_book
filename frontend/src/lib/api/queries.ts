@@ -271,7 +271,8 @@ export function useRefreshReportsWhenFilesFinish() {
   const waiting = useRef<string[]>([]);
   useEffect(() => {
     const now = (data ?? []).filter(inProgress).map((file) => file.id);
-    if (waiting.current.some((id) => !now.includes(id))) void client.invalidateQueries({ queryKey: ["reports"] });
+    if (waiting.current.some((id) => !now.includes(id)))
+      void client.invalidateQueries({ queryKey: ["reports"] }, { cancelRefetch: false });
     waiting.current = now;
   }, [data, client]);
 }

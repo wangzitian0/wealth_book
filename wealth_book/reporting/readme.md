@@ -208,5 +208,6 @@ Import from `wealth_book.reporting`: `load`, `books_for` (the same after the rat
 `view_currencies`, `exchange_rates` (what the page of the rates shows),
 `period_of` (the days of a period that names none), `sums` (what the lines of each account add up to), `balance_sheet`,
 `income_statement`, `cash_flow`, `series` (its buckets by `buckets`), `holdings`, `security_lines` (one security of a line of holdings), `allocation`, `performance`, `overview`, `behind`, `unbalanced`,
-`quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `keep`, `packages`, `package`,
-`as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone.
+`quality`, `open_points`, `first_day`, `Books`, and for packages `current_reports`, `current_status`, `keep`, `packages`, `package`,
+`as_csv`, `as_zip`, `report_csv`, `ReportPackage`. `disclosures` is read by `current_reports` alone, and
+its `status` by `current_status` too.

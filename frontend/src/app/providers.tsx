@@ -11,14 +11,24 @@ import { useState } from "react";
 import "@/lib/install"; // listens from the first page on
 
 /** The library lets a first read that is still under way stand for the read that a change asks for, and so shows what
- * was there before the change. Such a read is dropped here and asked again. */
+ * was there before the change. After what a person did, such a read is dropped here and asked again.
+ *
+ * With `cancelRefetch: false` every read under way is let finish and then asked once more. That is for a change that
+ * comes by itself, as a file that gets into the books: dropping a read does not stop the server, which would then work
+ * out the same answer twice at once. */
 class Client extends QueryClient {
   override async invalidateQueries(filters?: InvalidateQueryFilters, options?: InvalidateOptions) {
-    await this.cancelQueries({
-      ...filters,
-      predicate: (query) => query.state.data === undefined && (filters?.predicate?.(query) ?? true),
-    });
-    return super.invalidateQueries(filters, options);
+    if (options?.cancelRefetch !== false) {
+      await this.cancelQueries({
+        ...filters,
+        predicate: (query) => query.state.data === undefined && (filters?.predicate?.(query) ?? true),
+      });
+      return super.invalidateQueries(filters, options);
+    }
+    const underWay = new Set(this.getQueryCache().findAll({ ...filters, fetchStatus: "fetching" }));
+    await super.invalidateQueries(filters, options);
+    if (underWay.size === 0) return;
+    await super.invalidateQueries({ ...filters, predicate: (query) => underWay.has(query) }, options);
   }
 }
 
