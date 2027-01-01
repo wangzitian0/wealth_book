@@ -40,6 +40,7 @@ def test_a_period_that_is_chosen_stays_from_page_to_page_and_the_audit_is_narrow
     chooser.get_by_role("button", name="Next year").click()
     chooser.get_by_role("button", name="Quarter", exact=True).click()
     quarters.get_by_role("button", name=re.compile("^Q1")).click()
+    expect(page).to_have_url("/?start=2026-01-01&end=2026-03-31")  # the address holds it before the next step
     # The arrows move one period of the grain.
     page.get_by_role("button", name="Previous period").click()
     expect(page.get_by_role("button", name="Q4 2025")).to_be_visible()
