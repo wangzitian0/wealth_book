@@ -63,6 +63,7 @@ def test_a_person_divides_a_category_and_reads_the_statements_as_trees(page: Pag
     form = page.get_by_role("form", name="Change category")
     form.get_by_role("button", name="Vegetables", exact=True).click()
     form.get_by_role("button", name="Save").click()
+    expect(form).to_have_count(0)  # it shuts once the server has the answer; leaving before that drops the save
     expect(subject).to_contain_text("Groceries")
 
     # The income statement: the upper level of the standard is open, the small parts stand together.

@@ -344,10 +344,11 @@ export function useUploads() {
 
   async function send({ key, file, said }: Upload) {
     change(key, { state: "sending" });
+    let sent: string;
     try {
       // The server answers a body over its bound before it has read it, and the reason can get lost on the way.
       if (file.size > MAX_FILE_BYTES) throw new Error("A file is at most 10 MB");
-      await upload("/files", file, said);
+      sent = (await upload("/files", file, said)).id;
     } catch (error) {
       change(key, { state: "failed", reason: (error as Error).message });
       return;
@@ -355,6 +356,10 @@ export function useUploads() {
     // A list that was asked for before the upload would not have the file: ask anew.
     await client.cancelQueries({ queryKey: ["files"] });
     await client.invalidateQueries({ queryKey: ["files"] });
+    // A file that is booked by now was never seen on its way, so nothing else reads the reports again for it. One that
+    // is not booked yet is in the list that was just read, and is seen to get there.
+    const booked = client.getQueryData<FileState[]>(["files"])?.some((of) => of.id === sent && !inProgress(of));
+    if (booked) void client.invalidateQueries({ queryKey: ["reports"] }, { cancelRefetch: false });
     remove(key);
   }
 
