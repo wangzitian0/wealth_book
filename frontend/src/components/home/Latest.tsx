@@ -22,7 +22,7 @@ export function Latest({ transactions, accounts, period }: Props) {
   const movement = useMovement();
   const names = new Map(accounts.map((account) => [account.id, account]));
   return (
-    <section aria-label={t("title")} className="card overflow-hidden">
+    <section aria-label={t("title")} className="card-list">
       <h2 className="flex justify-between gap-3 border-b bg-surface-sect px-3.5 py-2.5 text-sm font-bold">
         <span>{t("title")}</span>
         <span className="shrink-0 text-xs font-medium text-content-muted">{period}</span>

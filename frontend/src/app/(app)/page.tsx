@@ -30,17 +30,20 @@ interface CardProps {
   href: string;
   /** What stands at the right of the title. */
   aside?: React.ReactNode;
+  /** A result number, or how something went over the months. */
+  kind?: "card-metric" | "card-chart";
   /** Net worth stands white on navy. */
   hero?: boolean;
   children: React.ReactNode;
 }
 
-function Card({ title, href, aside, hero, children }: CardProps) {
+function Card({ title, href, aside, kind = "card-metric", hero, children }: CardProps) {
   return (
-    <section aria-label={title} className={`card p-3.5 ${hero ? "hero" : ""}`}>
+    // A tap anywhere on the card opens its page: the link of the title is stretched over it, under the other links.
+    <section aria-label={title} className={`relative ${kind} ${hero ? "hero" : ""}`}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="shrink-0 text-[13px] font-bold text-content-muted">
-          <Link href={href} className="tap">
+          <Link href={href} className="after:absolute after:inset-0 after:rounded-2xl">
             {title} <span aria-hidden="true">›</span>
           </Link>
         </h2>
@@ -53,7 +56,7 @@ function Card({ title, href, aside, hero, children }: CardProps) {
 
 function Figure({ label, value, tone = "", href }: { label: string; value: string; tone?: string; href: string }) {
   return (
-    <Link href={href} className="block rounded-md">
+    <Link href={href} className="relative z-[1] block rounded-md">
       <p className="text-xs text-content-muted">{label}</p>
       <p className={`whitespace-nowrap text-[15px] font-bold tabular-nums ${tone}`}>{value}</p>
     </Link>
@@ -111,7 +114,7 @@ function NetWorth({ report, span, held }: { report: Overview; span: Span; held: 
       aside={
         change !== null &&
         change !== undefined && (
-          <Link href={statement("/income-statement", span)} className="tap text-right text-[13px] font-semibold text-status-success">
+          <Link href={statement("/income-statement", span)} className="tap z-[1] text-right text-[13px] font-semibold text-status-success">
             {t(report.change_parts && !isZero(report.change_parts.added) ? "changeWithAdded" : "change", {
               change: signedSummary(change, currency),
               base: first === 1 ? "year" : String(first - 1),
@@ -235,9 +238,10 @@ function Coverage({ held, span }: { held: Held[]; span: Span }) {
   return (
     <Card
       title={t("title")}
+      kind="card-chart"
       href="/coverage"
       aside={
-        <Link href="/coverage" className="tap shrink-0 text-xs font-semibold text-accent">
+        <Link href="/coverage" className="tap z-[1] shrink-0 text-xs font-semibold text-accent">
           {missing > 0 ? t("fill") : t("view")} ›
         </Link>
       }
@@ -274,7 +278,7 @@ function Home() {
       <h1 className="sr-only">{app("nav.home")}</h1>
       {failed && <ErrorAlert message={failed.message} />}
       {reading > 0 && (
-        <p role="status" className="alert-warning">
+        <p role="status" className="card-note">
           {t.rich("reading", {
             count: reading,
             link: (words) => (
@@ -286,7 +290,7 @@ function Home() {
         </p>
       )}
       {files?.length === 0 && (
-        <section aria-label={t("start.title")} className="card space-y-3 p-4 text-sm">
+        <section aria-label={t("start.title")} className="card-action space-y-3 text-sm">
           <h2 className="font-bold">{t("start.head")}</h2>
           {(["first", "last"] as const).map((step) => (
             <p key={step}>
@@ -308,7 +312,7 @@ function Home() {
           className={`grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start min-[1200px]:grid-cols-3 ${report.isPlaceholderData ? "opacity-40" : ""}`}
         >
           {report.data.balance_sheet.fx_warnings.length > 0 && (
-            <p role="alert" className="alert-warning lg:col-span-full">
+            <p role="alert" className="card-note lg:col-span-full">
               {t("fxMissing")}
             </p>
           )}

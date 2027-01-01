@@ -57,15 +57,16 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
 
     # Home shows the month of the latest file: net worth with what it changed by, and the statements in short.
     page.goto("/")
-    by = page.get_by_role("group", name="Period length")
-    expect(by.get_by_role("button", name="Month")).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_role("button", name="Mar 2026")).to_be_visible()
     sheet = page.get_by_role("region", name="Balance sheet")
     expect(sheet).to_contain_text(money(worth[LEDGER.end]))
     expect(sheet).to_contain_text(f"{signed(worth[LEDGER.end] - worth[february])} since the start")
 
     # The quarter holds all of the books. The address holds the choice.
-    by.get_by_role("button", name="Quarter").click()
+    page.get_by_role("button", name="Mar 2026").click()
+    chooser = page.get_by_role("dialog", name="Choose a period")
+    chooser.get_by_role("button", name="Quarter", exact=True).click()
+    chooser.get_by_role("button", name=re.compile(r"^Q1")).click()
     expect(page).to_have_url(f"/?{quarter}")
     income = page.get_by_role("region", name="Income statement")
     expect(figure(income, "Income")).to_have_text(money(truth["income statement", "total income"]))
@@ -82,7 +83,7 @@ def test_home_shows_a_period_and_a_figure_leads_to_the_file(page, work, model, r
     expect(page).to_have_url("/?start=2025-10-01&end=2025-12-31")
     page.get_by_role("button", name="Next period").click()
     page.get_by_role("button", name="Q1 2026").click()
-    chooser = page.get_by_role("dialog", name="Choose a period · 2026")
+    chooser.get_by_role("button", name="Month", exact=True).click()
     chooser.get_by_role("region", name="By month").get_by_role("button", name=re.compile(r"^Feb")).click()
     expect(page).to_have_url("/?start=2026-02-01&end=2026-02-28")
     expect(sheet).to_contain_text(money(worth[february]))

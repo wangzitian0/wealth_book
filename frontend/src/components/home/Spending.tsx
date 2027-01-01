@@ -28,7 +28,7 @@ export function Spending({ report, period, href }: { report: IncomeStatement; pe
   // What came back to a category more than what went there is no spending.
   const rows = [...sums].filter(([, amount]) => !isZero(amount) && !isNegative(amount)).sort((a, b) => bySize(a[1], b[1]));
   return (
-    <section aria-label={t("title")} className="card overflow-hidden">
+    <section aria-label={t("title")} className="card-list">
       <h2 className="flex justify-between gap-3 border-b bg-surface-sect px-3.5 py-2.5 text-sm font-bold">
         <span>{t("title")}</span>
         <Link href={href} className="tap shrink-0 text-xs font-medium text-accent">
