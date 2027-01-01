@@ -183,8 +183,8 @@ const statements: typeof en = {
   },
   reports: {
     title: "报告",
-    description: "你所有已入账的账单，合成一套账。",
-    tabs: { holdings: "持仓", quality: "数据质量", packages: "报告包" },
+    description: "定格下来的报告包，以及数据质量。",
+    tabs: { quality: "数据质量", packages: "报告包" },
     loading: "正在读取报告",
   },
   report: {

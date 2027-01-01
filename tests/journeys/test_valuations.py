@@ -50,7 +50,7 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     february = sheet_of(app, "2026-02-28")
     assert lines(february, "assets") == [
         ("Harbour flat (property)", "SGD", 500000, "illiquid"),
-        ("Old sedan (other asset)", "USD", 13500, "liquid"),
+        ("Old sedan (other asset)", "USD", 13500, "illiquid"),
     ]
     assert lines(february, "liabilities") == [("Harbour flat loan (mortgage balance)", "SGD", 300000, "liability")]
     assert figures(february, "total_assets", "total_liabilities", "net_assets", "valuation_adjustment") == [
@@ -123,10 +123,11 @@ def test_a_typed_value_is_in_the_balance_sheet_from_its_day_until_a_newer_one(st
     # Unless it is asked for them, the property, which cannot be had, and the loan on it are left out and named.
     rows, said = frozen()
     assert "Harbour flat (property)" not in rows
-    assert Decimal(rows["Typed values and what is left out"]) == 3000
+    assert Decimal(rows["Other things"]) == 3000  # the cabin: a thing, so it cannot be had either
     assert (Decimal(rows["Real estate"]), Decimal(rows["Real estate: owed on it"])) == (200000, 300000)
     assert (
-        "Harbour flat (property) SGD 500,000.00; owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00."
+        "Harbour flat (property) SGD 500,000.00, Lake cabin (other asset) SGD 3,000.00; "
+        "owed on them: Harbour flat loan (mortgage balance) SGD 300,000.00."
         in said
     )
 
@@ -162,11 +163,11 @@ def test_restricted_stock_and_options_are_told_apart_from_what_can_be_had(start,
     typed(app, kind="rsu", name="Orchard grant", day="2026-02-01", value="42000", **grant)
     typed(app, kind="stock_options", name="Orchard options", day="2026-02-01", value="8000", **grant)
     typed(app, kind="esop", name="Orchard share plan", day="2026-02-01", value="5000", **grant)
-    typed(app, kind="other_asset", name="Coin collection", day="2026-02-01", currency="SGD", value="3000")
+    typed(app, kind="tax_refund", name="Assessment year", day="2026-02-01", currency="SGD", value="3000")
 
     sheet = sheet_of(app, "2026-02-28")
     assert lines(sheet, "assets") == [
-        ("Coin collection (other asset)", "SGD", 3000, "liquid"),
+        ("Assessment year (tax refund)", "SGD", 3000, "liquid"),
         ("Orchard grant (restricted stock units)", "SGD", 42000, "restricted"),
         ("Orchard options (stock options)", "SGD", 8000, "restricted"),
         ("Orchard share plan (esop)", "SGD", 5000, "restricted"),

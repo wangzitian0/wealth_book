@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 
 import { money } from "@/lib/format";
+import { useSaid } from "@/lib/said";
 
 export interface Row {
   key: string;
@@ -113,11 +114,12 @@ export function useAccountRow(base: string, warnings: Record<string, string>[]) 
 }
 
 export function Warnings({ messages }: { messages: string[] }) {
+  const said = useSaid();
   if (messages.length === 0) return null;
   return (
     <div role="alert" className="alert-warning space-y-1">
       {messages.map((message) => (
-        <p key={message}>{message}</p>
+        <p key={message}>{said(message)}</p>
       ))}
     </div>
   );

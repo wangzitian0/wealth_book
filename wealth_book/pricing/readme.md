@@ -21,7 +21,8 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
 - A thing is its kind and its name, in capitals or not. Its newest value up to the day of a report counts, so it holds from its day until
   a newer one. Typed again for the same day it is corrected; a value of zero says the thing is gone.
 - The kind says whether it is a thing of the person or owed, and whether it can be had: liquid, restricted or
-  illiquid. Restricted stock, options and pensions are restricted.
+  illiquid. Restricted stock, options and pensions are restricted; a property and any other asset, as a car, are
+  illiquid.
   A let property has a kind of its own: what it changes by is profit, and what a home of one's own changes by is not.
 
 ## Prices

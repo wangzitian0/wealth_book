@@ -35,7 +35,7 @@ class ReportLine(BaseModel):
     source_currency: str
     native_amount: Decimal
     holdings: bool = False  # True: the line of what an account holds, beside that of its money
-    liquidity: pricing.Liquidity | None = None  # of a thing whose value a person typed
+    liquidity: pricing.Liquidity | None = None  # of what is typed, or of an account that cannot be had at any time
     kind: pricing.Kind | None = None  # of such a thing
     # Of `amount`: what no record says, in the currency of the report. It is in the profit.
     unexplained: Decimal = Decimal(0)

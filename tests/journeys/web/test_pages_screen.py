@@ -189,7 +189,9 @@ def test_each_page_that_was_missing_opens_from_the_menu_and_is_used(page, work, 
     with zipfile.ZipFile(found.value.path()) as made:
         names = made.namelist()
     assert "data/typed_entries.json" in names and any(of.endswith("/february.csv") for of in names)
-    page.get_by_role("button", name="The three statements").click()
+    three = page.get_by_role("button", name="The three statements")
+    expect(three).to_contain_text("Jan 1, 2026 – Apr 15, 2026")
+    three.click()
     page.get_by_label("From").fill("2026-01-01")
     page.get_by_label("To", exact=True).fill("2026-03-31")
     assert b"Total assets" in downloaded(page, "Balance sheet CSV")

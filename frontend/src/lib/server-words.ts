@@ -23,8 +23,11 @@ PATTERNS.sort((a, b) => b.fixed - a.fixed);
 
 const NAMED = new Map(Object.entries(en.named).map(([key, name]) => [name, key as keyof typeof en.named]));
 
-// A day as the server writes it in a sentence: `Mar 31, 2026`.
-const DAY = /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/;
+// A thing that a person typed a value of is named with its kind: `Harbour flat (property)`.
+const KINDS = new Map(Object.entries(en.kind).map(([key, name]) => [name.toLowerCase(), key as keyof typeof en.kind]));
+
+// A day as the server writes it in a sentence: `Mar 31, 2026` or `2026-03-31`.
+const DAY = /^([A-Z][a-z]{2} \d{1,2}, \d{4}|\d{4}-\d{2}-\d{2})$/;
 
 export function useServerWords() {
   const t = useTranslations("words");
@@ -35,10 +38,13 @@ export function useServerWords() {
     if (key) return t(`named.${key}`);
     const held = /^(.*) holdings( \([A-Z]{3}\))?$/.exec(name);
     if (held) return t("account.holdings", { name: named(held[1]) }) + (held[2] ?? "");
+    const typed = /^(.*) \(([a-z ]+)\)( \([A-Z]{3}\))?$/.exec(name);
+    const kind = typed && KINDS.get(typed[2]);
+    if (kind) return t("account.thing", { name: typed[1], kind: t(`kind.${kind}`).toLowerCase() }) + (typed[3] ?? "");
     return name.replace(/Unnamed (account|card)/g, (_, kind: "account" | "card") => t(`account.unnamed.${kind}`));
   };
   const said = (text: string): string => {
-    if (DAY.test(text)) return dayText(iso(new Date(text)), locale);
+    if (DAY.test(text)) return dayText(text.includes("-") ? text : iso(new Date(text)), locale);
     for (const { key, names, pattern } of PATTERNS) {
       const found = pattern.exec(text);
       if (!found) continue;

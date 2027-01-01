@@ -43,7 +43,14 @@ from wealth_book.reporting.books import (
     unrated,
 )
 from wealth_book.reporting.holdings import valuation
-from wealth_book.reporting.typed_values import excluded, out_of_reach, repaid, typed_over, typed_values
+from wealth_book.reporting.typed_values import (
+    excluded,
+    held_by_account,
+    out_of_reach,
+    repaid,
+    typed_over,
+    typed_values,
+)
 from wealth_book.reporting.unexplained import of_balances, of_securities
 
 _OWN = (Nature.BANK, Nature.CARD)
@@ -157,6 +164,9 @@ def balance_sheet(books: Books, day: date, include_restricted: bool = True) -> d
             amounts = {name: each[name] + since[name] for name in ("amount", "native_amount")}
             each = each | amounts | {"entries": since["entries"]}
         side.append(each)
+    for each in lines[AccountType.ASSET]:
+        if why := held_by_account(books, each):
+            each["liquidity"] = why
     for each in [each for of in lines.values() for each in of]:
         if (gone := books.carried.get(each["account_id"])) and day >= gone.statement_end:
             each["carried_from"] = gone.listed_until

@@ -50,7 +50,7 @@ const home = {
   add: {
     upload: { title: "Upload files", about: "Statements and receipts: PDF, CSV or pictures" },
     asset: { title: "Add an asset", about: "Shares, a fund, property, a car, gold or money lent" },
-    record: { title: "Record one", about: "Money that you paid or got" },
+    record: { title: "Record one", about: "Money that you paid or got", advanced: "Advanced: double-entry journal" },
     sent: "See the sent files",
   },
   // The question to the chat about one figure of a report.

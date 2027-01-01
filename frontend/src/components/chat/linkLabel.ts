@@ -12,7 +12,7 @@ const REPORTS = {
   "/balance-sheet": "balanceSheet",
   "/income-statement": "incomeStatement",
   "/cash-flow": "cashFlow",
-  "/reports": "holdings",
+  "/portfolio": "holdings",
 } as const;
 /** The reports of one day: the others are of a period. */
 const OF_A_DAY: readonly string[] = ["balanceSheet", "holdings"];

@@ -1,7 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { Behind } from "@/app/(app)/Behind";
 import { Allocation } from "@/components/portfolio/Allocation";
@@ -10,11 +11,13 @@ import { Gains } from "@/components/portfolio/Gains";
 import { Performance } from "@/components/portfolio/Performance";
 import { Shares } from "@/components/portfolio/Shares";
 import { Trades } from "@/components/portfolio/Trades";
+import { CurrencyChoice } from "@/components/reports/CurrencyChoice";
 import type { Target } from "@/components/reports/lines";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
 import {
   useAccounts,
   useAllocation,
+  useCurrencies,
   useDeleteTrade,
   useSayPayment,
   useDeleteWithheld,
@@ -26,24 +29,31 @@ import {
   useSavePrice,
   useSaveTrade,
   useSaveWithheld,
+  useSettings,
   useSetMethod,
   useTrades,
 } from "@/lib/api/queries";
 import { useDates } from "@/lib/dates";
 import { iso } from "@/lib/period";
 
-export default function PortfolioPage() {
+function Portfolio() {
   const t = useTranslations("wealth.portfolio");
   const dates = useDates();
   const [include, setInclude] = useState(true);
   // The thing of the allocation whose entries are looked at.
   const [target, setTarget] = useState<Target>();
+  // A link names the day and the currency: an answer of the chat does.
+  const params = useSearchParams();
   // The day that the page is of; none is today.
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(params.get("end") ?? "");
+  // That the holdings are read in; none is the base currency.
+  const [currency, setCurrency] = useState(params.get("currency") ?? undefined);
+  const base = useSettings().data?.base_currency;
+  const currencies = useCurrencies().data;
   const [showDisposed, setShowDisposed] = useState(false);
   const asOf = chosen || iso(new Date());
   const allocation = useAllocation(asOf, include);
-  const holdings = useHoldings(asOf, undefined, showDisposed);
+  const holdings = useHoldings(asOf, currency, showDisposed);
   const performance = usePerformance(asOf);
   const price = useSavePrice();
   const fetching = useFetchPrices();
@@ -124,6 +134,11 @@ export default function PortfolioPage() {
             showDisposed={showDisposed}
             disabled={price.isPending}
             onPrice={(said, saved) => price.mutate(said, { onSuccess: saved })}
+            onOpen={setTarget}
+            currencyChoice={
+              base &&
+              currencies && <CurrencyChoice base={base} chosen={currency} currencies={currencies} onChoose={setCurrency} />
+            }
           />
         ) : (
           !error && <Loading label={t("loadingHoldings")} />
@@ -186,5 +201,13 @@ export default function PortfolioPage() {
       {/* Outside `space-y`, whose margin would push the panel down from the top of the window. */}
       {target && <Behind target={target} onClose={() => setTarget(undefined)} />}
     </>
+  );
+}
+
+export default function PortfolioPage() {
+  return (
+    <Suspense>
+      <Portfolio />
+    </Suspense>
   );
 }

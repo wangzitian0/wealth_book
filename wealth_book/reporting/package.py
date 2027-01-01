@@ -59,6 +59,7 @@ _CLASSES = {
     "real_estate": "Real estate",
     "restricted_comp": "Restricted compensation",
     "retirement_and_benefit_assets": "Retirement and benefit assets",
+    "other": "Other things",
 }
 
 

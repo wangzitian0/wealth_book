@@ -6,32 +6,11 @@ named as the line of the balance sheet that it is, so what is behind it can be a
 from datetime import date
 
 from wealth_book import pricing
-from wealth_book.ledger import AccountType, Nature
+from wealth_book.ledger import AccountType
 from wealth_book.money import Ratio
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books
-from wealth_book.reporting.typed_values import excluded, out_of_reach
-
-# The class of an asset account of each nature. Any other asset is "other".
-_CLASS_BY_NATURE = {
-    Nature.BANK: "cash",
-    Nature.IN_TRANSIT: "cash",
-    Nature.INVESTMENT: "public_equity",
-    Nature.FUND: "public_equity",
-    Nature.RESTRICTED_COMPENSATION: "restricted_comp",
-    Nature.PROPERTY: "real_estate",
-    Nature.INVESTMENT_PROPERTY: "real_estate",
-    Nature.RETIREMENT_AND_INSURANCE: "retirement_and_benefit_assets",
-}
-
-
-def _class(line: dict) -> str:
-    if "typed" in line:
-        return pricing.KINDS[line["typed"].kind].asset_class
-    if line["type"] is AccountType.LIABILITY:
-        return "liability"
-    return "public_equity" if "holdings" in line else _CLASS_BY_NATURE.get(line["nature"], "other")
-
+from wealth_book.reporting.typed_values import class_of, excluded, out_of_reach
 
 def _liquidity(line: dict) -> pricing.Liquidity:
     owed = line["type"] is AccountType.LIABILITY
@@ -55,7 +34,7 @@ def allocation(books: Books, day: date, include_restricted: bool) -> dict:
     for side, lines in ((1, assets), (-1, liabilities)):
         for of in lines:
             if of["amount"]:
-                key = (_class(of), _liquidity(of), of["source_currency"])
+                key = (class_of(of), _liquidity(of), of["source_currency"])
                 thing = {"name": of["name"], "value": side * of["amount"]}
                 thing |= {"account_id": of["account_id"], "holdings": "holdings" in of}
                 rows.setdefault(key, []).append(thing)

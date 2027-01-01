@@ -9,13 +9,13 @@ import { Item } from "@/components/more/Item";
 import { Sheet } from "@/components/Sheet";
 import { PageHeader } from "@/components/ui";
 import { useDates } from "@/lib/dates";
-import { today } from "@/lib/period";
+import { dayBefore, today } from "@/lib/period";
 
 export default function ExportPage() {
   const t = useTranslations("pages.export");
   const dates = useDates();
   const [end, setEnd] = useState(today);
-  const [start, setStart] = useState(() => `${today().slice(0, 4)}-01-01`);
+  const [start, setStart] = useState(() => `${dayBefore(today()).slice(0, 4)}-01-01`);
   const [choosing, setChoosing] = useState(false);
   const close = useCallback(() => setChoosing(false), []);
   const period = new URLSearchParams({ start_date: start, end_date: end });
@@ -34,7 +34,7 @@ export default function ExportPage() {
         <li>
           <Item
             title={t("statements")}
-            sub={start && end && Object.values(dates.span(start, end)).join(" – ")}
+            sub={start && end && dates.fullSpan(start, end)}
             onClick={() => setChoosing(true)}
           />
         </li>

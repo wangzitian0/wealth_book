@@ -36,7 +36,16 @@ export function spanText(start: string, end: string, locale: Locale, now = new D
   return { start: dayText(start, locale, at), end: dayText(end, locale, at) };
 }
 
-/** The four, in the language of the page. */
+/** Both ends of a span, each with its year: where a span is all that says which years are meant. One day is said once. */
+export function fullSpanText(start: string, end: string, locale: Locale): string {
+  const of = (value: string) => fullDayText(value, locale);
+  return start === end ? of(start) : `${of(start)} – ${of(end)}`;
+}
+
+/** A day with its year, also this one. */
+export const fullDayText = (value: string, locale: Locale) => dayText(value, locale, new Date(0));
+
+/** The five, in the language of the page. */
 export function useDates() {
   const locale = useLocale();
   return {
@@ -44,5 +53,7 @@ export function useDates() {
     month: (value: string) => monthText(value, locale),
     moment: (value: string) => momentText(value, locale),
     span: (start: string, end: string) => spanText(start, end, locale),
+    fullSpan: (start: string, end: string) => fullSpanText(start, end, locale),
+    fullDay: (value: string) => fullDayText(value, locale),
   };
 }

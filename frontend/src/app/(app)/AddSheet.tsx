@@ -28,7 +28,12 @@ export function AddSheet({ initial, onClose }: { initial?: Kind; onClose: () => 
     // Anew for each step, so that the keyboard stays inside it.
     <Sheet key={kind ?? "menu"} title={kind ? t(`${kind}.title`) : app("add")} onClose={onClose}>
       {kind === "record" ? (
-        <RecordForm onRecorded={(id) => land(`/transactions/${id}?recorded=1`)} onLeave={onClose} />
+        <>
+          <RecordForm onRecorded={(id) => land(`/transactions/${id}?recorded=1`)} onLeave={onClose} />
+          <button type="button" className="tap mt-3 text-sm text-accent hover:underline" onClick={() => land("/journal")}>
+            {t("record.advanced")} ›
+          </button>
+        </>
       ) : kind === "asset" ? (
         <AddAsset onLeave={onClose} onAdded={land} />
       ) : (
