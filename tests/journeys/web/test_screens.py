@@ -603,6 +603,15 @@ def test_a_person_takes_pictures_of_a_receipt_and_of_a_screen_on_a_phone(page, w
     expect(cash).to_contain_text("Balance unknown")  # nothing says what it held, so it is not below zero
     assert_no_sideways_scroll(page)
 
+    # The way to type it leads to the form itself, in sight, with the account that is asked about first.
+    page.get_by_role("link", name="Type a balance").click()
+    form = page.get_by_role("form", name="Opening balances")
+    expect(form.get_by_label("Date")).to_be_focused()
+    expect(form.get_by_label("Date")).to_be_in_viewport(ratio=1)
+    expect(form.get_by_role("listitem").first).to_contain_text("Cash")
+    expect(form.get_by_role("listitem").first).to_be_in_viewport(ratio=1)
+    assert_no_sideways_scroll(page)
+
     # Home says what came from there on a line of its own, not as assets added, and a fall is not shown as a gain.
     # The books begin on the day of the receipt, so the change is counted from the end of that day: 42.10 of it.
     page.goto("/?start=2026-01-01&end=2026-01-31")

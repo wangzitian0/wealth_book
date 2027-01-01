@@ -32,7 +32,9 @@ function Accounts() {
   const unmerge = useUnmergeAccount();
   const opening = useOpeningBalances();
   const suggestion = useSuggestKinds();
-  const [isOpening, setIsOpening] = useState(useSearchParams().has("opening"));
+  // A link that asks for the opening balances names the accounts that it asks about.
+  const asked = useSearchParams().get("opening");
+  const [isOpening, setIsOpening] = useState(asked !== null);
   // The side that an account is being opened on.
   const [adding, setAdding] = useState<Account["type"]>();
   const failed = accounts.error ?? settings.error ?? change.error ?? deletion.error ?? merge.error ?? unmerge.error;
@@ -73,6 +75,7 @@ function Accounts() {
           {isOpening ? (
             <OpeningBalances
               accounts={accounts.data}
+              first={asked?.split(",")}
               saving={opening.isPending}
               error={opening.error}
               onRecord={(balances) => done(opening.mutateAsync(balances))}

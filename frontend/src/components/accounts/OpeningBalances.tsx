@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAccountLabel } from "@/components/journal/accountLabel";
 import { ErrorAlert } from "@/components/ui";
@@ -15,6 +15,8 @@ function canOpen(account: Account) {
 
 interface Props {
   accounts: Account[];
+  /** The accounts to list first, by id: those that the person was asked about. */
+  first?: string[];
   saving: boolean;
   error: Error | null;
   /** True when the balances are in the books. */
@@ -23,13 +25,22 @@ interface Props {
 }
 
 /** What many accounts held at the start of one day. An account that is left empty is not spoken of. */
-export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: Props) {
+export function OpeningBalances({ accounts, first = [], saving, error, onRecord, onClose }: Props) {
   const accountLabel = useAccountLabel();
   const t = useTranslations("wealth.opening");
   const [day, setDay] = useState("");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [zero, setZero] = useState(false); // the last try to record had a zero in a box
-  const offered = accounts.filter(canOpen);
+  const offered = accounts.filter(canOpen).sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
+  const formRef = useRef<HTMLFormElement>(null);
+  const dayRef = useRef<HTMLInputElement>(null);
+
+  // The form stands under the list of accounts, out of sight on a phone: bring it up, and start at its first field.
+  // An effect, so that it comes after the scroll to the top that a change of page makes.
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: "start" });
+    dayRef.current?.focus({ preventScroll: true });
+  }, []);
   const balances = Object.fromEntries(
     Object.entries(amounts).flatMap(([id, amount]) => (amount.trim() ? [[id, ungrouped(amount.trim())]] : [])),
   );
@@ -42,12 +53,12 @@ export function OpeningBalances({ accounts, saving, error, onRecord, onClose }: 
   }
 
   return (
-    <form onSubmit={save} aria-label={t("title")} className="card space-y-3 p-4">
+    <form ref={formRef} onSubmit={save} aria-label={t("title")} className="card scroll-mt-16 space-y-3 p-4">
       <h2 className="text-sm font-semibold">{t("title")}</h2>
       <p className="text-sm text-content-muted">{t("explain")}</p>
       <label className="flex w-48 flex-col gap-1 text-xs text-content-muted">
         {t("date")}
-        <input type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
+        <input ref={dayRef} type="date" required className="input py-1 text-sm" value={day} onChange={(e) => setDay(e.target.value)} />
       </label>
       {offered.length === 0 && <p className="text-sm">{t("addFirst")}</p>}
       <ul className="space-y-1">
