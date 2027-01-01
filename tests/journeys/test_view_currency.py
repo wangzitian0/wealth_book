@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from household_books import booked, report
 from test_csv import upload
+from test_journal import type_entry
 from test_reports import (
     DOLLARS,
     DOLLARS_IN_FEBRUARY,
@@ -15,6 +16,7 @@ from test_reports import (
     a_model_of_both_accounts,
     figures,
     lines_of,
+    to_cash,
 )
 
 # A list of a broker that names no currency: it is in the one that the books are kept in.
@@ -117,3 +119,47 @@ def test_a_report_is_read_in_a_currency_that_is_chosen_for_it(start, sign_in, wo
     assert sheet["is_balanced"] and Decimal(sheet["equation_delta"]) == 0, sheet["equation_delta"]
     flow = report(app, "cash-flow", currency="CHF", start_date="2026-02-01", end_date="2026-02-28")
     assert flow["cash_bridge"]["reconciles"], flow["cash_bridge"]
+
+
+def booked_by_hand(app, day: str, memo: str, debit: str, credit: str, amount: str) -> None:
+    sent = type_entry(app, day, memo, (debit, "debit", amount), (credit, "credit", amount))
+    assert sent.status_code == 201, sent.text
+
+
+def account_of(app, name: str, type_: str, kind: str | None = None) -> str:
+    body = {"name": name, "type": type_, "currency": "SGD"} | ({"kind": kind} if kind else {})
+    made = app.post("/accounts", json=body)
+    assert made.status_code == 201, made.text
+    return made.json()["id"]
+
+
+@pytest.mark.uc("UC-30", "UC-42")
+def test_profit_comes_to_cash_to_the_last_digit_in_another_currency(start, sign_in):
+    app = sign_in(start())
+    for day, rate in (("2025-12-30", "1.31"), ("2026-01-31", "1.37"), ("2026-02-28", "1.29")):
+        body = {"currency": "USD", "day": day, "rate": rate}
+        assert app.put("/exchange-rates", json=body).status_code == 204
+    bank = account_of(app, "Everyday", "asset", "bank")
+    meals, fee = account_of(app, "Meals out", "expense"), account_of(app, "Card fee", "expense")
+    opened = app.put("/accounts/opening-balances", json={"day": "2025-12-31", "balances": {bank: "90000"}})
+    assert opened.status_code == 204, opened.text
+    # Many lines, each rounded by itself into dollars.
+    for number in range(150):
+        day = f"2026-{1 + number % 3:02}-{1 + number % 27:02}"
+        booked_by_hand(app, day, f"Meal {number}", meals, bank, f"{7 + number}.{number % 97:02}")
+    # A fee that is charged and given back at another rate: nothing in its own currency, and something in dollars.
+    booked_by_hand(app, "2026-01-05", "Annual fee", fee, bank, "18.00")
+    booked_by_hand(app, "2026-02-05", "Annual fee given back", bank, fee, "18.00")
+    days = {"start_date": "2026-01-01", "end_date": "2026-03-31", "currency": "USD"}
+
+    to_cash(app, **days)
+    income = report(app, "income-statement", **days)
+    (given_back,) = [of for of in income["expenses"] if of["name"] == "Card fee"]
+    assert Decimal(given_back["native_amount"]) == 0 and Decimal(given_back["amount"]) > 0
+    # The lines add up to the total, the months to the lines, and the sheet has the same profit.
+    assert sum(Decimal(of["amount"]) for of in income["expenses"]) == Decimal(income["total_expenses"])
+    assert sum(Decimal(of["total_expenses"]) for of in income["trends"]) == Decimal(income["total_expenses"])
+    sheet = report(app, "balance-sheet", as_of_date="2026-03-31", currency="USD")
+    assert sheet["is_balanced"] and Decimal(sheet["net_income"]) == Decimal(income["net_income"]), sheet
+    flow = report(app, "cash-flow", **days)
+    assert flow["cash_bridge"]["reconciles"]

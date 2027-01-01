@@ -22,6 +22,12 @@ _EXCHANGE = (Nature.FX_GAIN, Nature.FX_LOSS)
 _HALF_CENT = Decimal("0.005")
 
 
+def _shown(line: dict) -> bool:
+    """Whether a line says something: in its own currency, or in that of the report, where the rates of two days can
+    leave an amount of money that came and went."""
+    return max(abs(line["native_amount"]), abs(line["amount"])) >= _HALF_CENT
+
+
 def _totals(income: object, expenses: object, unexplained: object) -> dict:
     return {
         "total_income": income,
@@ -108,7 +114,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
 
     for (account_id, currency), of in sums(books, held).items():
         account = books.accounts[account_id]
-        if account.type not in _SIDES or account.nature is Nature.UNEXPLAINED or not of.native:
+        if account.type not in _SIDES or account.nature is Nature.UNEXPLAINED or not (of.native or of.booked):
             continue
         if of.category:
             categories.add(of.category)
@@ -131,7 +137,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
     unexplained = [] if account_type or wanted else _unexplained(books, found, end)
     differences = [] if account_type or wanted else _unexplained(books, stated, end)
     # What rounding leaves of an exchange is in the totals and is no line of its own: it would read 0.00.
-    listed = {side: [of for of in lines[side] if abs(of["native_amount"]) >= _HALF_CENT] for side in _SIDES}
+    listed = {side: [of for of in lines[side] if _shown(of)] for side in _SIDES}
     nodes = tree.earned(books, [*listed[AccountType.INCOME], *listed[AccountType.EXPENSE]])
     gains = tree.gain_accounts(books)
     return {
@@ -139,7 +145,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
         "end_date": end,
         "currency": books.base,
         "nodes": nodes,
-        "exchange_lines": by_name([of for of in exchanged if abs(of["native_amount"]) >= _HALF_CENT]),
+        "exchange_lines": by_name([of for of in exchanged if _shown(of)]),
         "income": by_name(listed[AccountType.INCOME]),
         "expenses": by_name(listed[AccountType.EXPENSE]),
         **_totals(income, expenses, sum((each["amount"] for each in unexplained), ZERO)),
