@@ -452,6 +452,8 @@ const wealth: typeof en = {
       done: "已完成。",
       see: "查看这笔交易",
     },
+    aside: "三张表之外，随便问",
+    first: "{year}年有 {full}/12 个月账单是齐的。我回答时会说清楚依据是哪几个月，回答下面的页面能点过去核对。",
     suggestion: {
       spending: "这个月我花了多少钱？",
       netWorth: "我现在的净资产是多少？",
