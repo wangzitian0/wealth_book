@@ -35,8 +35,6 @@ const pages: typeof en = {
   coverage: {
     loading: "正在读取账单覆盖情况",
     empty: "账本里还没有账单。",
-    grid: "各账户的月份",
-    account: "账户",
     held: "{name}，{month}：已有",
     uploadTitle: "上传 {name} {month}的账单",
     accounts: "账户",
