@@ -73,10 +73,10 @@ def test_the_chat_counts_a_sale_a_dividend_and_a_typed_value_as_the_reports_do(s
     assert Decimal(got["get_income_statement"]["net_income"]) == 150
     worked_out = [of for of in got["search_transactions"]["rows"] if of.get("worked_out_by_the_app")]
     assert sorted((of["date"], of["direction"], Decimal(of["amount"]), of["category"]) for of in worked_out) == [
-        ("2026-02-10", "in", 200, "INVESTMENT_INCOME"),
-        ("2026-03-10", "in", -120, "INVESTMENT_INCOME"),
-        ("2026-03-20", "in", 30, "INVESTMENT_INCOME"),
-        ("2026-03-20", "out", 30, "INCOME_TAX"),
+        ("2026-02-10", "in", 200, "Investment income"),
+        ("2026-03-10", "in", -120, "Investment income"),
+        ("2026-03-20", "in", 30, "Investment income"),
+        ("2026-03-20", "out", 30, "Income tax"),
     ]
 
     # To the history of payers these are no payments: each is marked, and the totals by side are the same.

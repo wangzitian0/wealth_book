@@ -97,20 +97,20 @@ def test_the_chat_shows_what_a_person_typed_beside_what_the_files_say(start, sig
     rows = got["search_transactions"]["rows"]
     # A typed entry is a movement for each thing that its money was for; the file's 40 is in it, and not beside it.
     assert moved(rows) == [
-        ("2026-01-05", "PAY ACME", "in", 1000, "SALARY"),
-        ("2026-01-09", "Dinner with the team", "out", 40, "DINING"),
-        ("2026-01-12", "XK 4471", "out", 90, "DINING"),
+        ("2026-01-05", "PAY ACME", "in", 1000, "Salary"),
+        ("2026-01-09", "Dinner with the team", "out", 40, "Dining"),
+        ("2026-01-12", "XK 4471", "out", 90, "Dining"),
         ("2026-01-15", "Noodles at the stall", "out", Decimal("7.50"), None),
         ("2026-01-16", "Coins put aside", "in", 20, None),
         ("2026-01-16", "Coins put aside", "out", Decimal("0.50"), None),
         ("2026-01-16", "Coins put aside", "out", Decimal("20.50"), None),
-        ("2026-01-20", "Bonus in cash", "in", 100, "SALARY"),
+        ("2026-01-20", "Bonus in cash", "in", 100, "Salary"),
         ("2026-01-20", "Bonus in cash", "out", 20, None),
         ("2026-01-22", "Dividend reinvested", "in", 12, None),
-        ("2026-01-23", "Units bought", "out", 50, "INVESTMENT_TRADE"),
+        ("2026-01-23", "Units bought", "out", 50, "Investment trade"),
         ("2026-01-24", "Loan instalment", "out", 2, None),
-        ("2026-01-24", "Loan instalment", "out", 30, "LOAN_PRINCIPAL"),
-        ("2026-01-25", "QZ FUNDS", "out", 60, "INVESTMENT_TRADE"),
+        ("2026-01-24", "Loan instalment", "out", 30, "Loan principal"),
+        ("2026-01-25", "QZ FUNDS", "out", 60, "Investment trade"),
     ]
     # A row of a file and a typed entry name the account that they went through, as the person renamed it.
     assert {of["text"]: of["through"] for of in rows if of["text"] in ("PAY ACME", "XK 4471")} == {

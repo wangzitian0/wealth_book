@@ -1,7 +1,7 @@
 """The one way out to a model. It decides nothing about money."""
 
 from infra2_sdk.llm import DecodingSpec
-from pydantic_ai import RunContext, Tool
+from pydantic_ai import RunContext, Tool, ToolReturn
 
 from wealth_book.llm.calls import (
     Content,
@@ -27,6 +27,7 @@ __all__ = [
     "Role",
     "RunContext",
     "Tool",
+    "ToolReturn",
     "bad_reply",
     "clean_user_text",
     "complete",

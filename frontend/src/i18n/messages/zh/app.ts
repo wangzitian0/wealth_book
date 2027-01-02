@@ -1,9 +1,10 @@
 import type en from "../en/app";
+import names from "./names.json";
 
 const app: typeof en = {
   description: "上传账单文件，得到准确的报表",
   loading: "正在读取",
-  add: "添加",
+  add: names.nav.add,
   close: "关闭",
   signOut: "退出登录",
   notFound: "这个地址没有页面。",
@@ -21,30 +22,7 @@ const app: typeof en = {
     brokeOff: "回答中断了，请再问一次。",
     tooLarge: "单个文件最大 10 MB",
   },
-  nav: {
-    home: "首页",
-    audit: "审计",
-    chat: "聊天",
-    balanceSheet: "资产负债表",
-    incomeStatement: "利润表",
-    cashFlow: "现金流量表",
-    todo: "要你处理",
-    upload: "上传文件",
-    files: "原始记录",
-    classification: "分类",
-    journal: "手工记账",
-    accounts: "账户",
-    coverage: "账单缺口",
-    rows: "明细",
-    assets: "其他资产",
-    export: "导出",
-    portfolio: "投资",
-    rates: "汇率",
-    reports: "报告",
-    settings: "偏好",
-    prices: "价格",
-    more: "更多",
-  },
+  nav: names.nav,
   tabs: {
     label: "打开的页面",
     none: "没有打开的页面",

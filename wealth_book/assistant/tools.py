@@ -7,17 +7,24 @@ reads it and judges by it: no code here decides what comes back or what is unusu
 import json
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 from uuid import UUID
 
 from wealth_book import book, extraction, ledger, llm, reporting
+from wealth_book.assistant.names import Names
 
-Context = llm.RunContext[UUID]
+
+class Asker(NamedTuple):
+    user_id: UUID
+    names: Names  # in the language of the reply: a tool gives these, never a code of the books
+
+
+Context = llm.RunContext[Asker]
 _ITEMS = 200  # the most that one answer of a tool lists; `offset` gives the rest
 _FILES = sorted(Path(__file__).with_name("skills").glob("*.md"))
 SKILLS = {file.stem: file.read_text(encoding="utf-8") for file in _FILES}
@@ -40,22 +47,34 @@ def _page(items: Sequence, limit: int, offset: int) -> Sequence:
     return items[start : start + min(max(limit, 1), _ITEMS)]
 
 
-def _line(line: dict, name: str = "name") -> dict:
+def _lines(lines: list[dict], base: str, shown: Callable[[str], str], name: str = "name") -> list[dict]:
+    """One line for each name, its amount already in the base currency, also where the money is of several: the model
+    never adds across currencies."""
+    found: dict[tuple, list[dict]] = {}
+    for line in lines:
+        label = line[name].removesuffix(f" ({line['source_currency']})")
+        # Money in and money out under one label stay apart, and so does an account of which the balance is unknown.
+        key = (label, line.get("direction"), line.get("liquidity"), bool(line.get("balance_unknown")))
+        found.setdefault(key, []).append(line)
+    return [_line(shown(_clean(key[0])), of, base) for key, of in found.items()]
+
+
+def _line(name: str, of: list[dict], base: str) -> dict:
     shown = {
-        "name": _clean(line[name]),
-        "amount": line["amount"],
-        "currency_of_the_account": line["source_currency"],
-        "amount_in_it": line["native_amount"],
-        "to_confirm": not line["confirmed"],
+        "name": name,
+        "amount": sum((line["amount"] for line in of), Decimal(0)),
+        "currency": base,
+        "to_confirm": not all(line["confirmed"] for line in of),
     }
+    if any(line["source_currency"] != base for line in of):
+        shown["amount_is_made_of"] = [
+            {"paid_in": line["source_currency"], "paid": line["native_amount"], f"as_{base}": line["amount"]}
+            for line in of
+        ]
     # Of a thing whose value the user typed: whether it can be turned into money.
-    if line.get("balance_unknown"):  # its amount says nothing of what the account holds
-        shown |= {"balance_unknown": _UNKNOWN}
-    return shown | ({"liquidity": line["liquidity"]} if line.get("liquidity") else {})
-
-
-def _lines(lines: list[dict], name: str = "name") -> list[dict]:
-    return [_line(line, name) for line in lines]
+    if of[0].get("balance_unknown"):  # its amount says nothing of what the account holds
+        shown["balance_unknown"] = _UNKNOWN
+    return shown | ({"liquidity": of[0]["liquidity"]} if of[0].get("liquidity") else {})
 
 
 def _warnings(report: dict) -> list[str]:
@@ -70,16 +89,17 @@ async def get_balance_sheet(context: Context, as_of_date: date | None = None) ->
         as_of_date: the day; left out, today.
     """
     day = as_of_date or date.today()
-    sheet = reporting.balance_sheet(await reporting.books_for(context.deps, day), day)
+    sheet = reporting.balance_sheet(await reporting.books_for(context.deps.user_id, day), day)
+    base, shown = sheet["currency"], context.deps.names.account
     totals = ("total_assets", "total_liabilities", "net_assets", "net_income", "unrealized_fx_gain_loss")
     return _json(
         {
             "as_of_date": day,
             "currency": sheet["currency"],
             **{name: sheet[name] for name in (*totals, "investment_gain_loss")},
-            "assets": _lines(sheet["assets"]),
-            "liabilities": _lines(sheet["liabilities"]),
-            "equity": _lines(sheet["equity"]),
+            "assets": _lines(sheet["assets"], base, shown),
+            "liabilities": _lines(sheet["liabilities"], base, shown),
+            "equity": _lines(sheet["equity"], base, shown),
             "warnings": _warnings(sheet),
         }
     )
@@ -102,7 +122,7 @@ async def get_income_statement(
             where the question is of none of these alone, as of one category.
     """
     start, end = reporting.period_of(start_date, end_date)
-    found = reporting.income_statement(await reporting.books_for(context.deps, end), start, end)
+    found = reporting.income_statement(await reporting.books_for(context.deps.user_id, end), start, end)
     payload = {
         "start_date": start,
         "end_date": end,
@@ -115,8 +135,8 @@ async def get_income_statement(
             name: found[name]
             for name in ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
         },
-        "income": _lines(found["income"]),
-        "expenses": _lines(found["expenses"]),
+        "income": _lines(found["income"], found["currency"], context.deps.names.account),
+        "expenses": _lines(found["expenses"], found["currency"], context.deps.names.account),
         "months": found["trends"],
         "warnings": _warnings(found),
         "asked": asked,
@@ -135,14 +155,14 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
         end_date: the last day; left out, today.
     """
     start, end = reporting.period_of(start_date, end_date)
-    flow = reporting.cash_flow(await reporting.books_for(context.deps, end, start), start, end)
+    flow = reporting.cash_flow(await reporting.books_for(context.deps.user_id, end, start), start, end)
     return _json(
         {
             "start_date": start,
             "end_date": end,
             "currency": flow["currency"],
             "summary": flow["summary"],
-            "lines": _lines(flow["lines"], "description"),
+            "lines": _lines(flow["lines"], flow["currency"], context.deps.names.labels, "description"),
             "effect_of_exchange_rates": flow["cash_bridge"]["fx_effect"],
             "unexplained": flow["cash_bridge"]["unexplained"],
             "statement_difference": flow["cash_bridge"]["statement_difference"],
@@ -159,7 +179,7 @@ async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
         as_of_date: the day; left out, today.
     """
     day = as_of_date or date.today()
-    found = reporting.holdings(await reporting.books_for(context.deps, day), day)
+    found = reporting.holdings(await reporting.books_for(context.deps.user_id, day), day)
     fields = ("symbol", "units", "price", "price_date", "currency", "value", "amount", "cost", "statement_date")
     fields += ("sector", "geography")
     return _json(
@@ -168,7 +188,11 @@ async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
             "currency": found["currency"],
             "total": found["total"],
             "holdings": [
-                {"account": _clean(of["account"]), "name": _clean(of["name"]), **{key: of[key] for key in fields}}
+                {
+                    "account": context.deps.names.account(_clean(of["account"])),
+                    "name": _clean(of["name"]),
+                    **{key: of[key] for key in fields},
+                }
                 for of in found["holdings"]
             ],
             "warnings": _warnings(found),
@@ -184,7 +208,7 @@ async def get_statements_overview(context: Context, limit: int = 50, offset: int
         limit: how many files to list.
         offset: how many of the newest files to skip.
     """
-    user_id = context.deps
+    user_id = context.deps.user_id
     files = await extraction.list_files(user_id, limit=sys.maxsize, offset=0)
     booked = await book.booked_files(user_id)
     accounts = defaultdict(list)
@@ -220,6 +244,32 @@ async def get_statements_overview(context: Context, limit: int = 50, offset: int
     )
 
 
+# What each kind of open point is, and why a note or a filed balance waits, in words and not in the codes of the books.
+_POINTS = {
+    "file": "a file, or rows of it, could not be read",
+    "currency": "a file does not say its currency",
+    "which_account": "a file does not say which account it is of",
+    "difference": "money between printed balances that no row explains, or holdings that do not add up",
+    "payer": "nobody knows what the money of this payer was for",
+    "receipt": "a receipt of which nobody has said which account paid",
+    "account": "an account of unknown kind",
+    "holding": "a security without a price, which is in no total",
+    "note": "a note or a receipt that is not counted until the user answers",
+    "omitted": "a balance that a later statement leaves out",
+    "filing": "a balance that was filed under a name by its figures, not confirmed",
+    "same": "a payment that two files list with another day or amount",
+}
+_WAITS = {
+    "covered": "the statement of the day has no line for it",
+    "alike": "a line of the statement looks like it",
+    "several": "it can be one of several lines",
+    "elsewhere": "a line of another account looks like it",
+    "account": "nobody has said which account paid",
+    "continues": "its figures continue those of this account",
+    "opens": "its figures open this account",
+}
+
+
 async def get_open_points(context: Context, limit: int = 50, offset: int = 0) -> str:
     """What is still open: files or rows of them that could not be read, then by the money, most first, money that no row explains,
     payers of whom no file says what the money was for and receipts of which nobody has said which account paid, then
@@ -229,20 +279,20 @@ async def get_open_points(context: Context, limit: int = 50, offset: int = 0) ->
         limit: how many to list.
         offset: how many to skip.
     """
-    points = await reporting.open_points(context.deps)
+    points = await reporting.open_points(context.deps.user_id)
     return _json(
         {
             "open_points": len(points),
-            "of_each_kind": Counter(of.kind for of in points),
+            "of_each_kind": Counter(_POINTS[of.kind] for of in points),
             "items": [
                 {
-                    "kind": of.kind,
-                    "name": _clean(of.name),
+                    "kind": _POINTS[of.kind],
+                    "name": context.deps.names.account(_clean(of.name)),
                     "money": None if of.money_in is None else ("in" if of.money_in else "out"),
                     "amount": of.amount,
                     "currency": of.currency,
                     "payments": len(of.movements),
-                    "reason": of.reason,
+                    "reason": _WAITS.get(of.reason, of.reason),
                     "balance_of_day": of.day,
                     "no_file_from": of.gap_from,
                     "no_file_to": of.gap_to,
@@ -403,27 +453,37 @@ _TEXTS = ("text", "payer", "account", "account_named_by_the_user", "file")
 _LISTS = ("through", "rows_it_stands_for")
 
 
-def _named(movement: dict) -> list[str]:
-    """What a search by words looks into."""
+def _named(movement: dict, names: Names) -> list[str]:
+    """What a search by words looks into: an account also by what the pages call it."""
     found = [movement.get(field) for field in _TEXTS if field != "file"]
     found += [value for field in _LISTS for value in movement.get(field, [])]
-    return [value for value in found if value]
+    return [each for value in found if value for each in (value, names.account(value))]
 
 
-def _shown(movement: dict) -> dict:
+def _shown(movement: dict, names: Names) -> dict:
     cleaned = {field: _clean(movement[field]) for field in _TEXTS if field in movement}
     cleaned |= {field: [_clean(value) for value in movement[field]] for field in _LISTS if field in movement}
-    return movement | cleaned
+    for field in ("account", "account_named_by_the_user"):
+        if field in cleaned:
+            cleaned[field] = names.account(cleaned[field])
+    if "through" in cleaned:
+        cleaned["through"] = [names.account(of) for of in cleaned["through"]]
+    return movement | cleaned | {"category": names.category(movement["category"])}
 
 
 def _narrowed(
-    movements: list[dict], text: str | None, direction: str | None, start_date: date | None, end_date: date | None
+    movements: list[dict],
+    names: Names,
+    text: str | None,
+    direction: str | None,
+    start_date: date | None,
+    end_date: date | None,
 ) -> list[dict]:
     wanted = (text or "").casefold()
     return [
         of
         for of in movements
-        if wanted in " \n".join(_named(of)).casefold()
+        if wanted in " \n".join(_named(of, names)).casefold()
         and direction in (None, of["direction"])
         and (start_date is None or of["date"] >= start_date)
         and (end_date is None or of["date"] <= end_date)
@@ -497,10 +557,10 @@ async def search_transactions(
         limit: how many rows to list.
         offset: how many rows to skip.
     """
-    base, movements = await _valued_movements(context.deps)
+    base, movements = await _valued_movements(context.deps.user_id)
     found = [
         of
-        for of in _narrowed(movements, text, direction, start_date, end_date)
+        for of in _narrowed(movements, context.deps.names, text, direction, start_date, end_date)
         if category in (None, of["category"])
         and (not typed_only or "typed_by_the_user" in of)
         and (min_amount is None or of["amount"] >= min_amount)
@@ -516,6 +576,9 @@ async def search_transactions(
     totals: defaultdict[tuple, list] = defaultdict(list)
     for of in found:
         totals[of["direction"], of["currency"], of["between_own_accounts"]].append(of)
+    sides: defaultdict[tuple, list] = defaultdict(list)
+    for of in found:
+        sides[of["direction"], of["between_own_accounts"]].append(of)
     return _json(
         {
             "matches": len(found),
@@ -531,9 +594,13 @@ async def search_transactions(
                 }
                 for (way, currency, own), of in sorted(totals.items())
             ],
+            "totals_of_all_currencies": [
+                {"direction": way, "between_own_accounts": own, "total_in_base_currency": _worth(of)}
+                for (way, own), of in sorted(sides.items())
+            ],
             "base_currency": base,
             "no_rate_for": _no_rate(found),
-            "rows": [_shown(of) for of in _page(found, limit, offset)],
+            "rows": [_shown(of, context.deps.names) for of in _page(found, limit, offset)],
         }
     )
 
@@ -562,9 +629,9 @@ async def get_payer_history(
         limit: how many payers to list.
         offset: how many payers to skip.
     """
-    base, movements = await _valued_movements(context.deps)
+    base, movements = await _valued_movements(context.deps.user_id)
     by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
-    narrowed = _narrowed(movements, text, direction, start_date, end_date)
+    narrowed = _narrowed(movements, context.deps.names, text, direction, start_date, end_date)
     for of in sorted(narrowed, key=lambda of: of["date"]):
         # What only moved between own accounts is never added to what was paid or got.
         key = (book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"])
@@ -588,7 +655,9 @@ async def get_payer_history(
                     "payer": _clean(of[-1]["payer"]),
                     "direction": way,
                     "currency": currency,
-                    "categories": sorted({each["category"] for each in of if each["category"]}),
+                    "categories": sorted(
+                        {context.deps.names.category(each["category"]) for each in of if each["category"]}
+                    ),
                     "between_own_accounts": own,
                     "worked_out_by_the_app": worked_out,
                     "payments": len(of),
@@ -626,7 +695,7 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
         limit: how many accounts to list.
         offset: how many to skip.
     """
-    user_id = context.deps
+    user_id = context.deps.user_id
     day = as_of_date or date.today()
     books = await reporting.load(user_id, day)  # as the reports: a sale takes its cost out, not what it brought
     accounts = books.accounts
@@ -642,12 +711,14 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
             "accounts": len(accounts),
             "items": [
                 {
-                    "name": _clean(of.name),
-                    "type": of.type,
-                    "kind": of.nature,
+                    "name": context.deps.names.account(_clean(of.name)),
+                    "type": context.deps.names.account_type(of.type),
+                    "kind": context.deps.names.account_kind(of.nature),
                     "currency": of.currency,
                     "made_by_the_user": of.id in made,
-                    "part_of": _clean(accounts[of.parent_id].name) if of.parent_id in accounts else None,
+                    "part_of": context.deps.names.account(_clean(accounts[of.parent_id].name))
+                    if of.parent_id in accounts
+                    else None,
                     "code": _clean(of.code),
                     "description": _clean(of.description),
                     "deactivated": not of.active,
@@ -677,7 +748,7 @@ async def propose_change(
     other_id: UUID | None = None,
     void: bool = False,
     undo: bool = False,
-) -> str:
+) -> str | llm.ToolReturn:
     """Propose a change of one transaction. Nothing is changed: a card under your answer shows the change, and the user
     confirms it there or leaves it. Call it once for each change that the user asks for, after `search_transactions`
     has given the ids. Give one of `category`, `remark`, `shares`, `other_id`, `void` and `undo`.
@@ -697,7 +768,7 @@ async def propose_change(
     if len(given) != 1:
         return _refused("Give one of category, remark, shares, other_id, void and undo")
     (aspect,) = given
-    movements = await _movements(context.deps)
+    movements = await _movements(context.deps.user_id)
 
     def of_transaction(key: UUID) -> dict | None:
         of_it = (of for of in movements if of.get("transaction_id") == str(key))
@@ -725,7 +796,7 @@ async def propose_change(
             change["other_id"] = str(other_id)
             said = f"{said} + {about(other)}"
         case "undo":
-            standing = [of for of in await book.acts(context.deps, transaction_id) if not of.undone]
+            standing = [of for of in await book.acts(context.deps.user_id, transaction_id) if not of.undone]
             if not standing:
                 return _refused("The user changed nothing on this transaction that could be taken back")
             change["act"], said = str(standing[-1].id), f"{said} ({standing[-1].aspect.value})"
@@ -736,13 +807,14 @@ async def propose_change(
         "about": said,
         **change,
     }
-    return _json(
-        {
-            "proposed": proposed,
-            "done": False,
-            "next": "Tell the user that it is changed only when they confirm it on the card.",
-        }
-    )
+    told, named = dict(proposed), context.deps.names.category
+    if aspect == "category":
+        told["category"] = named(proposed["category"])
+    if aspect == "split":
+        told["shares"] = [of | {"category": named(of["category"])} for of in proposed["shares"]]
+    rest = {"done": False, "next": "Tell the user that it is changed only when they confirm it on the card."}
+    # The card takes the change in the codes of the books; the model reads it in the names.
+    return llm.ToolReturn(_json({"proposed": told} | rest), metadata=_json({"proposed": proposed} | rest))
 
 
 def _refused(why: str) -> str:

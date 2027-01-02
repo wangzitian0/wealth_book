@@ -413,6 +413,9 @@ def test_a_change_that_the_chat_proposes_is_made_only_when_the_person_confirms_i
         "category",
         "MEMBERSHIP",
     )
+    # The card has the code of the books; the model, which may quote what it reads, has the name.
+    told = next(of["content"] for of in model.chats[1]["messages"] if of["role"] == "tool")
+    assert json.loads(told)["proposed"]["category"] == "Membership" and "MEMBERSHIP" not in told
     assert lines() == before and owner.get(f"/transactions/{one['id']}").json()["changes"] == []
     assert "No movement has these ids" in model.chats[-1]["messages"][-1]["content"]
 

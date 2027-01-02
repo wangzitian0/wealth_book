@@ -84,13 +84,13 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
     assert [of["payer"] for of in found["items"]] == ["NOVA APPLIANCES", "ORBIT GYM", "STREAMBOX PLUS", "CAFE LUMEN"]
     # Each payment once, though two files list March: the new price, and the two on one day, are there to be seen.
     assert by_payer["STREAMBOX PLUS"] == (
-        ["ENTERTAINMENT"],
+        ["Entertainment"],
         3,
         "41.7000",
         history(("2026-01-05", "12.90"), ("2026-02-05", "12.90"), ("2026-03-05", "15.90")),
     )
     assert by_payer["CAFE LUMEN"] == (
-        ["DINING"],
+        ["Dining"],
         3,
         "25.5000",
         history(("2026-01-15", "8.50"), ("2026-02-20", "8.50"), ("2026-02-20", "8.50")),
