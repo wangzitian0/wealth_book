@@ -810,7 +810,8 @@ export function useSaveValuation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (typed: Omit<Valuation, "id">) => put("/valuations", typed),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+    // Not awaited: the dialog says what was saved, and the lists are read again beside it.
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
 
@@ -909,7 +910,8 @@ export function useAddAsset() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (asset: NewAsset) => post("/assets", asset),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+    // Not awaited: the dialog says what was saved, and the lists are read again beside it.
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
 
