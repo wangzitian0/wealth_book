@@ -145,6 +145,20 @@ def test_a_person_gives_the_evidence_of_a_value(page):  # noqa: F811
 
 
 @pytest.mark.uc("UC-36")
+def test_the_dialog_says_it_added_without_waiting_for_the_lists(page):  # noqa: F811
+    sign_up(page)
+    go(page, "Other assets")
+    expect(page.get_by_role("main").get_by_role("button", name="＋ Add an asset")).to_be_visible()
+    held = []
+    # The lists that are read again do not come: what was saved is said all the same.
+    page.route("**/api/assets", lambda route: held.append(route) if route.request.method == "GET" else route.fallback())
+    add_asset(page, "Property", "Harbour flat", "500000", "2026-01-15")
+    assert held, "the list was not held"
+    held[-1].fallback()
+    expect(page.get_by_role("main").get_by_role("link", name=re.compile("Harbour flat"))).to_be_visible()
+
+
+@pytest.mark.uc("UC-36")
 def test_a_value_typed_before_the_list_has_come_is_in_it(page):  # noqa: F811
     held = []
 
