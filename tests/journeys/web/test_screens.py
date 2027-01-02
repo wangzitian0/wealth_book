@@ -55,11 +55,26 @@ def web(start, rates, model, tmp_path):
     process.wait(timeout=10)
 
 
+def print_api_requests(context) -> None:
+    """Print when each request to the API starts and ends. pytest shows it for a journey that fails: a page that was
+    still waiting then names what for, as a `>` with no `<`."""
+    began = time.monotonic()
+
+    def say(mark, request) -> None:
+        if "/api/" in request.url:
+            print(f"{time.monotonic() - began:8.2f} {mark} {request.method} /api/{request.url.split('/api/', 1)[1]}")
+
+    context.on("request", lambda request: say(">", request))
+    context.on("requestfinished", lambda request: say("<", request))
+    context.on("requestfailed", lambda request: say("x", request))
+
+
 @pytest.fixture
 def page(web):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         context = browser.new_context(base_url=web, locale="en-US")
+        print_api_requests(context)
         yield context.new_page()
         browser.close()
 

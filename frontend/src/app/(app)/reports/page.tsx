@@ -162,7 +162,8 @@ function Reports() {
             )}
           </div>
         </div>
-        {ready ? (
+        {/* A report of one day takes the end only: it does not wait for the first day of the books. */}
+        {ready || ONE_DAY.includes(shown) ? (
           <Tab
             start={period.start}
             end={period.end}
