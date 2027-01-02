@@ -25,6 +25,8 @@ const OF_THE_BOOKS: readonly string[] = ["in_transit", "outside", "opening", "un
 interface Props {
   accounts: Account[];
   saving: boolean;
+  /** The list is being read again: no account is edited until it is. */
+  reading: boolean;
   /** True when what was said is in the books. */
   onChange: (id: string, changes: AccountChanges) => Promise<boolean>;
   onDelete: (account: Account) => void;
@@ -46,7 +48,7 @@ const ofStatements = (of: Account) =>
   (of.nature === null || of.nature === "bank" || of.nature === "card");
 
 /** The real accounts by their side, each under the one that it is part of; the others folded below. */
-export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onUnmerge, onAdd, open }: Props) {
+export function AccountList({ accounts, saving, reading, onChange, onDelete, onMerge, onUnmerge, onAdd, open }: Props) {
   const names = useNames();
   const t = useTranslations("wealth.accountList");
   const titles = useTranslations("wealth.accounts.group");
@@ -148,6 +150,7 @@ export function AccountList({ accounts, saving, onChange, onDelete, onMerge, onU
                         <span className="flex flex-wrap justify-end gap-2">
                           <button
                             type="button"
+                            disabled={reading}
                             className="btn-secondary py-1 text-xs"
                             aria-label={t("editOf", { name: names.account(account.name) })}
                             onClick={() => setEditing(account.id)}

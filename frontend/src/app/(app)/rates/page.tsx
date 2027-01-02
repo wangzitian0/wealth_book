@@ -31,6 +31,7 @@ function Rates() {
           of={one}
           base={base}
           disabled={save.isPending || remove.isPending}
+          reading={rates.isFetching}
           onSave={(rate, saved) => save.mutate(rate, { onSuccess: saved })}
           onRemove={(day, removed) => remove.mutate({ currency: one.currency, day }, { onSuccess: removed })}
         />

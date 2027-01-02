@@ -428,13 +428,23 @@ export function useAccountEntries(accountId: string) {
   });
 }
 
-/** What a person types changes the books before the answer comes. */
+/** For a form, as it saves: it says so, and empties, as soon as the write is answered. Every report is read again behind
+ * it, which can take seconds. What a form starts from must not be what was there before: it is shut while that is read. */
+function useFormSave<Given, Answered = unknown>(save: (given: Given) => Promise<Answered>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: save,
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+/** For a button or a switch on what is listed: the list is what says that it is done, and stays locked until it is read
+ * again. What a person types changes the books before the answer comes. */
 function useBooksChange<Given, Answered = unknown>(change: (given: Given) => Promise<Answered>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: change,
-    // A form is emptied when the change is done. The count of what is open is asked anew beside it: it takes longer
-    // than the lists, and would empty the form under the hands of one who has gone on to the next.
+    // The count of what is open is asked anew beside the lists: it takes longer than they do.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["reports", "to-confirm"] });
       return client.invalidateQueries({ queryKey: ["reports"], predicate: ({ queryKey }) => queryKey[1] !== "to-confirm" });
@@ -442,12 +452,16 @@ function useBooksChange<Given, Answered = unknown>(change: (given: Given) => Pro
   });
 }
 
-export function useCreateAccount() {
-  return useBooksChange((account: NewAccount) => post("/accounts", account));
+/** `listed`: what asked goes on to choose the account in a list, so it is done once the list has it. */
+export function useCreateAccount({ listed = true } = {}) {
+  const create = (account: NewAccount) => post("/accounts", account);
+  const waiting = useBooksChange(create);
+  const saved = useFormSave(create);
+  return listed ? waiting : saved;
 }
 
 export function useChangeAccount() {
-  return useBooksChange(({ id, changes }: { id: string; changes: AccountChanges }) => changeAccount(id, changes));
+  return useFormSave(({ id, changes }: { id: string; changes: AccountChanges }) => changeAccount(id, changes));
 }
 
 export function useDeleteAccount() {
@@ -480,21 +494,17 @@ export function useAnswerFiling() {
 }
 
 export function useOpeningBalances() {
-  return useBooksChange((balances: NewOpeningBalances) =>
+  return useFormSave((balances: NewOpeningBalances) =>
     put("/accounts/opening-balances", { ...balances, memo: "Opening balance" }),
   );
 }
 
 export function useSuggestKinds() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => post("/accounts/kind-suggestions"),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useFormSave(() => post("/accounts/kind-suggestions"));
 }
 
 export function useTypeEntry() {
-  return useBooksChange((entry: NewEntry) => post("/journal-entries", entry));
+  return useFormSave((entry: NewEntry) => post("/journal-entries", entry));
 }
 
 export function usePostEntry() {
@@ -523,7 +533,7 @@ export function useNotedTotals() {
 }
 
 export function useNoteTotal() {
-  return useBooksChange((total: NewTotal) => post("/noted-totals", total));
+  return useFormSave((total: NewTotal) => post("/noted-totals", total));
 }
 
 export function useVoidTotal() {
@@ -583,10 +593,12 @@ export function useTransaction(id: string) {
   });
 }
 
-export function useSayOfTransaction(id: string) {
-  return useBooksChange((said: ChangeSaid) =>
-    post(`/transactions/${id}/words` as "/transactions/{transaction_id}/words", said),
-  );
+/** `listed` false: what asked says itself that it is done, and does not show the transaction. */
+export function useSayOfTransaction(id: string, { listed = true } = {}) {
+  const say = (said: ChangeSaid) => post(`/transactions/${id}/words` as "/transactions/{transaction_id}/words", said);
+  const waiting = useBooksChange(say);
+  const saved = useFormSave(say);
+  return listed ? waiting : saved;
 }
 
 export function useAddPhoto(id: string) {
@@ -605,10 +617,12 @@ export function useAnswerProposal(messageId: string, number: number) {
   });
 }
 
-export function useUndoOfTransaction(id: string) {
-  return useBooksChange((undone: components["schemas"]["Undo"]) =>
-    post(`/transactions/${id}/undo` as "/transactions/{transaction_id}/undo", undone),
-  );
+export function useUndoOfTransaction(id: string, { listed = true } = {}) {
+  const undo = (undone: components["schemas"]["Undo"]) =>
+    post(`/transactions/${id}/undo` as "/transactions/{transaction_id}/undo", undone);
+  const waiting = useBooksChange(undo);
+  const saved = useFormSave(undo);
+  return listed ? waiting : saved;
 }
 
 // --- payers and what is open. Their keys are under "reports": what makes a report old makes these lists old.
@@ -689,7 +703,7 @@ function useTagChange<Given>(change: (given: Given) => Promise<unknown>) {
 }
 
 export function useAddTag() {
-  return useTagChange((said: components["schemas"]["NewTag"]) => post("/tags", said));
+  return useFormSave((said: components["schemas"]["NewTag"]) => post("/tags", said));
 }
 
 /** Another name for a label, or whether a group takes several labels of a transaction. */
@@ -746,7 +760,14 @@ function useNodeChange<Given>(change: (given: Given) => Promise<unknown>) {
 }
 
 export function useAddCategoryNode() {
-  return useNodeChange((node: components["schemas"]["NewCategoryNode"]) => post("/category-nodes", node));
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (node: components["schemas"]["NewCategoryNode"]) => post("/category-nodes", node),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["reports"] });
+      void client.invalidateQueries({ queryKey: ["categories"] });
+    },
+  });
 }
 
 export function useRemoveCategoryNode() {
@@ -780,7 +801,7 @@ export function useSaveBaseCurrency() {
     mutationFn: (said: { base_currency: string; default_currency: string | null }) => patch("/settings", said),
     onSuccess: (saved) => {
       client.setQueryData(["settings"], saved);
-      return client.invalidateQueries({ queryKey: ["reports"] });
+      void client.invalidateQueries({ queryKey: ["reports"] });
     },
   });
 }
@@ -792,10 +813,8 @@ export function useSaveStandard() {
     mutationFn: (accounting_standard: "HK" | "US") => patch("/settings", { accounting_standard }),
     onSuccess: (saved) => {
       client.setQueryData(["settings"], saved);
-      return Promise.all([
-        client.invalidateQueries({ queryKey: ["reports"] }),
-        client.invalidateQueries({ queryKey: ["categories"] }),
-      ]);
+      void client.invalidateQueries({ queryKey: ["reports"] });
+      void client.invalidateQueries({ queryKey: ["categories"] });
     },
   });
 }
@@ -807,12 +826,7 @@ export function useValuations() {
 }
 
 export function useSaveValuation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (typed: Omit<Valuation, "id">) => put("/valuations", typed),
-    // Not awaited: the dialog says what was saved, and the lists are read again beside it.
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useFormSave((typed: Omit<Valuation, "id">) => put("/valuations", typed));
 }
 
 export function useDeleteValuation() {
@@ -830,11 +844,7 @@ export function useExchangeRates() {
 }
 
 export function useSaveRate() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (rate: NewRate) => put("/exchange-rates", rate),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useFormSave((rate: NewRate) => put("/exchange-rates", rate));
 }
 
 /** Take back a rate that a person set: the fetched one of the day, if any, counts again. */
@@ -845,11 +855,7 @@ export function useRemoveRate() {
 // --- prices
 
 export function useSavePrice() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (price: Price) => put("/prices", price),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useFormSave((price: Price) => put("/prices", price));
 }
 
 /** Ask the market for the price of what is held. */
@@ -875,7 +881,7 @@ export function useTrades(asOf: string) {
 
 /** Type a trade, or with the id of one, say it anew. */
 export function useSaveTrade() {
-  return useBooksChange(({ id, ...trade }: NewTrade & { id?: string }) =>
+  return useFormSave(({ id, ...trade }: NewTrade & { id?: string }) =>
     id ? changeTrade(id, trade) : post("/trades", trade),
   );
 }
@@ -907,12 +913,7 @@ export function useForeseenPayment(asset: NewAsset | undefined) {
 }
 
 export function useAddAsset() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (asset: NewAsset) => post("/assets", asset),
-    // Not awaited: the dialog says what was saved, and the lists are read again beside it.
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
-  });
+  return useFormSave((asset: NewAsset) => post("/assets", asset));
 }
 
 /** A person says whether a movement of the books is the payment of a trade. */
@@ -957,7 +958,7 @@ export function useSaveWithheld() {
 }
 
 export function useRecordDividend() {
-  return useBooksChange((dividend: RecordedDividend) => post("/dividends", dividend));
+  return useFormSave((dividend: RecordedDividend) => post("/dividends", dividend));
 }
 
 export function useDeleteWithheld() {

@@ -57,7 +57,8 @@ function Accounts() {
           <UnknownKinds
             accounts={accounts.data}
             ai={settings.data.ai_classification}
-            asking={suggestion.isPending}
+            // Nothing is asked twice of accounts that are not yet read as they are now.
+            asking={suggestion.isPending || (suggestion.isSuccess && accounts.isFetching)}
             answer={suggestion.data}
             error={suggestion.error}
             onAsk={() => suggestion.mutate()}
@@ -66,6 +67,7 @@ function Accounts() {
             open={open}
             accounts={accounts.data}
             saving={change.isPending || merge.isPending || unmerge.isPending}
+            reading={accounts.isFetching}
             onChange={(id, changes) => done(change.mutateAsync({ id, changes }))}
             onDelete={confirmDelete}
             onMerge={(id, into) => done(merge.mutateAsync({ id, into }))}

@@ -1,6 +1,7 @@
 """The portfolio in a browser: a person reads what net worth is made of, what the holdings have gained and returned,
 states a newer price, records trades, and types the tax that was withheld from a dividend that a file lists."""
 
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -153,7 +154,7 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
         form.get_by_label("A sale takes").select_option(value=method)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
-        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        # The saved form is made anew: what is measured or typed next is of the new, empty form.
         expect(form.get_by_label("Units")).to_have_value("")
 
     expect(typed.filter(has_text="Sold 10 QZX")).to_contain_text("Cost SGD 1,300.00, gain +SGD 200.00")
@@ -197,7 +198,16 @@ def test_a_person_records_trades_and_reads_the_lots_and_what_a_sale_gained(page)
     form.get_by_label("Price of one").fill("1,250.5")
     form.get_by_label("Fees").fill("1,500")
     form.get_by_label("Currency").fill("sgd")
+    # The trades that are read again do not come: the form says all the same that it saved, as it is empty again.
+    held = []
+    listing = re.compile(r"/api/trades\?")
+    page.route(listing, lambda route: held.append(route))
     form.get_by_role("button", name="Save trade").click()
+    expect(form.get_by_label("Units")).to_have_value("")
+    expect(form.get_by_role("button", name="Save trade")).to_be_enabled()
+    assert held, "the list was not held"
+    page.unroute(listing)
+    held[-1].fallback()
     large = typed.filter(has_text="Bought 1000 QZK")
     expect(large).to_contain_text("at 1250.5 SGD · fees SGD 1,500.00")
 
@@ -354,7 +364,7 @@ def test_a_person_says_what_paid_a_purchase_and_sees_one_that_has_no_money(page,
             form.get_by_label("Money paid from").select_option(index=1)
         form.get_by_role("button", name="Save trade").click()
         expect(typed).to_have_count(count)
-        # The list is read again before the form is made anew: what is measured or typed next is of the new, empty form.
+        # The saved form is made anew: what is measured or typed next is of the new, empty form.
         expect(form.get_by_label("Units")).to_have_value("")
 
     buy("2026-02-10", paid_from=False, count=1)

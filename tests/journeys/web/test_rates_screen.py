@@ -53,7 +53,21 @@ def test_a_person_reads_the_rates_and_sets_the_close_of_a_day(page, work, model,
     expect(form.get_by_role("button", name="Take mine back, use the fetched one")).to_have_count(0)
     form.get_by_label("1 USD in SGD").fill("1.6")
     assert_fields_stand_apart(form)
+    # The rates that are read again do not come: the form says all the same that it saved, and closes. Until they have
+    # come no close is changed, as its form would start from the one that was there before.
+    held = []
+    page.route(
+        "**/api/exchange-rates",
+        lambda route: held.append(route) if route.request.method == "GET" else route.fallback(),
+    )
     form.get_by_role("button", name="Save").click()
+    expect(form).to_have_count(0)
+    change = page.get_by_role("button", name="Change the close of Feb 27, 2026")
+    expect(change).to_be_disabled()
+    assert held, "the rates were not held"
+    page.unroute("**/api/exchange-rates")
+    held[-1].fallback()
+    expect(change).to_be_enabled()
     expect(dollar).to_contain_text("1.6 SGD")
     expect(dollar).to_contain_text("Close of Feb 27, 2026, set by you")
     assert_no_sideways_scroll(page)
