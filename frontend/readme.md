@@ -6,7 +6,7 @@ and what is still open, records money paid or got, types what things are worth t
 about it all, takes all of it away again, and chooses the currency of the reports. The pages show what the server says and do no money arithmetic, but for what is left of an amount while a split of it
 is typed. Every page is in English or
 in Chinese: as the browser asks, until a person chooses one on the sign-in or the preferences page. The words are in
-`src/i18n/messages`, one module for each area in each language, and the type check holds the two to the same keys. What
+`src/i18n/messages`, one module for each area in each language, and the type check holds the two to the same keys. The names of categories, labels and made accounts are in `names.json` of each language, which the server reads too. What
 the server writes itself, as an error, a note of a report or the name of an account, is in English.
 
 | Page | What it does |

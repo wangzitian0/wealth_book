@@ -1,8 +1,9 @@
-# The image takes pyproject.toml, uv.lock, the app and its migrations.
+# The image takes pyproject.toml, uv.lock, the app, its migrations and the names that the pages use.
 *
 !pyproject.toml
 !uv.lock
 !alembic.ini
 !wealth_book
 !migrations
+!frontend/src/i18n/messages/*/names.json
 **/__pycache__

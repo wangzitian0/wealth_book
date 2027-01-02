@@ -85,13 +85,21 @@ async def get_balance_sheet(context: Context, as_of_date: date | None = None) ->
     )
 
 
-async def get_income_statement(context: Context, start_date: date | None = None, end_date: date | None = None) -> str:
+async def get_income_statement(
+    context: Context,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    asked: Literal["spending", "income", "profit", "overview"] = "overview",
+) -> str:
     """Income and spending of a period, a line for each category, and the totals of each month. `net_income` is the
     operating profit; `net_profit` adds the change of value of stock and let property and the exchange gain.
 
     Args:
         start_date: the first day; left out, 1 January of the year of the last day.
         end_date: the last day; left out, today.
+        asked: the figure that the user asked for, which the card under your answer shows: "spending" for all that was
+            spent, "income" for all that was earned, "profit" for what is left of income after spending, and "overview"
+            where the question is of none of these alone, as of one category.
     """
     start, end = reporting.period_of(start_date, end_date)
     found = reporting.income_statement(await reporting.books_for(context.deps, end), start, end)
@@ -111,6 +119,7 @@ async def get_income_statement(context: Context, start_date: date | None = None,
         "expenses": _lines(found["expenses"]),
         "months": found["trends"],
         "warnings": _warnings(found),
+        "asked": asked,
     }
     if not found["income"] and not found["expenses"] and not found["unexplained_of"]:
         payload = {"start_date": start, "end_date": end, "note": "The books hold no income or spending in these days."}
@@ -421,6 +430,32 @@ def _narrowed(
     ]
 
 
+async def _valued_movements(user_id: UUID) -> tuple[str, list[dict]]:
+    """The base currency, and the movements, each with what it is worth in it: at the rate that its transaction is booked
+    with, else at the rate of the books for its day. `None` where the books have neither."""
+    books = await reporting.books_for(user_id, date.today())  # first: rates that it fetches book the movements anew
+    booked = {(str(entry.id), line.currency): line.rate for entry in books.entries for line in entry.lines}
+    return books.base, [
+        of
+        | {
+            "in_base_currency": reporting.in_base(
+                books, of["amount"], of["currency"], of["date"], booked.get((of.get("transaction_id"), of["currency"]))
+            )
+        }
+        for of in await _movements(user_id)
+    ]
+
+
+def _worth(movements: list[dict]) -> Decimal | None:
+    """What the movements add up to in the base currency. `None` where one of them has no rate: a part is no total."""
+    values = [of["in_base_currency"] for of in movements]
+    return None if None in values else sum(values, Decimal(0))
+
+
+def _no_rate(movements: list[dict]) -> list[str]:
+    return sorted({of["currency"] for of in movements if of["in_base_currency"] is None})
+
+
 async def search_transactions(
     context: Context,
     text: str | None = None,
@@ -443,7 +478,10 @@ async def search_transactions(
     transfer, a loan repaid or an investment bought: it is neither income nor spending, and its totals are apart. Leave
     out what does not narrow the search. A row `worked_out_by_the_app` is what a sale gained or lost, or the tax
     withheld from a dividend: income or spending that the reports count, of which no money moved on its own. A sale
-    that lost is income below zero, not spending.
+    that lost is income below zero, not spending. `amount` and `total` are in the currency of the movement,
+    `in_base_currency` and `total_in_base_currency` the same in `base_currency` at the rates of the books: compare
+    amounts of several currencies by these. A currency in `no_rate_for` has no rate: its value is null, its movements
+    are listed after the others and are not ranked, and you say so.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.
@@ -455,23 +493,29 @@ async def search_transactions(
         max_amount: the largest amount, in the currency of the row.
         typed_only: only what the user typed by hand. A typed opening balance moves no money and is not here:
             get_accounts has it.
-        order: the newest first, or the largest first.
+        order: the newest first, or the largest by value in the base currency first.
         limit: how many rows to list.
         offset: how many rows to skip.
     """
+    base, movements = await _valued_movements(context.deps)
     found = [
         of
-        for of in _narrowed(await _movements(context.deps), text, direction, start_date, end_date)
+        for of in _narrowed(movements, text, direction, start_date, end_date)
         if category in (None, of["category"])
         and (not typed_only or "typed_by_the_user" in of)
         and (min_amount is None or of["amount"] >= min_amount)
         and (max_amount is None or of["amount"] <= max_amount)
     ]
     found.sort(key=lambda of: of["text"])
-    found.sort(key=lambda of: of["amount" if order == "largest" else "date"], reverse=True)
+    if order == "largest":
+        found.sort(
+            key=lambda of: (of["in_base_currency"] is not None, of["in_base_currency"] or of["amount"]), reverse=True
+        )
+    else:
+        found.sort(key=lambda of: of["date"], reverse=True)
     totals: defaultdict[tuple, list] = defaultdict(list)
     for of in found:
-        totals[of["direction"], of["currency"], of["between_own_accounts"]].append(of["amount"])
+        totals[of["direction"], of["currency"], of["between_own_accounts"]].append(of)
     return _json(
         {
             "matches": len(found),
@@ -481,11 +525,14 @@ async def search_transactions(
                     "direction": way,
                     "currency": currency,
                     "between_own_accounts": own,
-                    "movements": len(amounts),
-                    "total": sum(amounts, Decimal(0)),
+                    "movements": len(of),
+                    "total": sum((each["amount"] for each in of), Decimal(0)),
+                    "total_in_base_currency": _worth(of),
                 }
-                for (way, currency, own), amounts in sorted(totals.items())
+                for (way, currency, own), of in sorted(totals.items())
             ],
+            "base_currency": base,
+            "no_rate_for": _no_rate(found),
             "rows": [_shown(of) for of in _page(found, limit, offset)],
         }
     )
@@ -500,8 +547,10 @@ async def get_payer_history(
     limit: int = 50,
     offset: int = 0,
 ) -> str:
-    """Each payer with every one of its payments by day, the payer with the most money first: for what shows only over
-    time. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
+    """Each payer with every one of its payments by day, the payer with the most money first, by value in
+    `base_currency` at the rates of the books: for what shows only over time. `total` is in the currency of the
+    payments, `total_in_base_currency` the same in `base_currency`. A currency in `no_rate_for` has no rate: its payers
+    have no such value, are listed after the others and are not ranked, and you say so. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
     `worked_out_by_the_app` is no payment and no bill: it is what a sale gained or lost, or the tax withheld from a
     dividend before it arrived.
 
@@ -513,18 +562,27 @@ async def get_payer_history(
         limit: how many payers to list.
         offset: how many payers to skip.
     """
-    movements = await _movements(context.deps)
+    base, movements = await _valued_movements(context.deps)
     by_payer: defaultdict[tuple, list[dict]] = defaultdict(list)
-    for of in sorted(_narrowed(movements, text, direction, start_date, end_date), key=lambda of: of["date"]):
+    narrowed = _narrowed(movements, text, direction, start_date, end_date)
+    for of in sorted(narrowed, key=lambda of: of["date"]):
         # What only moved between own accounts is never added to what was paid or got.
         key = (book.payer(of["payer"]), of["direction"], of["currency"], of["between_own_accounts"])
         by_payer[*key, "worked_out_by_the_app" in of].append(of)
-    payers = sorted(by_payer.items(), key=lambda item: (-sum(of["amount"] for of in item[1]), item[0]))
+
+    def largest_first(item: tuple) -> tuple:
+        key, of = item
+        worth = _worth(of)
+        return worth is None, -(sum(each["amount"] for each in of) if worth is None else worth), key
+
+    payers = sorted(by_payer.items(), key=largest_first)
     return _json(
         {
             "first_day": min((of["date"] for of in movements), default=None),
             "last_day": max((of["date"] for of in movements), default=None),
             "payers": len(payers),
+            "base_currency": base,
+            "no_rate_for": _no_rate(narrowed),
             "items": [
                 {
                     "payer": _clean(of[-1]["payer"]),
@@ -536,6 +594,7 @@ async def get_payer_history(
                     "payments": len(of),
                     "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
                     "total": sum((each["amount"] for each in of), Decimal(0)),
+                    "total_in_base_currency": _worth(of),
                     "by_day": [[each["date"], each["amount"]] for each in of],
                 }
                 for (_, way, currency, own, worked_out), of in _page(payers, limit, offset)

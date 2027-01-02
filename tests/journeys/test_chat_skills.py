@@ -125,6 +125,8 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
         "first_day": None,
         "last_day": None,
         "payers": 0,
+        "base_currency": "SGD",
+        "no_rate_for": [],
         "items": [],
     }
     for payer in SAID:
