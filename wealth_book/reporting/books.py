@@ -131,6 +131,15 @@ def rated(books: Books, currency: str, day: date) -> bool:
     return currency == books.base or pricing.rate_of(books.rates.get(currency), day) is not None
 
 
+def in_base(books: Books, amount: Decimal, currency: str, day: date, rate: Decimal | None = None) -> Decimal | None:
+    """An amount in the base currency: at the `rate` that it is booked with, else at the rate of its day. `None` without
+    either."""
+    if currency == books.base:
+        return amount
+    rate = rate or pricing.rate_of(books.rates.get(currency), day)
+    return None if rate is None else to_money(amount * rate)
+
+
 def closing(books: Books, amount: Decimal, currency: str, day: date) -> Decimal:
     """An amount in the base currency at the rate of one day. Zero for a currency without a rate."""
     if currency == books.base:

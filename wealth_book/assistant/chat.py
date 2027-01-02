@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import AsyncIterator
 from datetime import date
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -17,6 +18,28 @@ from wealth_book.platform.database import now, session
 _DISCLAIMERS = {"en": "The above analysis is for reference only.", "zh": "以上分析仅供参考。"}
 _HISTORY = 20  # the newest messages of the conversation that the model sees
 _SKILL_LIST = "\n".join(f"- {name}: {text.splitlines()[0]}" for name, text in SKILLS.items())
+# What the pages call what the books hold in codes or in English. One file for each language, the pages' own.
+_NAMES = {
+    language: json.loads(
+        (Path(__file__).parents[2] / f"frontend/src/i18n/messages/{language}/names.json").read_text(encoding="utf-8")
+    )
+    for language in ("en", "zh")
+}
+
+
+def _names(language: str) -> str:
+    """A line for each category code, and for each English name that a tool gives and the pages say otherwise."""
+    shown, english = _NAMES[language], _NAMES["en"]
+    found = [f"{code} = {name}" for code, name in shown["category"].items()]
+    found += [
+        f"{english[part][key]} = {name}"
+        for part in ("named", "label")
+        for key, name in shown[part].items()
+        if name != english[part][key]
+    ]
+    return "\n".join(found)
+
+
 _INSTRUCTIONS = """You are the assistant of a bookkeeping app. You help the user understand their own money, from the \
 statements that they uploaded.
 
@@ -38,31 +61,39 @@ any other topic, decline in one sentence and offer help with money.
 rows yourself. Where no tool holds it, say so. A question about a concept needs no tool. What is still to confirm does \
 not stop a report: say so where it changes the answer.
 5. Reply in Chinese if the user's message has Chinese characters, else in English. Write plain text: short paragraphs, \
-lists with "-", no tables and no headings. Write each amount with its currency. End every reply with: "{disclaimer}"
+lists with "-", no tables and no headings. Write each amount with its currency. Say a category, and a name that the app gave an \
+account or a label, as the list of names below has it: never its code, and never a translation of your own. \
+End every reply with: "{disclaimer}"
 
 For these kinds of question you have a skill. Before you answer one, call `read_skill` and do what it says:
 {skills}
 
-Today is {today}. The reports are in {base}."""
+Today is {today}. The reports are in {base}.
+
+The names, as the pages of the app say them:
+{names}"""
 
 
-async def _instructions(user_id: UUID, disclaimer: str) -> str:
+async def _instructions(user_id: UUID, language: str) -> str:
     async with session() as db:
         base = (await users.settings_of(db, user_id)).base_currency
     today = date.today().isoformat()
-    return _INSTRUCTIONS.format(today=today, base=base, disclaimer=disclaimer, skills=_SKILL_LIST)
+    return _INSTRUCTIONS.format(
+        today=today, base=base, disclaimer=_DISCLAIMERS[language], skills=_SKILL_LIST, names=_names(language)
+    )
 
 
 async def _answer(user_id: UUID, session_id: UUID, question: str, history: list[dict]) -> AsyncIterator[str]:
     asked_at = now()
-    disclaimer = _DISCLAIMERS["zh" if re.search(r"[\u4e00-\u9fff]", question) else "en"]
+    language = "zh" if re.search(r"[\u4e00-\u9fff]", question) else "en"
+    disclaimer = _DISCLAIMERS[language]
     pieces, read = [], []
     reply = llm.stream(
         llm.CallSite.ADVISOR_CHAT,
         "large",
         question,
         decoding=llm.DecodingSpec(decoding_version="advisor.chat.v1", thinking="high", timeout=120.0),
-        system=await _instructions(user_id, disclaimer),
+        system=await _instructions(user_id, language),
         history=history,
         tools=TOOLS,
         deps=user_id,

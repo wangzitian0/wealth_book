@@ -32,13 +32,22 @@ def _balance_sheet(found: dict, href: str) -> dict:
     return _metric("net_worth", found["net_assets"], found["currency"], href, end=end)
 
 
+# What the model says was asked for: the title of the card, and the total of the statement that it shows.
+_ASKED = {
+    "spending": ("total_out", "total_expenses"),
+    "income": ("total_in", "total_income"),
+    "profit": ("net_income", "net_income"),
+}
+
+
 def _income_statement(found: dict, href: str) -> dict:
     days = {"start": found["start_date"], "end": found["end_date"]}
     if "note" in found:
         return _missing("no_records", "/upload", **days)
+    if found["asked"] in _ASKED:
+        figure, total = _ASKED[found["asked"]]
+        return _metric(figure, found[total], found["currency"], href, **days)
     months = found["months"]
-    if len(months) < 2:
-        return _metric("net_income", found["net_income"], found["currency"], href, **days)
     points = [(of["period_start"][:7], [of["total_income"], of["total_expenses"]]) for of in months[-_POINTS:]]
     return _chart("income_spending", found["currency"], points, href, **days)
 
