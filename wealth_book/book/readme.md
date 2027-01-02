@@ -361,7 +361,7 @@ Tables: `resolutions`, `held_records`, `file_accounts`, `omitted_balances`, `wor
 `typed_lines`, `account_words`. Import from `wealth_book.book`: `purge`, `Gone`, `file_was_read`, `rebuild`, `refresh_rates`, `say`,
 `type_entry`, `add_asset`, `foresee`, `type_trade`, `type_dividend`, `void_entry`, `voided`, `post_entry`, `delete_draft`, `drafts`, `create_account`,
 `change_account`, `delete_account`, `made_accounts`, `guessed_kinds`, `set_opening_balances`, `suggest_kinds`, `coverage`, `payer_list`,
-`to_confirm`, `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `counterparties`, `split`,
+`to_confirm`, `differences` (its points of one kind, alone), `questions`, `resolutions`, `rows_of_transactions`, `states`, `acts`, `categorize`, `counterparties`, `split`,
 `strike`, `struck`, `keep_apart`, `pair`, `merge`, `add_remark`, `add_photo`, `photo`, `remarks`, `to_cash`,
 `put_together`, `restore_entry`, `merge_account`, `unmerge_account`, `link_refund`, `refunds`, `exchange`, `typed_records`,
 `balances`, `left_out`, `answer_omitted`, `answer_filing`, `payee_rules`, `forget_rule`, `tag_tree`,

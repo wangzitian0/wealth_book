@@ -11,6 +11,8 @@ from uuid import UUID
 
 from wealth_book import book, ledger, portfolio, pricing
 from wealth_book.money import Currency, InvalidCurrencyError, to_money
+from wealth_book.platform import users
+from wealth_book.platform.database import session
 from wealth_book.platform.errors import Invalid
 from wealth_book.reporting.books import ZERO, Books, load
 
@@ -92,5 +94,9 @@ async def books_for(user_id: UUID, until: date, *days: date, view: str | None = 
 
 async def view_currencies(user_id: UUID) -> list[str]:
     """What a report can be read in without asking for a rate: the base currency and each with a stored rate."""
-    books = await load(user_id, date.max)
-    return sorted({books.base, *books.rates})
+    # Two questions to the database, not all of the books: the pages ask this beside their reports, and the server
+    # works out one request at a time.
+    async with session() as db:
+        base = (await users.settings_of(db, user_id)).base_currency
+        rates = await pricing.stored_rates(db, user_id, base)
+    return sorted({base, *rates})

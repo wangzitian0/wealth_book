@@ -157,7 +157,7 @@ from wealth_book.book.tags import (
     tagging,
     undo_judged,
 )
-from wealth_book.book.to_confirm import Point, payer_list, to_confirm
+from wealth_book.book.to_confirm import Point, differences, payer_list, to_confirm
 from wealth_book.book.words import Aspect
 from wealth_book.book.words import holding as words_held
 
@@ -318,6 +318,7 @@ __all__ = [
     "tag_tree",
     "tagging",
     "to_confirm",
+    "differences",
     "type_dividend",
     "type_entry",
     "type_move",
