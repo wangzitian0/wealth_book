@@ -3202,6 +3202,7 @@ version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "cachetools" },
     { name = "infra2-sdk", extra = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"] },
     { name = "pillow" },
     { name = "pydantic-settings" },
@@ -3226,6 +3227,7 @@ web = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
+    { name = "cachetools", specifier = ">=8.0.5" },
     { name = "infra2-sdk", extras = ["auth", "fastapi", "jobs", "llm", "postgres", "s3"], url = "https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.10/infra2_sdk-4.19.10-py3-none-any.whl" },
     { name = "pillow", specifier = ">=10" },
     { name = "pydantic-settings", specifier = ">=2.7" },

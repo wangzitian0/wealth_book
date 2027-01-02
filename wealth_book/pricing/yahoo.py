@@ -18,33 +18,38 @@ def _epoch(day: date) -> int:
     return int(datetime.combine(day, time(), UTC).timestamp())
 
 
-async def daily_closes(url: str, currency: str, quote: str, start: date, end: date) -> dict[date, Decimal]:
-    """What one unit of `currency` closed at in `quote` on each day of the range."""
-    _, closes = await _chart(url, f"{currency}{quote}=X", start, end)
-    return closes
+async def daily_closes(url: str, currency: str, quote: str, start: date, end: date) -> dict[date, Decimal] | None:
+    """What one unit of `currency` closed at in `quote` on each day of the range. Empty: the provider has none.
+    None: no answer came."""
+    found = await _chart(url, f"{currency}{quote}=X", start, end)
+    return None if found is None else found[1]
 
 
 async def last_close(url: str, ticker: str, start: date, end: date) -> tuple[date, str, Decimal] | None:
-    """The day, currency and price of the last close of a security in the range. None: the provider has none."""
-    currency, closes = await _chart(url, ticker, start, end)
+    """The day, currency and price of the last close of a security in the range. None: none was had."""
+    currency, closes = await _chart(url, ticker, start, end) or (None, {})
     if currency is None or not closes:
         return None
     day = max(closes)
     return day, currency, closes[day]
 
 
-async def _chart(url: str, ticker: str, start: date, end: date) -> tuple[str | None, dict[date, Decimal]]:
-    """The currency and the closes of the daily chart. Nothing when no answer comes, or one that is no chart, such as
-    a web page that says to ask later: the books must not wait for the provider."""
+async def _chart(url: str, ticker: str, start: date, end: date) -> tuple[str | None, dict[date, Decimal]] | None:
+    """The currency and the closes of the daily chart; none of either for a ticker that the provider does not know
+    (404). None when no answer comes, or one that is no chart, such as a web page that says to ask later: the books
+    must not wait for the provider."""
     params = {"period1": str(_epoch(start)), "period2": str(_epoch(end + timedelta(days=1))), "interval": "1d"}
     try:
         async with create_async_http_client(timeout=_TIMEOUT, user_agent="wealth-book") as client:
             response = await client.get(f"{url}/{url_part(ticker, safe='=.')}", params=params)
+            if response.status_code == 404:
+                logger.warning("no close: ticker=%s not known", ticker)
+                return None, {}
             response.raise_for_status()
         return _read(response.json(parse_float=Decimal), start, end)
     except (httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, ArithmeticError) as error:
         logger.warning("no close: ticker=%s error=%s", ticker, type(error).__name__)
-        return None, {}
+        return None
 
 
 def _read(answer: dict, start: date, end: date) -> tuple[str | None, dict[date, Decimal]]:

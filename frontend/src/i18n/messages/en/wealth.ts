@@ -363,6 +363,8 @@ const wealth = {
     history: "History",
     using: "In use by",
     title: "Exchange rates",
+    refresh: "Ask the market again",
+    asking: "Asking the market…",
     description:
       "What one unit of another currency is in {currency}. Closes are fetched, and you can set a day's close. A day uses the close of the day before it, or the latest earlier one.",
     loading: "Loading rates",

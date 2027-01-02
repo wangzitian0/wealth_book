@@ -356,6 +356,8 @@ const wealth: typeof en = {
     history: "走势",
     using: "在用的账户和资产",
     title: "汇率",
+    refresh: "重新向市场查询",
+    asking: "正在查询市场价格…",
     description: "1 单位外币等于多少 {currency}。收盘价自动抓取，也可以手动改某一天的。某一天用它前一天的收盘价；那天没有就往前找最近的。",
     loading: "正在加载汇率",
     none: "没有其他币种的钱或东西。",

@@ -130,8 +130,10 @@ def test_the_reports_translate_a_foreign_account_and_say_what_has_no_rate(
     assert (flow["proof_state"], flow["proof_reasons"]) == ("unproven", ["missing_fx_rate"])
     assert flow["cash_bridge"]["reconciles"]
 
-    # The provider answers: the next report fetches the rates of the days, and the books follow.
+    # The provider has closes now and a person asks it again: the next report fetches the rates of the days, and the
+    # books follow.
     rates.closes["USDSGD"] = {"2025-12-31": "1.3", "2026-01-09": "1.4", "2026-01-19": "1.5", "2026-01-29": "1.6"}
+    assert app.post("/prices/fetch").status_code == 200
     sheet = sheet_of(app)
     assert sheet["fx_warnings"] == []
     # Held at the close before the day; booked and earned at the close before the day of each movement.
@@ -291,6 +293,31 @@ def test_a_pair_with_no_history_is_asked_the_other_way_round(start, sign_in, wor
     assert sheet["fx_warnings"] == []
     income = report(app, "income-statement", **JANUARY)
     assert figures(income, "total_income", "total_expenses") == [Decimal("12.5"), Decimal("47.5")]
+
+
+@pytest.mark.parametrize("page", [None, b"<html>Too many requests</html>"], ids=["has-no-close", "gives-no-answer"])
+def test_what_the_rate_provider_left_unanswered_is_not_asked_by_every_report(
+    start, sign_in, work, model, read_files, rates, page
+):
+    a_model_of_both_accounts(model)
+    rates.page = page
+    app = sign_in(start(**rates.settings))
+    work(**model.settings, **rates.settings)
+    upload(app, "dollars.csv", DOLLARS)
+    upload(app, "home.csv", HOME)
+    read_files(app)
+    booked(app)
+    sheet_of(app)
+
+    asked = len(rates.asked)
+    assert [of["type"] for of in sheet_of(app)["fx_warnings"]] == ["missing_fx_rate"]
+    report(app, "income-statement", **JANUARY)
+    assert len(rates.asked) == asked
+
+    rates.page = None
+    rates.closes["USDSGD"] = "1.5"
+    assert app.post("/prices/fetch").status_code == 200  # a person asks for the market's newest
+    assert sheet_of(app)["fx_warnings"] == []
 
 
 # Exports that print the balance beside each row and nothing above the table. One lists the oldest row first, one the

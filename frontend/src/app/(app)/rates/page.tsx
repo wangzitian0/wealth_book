@@ -9,7 +9,7 @@ import { Suspense } from "react";
 
 import { CurrencyRow, CurrencyView } from "@/components/rates/Currency";
 import { ErrorAlert, Loading, PageHeader } from "@/components/ui";
-import { useExchangeRates, useRemoveRate, useSaveRate } from "@/lib/api/queries";
+import { useExchangeRates, useFetchPrices, useRemoveRate, useSaveRate } from "@/lib/api/queries";
 
 function Rates() {
   const t = useTranslations("wealth.rates");
@@ -17,13 +17,17 @@ function Rates() {
   const rates = useExchangeRates();
   const save = useSaveRate();
   const remove = useRemoveRate();
-  const error = rates.error ?? save.error ?? remove.error;
+  const asking = useFetchPrices(); // also has the server ask again for the closes that it did not get
+  const error = rates.error ?? save.error ?? remove.error ?? asking.error;
   const base = rates.data?.currency;
   const one = rates.data?.items.find((of) => of.currency === chosen);
   return (
     <div className="space-y-4">
       <PageHeader title={chosen ? t("titleOf", { currency: chosen }) : t("title")} />
       {error && <ErrorAlert message={error.message} />}
+      <button type="button" className="btn-secondary py-1 text-sm" disabled={asking.isPending} onClick={() => asking.mutate()}>
+        {asking.isPending ? t("asking") : t("refresh")}
+      </button>
       {!rates.data || !base ? (
         !error && <Loading label={t("loading")} />
       ) : chosen && one ? (
