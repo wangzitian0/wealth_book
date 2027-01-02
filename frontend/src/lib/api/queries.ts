@@ -856,7 +856,8 @@ export function useFetchPrices() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => post("/prices/fetch"),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
+    // Not awaited: the page says what the market answered, and reads the reports again beside it.
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
 
