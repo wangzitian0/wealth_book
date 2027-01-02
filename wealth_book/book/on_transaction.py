@@ -3,7 +3,7 @@ or read wrong, and that it was looked at. Each is a word on the rows of the tran
 are read or uploaded again."""
 
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -119,6 +119,16 @@ async def states(user_id: UUID) -> dict[UUID, State]:
         )
         for key in {*said, *seen, *held, *changed}
     }
+
+
+def needs_look(state: State | None, number: int, categories: Iterable[str | None]) -> bool:
+    """Whether a transaction wants a decision of the person: it waits, or, not looked at in this state, it is to
+    confirm, the model matched a record of it, or it changed since it was looked at. `categories`: of its lines."""
+    if state and state.waiting:
+        return True
+    if state and state.seen == number:
+        return False
+    return Category.TO_CONFIRM in categories or bool(state and (state.judged or state.seen is not None))
 
 
 async def counterparties(user_id: UUID, found: Sequence[ledger.Entry]) -> dict[UUID, str]:

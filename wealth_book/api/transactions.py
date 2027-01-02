@@ -320,8 +320,6 @@ def _standing(
     waiting = state.waiting if state else ""
     judged = state.judged if state else ""
     reviewed = bool(state) and state.seen == number
-    pending = any(line.category == book.Category.TO_CONFIRM for line in lines)
-    moved_since = bool(state) and state.seen not in (None, number)
     return {
         "lines": lines,
         "moved": [MovedOut(currency=currency, amount=amount) for currency, amount in moved.amounts.items()],
@@ -331,7 +329,7 @@ def _standing(
         "how": how,
         "reviewed": reviewed,
         "changed": bool(state and state.changed),
-        "needs_look": bool(waiting) or not reviewed and (pending or bool(judged) or moved_since),
+        "needs_look": book.needs_look(state, number, [line.category for line in lines]),
         "judged": judged,
         "month_only": month_only,
         "counterparty": counterparty if typed or not moved.transfer else None,
