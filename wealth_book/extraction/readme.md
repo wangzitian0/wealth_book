@@ -46,6 +46,9 @@ or of a statement of a bank, a card or a broker in a PDF or a picture.
 - Every line below the column names that is not blank is one source row, a total line too. A row keeps the line as
   the file has it (`cells`), with the account numbers of the file cut to their last four, and what the line does not
   say is empty: date, direction, amount, currency.
+- A row without a date (a total, a limit, a note), or one that only states a balance, is no transaction: it is not
+  counted and the pages do not list it.
+- Where the cell of a balance's day shows a range, the opening balance is of its first day and the others of its last.
 - A column of account numbers that shows several gives several accounts, and each row is of the one on its line.
 - A date is read in the format that the model names, else in the common ones, day before month. A day before 1970
   or after next year is no date: the row keeps the line and has none.

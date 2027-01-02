@@ -3,7 +3,7 @@ pictures in it say of rows. Added, never edited."""
 
 import asyncio
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
@@ -176,9 +176,35 @@ class RowState:
     memo: str = ""  # what it was for, as a picture says
 
     @property
+    def transaction(self) -> bool:
+        """Whether the line is one of a movement, to be counted and listed as such."""
+        return _is_transaction(self)
+
+    @property
     def picture(self) -> str:
         """What the picture of the file says of this row, in words. Empty without one."""
         return said_by_picture(self.direction == "in", self.party, self.memo)
+
+
+def _is_transaction(line) -> bool:
+    """A line of an export without a day is its total, its limit or a note, and a line that only states a balance
+    moves nothing. Both are kept as rows."""
+    if line.cells and line.date is None:
+        return False
+    return not (line.amount is None and line.direction is None and line.balance_after is not None)
+
+
+async def _transaction_counts(db: AsyncSession, reading_ids) -> Counter[UUID]:
+    """How many transactions each of these readings has, by the reading."""
+    query = select(
+        SourceRow.reading_id,
+        SourceRow.date,
+        SourceRow.direction,
+        SourceRow.amount,
+        SourceRow.balance_after,
+        SourceRow.cells,
+    ).where(SourceRow.reading_id.in_(reading_ids))
+    return Counter([line.reading_id for line in await db.execute(query) if _is_transaction(line)])
 
 
 @dataclass(frozen=True)
@@ -377,15 +403,12 @@ async def with_balances(user_id: UUID) -> set[UUID]:
 
 
 async def row_counts(user_id: UUID) -> dict[UUID, int]:
-    """How many rows the newest reading of each file has, by the file. A file with none has no entry."""
-    query = (
-        select(Reading.file_id, func.count())
-        .join(SourceRow, SourceRow.reading_id == Reading.id)
-        .where(Reading.id.in_(_latest_readings(user_id)))
-        .group_by(Reading.file_id)
-    )
+    """How many transactions the newest reading of each file has, by the file. A file with none has no entry."""
+    latest = _latest_readings(user_id)
     async with session() as db:
-        return {file_id: count for file_id, count in await db.execute(query)}
+        of_file = dict((await db.execute(select(Reading.id, Reading.file_id).where(Reading.id.in_(latest)))).all())
+        counts = await _transaction_counts(db, of_file)
+    return {of_file[reading_id]: count for reading_id, count in counts.items()}
 
 
 def _row(row: SourceRow, file_id: UUID, said_currency: str | None, picture: RowPicture | None = None) -> RowState:
@@ -682,15 +705,15 @@ class Attempt:
 
 async def attempts(user_id: UUID, file_id: UUID) -> list[Attempt]:
     """The attempts to read a file, the newest first."""
-    rows = select(func.count()).where(SourceRow.reading_id == ReadingRun.reading_id).scalar_subquery()
     query = (
-        select(ReadingRun, Reading.model, rows)
+        select(ReadingRun, Reading.model)
         .outerjoin(Reading, Reading.id == ReadingRun.reading_id)
         .where(ReadingRun.user_id == user_id, ReadingRun.file_id == file_id)
         .order_by(ReadingRun.started_at.desc())
     )
     async with session() as db:
         found = (await db.execute(query)).all()
+        counts = await _transaction_counts(db, [run.reading_id for run, _ in found if run.reading_id])
     return [
         Attempt(
             run.started_at,
@@ -700,8 +723,8 @@ async def attempts(user_id: UUID, file_id: UUID) -> list[Attempt]:
             run.keywords or [],
             run.pages or [],
             model,
-            count,
+            counts[run.reading_id],
             [] if run.reading_id is None else await headers(user_id, reading_id=run.reading_id),
         )
-        for run, model, count in found
+        for run, model in found
     ]

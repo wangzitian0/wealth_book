@@ -221,16 +221,8 @@ def _can_be_booked(of: extraction.RowState) -> bool:
 
 def unbooked(found: Sequence[extraction.RowState]) -> list[extraction.RowState]:
     """The rows that may be money and make no entry, for a person to look at: one lacks its day, its amount or its
-    direction. A row of nothing moves nothing. A line that only states a balance is no movement, and neither is a line
-    of an export without a day: that is its total, its limit or a note."""
-    return [
-        of
-        for of in found
-        if not _can_be_booked(of)
-        and of.amount != 0
-        and not (of.amount is None and of.direction is None and of.balance_after is not None)
-        and not (of.cells and of.date is None)
-    ]
+    direction. A row of nothing moves nothing, and a line that is no transaction moves none."""
+    return [of for of in found if not _can_be_booked(of) and of.amount != 0 and of.transaction]
 
 
 def _aligned(

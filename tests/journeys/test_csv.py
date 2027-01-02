@@ -222,6 +222,14 @@ def test_a_worker_reads_every_line_of_each_export(start, sign_in, work, model, r
 
     total = [row for row in app.get("/source-rows").json()["items"] if row["position"] == 9]
     assert [row["cells"] for row in total] == [["合计", "", "18000.00", "6356.40", "", ""]]
+    # The total of the one and the credit limit of the other are rows, and no transactions.
+    assert [row["transaction"] for row in total] == [False]
+    assert {name: item["rows"] for name, item in files.items()} == {
+        "bank.csv": 3,
+        "wallet.csv": 3,
+        "savings.csv": 2,
+        "card.csv": 5,
+    }
     everything = app.get("/source-rows").json()["items"]
     assert app.get("/source-rows", params={"limit": 2, "offset": 1}).json()["items"] == everything[1:3]
 
@@ -394,3 +402,45 @@ def test_two_accounts_of_one_export_do_not_mix_and_no_whole_number_is_kept(start
     assert [row["cells"][1] for row in rows] == ["0123", "0987", "0123"]
     kept = app.get("/source-rows").text + app.get("/file-headers").text
     assert "210-55" not in kept
+
+
+# The days of the file stand in one cell above the table, and the balance that it ends with below it.
+RANGED = (
+    "起止日期,2026-11-01 至 2026-11-30\n"
+    "期初余额,200.00\n"
+    "交易日期,摘要,收入,支出,余额\n"
+    "2026-11-03,午餐,,50.00,150.00\n"
+    "期末余额,150.00\n"
+).encode()
+RANGED_LAYOUT = {
+    "header_line": 2,
+    "date": 0,
+    "description": [1],
+    "credit": 2,
+    "debit": 3,
+    "balance": 4,
+    "currency": "CNY",
+    "balances": [
+        {"kind": "opening", "cell": [1, 1], "date_cell": [0, 1]},
+        {"kind": "closing", "cell": [4, 1], "date_cell": [0, 1]},
+    ],
+}
+
+
+def test_a_range_of_days_ends_the_period_and_a_footer_is_no_transaction(start, sign_in, work, model, read_files):
+    model.says("起止日期", RANGED_LAYOUT)
+    work(**model.settings)
+    app = sign_in(start())
+    file_id = upload(app, "ranged.csv", RANGED)
+    assert read_files(app)["ranged.csv"]["rows"] == 1
+
+    (header,) = app.get("/file-headers").json()["items"]
+    assert (header["start"], header["end"]) == ("2026-11-01", "2026-11-30")
+    assert [(of["kind"], of["on"]) for of in header["balances"]] == [
+        ("closing", "2026-11-30"),
+        ("opening", "2026-11-01"),
+    ]
+    rows = app.get("/source-rows").json()["items"]
+    assert [(row["date"], row["transaction"]) for row in rows] == [("2026-11-03", True), (None, False)]
+    (attempt,) = app.get(f"/files/{file_id}/readings").json()["items"]
+    assert attempt["rows"] == 1

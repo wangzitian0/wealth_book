@@ -12,6 +12,8 @@ _DATE = re.compile(
     r"|(?<![A-Za-z])(?i:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[A-Za-z]{0,6}\.? \d{1,2},? (?:19|20)\d{2}"
     r"|20\d{6})(?!\d)"
 )
+# What stands between the first and the last day of a range.
+_UP_TO = frozenset({"至", "到", "to", "-", "~", "～", "–", "—", "--"})
 # Day first: the month comes first only where the day cannot be read as one.
 _DATE_FORMATS = (
     "%Y-%m-%d",
@@ -64,6 +66,15 @@ def date_of(text: str, date_format: str | None = None) -> date | None:
     """
     day = _day_of(text, date_format)
     return day if day and _FIRST_YEAR <= day.year <= date.today().year + 1 else None
+
+
+def end_date_of(text: str) -> date | None:
+    """The date of a cell, and of a cell that shows a range, as "2026-12-01 至 2026-12-31", the day that it ends."""
+    found = list(_DATE.finditer(text))
+    for first, last in zip(found, found[1:]):
+        if text[first.end() : last.start()].strip().casefold() in _UP_TO:
+            return date_of(last.group())
+    return date_of(text)
 
 
 def _day_of(text: str, date_format: str | None) -> date | None:

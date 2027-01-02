@@ -6656,6 +6656,8 @@ export interface components {
             cells: string[];
             /** Picture */
             picture: string;
+            /** Transaction */
+            transaction: boolean;
         };
         /** SpanOut */
         SpanOut: {

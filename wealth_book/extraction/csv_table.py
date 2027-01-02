@@ -17,6 +17,7 @@ from wealth_book.extraction.cells import (
     amount_of,
     currency_of,
     date_of,
+    end_date_of,
     last4,
     number_of,
 )
@@ -278,7 +279,8 @@ def _balances(lines: list[list[str]], layout: _Layout) -> list[Balance]:
     stated = []
     for said in layout.balances or []:
         if said.kind in _BALANCE_KINDS and (amount := amount_in(_at(lines, said.cell))) is not None:
-            on = date_of(_at(lines, said.date_cell))
+            # The opening balance is of the first day of a range of days, every other one of the last.
+            on = (date_of if said.kind == "opening" else end_date_of)(_at(lines, said.date_cell))
             stated.append(Balance(said.kind, -amount if said.owed else amount, currency_of(layout.currency), on))
     return stated
 
@@ -308,7 +310,7 @@ def _holdings(
     lines: list[list[str]], layout: _Layout, table_from: int, own: str | None, numbers: list[str | None]
 ) -> list[Account]:
     """One list for each account: a line of the table is a holding, not a movement."""
-    said = date_of(_at(lines, layout.holdings.date_cell))
+    said = end_date_of(_at(lines, layout.holdings.date_cell))
     of: dict[str | None, list[Holding]] = {}
     days: dict[str | None, date] = {}
     for number, cells in enumerate(lines):

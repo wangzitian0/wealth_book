@@ -186,7 +186,7 @@ export function useFileReading(file: FileState | undefined) {
         get("/file-headers", of),
         get("/source-rows", { ...of, limit: "5000" }),
       ]);
-      return { headers: headers.items, rows: rows.items };
+      return { headers: headers.items, rows: rows.items.filter((row) => row.transaction) };
     },
     enabled: file !== undefined,
     placeholderData: keepPreviousData,

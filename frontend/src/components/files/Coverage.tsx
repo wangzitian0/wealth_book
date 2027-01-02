@@ -10,11 +10,11 @@ import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/ui";
 import type { Gaps } from "@/lib/api/pages";
 import type { Coverage as Report, FileHeader } from "@/lib/api/queries";
-import { monthsBetween, useCoverageText, useToUpload } from "@/lib/coverage";
+import { lastMonth, monthsBetween, useCoverageText, useToUpload } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { useNames } from "@/lib/names";
-import { lastMonth, statementsToAdd } from "@/lib/todo";
+import { statementsToAdd } from "@/lib/todo";
 
 type Held = Report["items"][number];
 type Gap = Gaps["items"][number];

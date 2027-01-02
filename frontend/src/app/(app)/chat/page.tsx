@@ -17,7 +17,7 @@ import {
 import { forgetQuestion, waitingQuestion } from "@/lib/ask";
 import { today } from "@/lib/period";
 import { useSpan } from "@/components/statements/Frame";
-import { monthsHeld } from "@/lib/coverage";
+import { monthsHeld, yearToSpeakOf } from "@/lib/coverage";
 
 // Kept in the browser once the person has read what the chat sends out.
 const NOTICE_READ = "chat-notice";
@@ -37,9 +37,9 @@ export default function ChatPage() {
   const [noticed, setNoticed] = useState(() => localStorage.getItem(NOTICE_READ) !== null);
   const conversations = useConversations();
   const brief = useBrief(today());
-  // The first bubble says what the answers can rest on: the months of the year of the period that all files cover.
+  // The first bubble says what the answers can rest on: the months that all files cover, of the latest year with data.
   const { span, held, ready } = useSpan("/");
-  const year = span.end.slice(0, 4);
+  const year = yearToSpeakOf(held, span.end);
   const open = chosen === undefined ? (conversations.data?.[0]?.id ?? null) : chosen;
   const kept = useConversation(open);
   const asking = useAsk(setChosen);

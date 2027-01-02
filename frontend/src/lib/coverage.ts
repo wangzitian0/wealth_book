@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import type { Locale } from "@/i18n/locale";
 import type { Coverage } from "@/lib/api/queries";
+import { today } from "@/lib/period";
 
 export type Held = Coverage["items"][number];
 export type State = "full" | "partial" | "none";
@@ -18,8 +19,24 @@ export function monthsBetween(start: string, end: string): string[] {
   });
 }
 
-/** The months of these that no file of an account holds, by account. */
-export function missingIn(held: Held[], months: string[]): { account_id: string; name: string; months: string[] }[] {
+/** The month that ended last, as `2026-03`. */
+export function lastMonth(): string {
+  const [year, month] = today().split("-").map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+}
+
+/** The months of these that are over and that no file of an account holds, by account: a month that has not ended is
+ * not missing. */
+export function missingIn(held: Held[], months: string[]) {
+  const due = lastMonth();
+  return unheld(
+    held,
+    months.filter((month) => month <= due),
+  );
+}
+
+/** The months of these that no file of an account holds, by account, from the first one that a file of it holds. */
+function unheld(held: Held[], months: string[]): { account_id: string; name: string; months: string[] }[] {
   return held
     .map(({ account_id, name, months: has }) => ({
       account_id,
@@ -32,13 +49,25 @@ export function missingIn(held: Held[], months: string[]): { account_id: string;
 export function stateOf(held: Held[], months: string[]): State {
   const expected = held.flatMap((of) => months.filter((month) => of.months.length > 0 && month >= of.months[0]));
   if (expected.length === 0) return "none";
-  const missing = missingIn(held, months).reduce((sum, of) => sum + of.months.length, 0);
+  const missing = unheld(held, months).reduce((sum, of) => sum + of.months.length, 0);
   return missing === 0 ? "full" : missing === expected.length ? "none" : "partial";
 }
 
 /** What the files cover of each of the twelve months of a year. */
 export function monthsHeld(held: Held[], year: string): State[] {
   return Array.from({ length: 12 }, (_, at) => stateOf(held, [`${year}-${String(at + 1).padStart(2, "0")}`]));
+}
+
+/** The year that an opening line speaks of: that of the latest month, up to the day `end`, that is over and that a
+ * file holds; else that of `end`. */
+export function yearToSpeakOf(held: Held[], end: string): string {
+  const until = [lastMonth(), end.slice(0, 7)].sort()[0];
+  const latest = held
+    .flatMap((of) => of.months)
+    .filter((month) => month <= until)
+    .sort()
+    .at(-1);
+  return (latest ?? end).slice(0, 4);
 }
 
 /** The month that the balance of an account is carried from at the end of `end`; null where a file holds that month. */
