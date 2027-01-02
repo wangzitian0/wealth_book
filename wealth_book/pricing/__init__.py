@@ -13,6 +13,7 @@ from wealth_book.pricing.prices import (
 )
 from wealth_book.pricing.rates import (
     Close,
+    ask_again,
     close_before,
     fetch_missing,
     put_rate,
@@ -43,6 +44,7 @@ __all__ = [
     "Price",
     "Valuation",
     "Worth",
+    "ask_again",
     "close_before",
     "delete_valuation",
     "fetch_close",

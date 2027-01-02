@@ -762,5 +762,6 @@ class FetchedPrices(BaseModel):
 
 @router.post("/prices/fetch", response_model=FetchedPrices)
 async def fetch_prices(user_id: CurrentUser):
+    pricing.ask_again()  # a person asks: the exchange rates that had no answer too, at the next report
     found, missing = await portfolio.fetch_prices(user_id, date.today())
     return {"items": [asdict(of) for of in found], "not_found": missing}

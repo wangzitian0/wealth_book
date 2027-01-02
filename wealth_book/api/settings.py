@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
-from wealth_book import book
+from wealth_book import book, pricing
 from wealth_book.api.deps import CurrentUser
 from wealth_book.platform import users
 from wealth_book.platform.database import session
@@ -48,5 +48,6 @@ async def change(body: SettingsChanges, user_id: CurrentUser):
         await book.rebuild(user_id, "base currency")
     elif body.fetch_prices:
         # What was not asked of the market while this was off is asked now.
+        pricing.ask_again()
         await book.rebuild(user_id, "rates")
     return changed

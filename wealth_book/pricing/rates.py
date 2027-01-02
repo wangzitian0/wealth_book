@@ -3,12 +3,15 @@
 The price used on a day is the close of the day before it: that of the day itself, and any later one, never is.
 """
 
+import time
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as clock
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
+from cachetools import TLRUCache
 from sqlalchemy import Numeric, String, UniqueConstraint, and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +28,23 @@ from wealth_book.pricing.yahoo import daily_closes
 _RATE_AGE = timedelta(days=7)
 _STEP = Decimal("0.000001")  # as a rate is stored
 _ONE_DAY = timedelta(days=1)
+_NO_ANSWER_HOLDS = timedelta(minutes=5)  # an outage passes
+
+# The (currency, quote, day) that the provider left without a close, each with the time until which it is not asked
+# again: a report is read over and over, and a question can take two timeouts. Kept by this process alone.
+_unanswered: TLRUCache = TLRUCache(maxsize=100_000, ttu=lambda _key, until, _now: until, timer=time.time)
+
+
+def ask_again() -> None:
+    """A person asks for the market's newest: what it left unanswered is asked once more."""
+    _unanswered.clear()
+
+
+def _held_until(answered: bool) -> float:
+    """Until the next day where the provider said that it has no close; a short while where it did not answer."""
+    if answered:
+        return datetime.combine(date.today() + _ONE_DAY, clock()).timestamp()
+    return time.time() + _NO_ANSWER_HOLDS.total_seconds()
 
 
 class ExchangeRateRow(IdMixin, OwnedMixin, Base):
@@ -84,19 +104,21 @@ def _lacking(wanted: Collection[date], known: Collection[date]) -> list[date]:
     return [day for day in wanted if not any(day - _RATE_AGE <= each < day for each in known)]
 
 
-async def _asked(currency: str, quote: str, days: Collection[date]) -> dict[date, Decimal]:
-    """What the provider says for these days. Of some pairs it has no history, or only a recent day: where its answer
+async def _asked(currency: str, quote: str, days: Collection[date]) -> tuple[dict[date, Decimal], bool]:
+    """What the provider says for these days, and whether it answered every question. Of some pairs it has no history, or only a recent day: where its answer
     leaves a day without a close, the pair is asked the other way round and turned. The pair's own close of a day wins.
     """
     # The last day that is asked for is the one before: a day that still runs has no close yet, and what is stored of
     # it would stay as one.
     first, last = min(days) - _RATE_AGE, max(days) - _ONE_DAY
-    closes = await daily_closes(config().fx_url, currency, quote, first, last)
+    direct = await daily_closes(config().fx_url, currency, quote, first, last)
+    closes, answered = direct or {}, direct is not None
     if _lacking(days, closes):
         reverse = await daily_closes(config().fx_url, quote, currency, first, last)
-        turned = {day: _turned(rate) for day, rate in reverse.items()}
+        turned = {day: _turned(rate) for day, rate in (reverse or {}).items()}
         closes = {day: rate for day, rate in turned.items() if rate} | closes
-    return closes
+        answered = answered and reverse is not None
+    return closes, answered
 
 
 async def stored_closes(db: AsyncSession, user_id: UUID, quote: str) -> dict[str, dict[date, Close]]:
@@ -126,7 +148,7 @@ async def stored_rates(db: AsyncSession, user_id: UUID, quote: str) -> dict[str,
 async def fetch_missing(user_id: UUID, quote: str, days: Mapping[str, Collection[date]]) -> bool:
     """Ask the provider for the days of each currency that have no close in the week before them, and store what it
     says. True: a rate was stored. A stored close, fetched or set, is not replaced. Nothing is asked for a user who
-    turned the fetching off.
+    turned the fetching off, nor for a day that was just asked in vain (`ask_again`).
     """
     async with session() as db:
         if not (await users.settings_of(db, user_id)).fetch_prices:
@@ -138,10 +160,13 @@ async def fetch_missing(user_id: UUID, quote: str, days: Mapping[str, Collection
         if currency == quote:
             continue
         known = [day for of, day in stored if of == currency]
-        missing = _lacking(wanted, known)
+        missing = [day for day in _lacking(wanted, known) if (currency, quote, day) not in _unanswered]
         if not missing:
             continue
-        closes = await _asked(currency, quote, missing)  # no transaction is open while the provider is asked
+        closes, answered = await _asked(currency, quote, missing)  # no transaction is open while the provider is asked
+        until = _held_until(answered)
+        for day in _lacking(missing, closes):
+            _unanswered[currency, quote, day] = until
         if not closes:
             continue
         values = [

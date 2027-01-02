@@ -7,6 +7,7 @@ license = "Apache-2.0"
 # Every dependency carries a permissive licence.
 dependencies = [
     "alembic>=1.16",
+    "cachetools>=8.0.5",
     # Health, auth, request ids, logs, the S3 client, background jobs, the config check and docker-compose stand-ins.
     "infra2-sdk[auth,fastapi,jobs,llm,postgres,s3] @ https://github.com/wangzitian0/infra2-sdk/releases/download/v4.19.10/infra2_sdk-4.19.10-py3-none-any.whl",
     "pillow>=10",

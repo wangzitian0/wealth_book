@@ -41,6 +41,10 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
 
 - A day of a row or of a report that has no close in the week before it is asked of Yahoo Finance's daily chart
   (`FX_URL`), before the books or the report are worked out. So nobody has to state a rate.
+- What was asked in vain is not asked again by the next report: where the provider has no close, not before the next
+  day; where it gave no answer (timeout, error, a page that is no chart), not for five minutes. A person who asks for
+  the market's newest (`POST /prices/fetch`), or turns the fetching on, has everything asked again, and so does a
+  restart.
 - Of some pairs the provider has no history, or only a recent day. Where its answer leaves a day without a close, the
   pair is asked the other way round, and that close is stored turned (1 divided by it, six places). The pair's own
   close of a day wins.
@@ -52,5 +56,5 @@ before. `POST /prices/fetch`, which a person asks for by itself, still asks.
   the books keep its amounts in their currency, and the reports list them and put them in no total.
 
 Tables: `exchange_rates`, `prices`, `valuations`. Import from `wealth_book.pricing`: `put_rate`, `fetch_missing`,
-`stored_rates`, `stored_closes`, `Close`, `rate_of`, `close_before`, `put_price`, `fetch_prices`, `fetch_close`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
+`ask_again`, `stored_rates`, `stored_closes`, `Close`, `rate_of`, `close_before`, `put_price`, `fetch_prices`, `fetch_close`, `stored_prices`, `worth`, `printed_value`, `put_valuation`,
 `delete_valuation`, `stated_valuations`, `latest_valuations`, `KINDS`, `Kind`, `Basis`, `Liquidity`, `Valuation`.
