@@ -21,8 +21,8 @@ export function ProposalCard({ of, messageId, number }: { of: Proposal; messageI
   const t = useTranslations("wealth.chat.proposal");
   const { category } = useNames();
   const format = useFormatter();
-  const say = useSayOfTransaction(of.transaction_id);
-  const undo = useUndoOfTransaction(of.transaction_id);
+  const say = useSayOfTransaction(of.transaction_id, { listed: false });
+  const undo = useUndoOfTransaction(of.transaction_id, { listed: false });
   const answer = useAnswerProposal(messageId, number);
   // What was answered is kept by the server, and holds what this page just did until it is read again.
   const answered = of.answer ?? answer.variables;

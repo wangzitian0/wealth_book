@@ -283,7 +283,7 @@ function Thing({ of }: { of: Asset }) {
 
 /** A security: what is held of it in each account, its purchases, sales and listings, and every price of it. A typed
  * trade is changed where it stands, and a price that is typed here counts from its day. */
-function Security({ of }: { of: Asset }) {
+function Security({ of, reading }: { of: Asset; reading: boolean }) {
   const t = useTranslations("pages.assets");
   const portfolio = useTranslations("wealth.portfolio");
   const dates = useDates();
@@ -370,7 +370,13 @@ function Security({ of }: { of: Asset }) {
                 {of.records.map((record, index) => (
                   <li key={index}>
                     {record.trade_id ? (
-                      <button type="button" className={line} onClick={() => setTrading(record.trade_id!)}>
+                      <button
+                        type="button"
+                        // The form of a trade starts from what is listed: not from what was there before a save.
+                        disabled={reading || trades.isFetching}
+                        className={line}
+                        onClick={() => setTrading(record.trade_id!)}
+                      >
                         {row(record)}
                       </button>
                     ) : (
@@ -398,6 +404,7 @@ function Security({ of }: { of: Asset }) {
             valueLabel={t("priceValue")}
             currency={of.source_currency}
             disabled={price.isPending}
+            reading={reading}
             onSave={(said, saved) =>
               price.mutate({ symbol, day: said.day, currency: said.currency, price: said.value }, { onSuccess: saved })
             }
@@ -457,7 +464,7 @@ export function AssetView({ asked }: { asked: AssetAsked }) {
       <PageHeader title={of.name} />
       {asset.error && <ErrorAlert message={asset.error.message} />}
       <Worth of={of} />
-      {of.symbol ? <Security of={of} /> : <Thing of={of} />}
+      {of.symbol ? <Security of={of} reading={asset.isFetching} /> : <Thing of={of} />}
     </>
   );
 }

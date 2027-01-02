@@ -18,7 +18,7 @@ export function NewAccountSheet({ of, onClose }: Props) {
   const loading = useTranslations("wealth.accounts");
   const accounts = useAccounts();
   const settings = useSettings();
-  const creation = useCreateAccount();
+  const creation = useCreateAccount({ listed: false });
   const failed = accounts.error ?? settings.error;
   return (
     <Sheet title={t("newTitle")} onClose={() => onClose()}>

@@ -58,11 +58,12 @@ interface Props {
   /** The base currency: a rate is how much of it one unit of the currency is. */
   base: string;
   disabled: boolean;
+  reading: boolean;
   onSave: (rate: NewRate, saved: () => void) => void;
   onRemove: (day: string, removed: () => void) => void;
 }
 
-export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
+export function CurrencyView({ of, base, disabled, reading, onSave, onRemove }: Props) {
   const t = useTranslations("wealth.rates");
   const current = useCurrent(of);
   const accounts = useAccounts();
@@ -115,6 +116,7 @@ export function CurrencyView({ of, base, disabled, onSave, onRemove }: Props) {
           column={t("rate")}
           places={6}
           disabled={disabled}
+          reading={reading}
           rows={of.closes.map((close) => ({
             day: close.day,
             value: close.rate,

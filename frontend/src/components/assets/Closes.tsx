@@ -32,12 +32,14 @@ interface Props {
   /** The decimals that a value can have. */
   places?: number;
   disabled: boolean;
+  /** The rows are being read again: none is changed until they are, as the form would start from what it was. */
+  reading: boolean;
   /** Take back what a person set for a day: offered while such a day is changed. */
   remove?: { label: string; run: (day: string, removed: () => void) => void };
   onSave: (close: { day: string; value: string; currency: string }, saved: () => void) => void;
 }
 
-export function Closes({ label, rows, add, valueLabel, currency, column, places = 8, disabled, remove, onSave }: Props) {
+export function Closes({ label, rows, add, valueLabel, currency, column, places = 8, disabled, reading, remove, onSave }: Props) {
   const t = useTranslations("wealth.closes");
   const dates = useDates();
   // What the form starts from: a row that is changed, or a new day.
@@ -141,6 +143,7 @@ export function Closes({ label, rows, add, valueLabel, currency, column, places 
                   {of.source} ·{" "}
                   <button
                     type="button"
+                    disabled={reading}
                     aria-label={t("changeOf", { day: dates.day(of.day) })}
                     className="text-accent hover:underline"
                     onClick={() => setTyped({ day: of.day, value: plain(of.value), currency: of.currency ?? currency ?? "" })}
