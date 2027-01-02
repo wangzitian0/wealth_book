@@ -385,6 +385,11 @@ async def _rates(user_id: UUID) -> tuple[str, dict]:
         return base, await pricing.stored_rates(db, user_id, base)
 
 
+async def differences(user_id: UUID) -> list[Point]:
+    """The points of kind `difference` of `to_confirm`, without working out the rest of the list."""
+    return await _differences(user_id, *await _rates(user_id))
+
+
 async def _unsorted(user_id: UUID) -> list[Point]:
     """What money moved on and that nobody has said the kind of: what an account that a person made can be. Its type
     says enough of every other account."""

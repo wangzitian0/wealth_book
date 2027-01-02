@@ -81,7 +81,7 @@ async def quality(user_id: UUID, books: Books, day: date) -> dict:
     file has no day, so each one counts.
     """
     empty = first_day(books, day) is None
-    differences = [of for of in await book.to_confirm(user_id) if of.kind == "difference" and of.day <= day]
+    differences = [of for of in await book.differences(user_id) if of.day <= day]
     payers = await book.payer_list(user_id)
     movements = sum(of.day <= day for payer in payers for of in payer.movements)
     unknown = sum(
