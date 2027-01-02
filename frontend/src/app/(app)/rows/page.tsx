@@ -159,7 +159,7 @@ export default function RowsPage() {
           {all.data.rows.length === 0 && (
             <p className="card p-8 text-center text-sm text-content-muted">{t("empty")}</p>
           )}
-          {all.data.rows.length === 5000 && <p className="text-xs text-content-muted">{t("limited", { count: 5000 })}</p>}
+          {all.data.limited && <p className="text-xs text-content-muted">{t("limited", { count: 5000 })}</p>}
           <Grouped lines={lines(all.data, base)} by={by} base={base} />
         </>
       ) : (

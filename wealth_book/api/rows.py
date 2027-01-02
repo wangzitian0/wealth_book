@@ -29,6 +29,7 @@ class SourceRowOut(BaseModel):
     balance_after: Decimal | None
     cells: list[str]
     picture: str  # what a picture in the file says of the row; empty without one
+    transaction: bool  # false: a total, a limit, a note or a balance of the file, which no count or list takes
 
 
 class SourceRowList(BaseModel):

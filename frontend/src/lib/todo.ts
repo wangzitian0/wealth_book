@@ -3,14 +3,7 @@
 
 import { securityOf } from "@/components/assets/asset";
 import type { Point } from "@/lib/api/queries";
-import type { Held } from "@/lib/coverage";
-import { today } from "@/lib/period";
-
-/** The month that ended last, as `2026-03`. */
-export function lastMonth(): string {
-  const [year, month] = today().split("-").map(Number);
-  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
-}
+import { type Held, lastMonth } from "@/lib/coverage";
 
 /** What there is to upload, the same wherever it is counted. A gap is a month that no file holds between two that files
  * hold. The months after the last statement of an account are no gaps: the account is behind, once. */

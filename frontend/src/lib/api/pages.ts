@@ -57,7 +57,7 @@ export function useAllRows() {
         get("/book-rows"),
         get("/file-headers"),
       ]);
-      return { rows: rows.items, said: said.items, headers: headers.items };
+      return { rows: rows.items.filter((row) => row.transaction), said: said.items, headers: headers.items, limited: rows.items.length === 5000 };
     },
     placeholderData: keepPreviousData,
   });

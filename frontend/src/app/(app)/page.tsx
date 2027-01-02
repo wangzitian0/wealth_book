@@ -16,7 +16,7 @@ import { statement, useMonthEnd, useSpan } from "@/components/statements/Frame";
 import { ErrorAlert, Loading } from "@/components/ui";
 import { useLatest } from "@/lib/api/home";
 import { type Overview, useAccounts, useFiles, useNetWorth, useOverview } from "@/lib/api/queries";
-import { carriedFrom, type Held, monthsHeld, useToUpload } from "@/lib/coverage";
+import { carriedFrom, type Held, monthsHeld, useToUpload, yearToSpeakOf } from "@/lib/coverage";
 import { useDates } from "@/lib/dates";
 import { add, isNegative, isZero, negate } from "@/lib/decimal";
 import { signedSummary, summary } from "@/lib/format";
@@ -234,11 +234,11 @@ function Cash({ report, span }: { report: Overview; span: Span }) {
   );
 }
 
-/** Which months of the year of the period the files cover. */
+/** Which months the files cover, of the latest year with data up to the end of the period. */
 function Coverage({ held, span }: { held: Held[]; span: Span }) {
   const t = useTranslations("home.coverage");
   const dates = useDates();
-  const year = span.end.slice(0, 4);
+  const year = yearToSpeakOf(held, span.end);
   const months = Array.from({ length: 12 }, (_, at) => spanOf("m", `${year}-01-01`, at));
   const states = monthsHeld(held, year);
   // What the to-do list and the coverage page say there is to upload.
