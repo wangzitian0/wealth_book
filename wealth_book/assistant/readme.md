@@ -24,6 +24,11 @@ Every payment that a tool lists, in a search, a payer history, an open point or 
 income statement it is counted and with how much, or that it is in neither spending nor income: from the entries that
 the statement adds up, so the model does not infer it from the category.
 
+Where something can be done, a tool says where (`handle_on`): the page of what is open for what `open_points` lists,
+else the audit for a transaction that the audit marks (`book.needs_look`). A payment that is listed in a search or a
+payer history, and a line of a report that is to confirm, say it. The model offers a change only as a card that
+`propose_change` made.
+
 Each movement names the own accounts that it went through, by the names that the person gave them. Spending and income are what the income statement counts; money that only moved between what the person owns or owes, a
 loan repaid or an investment bought among it, is apart. What a person typed
 is part of the books, so the tools show it. A typed entry is a movement for each income and
@@ -40,7 +45,8 @@ accounts have the cost of what was sold taken out, not what the sale brought.
 
 The tools write nothing, and each one reads for the user who asks. A proposal is done only when the person confirms
 it on its card, which calls the same API as the transaction page. The figures are those of the reports: the
-code adds them up, and the model is told to take them as they are. The text of a row goes to the model with email
+code adds them up, and the model is told to take them as they are. Every amount of money is given as the pages show it,
+to the places of its currency, half away from zero; a total is the report's own, rounded, not a sum of rounded parts. The text of a row goes to the model with email
 addresses and account numbers masked.
 
 A password, PIN, OTP, CVV or key that is named as one, a run of 12 digits or more and the groups of a card number are

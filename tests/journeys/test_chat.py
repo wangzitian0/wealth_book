@@ -109,20 +109,25 @@ def test_the_chat_answers_from_the_files_of_who_asks_and_of_nobody_else(start, s
         ("metric", "total_out"),
     ]
     worth, months, moved, out = cards
-    assert (worth["amount"], moved["amount"]) == (sheet["net_assets"], flow["summary"]["net_cash_flow"])
+    assert (Decimal(worth["amount"]), Decimal(moved["amount"])) == (
+        Decimal(sheet["net_assets"]),
+        Decimal(flow["summary"]["net_cash_flow"]),
+    )
     assert sum(Decimal(of["values"][1]) for of in months["points"]) == Decimal(income["total_expenses"])
     assert Decimal(out["amount"]) == money(row for row in LISTED if row.category != "TRANSFER")
     assert worth["href"] == BEHIND[0][1]
     for name in ("total_assets", "total_liabilities", "net_assets"):
-        assert got["get_balance_sheet"][name] == sheet[name], name
+        assert Decimal(got["get_balance_sheet"][name]) == Decimal(sheet[name]), name
     assert Decimal(sheet["total_assets"]) > 0
     for name in ("total_income", "total_expenses", "net_income"):
-        assert got["get_income_statement"][name] == income[name], name
+        assert Decimal(got["get_income_statement"][name]) == Decimal(income[name]), name
     groceries = {line["name"]: line["amount"] for line in got["get_income_statement"]["expenses"]}[
         "Expense - Groceries"
     ]
     assert Decimal(groceries) == money(paid_for("GROCERIES")) == Decimal("130.20")
-    assert got["get_cash_flow"]["summary"] == flow["summary"]
+    assert {key: Decimal(value) for key, value in got["get_cash_flow"]["summary"].items()} == {
+        key: Decimal(value) for key, value in flow["summary"].items()
+    }
     assert got["get_holdings"]["holdings"] == []
     assert got["get_accounts"]["accounts"] == len(owner.get("/accounts").json()["items"]) > 0
 
@@ -260,10 +265,10 @@ def test_a_question_about_an_item_of_a_page_survives_a_reply_that_breaks_off(sta
     model.turns = [search, "It was a payment to a person."]
     session = answered(ask(owner, question))
     [found] = tool_results(model.chats[-1])["search_transactions"]["rows"]
-    assert (found["date"], found["text"], found["amount"], found["file"]) == (
+    assert (found["date"], found["text"], Decimal(found["amount"]), found["file"]) == (
         day,
         text,
-        amount,
+        Decimal(amount),
         "sc-paynow-2026-01.csv",
     )
     assert [of["role"] for of in model.chats[0]["messages"]] == ["system", "user"]  # nothing of the broken try

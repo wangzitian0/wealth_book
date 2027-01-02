@@ -3,7 +3,7 @@ to call things. Every figure is invented."""
 
 import json
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from chat_client import answered, ask, tool_results
@@ -163,18 +163,75 @@ def test_every_listed_payment_says_which_line_of_the_income_statement_counts_it(
     assert rows["ATM WITHDRAWAL"]["category"] == "取现"
     where = {text: of["counted_under"] for text, of in rows.items()}
     assert where == {
-        "ATM WITHDRAWAL": "spending, line 支出 · 待确认: 200.0000 SGD",
-        "CORNER BAKERY": "spending, line 支出 · 日用食品: 60.0000 SGD",
-        "CORNER STALL": "spending, line 支出 · 待确认: 15.0000 SGD",
-        "PAY ACME": "income, line 收入 · 工资: 1000.0000 SGD",
+        "ATM WITHDRAWAL": "spending, line 支出 · 待确认: 200.00 SGD",
+        "CORNER BAKERY": "spending, line 支出 · 日用食品: 60.00 SGD",
+        "CORNER STALL": "spending, line 支出 · 待确认: 15.00 SGD",
+        "PAY ACME": "income, line 收入 · 工资: 1000.00 SGD",
     }
     statement = got["get_income_statement"]
     lines = {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
     assert lines == {"支出 · 待确认": 215, "支出 · 日用食品": 60}
     for of in got["get_payer_history"]["items"]:
-        assert [said for _, _, said in of["by_day"]] == [where[of["payer"]]]
+        assert [said for _, _, said, *_ in of["by_day"]] == [where[of["payer"]]]
     (open_one,) = [of for of in got["get_open_points"]["items"] if of["name"] == "CORNER STALL"]
     assert open_one["counted_under"] == where["CORNER STALL"]
+
+    # Where each can be handled is what the pages say: the list of what is open, else the mark of the audit.
+    listed = {of["name"] for of in app.get("/to-confirm").json()["items"]}
+    assert listed == {"CORNER STALL"}
+    marked = {of["memo"] for of in app.get("/transactions", params={"status": "to_look"}).json()["items"]}
+    assert marked == {"ATM WITHDRAWAL", "CORNER STALL"}
+    audit = 'not listed on "要你处理": it is marked on the page "审计", open the transaction there'
+    withdrawal = f"{audit} to say what it was, or which cash account the money went to"
+    handled = {"ATM WITHDRAWAL": withdrawal, "CORNER STALL": 'on the page "要你处理"'}
+    nothing = "nothing waits on it"
+    assert {text: of["handle_on"] for text, of in rows.items()} == handled | {
+        "CORNER BAKERY": nothing,
+        "PAY ACME": nothing,
+    }
+    assert {of["payer"]: of["by_day"][0][3:] for of in got["get_payer_history"]["items"]} == {
+        of["payer"]: [handled[of["payer"]]] if of["payer"] in handled else []
+        for of in got["get_payer_history"]["items"]
+    }
+    assert open_one["handle_on"] == 'the page "要你处理"'
+    (unsure,) = [of for of in statement["expenses"] if of["to_confirm"]]
+    assert set(unsure["handle_on"].split("; ")) == set(handled.values())
+    assert all("handle_on" not in of for of in statement["expenses"] if not of["to_confirm"])
+
+
+@pytest.mark.uc("UC-50")
+def test_the_chat_is_given_money_as_the_pages_show_it(books, model):
+    rate = {"currency": "USD", "day": "2026-05-01", "rate": "3.14159"}
+    assert books.put("/exchange-rates", json=rate).status_code == 204
+    sheet = report(books, "balance-sheet", as_of_date="2026-05-31")
+    statement = report(books, "income-statement", **PERIOD)
+    assert Decimal(statement["total_expenses"]) == Decimal("204.2477")  # 60 SGD, 5000 JPY and 30 USD
+    model.turns = [
+        [
+            ("get_balance_sheet", {"as_of_date": "2026-05-31"}),
+            ("get_income_statement", PERIOD | {"asked": "spending"}),
+            ("search_transactions", {"text": "PAGE TURNER"}),
+        ],
+        "Here.",
+    ]
+
+    session = answered(ask(books, "How much?"))
+
+    got = tool_results(model.chats[-1])
+
+    def shown(amount: str) -> str:
+        return str(Decimal(amount).quantize(Decimal("0.01"), ROUND_HALF_UP))
+
+    # The totals are those of the reports, rounded once: not the sum of rounded lines.
+    for name in ("total_assets", "total_liabilities", "net_assets"):
+        assert got["get_balance_sheet"][name] == shown(sheet[name]), name
+    assert got["get_income_statement"]["total_expenses"] == "204.25"
+    (row,) = got["search_transactions"]["rows"]
+    assert (row["amount"], row["in_base_currency"]) == ("30.00", "94.25")
+    assert row["counted_under"].endswith(": 30.00 USD")
+    cards = books.get(f"/chat/sessions/{session}").json()["items"][-1]["cards"]
+    assert [of["amount"] for of in cards if of["kind"] == "metric"] == [shown(sheet["net_assets"]), "204.25"]
+    assert not re.search(r"\d+\.\d{3}", json.dumps(got, ensure_ascii=False))
 
 
 @pytest.mark.uc("UC-50")
@@ -194,7 +251,11 @@ def test_the_card_under_an_answer_shows_the_figure_that_was_asked_for(books, mod
         ("profit", "net_income", "net_income"),
     ):
         shown = card(asked=asked)
-        assert (shown["kind"], shown["figure"], shown["amount"]) == ("metric", figure, statement[total]), asked
+        assert (shown["kind"], shown["figure"], Decimal(shown["amount"])) == (
+            "metric",
+            figure,
+            Decimal(statement[total]),
+        )
     # Asked for none of them alone: both sides, also of one month.
     shown = card()
     assert (shown["kind"], shown["figure"]) == ("chart", "income_spending")

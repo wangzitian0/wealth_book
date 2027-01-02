@@ -7,10 +7,10 @@ reads it and judges by it: no code here decides what comes back or what is unusu
 import json
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict
@@ -18,6 +18,7 @@ from uuid import UUID
 
 from wealth_book import book, extraction, ledger, llm, reporting
 from wealth_book.assistant.names import Names
+from wealth_book.money import DISPLAY_PLACES
 
 
 class Asker(NamedTuple):
@@ -43,12 +44,66 @@ def _json(payload: dict) -> str:
     return json.dumps(payload, default=str, ensure_ascii=False)  # an amount stays the exact text of its `Decimal`
 
 
+def _rounded(value: object, currency: str) -> object:
+    """An amount as the pages show it: to the places of its currency, half away from zero. In a dict or a list, each
+    `Decimal` of it. A total is rounded from the total of the report, never added up from rounded parts."""
+    if isinstance(value, dict):
+        return {key: _rounded(each, currency) for key, each in value.items()}
+    if isinstance(value, list):
+        return [_rounded(each, currency) for each in value]
+    if not isinstance(value, Decimal):
+        return value
+    return value.quantize(Decimal(1).scaleb(-DISPLAY_PLACES.get(currency, 2)), ROUND_HALF_UP) + 0  # no "-0.00"
+
+
+async def _places(user_id: UUID, names: Names) -> Callable[[Iterable[UUID]], str | None]:
+    """Where the person can act on transactions, from what the pages read: the list of what is open (`open_points`), and
+    else the marks of the audit (`book.needs_look`). `None`: nothing waits on any of them."""
+    points = await reporting.open_points(user_id)
+    booked_in = {of.row_id: of.transaction_id for of in await book.resolutions(user_id, limit=sys.maxsize, offset=0)}
+    listed = {booked_in.get(of.row_id) for point in points for of in point.movements}
+    listed |= {point.transaction_id for point in points}
+    states = await book.states(user_id)
+    marked = {
+        entry.id: entry
+        for number, entry in await ledger.held(user_id)
+        if book.needs_look(states.get(entry.id), number, [line.category for line in entry.lines])
+    }
+    todo, audit = names.page("todo"), names.page("audit")
+
+    def where(transaction_id: UUID) -> str | None:
+        if transaction_id in listed:
+            return f'on the page "{todo}"'
+        if (entry := marked.get(transaction_id)) is None:
+            return None
+        said = f'not listed on "{todo}": it is marked on the page "{audit}", open the transaction there'
+        unsaid = [line for line in entry.lines if line.category == book.Category.TO_CONFIRM]
+        if not unsaid:
+            return f"{said} to check it"
+        out = any(line.direction is ledger.Direction.DEBIT for line in unsaid)
+        return f"{said} to say what it was" + (", or which cash account the money went to" if out else "")
+
+    def of_all(transaction_ids: Iterable[UUID]) -> str | None:
+        return "; ".join(dict.fromkeys(filter(None, map(where, sorted(transaction_ids, key=str))))) or None
+
+    return of_all
+
+
+_NOTHING = "nothing waits on it"
+
+
 def _page(items: Sequence, limit: int, offset: int) -> Sequence:
     start = max(offset, 0)
     return items[start : start + min(max(limit, 1), _ITEMS)]
 
 
-def _lines(lines: list[dict], base: str, shown: Callable[[str], str], name: str = "name") -> list[dict]:
+def _lines(
+    lines: list[dict],
+    base: str,
+    shown: Callable[[str], str],
+    name: str = "name",
+    where: Callable[[Iterable[UUID]], str | None] | None = None,
+) -> list[dict]:
     """One line for each name, its amount already in the base currency, also where the money is of several: the model
     never adds across currencies."""
     found: dict[tuple, list[dict]] = {}
@@ -57,7 +112,7 @@ def _lines(lines: list[dict], base: str, shown: Callable[[str], str], name: str 
         # Money in and money out under one label stay apart, and so does an account of which the balance is unknown.
         key = (label, line.get("direction"), line.get("liquidity"), bool(line.get("balance_unknown")))
         found.setdefault(key, []).append(line)
-    return [_line(shown(_clean(key[0])), of, base) for key, of in found.items()]
+    return [_line(shown(_clean(key[0])), of, base, where) for key, of in found.items()]
 
 
 def _label(line: dict, name: str = "name") -> str:
@@ -75,25 +130,31 @@ def _counted(lines: list[dict], names: Names, paid_on: date | None = None) -> st
         said[side, names.account(_clean(_label(line))), line["source_currency"], day] += line["native_amount"]
     return (
         "; ".join(
-            f"{side}, line {name}: {amount} {currency}" + (f", counted on {day}" if day else "")
+            f"{side}, line {name}: {_rounded(amount, currency)} {currency}" + (f", counted on {day}" if day else "")
             for (side, name, currency, day), amount in said.items()
         )
         or "in neither spending nor income"
     )
 
 
-def _line(name: str, of: list[dict], base: str) -> dict:
+def _line(name: str, of: list[dict], base: str, where: Callable[[Iterable[UUID]], str | None] | None) -> dict:
     shown = {
         "name": name,
-        "amount": sum((line["amount"] for line in of), Decimal(0)),
+        "amount": _rounded(sum((line["amount"] for line in of), Decimal(0)), base),
         "currency": base,
         "to_confirm": not all(line["confirmed"] for line in of),
     }
     if any(line["source_currency"] != base for line in of):
         shown["amount_is_made_of"] = [
-            {"paid_in": line["source_currency"], "paid": line["native_amount"], f"as_{base}": line["amount"]}
+            {
+                "paid_in": line["source_currency"],
+                "paid": _rounded(line["native_amount"], line["source_currency"]),
+                f"as_{base}": _rounded(line["amount"], base),
+            }
             for line in of
         ]
+    if where and shown["to_confirm"]:
+        shown["handle_on"] = where({entry.id for line in of for entry, _ in line["entries"]}) or _NOTHING
     # Of a thing whose value the user typed: whether it can be turned into money.
     if of[0].get("balance_unknown"):  # its amount says nothing of what the account holds
         shown["balance_unknown"] = _UNKNOWN
@@ -119,7 +180,7 @@ async def get_balance_sheet(context: Context, as_of_date: date | None = None) ->
         {
             "as_of_date": day,
             "currency": sheet["currency"],
-            **{name: sheet[name] for name in (*totals, "investment_gain_loss")},
+            **{name: _rounded(sheet[name], base) for name in (*totals, "investment_gain_loss")},
             "assets": _lines(sheet["assets"], base, shown),
             "liabilities": _lines(sheet["liabilities"], base, shown),
             "equity": _lines(sheet["equity"], base, shown),
@@ -146,21 +207,19 @@ async def get_income_statement(
     """
     start, end = reporting.period_of(start_date, end_date)
     found = reporting.income_statement(await reporting.books_for(context.deps.user_id, end), start, end)
+    base, shown = found["currency"], context.deps.names.account
+    where = await _places(context.deps.user_id, context.deps.names)
+    totals = ("total_income", "total_expenses", "unexplained", "net_income", "fair_value_change", "exchange_gain")
+    totals += ("net_profit", "other_comprehensive_income")
     payload = {
         "start_date": start,
         "end_date": end,
         "currency": found["currency"],
-        "total_income": found["total_income"],
-        "total_expenses": found["total_expenses"],
-        "unexplained": found["unexplained"],
-        "statement_difference_in_no_profit": found["statement_difference"],
-        **{
-            name: found[name]
-            for name in ("net_income", "fair_value_change", "exchange_gain", "net_profit", "other_comprehensive_income")
-        },
-        "income": _lines(found["income"], found["currency"], context.deps.names.account),
-        "expenses": _lines(found["expenses"], found["currency"], context.deps.names.account),
-        "months": found["trends"],
+        **{name: _rounded(found[name], base) for name in totals},
+        "statement_difference_in_no_profit": _rounded(found["statement_difference"], base),
+        "income": _lines(found["income"], base, shown, where=where),
+        "expenses": _lines(found["expenses"], base, shown, where=where),
+        "months": _rounded(found["trends"], base),
         "warnings": _warnings(found),
         "asked": asked,
     }
@@ -179,17 +238,19 @@ async def get_cash_flow(context: Context, start_date: date | None = None, end_da
     """
     start, end = reporting.period_of(start_date, end_date)
     flow = reporting.cash_flow(await reporting.books_for(context.deps.user_id, end, start), start, end)
+    base, bridge = flow["currency"], flow["cash_bridge"]
+    where = await _places(context.deps.user_id, context.deps.names)
     return _json(
         {
             "start_date": start,
             "end_date": end,
             "currency": flow["currency"],
-            "summary": flow["summary"],
-            "lines": _lines(flow["lines"], flow["currency"], context.deps.names.labels, "description"),
-            "effect_of_exchange_rates": flow["cash_bridge"]["fx_effect"],
-            "unexplained": flow["cash_bridge"]["unexplained"],
-            "statement_difference": flow["cash_bridge"]["statement_difference"],
-            "balances_of_accounts_new_in_the_period": flow["cash_bridge"]["opening_stock_adjustment"],
+            "summary": _rounded(flow["summary"], base),
+            "lines": _lines(flow["lines"], base, context.deps.names.labels, "description", where),
+            "effect_of_exchange_rates": _rounded(bridge["fx_effect"], base),
+            "unexplained": _rounded(bridge["unexplained"], base),
+            "statement_difference": _rounded(bridge["statement_difference"], base),
+            "balances_of_accounts_new_in_the_period": _rounded(bridge["opening_stock_adjustment"], base),
             "warnings": _warnings(flow),
         }
     )
@@ -209,12 +270,15 @@ async def get_holdings(context: Context, as_of_date: date | None = None) -> str:
         {
             "as_of_date": day,
             "currency": found["currency"],
-            "total": found["total"],
+            "total": _rounded(found["total"], found["currency"]),
             "holdings": [
                 {
                     "account": context.deps.names.account(_clean(of["account"])),
                     "name": _clean(of["name"]),
                     **{key: of[key] for key in fields},
+                    "value": _rounded(of["value"], of["currency"]),
+                    "cost": _rounded(of["cost"], of["currency"]),
+                    "amount": _rounded(of["amount"], found["currency"]),
                 }
                 for of in found["holdings"]
             ],
@@ -242,7 +306,7 @@ async def get_statements_overview(context: Context, limit: int = 50, offset: int
                 "last_digits": header.account,
                 "card": header.card,
                 "printed_balances": [
-                    {"kind": of.kind, "amount": of.amount, "currency": of.currency, "day": of.on}
+                    {"kind": of.kind, "amount": _rounded(of.amount, of.currency), "currency": of.currency, "day": of.on}
                     for of in header.balances
                 ],
                 "rows_reach_the_balances": all(not of.difference for of in header.checks) if header.checks else None,
@@ -326,8 +390,9 @@ async def get_open_points(context: Context, limit: int = 50, offset: int = 0) ->
                     "kind": _POINTS[of.kind],
                     "name": context.deps.names.account(_clean(of.name)),
                     "money": None if of.money_in is None else ("in" if of.money_in else "out"),
-                    "amount": of.amount,
+                    "amount": _rounded(of.amount, of.currency),
                     "currency": of.currency,
+                    "handle_on": f'the page "{names.page("todo")}"',
                     "payments": len(of.movements),
                     "reason": _WAITS.get(of.reason, of.reason),
                     "balance_of_day": of.day,
@@ -499,7 +564,7 @@ def _named(movement: dict, names: Names) -> list[str]:
     return [each for value in found if value for each in (value, names.account(value))]
 
 
-def _shown(movement: dict, names: Names) -> dict:
+def _shown(movement: dict, names: Names, base: str, where: Callable[[Iterable[UUID]], str | None]) -> dict:
     cleaned = {field: _clean(movement[field]) for field in _TEXTS if field in movement}
     cleaned |= {field: [_clean(value) for value in movement[field]] for field in _LISTS if field in movement}
     for field in ("account", "account_named_by_the_user"):
@@ -509,6 +574,9 @@ def _shown(movement: dict, names: Names) -> dict:
         cleaned["through"] = [names.account(of) for of in cleaned["through"]]
     shown = movement | cleaned | {"category": names.category(movement["category"])}
     shown["counted_under"] = _counted(shown.pop("counted"), names, movement["date"])
+    shown["amount"] = _rounded(shown["amount"], movement["currency"])
+    shown["in_base_currency"] = _rounded(shown["in_base_currency"], base)
+    shown["handle_on"] = where([UUID(movement["transaction_id"])] if "transaction_id" in movement else []) or _NOTHING
     return shown
 
 
@@ -623,6 +691,7 @@ async def search_transactions(
     sides: defaultdict[tuple, list] = defaultdict(list)
     for of in found:
         sides[of["direction"], of["between_own_accounts"]].append(of)
+    where = await _places(context.deps.user_id, context.deps.names)
     return _json(
         {
             "matches": len(found),
@@ -633,18 +702,18 @@ async def search_transactions(
                     "currency": currency,
                     "between_own_accounts": own,
                     "movements": len(of),
-                    "total": sum((each["amount"] for each in of), Decimal(0)),
-                    "total_in_base_currency": _worth(of),
+                    "total": _rounded(sum((each["amount"] for each in of), Decimal(0)), currency),
+                    "total_in_base_currency": _rounded(_worth(of), base),
                 }
                 for (way, currency, own), of in sorted(totals.items())
             ],
             "totals_of_all_currencies": [
-                {"direction": way, "between_own_accounts": own, "total_in_base_currency": _worth(of)}
+                {"direction": way, "between_own_accounts": own, "total_in_base_currency": _rounded(_worth(of), base)}
                 for (way, own), of in sorted(sides.items())
             ],
             "base_currency": base,
             "no_rate_for": _no_rate(found),
-            "rows": [_shown(of, context.deps.names) for of in _page(found, limit, offset)],
+            "rows": [_shown(of, context.deps.names, base, where) for of in _page(found, limit, offset)],
         }
     )
 
@@ -663,7 +732,8 @@ async def get_payer_history(
     payments, `total_in_base_currency` the same in `base_currency`. A currency in `no_rate_for` has no rate: its payers
     have no such value, are listed after the others and are not ranked, and you say so. `by_day` has for each payment
     its day, its amount and where the income statement counts it: the line, or that it is in neither spending nor
-    income. Take that from there, not from `categories`. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
+    income. Take that from there, not from `categories`. Where something waits on a payment, a fourth entry says where
+    the user can handle it. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
     `worked_out_by_the_app` is no payment and no bill: it is what a sale gained or lost, or the tax withheld from a
     dividend before it arrived.
 
@@ -689,6 +759,13 @@ async def get_payer_history(
         return worth is None, -(sum(each["amount"] for each in of) if worth is None else worth), key
 
     payers = sorted(by_payer.items(), key=largest_first)
+    where = await _places(context.deps.user_id, context.deps.names)
+
+    def paid(of: dict, currency: str) -> list:
+        counted = _counted(of["counted"], context.deps.names, of["date"])
+        waits = where([UUID(of["transaction_id"])]) if "transaction_id" in of else None
+        return [of["date"], _rounded(of["amount"], currency), counted, *([waits] if waits else [])]
+
     return _json(
         {
             "first_day": min((of["date"] for of in movements), default=None),
@@ -708,12 +785,9 @@ async def get_payer_history(
                     "worked_out_by_the_app": worked_out,
                     "payments": len(of),
                     "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
-                    "total": sum((each["amount"] for each in of), Decimal(0)),
-                    "total_in_base_currency": _worth(of),
-                    "by_day": [
-                        [each["date"], each["amount"], _counted(each["counted"], context.deps.names, each["date"])]
-                        for each in of
-                    ],
+                    "total": _rounded(sum((each["amount"] for each in of), Decimal(0)), currency),
+                    "total_in_base_currency": _rounded(_worth(of), base),
+                    "by_day": [paid(each, currency) for each in of],
                 }
                 for (_, way, currency, own, worked_out), of in _page(payers, limit, offset)
             ],
@@ -752,7 +826,7 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
     openings = await _opening_balances(user_id, accounts)
     balances: defaultdict[UUID, list] = defaultdict(list)
     for (account_id, currency), of in sorted(reporting.sums(books, books.entries).items(), key=lambda item: item[0]):
-        balances[account_id].append({"amount": of.native, "currency": currency})
+        balances[account_id].append({"amount": _rounded(of.native, currency), "currency": currency})
     listed = sorted(accounts.values(), key=lambda of: (of.type, of.name, of.currency))
     return _json(
         {
@@ -773,7 +847,8 @@ async def get_accounts(context: Context, as_of_date: date | None = None, limit: 
                     "deactivated": not of.active,
                     "balances": balances[of.id],
                     "balance_unknown": _UNKNOWN if reporting.is_unknown(books, of.id, day) else None,
-                    "opening_balance_typed": openings.get(of.id),
+                    "opening_balance_typed": (typed := openings.get(of.id))
+                    and typed | {"amount": _rounded(typed["amount"], typed["currency"])},
                     "to_confirm": not of.confirmed,
                 }
                 for of in _page(listed, limit, offset)
@@ -826,7 +901,7 @@ async def propose_change(
         )
 
     def about(of: dict) -> str:
-        return f"{of['date'].isoformat()} {of['amount']} {of['currency']} {of['text']}"
+        return f"{of['date'].isoformat()} {_rounded(of['amount'], of['currency'])} {of['currency']} {of['text']}"
 
     if (found := of_transaction(transaction_id)) is None:
         return _refused("No movement has these ids: take them from search_transactions")
@@ -858,7 +933,9 @@ async def propose_change(
         **change,
     }
     told, named = dict(proposed), context.deps.names.category
+    where = await _places(context.deps.user_id, context.deps.names)
     told |= {"counted_under_now": _counted(found["counted"], context.deps.names, found["date"])} | others
+    told["handle_on"] = where([transaction_id]) or _NOTHING
     if aspect == "category":
         told["category"] = named(proposed["category"])
     if aspect == "split":

@@ -49,11 +49,11 @@ def judges(payers: list[dict]) -> list[dict]:
 
 
 def days_and_amounts(item: dict) -> list:
-    return [[day, amount] for day, amount, _counted in item["by_day"]]
+    return [[day, amount] for day, amount, *_ in item["by_day"]]
 
 
 def history(*payments: tuple[str, str]) -> list[list[str]]:
-    return [[day, f"{Decimal(amount):.4f}"] for day, amount in payments]
+    return [[day, f"{Decimal(amount):.2f}"] for day, amount in payments]
 
 
 @pytest.mark.uc("UC-49")
@@ -92,17 +92,17 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
     assert by_payer["STREAMBOX PLUS"] == (
         ["Entertainment"],
         3,
-        "41.7000",
+        "41.70",
         history(("2026-01-05", "12.90"), ("2026-02-05", "12.90"), ("2026-03-05", "15.90")),
     )
     assert by_payer["CAFE LUMEN"] == (
         ["Dining"],
         3,
-        "25.5000",
+        "25.50",
         history(("2026-01-15", "8.50"), ("2026-02-20", "8.50"), ("2026-02-20", "8.50")),
     )
-    assert by_payer["ORBIT GYM"][1:3] == (3, "180.0000")
-    assert by_payer["NOVA APPLIANCES"][1:] == (1, "1890.0000", history(("2026-03-18", "1890.00")))
+    assert by_payer["ORBIT GYM"][1:3] == (3, "180.00")
+    assert by_payer["NOVA APPLIANCES"][1:] == (1, "1890.00", history(("2026-03-18", "1890.00")))
 
     # The other skill, in the same conversation.
     model.turns = [
@@ -114,7 +114,7 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
     assert model.chats[-2]["messages"][-1]["content"].startswith("whether a payment stands out")
     found = tool_results({"messages": model.chats[-1]["messages"][-2:]})["get_payer_history"]
     [cafe] = found["items"]
-    assert (cafe["payer"], cafe["payments"], cafe["total"]) == ("CAFE LUMEN", 2, "17.0000")
+    assert (cafe["payer"], cafe["payments"], cafe["total"]) == ("CAFE LUMEN", 2, "17.00")
     assert found["first_day"] == "2026-01-02"  # how far the books reach, however the search narrows
 
     # Another user reads the same skill, and finds nothing of the first behind it.
