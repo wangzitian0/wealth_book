@@ -41,6 +41,15 @@ SAID = {
     "PAGE TURNER": "GROCERIES",  # two currencies under one category
 }
 PERIOD = {"start_date": "2026-05-01", "end_date": "2026-05-31"}
+# Cash taken out is spending that is still to confirm: its category and the line that counts it have two names.
+CASH = (
+    b"Account,111-222-333\n"
+    b"Date,Details,Amount,Currency,Balance\n"
+    b"2026-05-02,PAY ACME,1000.00,SGD,1100.00\n"
+    b"2026-05-14,ATM WITHDRAWAL,-200.00,SGD,900.00\n"
+    b"2026-05-16,CORNER BAKERY,-60.00,SGD,840.00\n"
+    b"2026-05-18,CORNER STALL,-15.00,SGD,825.00\n"
+)
 
 
 @pytest.fixture
@@ -126,6 +135,46 @@ def test_the_model_is_given_names_and_one_total_for_each_line(books, model):
     assert Decimal(flow["amount"]) == -150
     (out,) = got["search_transactions"]["totals_of_all_currencies"]
     assert (out["direction"], out["total_in_base_currency"]) == ("out", None)  # no rate of CHF: a part is no total
+
+
+@pytest.mark.uc("UC-50")
+def test_every_listed_payment_says_which_line_of_the_income_statement_counts_it(
+    start, sign_in, work, model, read_files
+):
+    model.judges = judged_as(SAID | {"ATM WITHDRAWAL": "CASH_WITHDRAWAL", "CORNER STALL": "TO_CONFIRM"})
+    model.says("CORNER BAKERY", LAYOUT)
+    app = sign_in(start(**model.settings))
+    work(**model.settings)
+    upload_all(app, read_files, {"cash.csv": CASH})
+    model.turns = [
+        [
+            ("get_income_statement", PERIOD),
+            ("search_transactions", {}),
+            ("get_payer_history", {}),
+            ("get_open_points", {}),
+        ],
+        "好的。",
+    ]
+
+    answered(ask(app, "五月花了什么？"))
+
+    got = tool_results(model.chats[-1])
+    rows = {of["text"]: of for of in got["search_transactions"]["rows"]}
+    assert rows["ATM WITHDRAWAL"]["category"] == "取现"
+    where = {text: of["counted_under"] for text, of in rows.items()}
+    assert where == {
+        "ATM WITHDRAWAL": "spending, line 支出 · 待确认: 200.0000 SGD",
+        "CORNER BAKERY": "spending, line 支出 · 日用食品: 60.0000 SGD",
+        "CORNER STALL": "spending, line 支出 · 待确认: 15.0000 SGD",
+        "PAY ACME": "income, line 收入 · 工资: 1000.0000 SGD",
+    }
+    statement = got["get_income_statement"]
+    lines = {of["name"]: Decimal(of["amount"]) for of in statement["expenses"]}
+    assert lines == {"支出 · 待确认": 215, "支出 · 日用食品": 60}
+    for of in got["get_payer_history"]["items"]:
+        assert [said for _, _, said in of["by_day"]] == [where[of["payer"]]]
+    (open_one,) = [of for of in got["get_open_points"]["items"] if of["name"] == "CORNER STALL"]
+    assert open_one["counted_under"] == where["CORNER STALL"]
 
 
 @pytest.mark.uc("UC-50")

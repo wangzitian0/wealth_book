@@ -8,6 +8,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -52,11 +53,33 @@ def _lines(lines: list[dict], base: str, shown: Callable[[str], str], name: str 
     never adds across currencies."""
     found: dict[tuple, list[dict]] = {}
     for line in lines:
-        label = line[name].removesuffix(f" ({line['source_currency']})")
+        label = _label(line, name)
         # Money in and money out under one label stay apart, and so does an account of which the balance is unknown.
         key = (label, line.get("direction"), line.get("liquidity"), bool(line.get("balance_unknown")))
         found.setdefault(key, []).append(line)
     return [_line(shown(_clean(key[0])), of, base) for key, of in found.items()]
+
+
+def _label(line: dict, name: str = "name") -> str:
+    """The name of a line of a report, without the currency that tells two of one name apart."""
+    return line[name].removesuffix(f" ({line['source_currency']})")
+
+
+def _counted(lines: list[dict], names: Names, paid_on: date | None = None) -> str:
+    """Where the income statement counts a payment, in words: on which lines and with how much, by the names that
+    `get_income_statement` gives them. `paid_on`: the day of the payment, said where it is counted on another."""
+    said: defaultdict[tuple, Decimal] = defaultdict(Decimal)
+    for line in lines:
+        side = "spending" if line["type"] is ledger.AccountType.EXPENSE else "income"
+        day = line["day"] if paid_on not in (None, line["day"]) else None
+        said[side, names.account(_clean(_label(line))), line["source_currency"], day] += line["native_amount"]
+    return (
+        "; ".join(
+            f"{side}, line {name}: {amount} {currency}" + (f", counted on {day}" if day else "")
+            for (side, name, currency, day), amount in said.items()
+        )
+        or "in neither spending nor income"
+    )
 
 
 def _line(name: str, of: list[dict], base: str) -> dict:
@@ -273,13 +296,27 @@ _WAITS = {
 async def get_open_points(context: Context, limit: int = 50, offset: int = 0) -> str:
     """What is still open: files or rows of them that could not be read, then by the money, most first, money that no row explains,
     payers of whom no file says what the money was for and receipts of which nobody has said which account paid, then
-    accounts of unknown kind and securities that have no price, which are in no total.
+    accounts of unknown kind and securities that have no price, which are in no total. `counted_under` of an item of
+    payments says where the income statement counts them: the lines of `get_income_statement`, or neither.
 
     Args:
         limit: how many to list.
         offset: how many to skip.
     """
-    points = await reporting.open_points(context.deps.user_id)
+    user_id, names = context.deps
+    points = await reporting.open_points(user_id)
+    books = await reporting.load(user_id, date.max)
+    on_lines = reporting.counted_lines(books, books.entries)
+    booked_in = {of.row_id: of.transaction_id for of in await book.resolutions(user_id, limit=sys.maxsize, offset=0)}
+
+    def where(point: book.Point) -> dict:
+        """Of a point of payments: where they are counted."""
+        of_these = {booked_in[of.row_id] for of in point.movements if of.row_id in booked_in}
+        of_these |= {point.transaction_id} - {None}
+        if not (point.movements or of_these):
+            return {}
+        return {"counted_under": _counted([line for key in of_these for line in on_lines.get(key, [])], names)}
+
     return _json(
         {
             "open_points": len(points),
@@ -297,6 +334,7 @@ async def get_open_points(context: Context, limit: int = 50, offset: int = 0) ->
                     "no_file_from": of.gap_from,
                     "no_file_to": of.gap_to,
                 }
+                | where(of)
                 for of in _page(points, limit, offset)
             ],
         }
@@ -376,12 +414,11 @@ async def _typed_movements(user_id: UUID) -> list[dict]:
     return found
 
 
-async def _added_by_the_reports(user_id: UUID) -> list[dict]:
+async def _added_by_the_reports(user_id: UUID, books: reporting.Books) -> list[dict]:
     """The income and spending that the reports count and that no row and no typed entry says: what a sale gained or
     lost against the cost of what was sold, and the tax that was withheld from a dividend. Both come from what the user
     typed of the trade or the dividend. Each is on the side where the income statement counts it: a loss is less
     income, so it is money "in" below zero and no spending."""
-    books = await reporting.load(user_id, date.max)
     _, entries = await ledger.journal(user_id, until=date.max)
     booked = {(entry.id, line) for entry in entries for line in entry.lines}
     return [
@@ -401,6 +438,7 @@ async def _added_by_the_reports(user_id: UUID) -> list[dict]:
             "through": [],
             "between_own_accounts": False,
             "worked_out_by_the_app": True,
+            "counted": reporting.counted_lines(books, [replace(entry, lines=(line,))]).get(entry.id, []),
         }
         for entry in books.entries
         for line in entry.lines
@@ -422,30 +460,31 @@ async def _movements(user_id: UUID) -> list[dict]:
     listed_in: defaultdict[UUID, set[str]] = defaultdict(set)  # the own accounts whose files list each event
     for of in resolved:
         listed_in[of.event_id].add(accounts[of.account_id].name)
-    return (
-        await _typed_movements(user_id)
-        + await _added_by_the_reports(user_id)
-        + [
-            {
-                "date": of.day,
-                "direction": "in" if point.money_in else "out",
-                "amount": of.amount,
-                "currency": point.currency,
-                "text": of.text,
-                "payer": point.name,
-                "category": point.category,
-                "account_named_by_the_user": point.account,
-                "through": sorted(listed_in[event_of[of.row_id]]),
-                # An exchange between own accounts has its difference on an account of spending or income.
-                "between_own_accounts": point.transfer or booked_in[of.row_id] not in counted,
-                "file": names.get(of.file_id),
-                "transaction_id": str(booked_in[of.row_id]),
-                "row_id": str(of.row_id),
-            }
-            for point in await book.payer_list(user_id)
-            for of in point.movements
-        ]
-    )
+    books = await reporting.load(user_id, date.max)
+    on_lines = reporting.counted_lines(books, books.entries)
+    booked = await _typed_movements(user_id) + [
+        {
+            "date": of.day,
+            "direction": "in" if point.money_in else "out",
+            "amount": of.amount,
+            "currency": point.currency,
+            "text": of.text,
+            "payer": point.name,
+            "category": point.category,
+            "account_named_by_the_user": point.account,
+            "through": sorted(listed_in[event_of[of.row_id]]),
+            # An exchange between own accounts has its difference on an account of spending or income.
+            "between_own_accounts": point.transfer or booked_in[of.row_id] not in counted,
+            "file": names.get(of.file_id),
+            "transaction_id": str(booked_in[of.row_id]),
+            "row_id": str(of.row_id),
+        }
+        for point in await book.payer_list(user_id)
+        for of in point.movements
+    ]
+    for of in booked:
+        of["counted"] = on_lines.get(UUID(of["transaction_id"]), [])
+    return booked + await _added_by_the_reports(user_id, books)
 
 
 # The fields of a movement that hold text of a file or of the user.
@@ -468,7 +507,9 @@ def _shown(movement: dict, names: Names) -> dict:
             cleaned[field] = names.account(cleaned[field])
     if "through" in cleaned:
         cleaned["through"] = [names.account(of) for of in cleaned["through"]]
-    return movement | cleaned | {"category": names.category(movement["category"])}
+    shown = movement | cleaned | {"category": names.category(movement["category"])}
+    shown["counted_under"] = _counted(shown.pop("counted"), names, movement["date"])
+    return shown
 
 
 def _narrowed(
@@ -541,7 +582,10 @@ async def search_transactions(
     that lost is income below zero, not spending. `amount` and `total` are in the currency of the movement,
     `in_base_currency` and `total_in_base_currency` the same in `base_currency` at the rates of the books: compare
     amounts of several currencies by these. A currency in `no_rate_for` has no rate: its value is null, its movements
-    are listed after the others and are not ranked, and you say so.
+    are listed after the others and are not ranked, and you say so. `category` is what the money was; whether and where
+    the income statement counts it is what `counted_under` says, and nothing else: its lines are those of
+    `get_income_statement`. It is of the whole transaction: movements of one `transaction_id` say the same, which counts
+    once.
 
     Args:
         text: words of the row, the payer, the memo or an account, in any case.
@@ -617,7 +661,9 @@ async def get_payer_history(
     """Each payer with every one of its payments by day, the payer with the most money first, by value in
     `base_currency` at the rates of the books: for what shows only over time. `total` is in the currency of the
     payments, `total_in_base_currency` the same in `base_currency`. A currency in `no_rate_for` has no rate: its payers
-    have no such value, are listed after the others and are not ranked, and you say so. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
+    have no such value, are listed after the others and are not ranked, and you say so. `by_day` has for each payment
+    its day, its amount and where the income statement counts it: the line, or that it is in neither spending nor
+    income. Take that from there, not from `categories`. `first_day` and `last_day` say how far the books reach. Leave out what does not narrow. An item
     `worked_out_by_the_app` is no payment and no bill: it is what a sale gained or lost, or the tax withheld from a
     dividend before it arrived.
 
@@ -664,7 +710,10 @@ async def get_payer_history(
                     "typed_by_the_user": sum("typed_by_the_user" in each for each in of),
                     "total": sum((each["amount"] for each in of), Decimal(0)),
                     "total_in_base_currency": _worth(of),
-                    "by_day": [[each["date"], each["amount"]] for each in of],
+                    "by_day": [
+                        [each["date"], each["amount"], _counted(each["counted"], context.deps.names, each["date"])]
+                        for each in of
+                    ],
                 }
                 for (_, way, currency, own, worked_out), of in _page(payers, limit, offset)
             ],
@@ -782,7 +831,7 @@ async def propose_change(
     if (found := of_transaction(transaction_id)) is None:
         return _refused("No movement has these ids: take them from search_transactions")
     change: dict = {"aspect": aspect}
-    said = about(found)
+    said, others = about(found), {}
     match aspect:
         case "category":
             change["category"] = category.value
@@ -795,6 +844,7 @@ async def propose_change(
                 return _refused("No other movement has this other_id: take it from search_transactions")
             change["other_id"] = str(other_id)
             said = f"{said} + {about(other)}"
+            others = {"other_counted_under": _counted(other["counted"], context.deps.names, other["date"])}
         case "undo":
             standing = [of for of in await book.acts(context.deps.user_id, transaction_id) if not of.undone]
             if not standing:
@@ -808,6 +858,7 @@ async def propose_change(
         **change,
     }
     told, named = dict(proposed), context.deps.names.category
+    told |= {"counted_under_now": _counted(found["counted"], context.deps.names, found["date"])} | others
     if aspect == "category":
         told["category"] = named(proposed["category"])
     if aspect == "split":

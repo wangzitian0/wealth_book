@@ -48,6 +48,10 @@ def judges(payers: list[dict]) -> list[dict]:
     return [{"index": of["index"], "category": SAID[of["text"]], "why": "printed"} for of in payers]
 
 
+def days_and_amounts(item: dict) -> list:
+    return [[day, amount] for day, amount, _counted in item["by_day"]]
+
+
 def history(*payments: tuple[str, str]) -> list[list[str]]:
     return [[day, f"{Decimal(amount):.4f}"] for day, amount in payments]
 
@@ -80,7 +84,9 @@ def test_the_model_reads_a_skill_and_every_payment_of_every_payer(start, sign_in
 
     found = tool_results(model.chats[2])["get_payer_history"]
     assert (found["first_day"], found["last_day"], found["payers"]) == ("2026-01-02", "2026-03-18", 4)
-    by_payer = {of["payer"]: (of["categories"], of["payments"], of["total"], of["by_day"]) for of in found["items"]}
+    by_payer = {
+        of["payer"]: (of["categories"], of["payments"], of["total"], days_and_amounts(of)) for of in found["items"]
+    }
     assert [of["payer"] for of in found["items"]] == ["NOVA APPLIANCES", "ORBIT GYM", "STREAMBOX PLUS", "CAFE LUMEN"]
     # Each payment once, though two files list March: the new price, and the two on one day, are there to be seen.
     assert by_payer["STREAMBOX PLUS"] == (
@@ -173,7 +179,7 @@ def test_what_stands_out_is_in_the_history_that_the_model_can_read_to_its_end(st
 
     pages = [json.loads(model.chats[at]["messages"][-1]["content"]) for at in (2, 3)]
     assert [(of["payers"], of["first_day"], of["last_day"]) for of in pages] == [(3, "2026-01-08", "2026-06-10")] * 2
-    found = {of["payer"]: of["by_day"] for page in pages for of in page["items"]}
+    found = {of["payer"]: days_and_amounts(of) for page in pages for of in page["items"]}
     assert found == {
         "CLOUD KITCHEN": history(
             ("2026-01-08", "42.00"),

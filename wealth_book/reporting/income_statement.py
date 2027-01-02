@@ -4,12 +4,12 @@ of the end. Of one side or of some categories where the person asks: every figur
 add up to is in no income, spending or profit; it is said apart, as net worth moves by it."""
 
 from calendar import monthrange
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from wealth_book.ledger import AccountType, Nature
+from wealth_book.ledger import Account, AccountType, Entry, Nature
 from wealth_book.reporting import tree
 from wealth_book.reporting.balance_sheet import balance_sheet
 from wealth_book.reporting.books import ZERO, Books, by_name, closing, line, missing_rates, rated, sums, unrated
@@ -26,6 +26,23 @@ def _shown(line: dict) -> bool:
     """Whether a line says something: in its own currency, or in that of the report, where the rates of two days can
     leave an amount of money that came and went."""
     return max(abs(line["native_amount"]), abs(line["amount"])) >= _HALF_CENT
+
+
+def _of_a_line(account: Account) -> bool:
+    """Whether what is on an account is on a line of the statement, or of its exchange differences."""
+    return account.type in _SIDES and account.nature is not Nature.UNEXPLAINED
+
+
+def counted_lines(books: Books, entries: Iterable[Entry]) -> dict[UUID, list[dict]]:
+    """By entry: what each adds to the lines of income and spending, with the day that it is counted on. An entry
+    that is on none, as a transfer, is not among them."""
+    found: dict[UUID, list[dict]] = {}
+    for entry in entries:
+        for (account_id, currency), of in sums(books, [entry]).items():
+            account = books.accounts[account_id]
+            if _of_a_line(account) and account.nature not in _EXCHANGE and of.native:
+                found.setdefault(entry.id, []).append(line(account, currency, of.booked, of) | {"day": entry.day})
+    return found
 
 
 def _totals(income: object, expenses: object, unexplained: object) -> dict:
@@ -114,7 +131,7 @@ def earned(books: Books, start: date, end: date, account_type: str | None = None
 
     for (account_id, currency), of in sums(books, held).items():
         account = books.accounts[account_id]
-        if account.type not in _SIDES or account.nature is Nature.UNEXPLAINED or not (of.native or of.booked):
+        if not _of_a_line(account) or not (of.native or of.booked):
             continue
         if of.category:
             categories.add(of.category)

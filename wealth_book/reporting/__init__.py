@@ -7,7 +7,7 @@ from wealth_book.reporting.books import Books, in_base, in_words, load, period_o
 from wealth_book.reporting.cash_flow import cash_bridge, cash_flow
 from wealth_book.reporting.exchange_rates import exchange_rates
 from wealth_book.reporting.holdings import holdings, security_lines
-from wealth_book.reporting.income_statement import income_statement
+from wealth_book.reporting.income_statement import counted_lines, income_statement
 from wealth_book.reporting.net_worth import By, buckets, net_worth, points_of
 from wealth_book.reporting.open_points import open_points
 from wealth_book.reporting.overview import first_day, overview
@@ -48,6 +48,7 @@ __all__ = [
     "books_for",
     "cash_bridge",
     "cash_flow",
+    "counted_lines",
     "current_reports",
     "current_status",
     "forget",
