@@ -1,9 +1,11 @@
 // The frame of every screen, the sign-in and the settings.
 
+import names from "./names.json";
+
 const app = {
   description: "Upload statement files, get right reports",
   loading: "Loading",
-  add: "Add",
+  add: names.nav.add,
   close: "Close",
   signOut: "Sign out",
   notFound: "There is no page at this address.",
@@ -22,30 +24,7 @@ const app = {
     tooLarge: "A file is at most 10 MB",
   },
   // The names of the screens: in the navigation, on their tabs and where another page speaks of one.
-  nav: {
-    home: "Home",
-    audit: "Audit",
-    chat: "Chat",
-    balanceSheet: "Balance sheet",
-    incomeStatement: "Income statement",
-    cashFlow: "Cash flow",
-    todo: "To do",
-    upload: "Upload files",
-    files: "Files",
-    classification: "Classification",
-    journal: "Journal",
-    accounts: "Accounts",
-    coverage: "Coverage",
-    rows: "Rows",
-    assets: "Other assets",
-    export: "Export",
-    portfolio: "Portfolio",
-    rates: "Exchange rates",
-    reports: "Reports",
-    settings: "Preferences",
-    prices: "Prices",
-    more: "More",
-  },
+  nav: names.nav,
   tabs: {
     label: "Open tabs",
     none: "No tabs open",

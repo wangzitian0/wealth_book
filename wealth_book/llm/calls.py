@@ -177,7 +177,8 @@ async def stream(
     """Chat: give the reply as it arrives. `history` is `{"role": "user" | "assistant", "content": text}` turns.
 
     Every tool that the model calls is run, also after it has written some words: what it writes after a tool is a
-    paragraph of its own. `on_tool` gets the name of each tool that gave something back, and what it gave. A person is
+    paragraph of its own. `on_tool` gets the name of each tool that gave something back, and what it gave, or what the
+    tool says apart for the app (`ToolReturn.metadata`). A person is
     watching, so a busy provider is not waited for.
     """
     hooks = Hooks()
@@ -186,7 +187,7 @@ async def stream(
     def _on_tool_result(_ctx: Any, event: FunctionToolResultEvent) -> None:
         # A tool gives text. Of a call whose arguments do not fit, the part holds the errors, not what a tool gave.
         if isinstance(event.part, ToolReturnPart) and isinstance(event.part.content, str):
-            on_tool(event.part.tool_name, event.part.content)
+            on_tool(event.part.tool_name, event.part.metadata or event.part.content)
 
     agent = _agent(call_site, role, decoding, instructions=system, tools=tools, capabilities=[hooks], max_attempts=3)
     earlier = [_TURNS[turn["role"]](turn["content"]) for turn in history]

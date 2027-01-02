@@ -1,4 +1,5 @@
 import type en from "../en/wealth";
+import names from "./names.json";
 
 const wealth: typeof en = {
   asset: {
@@ -66,37 +67,9 @@ const wealth: typeof en = {
       income: "收入",
       expense: "支出",
     },
-    typeName: { asset: "资产", liability: "负债", equity: "权益", income: "收入", expense: "支出" },
+    typeName: names.accountType,
     group: { asset: "资产", liability: "负债", equity: "权益", income: "收入", expense: "支出", things: "实物与借出", books: "账本内部账户" },
-    kind: {
-      bank: "银行账户或现金",
-      investment: "股票、ETF 或债券",
-      fund: "投资基金",
-      restricted_compensation: "雇主给的股票或期权",
-      property: "自住房产",
-      investment_property: "出租或待售的房产",
-      retirement_and_insurance: "退休储蓄或有现金价值的保险",
-      receivable: "别人欠你的钱",
-      other_asset: "其他资产",
-      tax_receivable: "应退给你的税款",
-      card: "信用卡",
-      loan: "贷款（房贷除外）",
-      mortgage: "房贷",
-      tax_payable: "应缴税款",
-      other_liability: "其他欠款",
-      owner_equity: "自有资本",
-      operating_income: "工资及其他日常收入",
-      interest_income: "利息收入",
-      dividend_income: "分红",
-      investment_gain: "投资收益",
-      fx_gain: "汇兑收益",
-      operating_expense: "日常开销",
-      interest_expense: "利息支出",
-      investment_fee: "投资费用",
-      withholding_tax: "投资收入的预扣税",
-      investment_loss: "投资亏损",
-      fx_loss: "汇兑亏损",
-    },
+    kind: names.accountKind,
   },
   accountForm: {
     newTitle: "新建账户",

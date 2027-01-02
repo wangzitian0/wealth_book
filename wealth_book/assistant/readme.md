@@ -43,9 +43,14 @@ A password, PIN, OTP, CVV or key that is named as one, a run of 12 digits or mor
 `[REDACTED]` in a question before it is kept or sent to the model, and in a reply as it is written. Amounts and days
 stay. Code finds them by their shape: a secret that is not named as one rests on the instructions of the model.
 
-The instructions list what the pages call each category, and each account and label that the app made, in the language
-of the reply, so that an answer says no code and no name of its own. The names are those of the pages:
+A tool gives each category, each account and label that the app made, and each kind of account or of open point in the
+words of the pages, in the language of the reply, and never a code of the books; the instructions name the pages the
+same way. A code stands only in the arguments of a tool. The words are those of
 `frontend/src/i18n/messages/<language>/names.json`, one file for each language, which the server image takes too.
+
+A report gives one line for each name, its amount in the base currency, and what it is made of where some of it was
+paid in another money. A search gives one total of all currencies for each way too, so that no answer adds across
+currencies itself.
 
 Money of several currencies is compared by what it is worth in the base currency, at the rate that it is booked with or
 the rate of the books for its day: the largest movements and payers come first by that value, and each is given in both.

@@ -1,6 +1,7 @@
 """What the chat says of money in several currencies, what the card under an answer shows, and what the model is told
 to call things. Every figure is invented."""
 
+import json
 import re
 from decimal import Decimal
 
@@ -37,7 +38,7 @@ SAID = {
     "NOODLE BAR": "DINING",
     "SKI LODGE": "TRAVEL",
     "CORNER BAKERY": "GROCERIES",
-    "PAGE TURNER": "SHOPPING",
+    "PAGE TURNER": "GROCERIES",  # two currencies under one category
 }
 PERIOD = {"start_date": "2026-05-01", "end_date": "2026-05-31"}
 
@@ -90,6 +91,44 @@ def test_the_chat_ranks_money_of_several_currencies_by_what_it_is_worth(books, m
 
 
 @pytest.mark.uc("UC-50")
+def test_the_model_is_given_names_and_one_total_for_each_line(books, model):
+    model.turns = [
+        [
+            ("get_income_statement", PERIOD),
+            ("search_transactions", {"direction": "out"}),
+            ("get_payer_history", {"direction": "out"}),
+            ("get_balance_sheet", {"as_of_date": "2026-05-31"}),
+            ("get_cash_flow", PERIOD),
+            ("get_accounts", {}),
+            ("get_open_points", {}),
+        ],
+        "好的。",
+    ]
+
+    answered(ask(books, "五月花了什么？"))
+
+    got = tool_results(model.chats[-1])
+    # No code of the books is in what the model reads.
+    codes = [*Category, *("asset", "liability", "expense", "bank", "which_account", "payer")]
+    told = json.dumps(got, ensure_ascii=False)
+    assert [code for code in codes if f': "{code}"' in told] == []
+    categories = {of["text"]: of["category"] for of in got["search_transactions"]["rows"]}
+    assert (categories["CORNER BAKERY"], categories["SKI LODGE"]) == ("日用食品", "旅行")
+    assert {"日用食品"} <= {name for of in got["get_payer_history"]["items"] for name in of["categories"]}
+    # Every line of a report is in the base currency, and says what it is made of where that is another money.
+    statement = got["get_income_statement"]
+    (groceries,) = [of for of in statement["expenses"] if of["name"].startswith("支出 · 日用食品")]
+    assert (groceries["name"], Decimal(groceries["amount"]), groceries["currency"]) == ("支出 · 日用食品", 150, "SGD")
+    made_of = [(of["paid_in"], Decimal(of["paid"]), Decimal(of["as_SGD"])) for of in groceries["amount_is_made_of"]]
+    assert sorted(made_of) == [("SGD", 60, 60), ("USD", 30, 90)]
+    assert sum(Decimal(of["amount"]) for of in statement["expenses"]) == Decimal(statement["total_expenses"])
+    (flow,) = [of for of in got["get_cash_flow"]["lines"] if of["name"].endswith("日用")]
+    assert Decimal(flow["amount"]) == -150
+    (out,) = got["search_transactions"]["totals_of_all_currencies"]
+    assert (out["direction"], out["total_in_base_currency"]) == ("out", None)  # no rate of CHF: a part is no total
+
+
+@pytest.mark.uc("UC-50")
 def test_the_card_under_an_answer_shows_the_figure_that_was_asked_for(books, model):
     statement = report(books, "income-statement", **PERIOD)
     assert (Decimal(statement["total_income"]), Decimal(statement["total_expenses"])) == (1000, 200)
@@ -127,7 +166,8 @@ def test_the_model_is_told_what_the_pages_call_things(start, sign_in, model):
     chinese, english = told("我买菜花了多少？"), told("What did groceries cost?")
 
     for system in (chinese, english):
-        assert [code for code in Category if not re.search(rf"^{code} = .", system, re.M)] == []
-    for line in ("GROCERIES = 日用食品", "Expense - Groceries = 支出 · 日用食品", "Living = 生活开销"):
-        assert f"\n{line}\n" in chinese, line
-    assert "\nGROCERIES = Groceries\n" in english and "日用食品" not in english
+        assert [code for code in Category if re.search(rf"\b{code}\b", system)] == []
+    for word in ("日用食品", "还信用卡", '"要你处理"', '"原始记录"', '"审计"', '"偏好"'):
+        assert word in chinese, word
+    assert '"To do"' not in chinese
+    assert '"To do"' in english and "Groceries" in english and "日用食品" not in english
